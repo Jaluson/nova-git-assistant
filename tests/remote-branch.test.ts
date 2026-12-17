@@ -144,3 +144,18 @@ test('a remote branch whose local branch is checked out in another worktree open
   // A remote nobody tracks is checked out fresh.
   expect(remoteTarget(s, 'origin/feature/x')).toMatchObject({ local: undefined, away: undefined })
 })
+
+test('a commit cannot be undone in the middle of a conflicting merge', async () => {
+  cli(repo, 'switch', '-q', '-c', 'side')
+  writeFileSync(join(repo, 'a.txt'), 'side')
+  cli(repo, 'commit', '-qam', 'side')
+  cli(repo, 'switch', '-q', 'main')
+  writeFileSync(join(repo, 'a.txt'), 'main')
+  cli(repo, 'commit', '-qam', 'main')
+  expect(() => cli(repo, 'merge', '-q', 'side')).toThrow()
+  // Resolved but not yet committed: the merge is still in progress.
+  cli(repo, 'add', 'a.txt')
+  const head = cli(repo, 'rev-parse', 'HEAD')
+  await expect(run({ op: 'undoCommit', hash: head })).rejects.toThrow('请先完成或中止')
+  expect(cli(repo, 'rev-parse', 'HEAD')).toBe(head)
+})

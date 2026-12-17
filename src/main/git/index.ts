@@ -723,6 +723,7 @@ export class Git {
         return write(['commit', ...(c.amend ? ['--amend'] : []), '-F', '-'], { input: c.message })
       case 'undoCommit': {
         if (s.head !== c.hash) throw new Error('最新提交已变化，请刷新')
+        if (await operation()) throw new Error('请先完成或中止进行中的合并、变基、拣选或还原，再撤销提交')
         const [, ...parents] = (await git(['rev-list', '--parents', '-n', '1', c.hash])).trim().split(' ')
         if (!parents.length) throw new Error('首个提交无法撤销')
         if (parents.length > 1) throw new Error('合并提交不支持撤销')

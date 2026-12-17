@@ -466,6 +466,12 @@ try {
   await page.keyboard.press('Control+1')
   await idle()
   await page.getByRole('alert').filter({ hasText: '冲突' }).first().waitFor()
+  // Each side on its own file first: the group menu's "mark all resolved" would clear both.
+  for (const [file, side] of [['c.txt', /^使用我方版本/], ['gone.txt', /^使用他方版本/]])
+    await step(`冲突 ${file} → ${side.source}`, async () => {
+      await page.locator('.ws-root').getByText(file, { exact: true }).first().click({ button: 'right' })
+      await page.getByRole('menuitem', { name: side }).click()
+    })
   await crawlMenus('.ws-root')
   await crawlButtons('.ws-root', /^$/)
   await crawlMenus('.ws-root', true)
