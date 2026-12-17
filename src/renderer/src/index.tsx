@@ -120,6 +120,9 @@ function App() {
     fail(msg)
     addLog(msg, 'error')
   }, [])
+  /** A status read slower than 1.5 s offers Git's speedups once per repository and session. */
+  const offered = useRef(new Set<string>())
+  const slowRef = useRef<(rid: string, ms: number, s: Status) => void>(() => {})
   const refresh = useCallback(
     async (force = true) => {
       if (!id || !state?.version || locks.current[id] || manageLock.current || (!force && pending.current)) return
@@ -127,7 +130,10 @@ function App() {
       pending.current = true
       if (force) load(true)
       try {
-        const s = await api.run(id, { op: 'status' })
+        const started = performance.now()
+        // A forced read (opening, focus, F5) reads branches and tags again; the rest may use the cache.
+        const s = await api.run(id, { op: 'status', ...(!force && { cached: true }) })
+        slowRef.current(id, performance.now() - started, s)
         if (token === serial.current) {
           // An unchanged status keeps its identity, so history paging and open menus survive a re-read.
           snapshot((old) =>
@@ -303,6 +309,15 @@ function App() {
   ]
   const prefsRef = useRef(prefs)
   prefsRef.current = prefs
+  slowRef.current = (rid, ms, s) => {
+    if (ms < 1500 || s.speedup.untrackedCache || offered.current.has(rid)) return
+    offered.current.add(rid)
+    const name = state?.repos.find((r) => r.id === rid)?.name ?? '这个仓库'
+    notify({
+      message: `读取 ${name} 的状态用了 ${(ms / 1000).toFixed(1)} 秒，开启 Git 加速后会快很多`,
+      action: ['开启加速', () => void write({ op: 'speedup', enable: true }, rid)],
+    })
+  }
   /** Applies the Fetch prune and Pull mode preferences to commands that leave them unset. */
   function withPrefs(c: Command): Command {
     if (c.op === 'fetch' && c.prune === undefined) return { ...c, prune: !!prefsRef.current?.prune }

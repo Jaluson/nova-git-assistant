@@ -233,6 +233,20 @@ try {
     window.nova.manage({ op: 'load' }).then((s) => !s.repos.some((r) => r.name === 'delta-wt')),
   )
 
+  // A repository with hundreds of branches lists the first 300 until asked for all.
+  const head = git(at('delta'), 'rev-parse', 'HEAD')
+  execFileSync('git', ['update-ref', '--stdin'], {
+    cwd: at('delta'),
+    env,
+    input: Array.from({ length: 320 }, (_, i) => `create refs/heads/many/b${String(i).padStart(3, '0')} ${head}\n`).join(''),
+  })
+  await page.keyboard.press('F5')
+  const more = page.getByRole('button', { name: /^显示全部 \d+ 个$/ })
+  await more.waitFor()
+  assert.equal(await page.getByText('b319', { exact: true }).count(), 0)
+  await more.click()
+  await page.getByText('b319', { exact: true }).first().waitFor()
+
   // Timed Fetch can cover every repository.
   await button('设置').click()
   await page.getByRole('button', { name: /^自动 Fetch/ }).click()

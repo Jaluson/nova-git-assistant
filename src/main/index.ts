@@ -20,7 +20,7 @@ import { z } from 'zod'
 import { action, command, type Action, type ScanResult, type State } from '../shared/ipc'
 import { cloneName } from '../shared/names'
 import { activeRepo, byRecent, forgetRepo, visitRepo } from '../shared/repos'
-import { Git, redact } from './git'
+import { Git, invalidateRefs, redact } from './git'
 import { Store } from './store'
 import { Tasks, verifySource } from './guard'
 import { createLogger } from './logging'
@@ -46,9 +46,37 @@ let win: BrowserWindow,
   version = '',
   warning = ''
 let logger: ReturnType<typeof createLogger>
-const watcher = new RepoWatcher((id) => {
-  if (win && !win.isDestroyed()) win.webContents.send('changed', id)
-})
+const watcher = new RepoWatcher(
+  (id, refs) => {
+    if (refs) invalidateRefs()
+    if (win && !win.isDestroyed()) win.webContents.send('changed', id)
+  },
+  400,
+  (id) => {
+    clearTimeout(ignoreTimer)
+    ignoreTimer = setTimeout(() => void listIgnored(id), 1000)
+  },
+)
+let ignoreTimer: NodeJS.Timeout | undefined
+let ignoredFor = ''
+/**
+ * Folders Git ignores as a whole (build output, caches), so saving files there never re-reads the
+ * status. Listed once per open repository and again when a .gitignore changes; at most 5 seconds.
+ */
+async function listIgnored(id: string) {
+  const repo = store.value.repos.find((r) => r.id === id)
+  if (!repo) return
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 5000)
+  try {
+    const out = await service(id, controller.signal).ignoredFolders(repo.path)
+    watcher.ignore(id, out)
+  } catch {
+    watcher.ignore(id, [])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 /** Repository id a jump list entry or second launch asked for. */
 const visitArg = (argv: string[]) => argv.find((a) => a.startsWith('--visit='))?.slice(8)
 const page = new URL(
@@ -383,6 +411,10 @@ function syncShell() {
   const open = activeRepo(store.value)
   if (open && win && !win.isDestroyed()) {
     watcher.start(open.id, open.path)
+    if (ignoredFor !== open.id + '\0' + open.path) {
+      ignoredFor = open.id + '\0' + open.path
+      void listIgnored(open.id)
+    }
     // A linked worktree keeps HEAD, its index and the shared refs outside its folder; watch those too.
     void service(open.id, new AbortController().signal)
       .gitDirs(open.path)
@@ -520,6 +552,18 @@ function register() {
       const git = service(id, signal)
       await checkRoot(git, path)
       let run = c
+      if (c.op === 'speedup' && c.enable)
+        await confirm(
+          win,
+          '为这个仓库开启 Git 加速？',
+          [
+            path,
+            '会在这个仓库的 .git/config 中设置：',
+            'core.untrackedCache = true：缓存未跟踪文件的扫描结果',
+            'core.fsmonitor = true：使用 Git 自带的文件监视进程（Windows 和 macOS，Git 2.37 及以上）',
+            '只影响这个仓库，命令行里的 Git 也会用上。可以随时在仓库菜单里关闭。',
+          ].join('\n'),
+        )
       if (c.op === 'worktreeRemove') {
         // The main process looks at the worktree itself and asks; uncommitted work decides --force.
         const s = await git.execute(path, { op: 'status' })
@@ -637,11 +681,17 @@ function register() {
     }, write ? { op: c.op, network: networkOps.has(c.op) } : undefined, lock)
       .then(
         (result) => {
-          if (write) finished(id, c.op, started, undefined)
+          if (write) {
+            invalidateRefs()
+            finished(id, c.op, started, undefined)
+          }
           return result
         },
         (error) => {
-          if (write) finished(id, c.op, started, error)
+          if (write) {
+            invalidateRefs()
+            finished(id, c.op, started, error)
+          }
           throw error
         },
       )

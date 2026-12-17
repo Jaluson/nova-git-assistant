@@ -7,7 +7,13 @@ const text = z
 const hash = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 const files = z.array(text).nonempty().max(5000)
 export const command = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('status') }),
+  /**
+   * The full status. Branch, tag, stash, remote and worktree lists may come from a short-lived cache
+   * when `cached`; any write or change under .git clears it. Without it everything is read again.
+   */
+  z.object({ op: z.literal('status'), cached: z.boolean().optional() }),
+  /** Turns Git's own speedups for large working trees on or off in this repository's config. */
+  z.object({ op: z.literal('speedup'), enable: z.boolean() }),
   /** One cheap status read for lists of many repositories: branch, tracking and change counts. */
   z.object({ op: z.literal('summary') }),
   z.object({
@@ -160,6 +166,8 @@ export type Status = {
   tags: { name: string; hash: string }[]
   /** Working trees of this repository: the main one first, then linked ones. */
   worktrees: Worktree[]
+  /** Git's speedups for large trees set in this repository: core.untrackedCache and core.fsmonitor. */
+  speedup: { untrackedCache: boolean; fsmonitor: boolean }
 }
 /** One working tree from `git worktree list`. */
 export type Worktree = {

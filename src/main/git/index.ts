@@ -107,6 +107,21 @@ async function checkWorktreePath(path: string, cwd: string) {
   return target
 }
 
+/** Raw reads behind the branch, tag, stash, remote and worktree lists of a status. */
+type RefReads = [string, string, string, string, string, string, Worktree[]]
+/**
+ * Those reads, per working tree, for a short while. Status is read on every file save, but refs
+ * change far less often: any write the app runs and any change under .git (seen by the watcher)
+ * clear the cache, and the time limit covers what the watcher misses.
+ */
+const refCache = new Map<string, { at: number; generation: number; reads: Promise<RefReads> }>()
+let generation = 0
+export const REFS_TTL = 20000
+export function invalidateRefs() {
+  generation++
+  refCache.clear()
+}
+
 function checkUrl(url: string) {
   const withoutSshUser = url.replace(/^ssh:\/\/[^:@/\s]+@/i, 'ssh://')
   if (/^[-\s]|\p{Cc}|^[\w+.-]+::/u.test(url) || redact(withoutSshUser) !== withoutSshUser) {
@@ -136,6 +151,7 @@ function parseStatus(raw: string): Status {
     stashes: [],
     tags: [],
     worktrees: [],
+    speedup: { untrackedCache: false, fsmonitor: false },
     outgoing: [],
     incoming: [],
     operation: '',
@@ -230,6 +246,13 @@ export class Git {
     )
     if (!own || !common) throw new Error('无法读取 Git 目录')
     return { own: resolve(path, own), common: resolve(path, common) }
+  }
+  /** Folders (relative, ending in /) that Git ignores as a whole; at most 5000. */
+  async ignoredFolders(path: string): Promise<string[]> {
+    const out = await this.run(path, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])
+    return records(out)
+      .filter((p) => p.endsWith('/'))
+      .slice(0, 5000)
   }
   /** Uncommitted changes and untracked files (ignored ones aside) in a working tree. */
   async dirty(path: string): Promise<number> {
@@ -333,10 +356,8 @@ export class Git {
       if (found.length !== 1) throw new Error(found.length ? `${name} 同时是分支和标签，无法确定` : `找不到 ${name}`)
       return found[0]
     }
-    const fullStatus = async (): Promise<Status> => {
-          // Independent reads run side by side; Git handles concurrent readers.
-          const [s, refs, remoteList, tags, stashes, merged, paths, identity, worktreeList] = await Promise.all([
-            state(),
+    const refReads = (): Promise<RefReads> =>
+      Promise.all([
             git([
               'for-each-ref',
               '--format=%(refname)%00%(upstream:short)%00%(symref)%00%(upstream:track,nobracket)%00%(committerdate:iso-strict)%00%(authorname)%00%(contents:subject)',
@@ -352,11 +373,37 @@ export class Git {
             ]),
             git(['stash', 'list', '-z', '--format=%gd%x00%H%x00%s%x00%cI']),
             git(['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads']).catch(() => ''),
-            operation(),
-            git(['config', '--get-regexp', '^user\\.(name|email)$'], { allowOne: true }),
+            git(['config', '--get-regexp', '^(user\\.(name|email)|core\\.(untrackedcache|fsmonitor))$'], {
+              allowOne: true,
+            }),
             worktrees(),
           ])
+    /** Ref reads from the cache when `cached` and still valid; a fresh read refills it. */
+    const refsFor = async (cached: boolean): Promise<RefReads> => {
+      const hit = refCache.get(cwd)
+      if (cached && hit && hit.generation === generation && Date.now() - hit.at < REFS_TTL) {
+        try {
+          return await hit.reads
+        } catch {
+          // The read that filled it failed or was cancelled; read again below.
+        }
+      }
+      const entry = { at: Date.now(), generation, reads: refReads() }
+      refCache.set(cwd, entry)
+      entry.reads.catch(() => {
+        if (refCache.get(cwd) === entry) refCache.delete(cwd)
+      })
+      return entry.reads
+    }
+    const fullStatus = async (cached = false): Promise<Status> => {
+          // Independent reads run side by side; Git handles concurrent readers.
+          const [s, [refs, remoteList, tags, stashes, merged, config, worktreeList], paths] = await Promise.all([
+            state(),
+            refsFor(cached),
+            operation(),
+          ])
           s.worktrees = worktreeList
+          const identity = config
           const mergedRefs = new Set(lines(merged))
           for (const line of lines(refs)) {
             const [ref, upstream, symbolic, track = '', date = '', author = '', subject = ''] = line.split('\0')
@@ -376,6 +423,13 @@ export class Git {
           s.operation = paths
           const set = new Set(lines(identity).filter((l) => /^user\.\w+ \S/.test(l)).map((l) => l.split(' ')[0]))
           s.identity = set.has('user.name') && set.has('user.email')
+          const setting = (key: string) =>
+            lines(config).filter((l) => l.toLowerCase().startsWith(key + ' ')).map((l) => l.slice(key.length + 1).trim().toLowerCase()).at(-1)
+          const fsmonitor = setting('core.fsmonitor')
+          s.speedup = {
+            untrackedCache: setting('core.untrackedcache') === 'true',
+            fsmonitor: !!fsmonitor && !['false', 'no', 'off', '0'].includes(fsmonitor),
+          }
           if (s.upstream && s.head) {
             const range = async (spec: string) => {
               try {
@@ -418,7 +472,7 @@ export class Git {
     if ('remote' in c) checkName(c.remote)
     switch (c.op) {
       case 'status':
-        return fullStatus()
+        return fullStatus(!!c.cached)
       case 'summary': {
         // Untracked folders count once (-unormal), which keeps this cheap in large trees.
         const [raw, remoteList, fetchHead] = await Promise.all([
@@ -757,6 +811,22 @@ export class Git {
         if (target.current) throw new Error('不能删除正在使用的工作树，请从其他工作树操作')
         if (target.locked) throw new Error(`工作树已锁定：${target.locked}`)
         return write(['worktree', 'remove', ...(c.force ? ['--force'] : []), '--', target.path])
+      }
+      case 'speedup': {
+        const set = async (key: string) => !!(await git(['config', '--local', '--get-all', key], { allowOne: true })).trim()
+        if (!c.enable) {
+          for (const key of ['core.fsmonitor', 'core.untrackedCache'])
+            if (await set(key)) await git(['config', '--local', '--unset-all', key])
+          await git(['fsmonitor--daemon', 'stop'], { allowOne: true }).catch(() => '')
+          return '已关闭 Git 加速'
+        }
+        await git(['config', '--local', 'core.untrackedCache', 'true'])
+        // Git's own file monitor ships for Windows and macOS from Git 2.37.
+        const [major = 0, minor = 0] = (/(\d+)\.(\d+)/.exec(await git(['--version']))?.slice(1) ?? []).map(Number)
+        const builtin =
+          (process.platform === 'win32' || process.platform === 'darwin') && (major > 2 || (major === 2 && minor >= 37))
+        if (builtin) await git(['config', '--local', 'core.fsmonitor', 'true'])
+        return builtin ? '已开启未跟踪文件缓存和文件监视' : '已开启未跟踪文件缓存；这台电脑的 Git 不带文件监视'
       }
       case 'worktreePrune':
         return write(['worktree', 'prune', '--verbose'])

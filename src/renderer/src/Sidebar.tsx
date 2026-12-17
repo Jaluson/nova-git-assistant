@@ -35,6 +35,7 @@ function samePath(a: string, b: string) {
   }
   return norm(a) === norm(b)
 }
+const BRANCH_LIMIT = 300
 export const urlHint = '使用 HTTPS、SSH 或本地路径，不要在地址中填写密码或 Token。'
 type Props = {
   state: State
@@ -165,6 +166,13 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
     ['打开所在目录', () => manage({ op: 'open', id: r.id })],
     ['设置分组…', () => groupPrompt(prompt, manage, [r], state.repos)],
+    ...(r.id === current && status
+      ? ([
+          status.speedup.untrackedCache || status.speedup.fsmonitor
+            ? ['关闭 Git 加速', () => write({ op: 'speedup', enable: false })]
+            : ['开启 Git 加速…', () => write({ op: 'speedup', enable: true })],
+        ] as Options)
+      : []),
     ['重新定位…', () => manage({ op: 'locate', id: r.id })],
     ['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger'],
   ]
@@ -212,12 +220,33 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     remotes.map((r) => r.name),
     status?.branches.filter((b) => b.remote && shown(b)) ?? [],
   )
+  const [expanded, setExpanded] = useState<string[]>([])
   const worktrees = status?.worktrees ?? []
   const repoPath = state.repos.find((r) => r.id === current)?.path ?? ''
   const openWorktree = (path: string) => current && manage({ op: 'openWorktree', id: current, path })
   const newWorktree = (branch?: string, from?: string) =>
     status && worktreePrompt(prompt, write, openWorktree, status, repoPath, branch, from)
+  /**
+   * Long branch lists show the first 300 (plus the current branch) until asked for all, so a
+   * repository with thousands of branches stays quick to draw and scroll.
+   */
   function branches(list: Status['branches'], prefix = '') {
+    const key = prefix || (list[0]?.remote ? 'remote' : 'local')
+    if (list.length <= BRANCH_LIMIT || expanded.includes(key)) return branchRows(list, prefix)
+    const first = list.slice(0, BRANCH_LIMIT)
+    const head = list.find((b) => !b.remote && !status?.detached && b.name === status?.branch)
+    if (head && !first.includes(head)) first.unshift(head)
+    return [
+      ...branchRows(first, prefix),
+      <div key={'more' + key} className="hint hint-action">
+        <span>还有 {list.length - first.length} 个分支没有列出，可以用上方搜索框查找。</span>
+        <button className="secondary" onClick={() => setExpanded((e) => [...e, key])}>
+          显示全部 {list.length} 个
+        </button>
+      </div>,
+    ]
+  }
+  function branchRows(list: Status['branches'], prefix = ''): ReactNode[] {
     const row = (
       { name, remote, upstream, ahead, behind, date, merged, gone, subject, author }: (typeof list)[number],
       nested: boolean,

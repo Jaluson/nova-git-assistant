@@ -32,6 +32,7 @@ export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath'
   worktreeAdd: '新建工作树',
   worktreeRemove: '删除工作树',
   worktreePrune: '清理工作树记录',
+  speedup: 'Git 加速',
   compare: '比较分支',
   clone: '克隆',
   add: '添加仓库',
