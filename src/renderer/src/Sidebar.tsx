@@ -1,6 +1,18 @@
 import { useState } from 'react'
-import { Check, Ellipsis, FolderGit2, GitBranch, Globe, Plus, Search, Star } from 'lucide-react'
+import {
+  Archive,
+  Check,
+  Ellipsis,
+  FolderGit2,
+  GitBranch,
+  Globe,
+  Plus,
+  Search,
+  Star,
+  Tag,
+} from 'lucide-react'
 import { Group, menuAt, type Options, type Form, type Popup } from './components'
+import { fullTime, relativeTime } from './format'
 import type { Action, Command, Repo, State, Status } from '../../shared/ipc'
 export const urlHint = '使用 HTTPS、SSH 或本地路径，不要在地址中填写密码或 Token。'
 type Props = {
@@ -11,8 +23,17 @@ type Props = {
   popup: (p: Popup) => void
   prompt: (f: Form) => void
   add: Options
+  copy: (text: string) => void
 }
-export default function Sidebar({ state, status, manage, write, popup, prompt, add }: Props) {
+export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => void) {
+  prompt({
+    title: '新建并切换分支',
+    fields: [{ label: '分支名称', hint: '从当前提交创建，并立即切换过去。' }],
+    confirm: '创建',
+    submit: ([name]) => write({ op: 'create', name }),
+  })
+}
+export default function Sidebar({ state, status, manage, write, popup, prompt, add, copy }: Props) {
   const [query, search] = useState('')
   const [picked, pick] = useState('')
   const current = state.repos[0]?.id
@@ -21,17 +42,13 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
     ['打开所在目录', () => manage({ op: 'open', id: r.id })],
     ['重新定位…', () => manage({ op: 'locate', id: r.id })],
-    ['仅移除列表记录', () => manage({ op: 'forget', id: r.id })],
+    ['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger'],
   ]
+  const needle = query.trim().toLowerCase()
   const repos = state.repos
-    .filter((r) => r.path.toLowerCase().includes(query.trim().toLowerCase()))
+    .filter((r) => r.path.toLowerCase().includes(needle))
     .sort((a, b) => Number(b.star) - Number(a.star))
-  const create = () =>
-    prompt({
-      title: '新建并切换分支',
-      fields: ['分支名称'],
-      submit: ([name]) => write({ op: 'create', name }),
-    })
+  const remotes = status?.remotes ?? []
   function branches(remote: boolean) {
     return status?.branches
       .filter((b) => b.remote === remote)
@@ -42,18 +59,20 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         const items: Options = []
         if (!active)
           items.push(
-            [remote ? '创建跟踪分支' : '切换分支', change],
+            [remote ? '创建跟踪分支并切换' : '切换到此分支', change],
             [
-              '合并到当前分支',
+              `合并到 ${status.branch}…`,
               () =>
                 prompt({
                   title: '合并分支',
                   fields: [],
                   hint: `将 ${name} 合并到 ${status.branch}，冲突需要手动解决。`,
+                  confirm: '合并',
                   submit: () => write({ op: 'merge', name }),
                 }),
             ],
           )
+        items.push(['复制分支名', () => copy(name)])
         if (!remote) {
           items.push([
             '重命名…',
@@ -62,11 +81,18 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 title: '重命名分支',
                 fields: ['新名称'],
                 initial: [name],
+                confirm: '重命名',
                 submit: ([next]) => write({ op: 'rename', name, next }),
               }),
           ])
-          if (!active) items.push(['删除分支…', () => write({ op: 'delete', name })])
+          if (!active) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
         }
+        const sync =
+          active && status.upstream
+            ? [status.ahead && `↑${status.ahead}`, status.behind && `↓${status.behind}`]
+                .filter(Boolean)
+                .join(' ')
+            : ''
         return (
           <div
             key={key}
@@ -75,7 +101,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           >
             <button
               className={active ? 'active' : ''}
-              title={name + (upstream ? ' → ' + upstream : '')}
+              title={
+                name +
+                (upstream ? ' → ' + upstream : '') +
+                (active ? '\n当前分支' : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
+              }
               onClick={() => pick(key)}
               onDoubleClick={() => !active && change()}
               onKeyDown={(e) => {
@@ -86,20 +116,35 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
               }}
             >
               {active ? <Check /> : <GitBranch />}
-              <span>{name}</span>
+              <span>{remote ? name.slice(name.indexOf('/') + 1) : name}</span>
+              {sync && <small className="sync-text">{sync}</small>}
             </button>
-            <button title="分支操作" onClick={(e) => popup(menuAt(e, items))}>
+            <button title="分支操作" aria-label={`${name} 分支操作`} onClick={(e) => popup(menuAt(e, items))}>
               <Ellipsis />
             </button>
           </div>
         )
       })
   }
+  const plus = (title: string, run: () => void) => (
+    <button
+      title={title}
+      aria-label={title}
+      onClick={(e) => {
+        e.preventDefault()
+        run()
+      }}
+    >
+      <Plus />
+    </button>
+  )
+  const local = status?.branches.filter((b) => !b.remote).length ?? 0
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="仓库导航">
       <div className="search">
         <Search />
         <input
+          type="search"
           aria-label="搜索仓库"
           placeholder="搜索仓库"
           value={query}
@@ -107,10 +152,12 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         />
       </div>
       <Group
-        name="仓库 · 最近访问"
+        name="仓库"
+        count={state.repos.length}
         extra={
           <button
             title="添加仓库"
+            aria-label="添加仓库"
             onClick={(e) => {
               e.preventDefault()
               popup(menuAt(e, add))
@@ -127,16 +174,17 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
             onContextMenu={(e) => popup(menuAt(e, repoItems(r)))}
           >
             <button
-              title={r.path}
+              aria-current={current === r.id || undefined}
+              title={r.path + '\n双击打开所在目录'}
               onClick={() => {
                 if (current !== r.id) manage({ op: 'visit', id: r.id })
               }}
               onDoubleClick={() => manage({ op: 'open', id: r.id })}
             >
-              {r.star ? <Star fill="currentColor" /> : <FolderGit2 />}
+              {r.star ? <Star className="star" fill="currentColor" /> : <FolderGit2 />}
               <span>{r.name}</span>
             </button>
-            <button title="仓库操作" onClick={(e) => popup(menuAt(e, repoItems(r)))}>
+            <button title="仓库操作" aria-label={`${r.name} 仓库操作`} onClick={(e) => popup(menuAt(e, repoItems(r)))}>
               <Ellipsis />
             </button>
           </div>
@@ -147,43 +195,29 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         <>
           <Group
             name="本地分支"
-            extra={
-              <button
-                title="新建分支"
-                onClick={(e) => {
-                  e.preventDefault()
-                  create()
-                }}
-              >
-                <Plus />
-              </button>
-            }
+            count={local}
+            extra={plus('新建分支', () => branchPrompt(prompt, write))}
           >
             {branches(false)}
-            {!status.branches.some((b) => !b.remote) && <div className="hint">首次提交后显示分支</div>}
+            {!local && <div className="hint">首次提交后显示分支</div>}
           </Group>
           <Group
-            name="远程仓库"
-            extra={
-              <button
-                title="添加远程仓库"
-                onClick={(e) => {
-                  e.preventDefault()
-                  prompt({
-                    title: '添加远程仓库',
-                    hint: urlHint,
-                    fields: ['名称', '地址'],
-                    initial: ['origin'],
-                    submit: ([name, url]) => write({ op: 'addRemote', name, url }),
-                  })
-                }}
-              >
-                <Plus />
-              </button>
-            }
+            name="远程"
+            count={remotes.length}
+            extra={plus('添加远程仓库', () =>
+              prompt({
+                title: '添加远程仓库',
+                hint: urlHint,
+                fields: ['名称', '地址'],
+                initial: ['origin'],
+                confirm: '添加',
+                submit: ([name, url]) => write({ op: 'addRemote', name, url }),
+              }),
+            )}
           >
-            {status.remotes.map(({ name, url }) => {
+            {remotes.map(({ name, url }) => {
               const items: Options = [
+                ['复制地址', () => copy(url)],
                 [
                   '修改地址…',
                   () =>
@@ -192,23 +226,82 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                       hint: urlHint,
                       fields: ['地址'],
                       initial: [url],
+                      confirm: '保存',
                       submit: ([url]) => write({ op: 'editRemote', name, url }),
                     }),
                 ],
-                ['移除远程…', () => write({ op: 'removeRemote', name })],
+                ['移除远程…', () => write({ op: 'removeRemote', name }), 'danger'],
+              ]
+              const tracked = status.branches.filter((b) => b.remote && b.name.startsWith(name + '/'))
+              return (
+                <div key={name} className="remote-block">
+                  <div className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
+                    <button title={url} onClick={(e) => popup(menuAt(e, items))}>
+                      <Globe />
+                      <span>{name}</span>
+                      <small>{tracked.length || ''}</small>
+                    </button>
+                    <button title="远程操作" aria-label={`${name} 远程操作`} onClick={(e) => popup(menuAt(e, items))}>
+                      <Ellipsis />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+            {!remotes.length && <div className="hint">尚未配置远程</div>}
+            <div className="nested">{branches(true)}</div>
+          </Group>
+          <Group name="标签" count={status.tags.length}>
+            {status.tags.map(({ name, hash }) => {
+              const items: Options = [
+                ['复制标签名', () => copy(name)],
+                ['复制提交哈希', () => copy(hash)],
+                ...remotes.map(
+                  (r): Options[number] => [`推送到 ${r.name}`, () => write({ op: 'pushTag', remote: r.name, name })],
+                ),
+                ['删除本地标签…', () => write({ op: 'tagDelete', name }), 'danger'],
               ]
               return (
                 <div key={name} className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
-                  <button title={url} onClick={(e) => popup(menuAt(e, items))}>
-                    <Globe />
+                  <button title={`${name} → ${hash.slice(0, 8)}`} onClick={(e) => popup(menuAt(e, items))}>
+                    <Tag />
                     <span>{name}</span>
+                    <small>
+                      <code>{hash.slice(0, 7)}</code>
+                    </small>
+                  </button>
+                  <button title="标签操作" aria-label={`${name} 标签操作`} onClick={(e) => popup(menuAt(e, items))}>
                     <Ellipsis />
                   </button>
                 </div>
               )
             })}
-            {!status.remotes.length && <div className="hint">尚未配置远程</div>}
-            {branches(true)}
+            {!status.tags.length && <div className="hint">在历史中右键提交可创建标签</div>}
+          </Group>
+          <Group name="储藏" count={status.stashes.length}>
+            {status.stashes.map(({ index, hash, message, date }) => {
+              const items: Options = [
+                ['弹出（恢复并删除）', () => write({ op: 'stashPop', index, hash })],
+                ['应用（保留储藏）', () => write({ op: 'stashApply', index, hash })],
+                ['删除储藏…', () => write({ op: 'stashDrop', index, hash }), 'danger'],
+              ]
+              return (
+                <div key={hash} className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
+                  <button
+                    title={`stash@{${index}} · ${message}\n${fullTime(date)}`}
+                    onClick={(e) => popup(menuAt(e, items))}
+                  >
+                    <Archive />
+                    <span>{message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: /, '进行中: ')}</span>
+                    <small>{relativeTime(date)}</small>
+                  </button>
+                  <button title="储藏操作" aria-label={`stash@{${index}} 储藏操作`} onClick={(e) => popup(menuAt(e, items))}>
+                    <Ellipsis />
+                  </button>
+                </div>
+              )
+            })}
+            {!status.stashes.length && <div className="hint">暂无储藏</div>}
           </Group>
         </>
       )}

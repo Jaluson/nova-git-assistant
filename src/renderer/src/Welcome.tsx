@@ -1,0 +1,127 @@
+import { FolderGit2, FolderOpen, FolderPlus, GitFork, Keyboard, Settings, Star, TriangleAlert } from 'lucide-react'
+import type { Action, State } from '../../shared/ipc'
+import type { Options } from './components'
+import { keyLabel } from './shortcuts'
+
+export function Logo() {
+  return (
+    <span className="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24">
+        <path d="M6 18V7.5l12 9V6" />
+        <circle cx="6" cy="18.5" r="2.4" />
+        <circle cx="18" cy="5.5" r="2.4" />
+      </svg>
+    </span>
+  )
+}
+
+const cards = [
+  { icon: FolderOpen, title: '打开仓库', text: '添加本机已有的 Git 仓库根目录。', key: keyLabel('open') },
+  { icon: FolderPlus, title: '初始化仓库', text: '把一个普通目录变成新的 Git 仓库。' },
+  { icon: GitFork, title: '克隆仓库', text: '从 HTTPS、SSH 或本地地址复制到空目录。' },
+]
+
+export function Welcome({
+  state,
+  failed,
+  loading,
+  busy,
+  add,
+  manage,
+  settings,
+  shortcuts,
+}: {
+  state?: State
+  failed: boolean
+  loading: boolean
+  busy: boolean
+  add: Options
+  manage: (a: Action) => void
+  settings: () => void
+  shortcuts: () => void
+}) {
+  const active = state?.repos[0]
+  if (loading && !failed)
+    return (
+      <div className="start">
+        <div className="loading" role="status">
+          <span className="spinner" aria-hidden="true" />
+          {active ? `正在读取 ${active.name}…` : '正在启动…'}
+        </div>
+      </div>
+    )
+  const recent = state?.repos.slice(0, 6) ?? []
+  const noGit = !!state && !state.version
+  return (
+    <div className="start">
+      <div className="welcome">
+        <div className="welcome-head">
+          <Logo />
+          <div>
+            <h1>Nova-Git 助手</h1>
+            <p>本地优先的 Git 工作台，使用系统安装的 Git。</p>
+          </div>
+        </div>
+        {noGit ? (
+          <div className="welcome-state" data-tone="error" role="alert">
+            <TriangleAlert aria-hidden="true" />
+            <span>未找到可用的 Git。请安装 Git for Windows，或在设置中指定 git.exe。</span>
+            <button className="secondary" onClick={settings}>
+              <Settings />
+              配置 Git
+            </button>
+          </div>
+        ) : (
+          failed &&
+          active && (
+            <div className="welcome-state" data-tone="error" role="alert">
+              <TriangleAlert aria-hidden="true" />
+              <span>无法读取 {active.name}，请检查路径是否仍存在以及 Git 配置。</span>
+              <button className="secondary" onClick={() => manage({ op: 'locate', id: active.id })}>
+                重新定位
+              </button>
+            </div>
+          )
+        )}
+        <div className="welcome-cards">
+          {cards.map(({ icon: Icon, title, text, key }, i) => (
+            <button key={title} onClick={add[i][1]} disabled={noGit || busy}>
+              <Icon aria-hidden="true" />
+              <strong>{title}</strong>
+              <small>{text}</small>
+              {key && <kbd>{key}</kbd>}
+            </button>
+          ))}
+        </div>
+        {recent.length > 0 && (
+          <section className="welcome-recent">
+            <h2>最近的仓库</h2>
+            <div data-list>
+              {recent.map((r) => (
+                <button
+                  key={r.id}
+                  title={r.path}
+                  disabled={busy}
+                  onClick={() => manage({ op: 'visit', id: r.id })}
+                >
+                  {r.star ? <Star className="star" fill="currentColor" /> : <FolderGit2 />}
+                  <strong>{r.name}</strong>
+                  <small>{r.path}</small>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        <div className="welcome-foot">
+          <Keyboard aria-hidden="true" />
+          <span>
+            按 <kbd>{keyLabel('help')}</kbd> 查看全部快捷键
+          </span>
+          <span className="spacer" />
+          <button onClick={shortcuts}>快捷键</button>
+          <button onClick={settings}>设置</button>
+        </div>
+      </div>
+    </div>
+  )
+}

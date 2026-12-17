@@ -1,0 +1,26 @@
+/**
+ * Damped-spring easing for CSS. Samples the analytic solution of a mass–spring–damper released
+ * from 0 towards 1 and returns it as a `linear()` easing plus the time it takes to settle,
+ * so plain CSS transitions get a real overshoot-and-settle.
+ */
+export function spring({ stiffness = 600, damping = 30, mass = 1 } = {}) {
+  const w0 = Math.sqrt(stiffness / mass)
+  const zeta = damping / (2 * Math.sqrt(stiffness * mass))
+  const position = (t: number) => {
+    if (zeta < 1) {
+      const wd = w0 * Math.sqrt(1 - zeta * zeta)
+      return 1 - Math.exp(-zeta * w0 * t) * (Math.cos(wd * t) + ((zeta * w0) / wd) * Math.sin(wd * t))
+    }
+    return 1 - Math.exp(-w0 * t) * (1 + w0 * t)
+  }
+  // Settled once the envelope stays within 0.1% of the target.
+  const seconds = Math.min(2, Math.log(1000) / (Math.min(zeta, 1) * w0))
+  const steps = 48
+  const points = Array.from({ length: steps + 1 }, (_, i) =>
+    i === steps ? 1 : Math.round(position((seconds * i) / steps) * 10000) / 10000,
+  )
+  return { easing: `linear(${points.join(', ')})`, duration: Math.round(seconds * 1000), points }
+}
+
+/** Moderate preset: ~8% overshoot, one visible rebound, ~450ms. */
+export const SPRING = spring()

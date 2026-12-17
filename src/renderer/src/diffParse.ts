@@ -1,0 +1,67 @@
+export type DiffLine = {
+  kind: 'add' | 'del' | 'same' | 'note'
+  text: string
+  old?: number
+  new?: number
+}
+export type Hunk = { header: string; section: string; lines: DiffLine[] }
+export type ParsedDiff = {
+  hunks: Hunk[]
+  /** Human readable facts from the file header: new file, mode change, rename. */
+  notes: string[]
+  binary: boolean
+  added: number
+  removed: number
+}
+
+const hunkHeader = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/
+
+/** Parses the unified diff of a single file. Raw `diff --git`/`index`/`---`/`+++` lines are dropped. */
+export function parseDiff(text: string): ParsedDiff {
+  const result: ParsedDiff = { hunks: [], notes: [], binary: false, added: 0, removed: 0 }
+  let hunk: Hunk | undefined
+  let before = 0,
+    after = 0
+  const source = text.endsWith('\n') ? text.slice(0, -1) : text
+  if (!source) return result
+  for (const line of source.split('\n')) {
+    const match = hunkHeader.exec(line)
+    if (match) {
+      before = Number(match[1])
+      after = Number(match[2])
+      hunk = { header: line.slice(0, line.indexOf('@@', 2) + 2), section: match[3], lines: [] }
+      result.hunks.push(hunk)
+      continue
+    }
+    if (hunk && /^[ +\\-]/.test(line)) {
+      if (line.startsWith('+')) {
+        hunk.lines.push({ kind: 'add', text: line.slice(1), new: after++ })
+        result.added++
+      } else if (line.startsWith('-')) {
+        hunk.lines.push({ kind: 'del', text: line.slice(1), old: before++ })
+        result.removed++
+      } else if (line.startsWith('\\')) hunk.lines.push({ kind: 'note', text: '文件末尾没有换行' })
+      else hunk.lines.push({ kind: 'same', text: line.slice(1), old: before++, new: after++ })
+      continue
+    }
+    // A new header (e.g. "diff --git" of a second file) ends the current hunk.
+    hunk = undefined
+    const note = headerNote(line)
+    if (note === 'binary') result.binary = true
+    else if (note) result.notes.push(note)
+  }
+  return result
+}
+
+function headerNote(line: string): string | undefined {
+  if (/^Binary files .* differ$/.test(line) || line === 'GIT binary patch') return 'binary'
+  let m
+  if ((m = /^new file mode (\d+)/.exec(line))) return `新文件 · ${m[1]}`
+  if ((m = /^deleted file mode (\d+)/.exec(line))) return `已删除 · ${m[1]}`
+  if ((m = /^old mode (\d+)/.exec(line))) return `原权限 ${m[1]}`
+  if ((m = /^new mode (\d+)/.exec(line))) return `新权限 ${m[1]}`
+  if ((m = /^rename from (.+)/.exec(line))) return `重命名自 ${m[1]}`
+  if ((m = /^copy from (.+)/.exec(line))) return `复制自 ${m[1]}`
+  if ((m = /^similarity index (\d+%)/.exec(line))) return `相似度 ${m[1]}`
+  return undefined
+}

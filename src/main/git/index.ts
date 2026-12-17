@@ -1,6 +1,13 @@
 import { readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { command, type Command, type Status, type Commit, type Detail } from '../../shared/ipc'
+import {
+  command,
+  type Command,
+  type Status,
+  type Commit,
+  type Detail,
+  type DetailFile,
+} from '../../shared/ipc'
 import { run, redact, type Options } from './runner'
 export { redact }
 
@@ -38,6 +45,8 @@ function parseStatus(raw: string): Status {
     changes: [],
     branches: [],
     remotes: [],
+    stashes: [],
+    tags: [],
   }
   const entries = records(raw)
   let oid = ''
@@ -72,6 +81,36 @@ function parseStatus(raw: string): Status {
     status.branch = oid.slice(0, 7)
   }
   return status
+}
+
+/** Joins `--name-status -z` and `--numstat -z` output of the same diff by (new) path. */
+export function parseDetailFiles(nameStatus: string, numstat: string): DetailFile[] {
+  const stats = new Map<string, { added: number; removed: number }>()
+  const n = records(numstat)
+  for (let i = 0; i < n.length; i++) {
+    const [added, removed, path] = n[i].split('\t')
+    // Renames and copies leave the path empty and put old and new paths in the next two records.
+    const target = path || n[(i += 2)]
+    stats.set(target, {
+      added: added === '-' ? -1 : Number(added),
+      removed: removed === '-' ? -1 : Number(removed),
+    })
+  }
+  const files: DetailFile[] = []
+  const s = records(nameStatus)
+  for (let i = 0; i < s.length; i++) {
+    const status = s[i][0]
+    const pair = status === 'R' || status === 'C'
+    const oldPath = pair ? s[++i] : undefined
+    const path = s[++i]
+    files.push({
+      path,
+      ...(oldPath !== undefined && { oldPath }),
+      status,
+      ...(stats.get(path) ?? { added: 0, removed: 0 }),
+    })
+  }
+  return files
 }
 
 export class Git {
@@ -144,6 +183,24 @@ export class Git {
           checkName(name)
           s.remotes.push({ name, url: redact((await git(['remote', 'get-url', name])).trim()) })
         }
+        const tags = await git([
+          'for-each-ref',
+          '--sort=-creatordate',
+          '--format=%(refname)%00%(objectname)%00%(*objectname)',
+          'refs/tags',
+        ])
+        for (const line of lines(tags)) {
+          const [ref, object, peeled] = line.split('\0')
+          s.tags.push({ name: ref.replace(/^refs\/tags\//, ''), hash: peeled || object })
+        }
+        if (await git(['rev-parse', '--verify', '--quiet', 'refs/stash'], { allowOne: true })) {
+          const fields = records(await git(['stash', 'list', '-z', '--format=%gd%x00%H%x00%s%x00%cI']))
+          for (let i = 0; i + 4 <= fields.length; i += 4) {
+            const [ref, hash, message, date] = fields.slice(i, i + 4)
+            const index = Number(/^stash@\{(\d+)\}$/.exec(ref)?.[1])
+            if (Number.isInteger(index)) s.stashes.push({ index, hash, message: redact(message), date })
+          }
+        }
         return s
       }
       case 'history': {
@@ -172,7 +229,10 @@ export class Git {
       case 'detail':
         return {
           message: redact((await git(['log', '-1', '--format=%B', c.hash, '--'])).trimEnd()),
-          files: records(await git([...show(c.hash), '--name-only', '-z', '--'])),
+          files: parseDetailFiles(
+            await git([...show(c.hash), '--name-status', '-z', '--']),
+            await git([...show(c.hash), '--numstat', '-z', '--']),
+          ),
         }
       case 'diff': {
         checkPath(c.path)
@@ -226,7 +286,57 @@ export class Git {
       }
       case 'commit':
         if (!c.message.trim()) throw new Error('提交信息不能为空')
-        return write(['commit', '-F', '-'], { input: c.message })
+        if (c.amend && !(await hasHead())) throw new Error('还没有可修改的提交')
+        return write(['commit', ...(c.amend ? ['--amend'] : []), '-F', '-'], { input: c.message })
+      case 'undoCommit': {
+        if (s.head !== c.hash) throw new Error('最新提交已变化，请刷新')
+        const [, ...parents] = (await git(['rev-list', '--parents', '-n', '1', c.hash])).trim().split(' ')
+        if (!parents.length) throw new Error('首个提交无法撤销')
+        if (parents.length > 1) throw new Error('合并提交不支持撤销')
+        if ((await git(['branch', '-r', '--contains', c.hash])).trim())
+          throw new Error('该提交已推送到远程，不能撤销')
+        return write(['reset', '--soft', parents[0]])
+      }
+      case 'stashPush': {
+        const relevant = c.untracked ? s.changes : s.changes.filter((f) => f.x !== '?')
+        if (!relevant.length) throw new Error('没有可储藏的更改')
+        const message = c.message?.trim()
+        return write([
+          'stash',
+          'push',
+          ...(c.untracked ? ['--include-untracked'] : []),
+          ...(message ? ['-m', message] : []),
+          // Without a pathspec, GIT_LITERAL_PATHSPECS makes --include-untracked leave untracked files behind.
+          '--',
+          '.',
+        ])
+      }
+      case 'stashApply':
+      case 'stashPop':
+      case 'stashDrop': {
+        const ref = `stash@{${c.index}}`
+        const actual = (await git(['rev-parse', '--verify', '--quiet', ref], { allowOne: true })).trim()
+        if (actual !== c.hash) throw new Error('储藏列表已变化，请刷新')
+        const verb = { stashApply: 'apply', stashPop: 'pop', stashDrop: 'drop' }[c.op]
+        return write(['stash', verb, ref])
+      }
+      case 'tagCreate': {
+        const message = c.message?.trim()
+        if (lines(await git(['tag', '-l', '--', c.name])).length)
+          throw new Error('标签已存在')
+        return message
+          ? write(['tag', '-a', '-F', '-', c.name, c.hash], { input: message })
+          : write(['tag', c.name, c.hash])
+      }
+      case 'tagDelete':
+        if (!lines(await git(['tag', '-l', '--', c.name])).includes(c.name)) throw new Error('标签不存在')
+        return write(['tag', '-d', c.name])
+      case 'pushTag':
+        if (!lines(await git(['tag', '-l', '--', c.name])).includes(c.name)) throw new Error('标签不存在')
+        return write(
+          ['push', '--progress', '--', c.remote, `refs/tags/${c.name}:refs/tags/${c.name}`],
+          network,
+        )
       case 'create':
         return write(['switch', '-c', c.name])
       case 'switch':

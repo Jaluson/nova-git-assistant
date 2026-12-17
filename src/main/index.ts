@@ -125,6 +125,20 @@ function handle(channel: string, fn: (...args: unknown[]) => Promise<unknown>) {
   })
 }
 function register() {
+  handle('window', async (op) => {
+    switch (op) {
+      case 'isMaximized':
+        return win.isMaximized()
+      case 'toggleMaximize':
+        return win.isMaximized() ? win.unmaximize() : win.maximize()
+      case 'minimize':
+        return win.minimize()
+      case 'close':
+        return win.close()
+      default:
+        throw Error('无效窗口操作')
+    }
+  })
   handle('manage', async (raw) => {
     const a = action.safeParse(raw)
     if (!a.success) throw Error('无效设置请求')
@@ -146,12 +160,24 @@ function register() {
       await checkRoot(git, path)
       if (c.op === 'discard')
         await confirm(win, '丢弃以下文件的未暂存修改？无法撤销。', [path, ...c.files].join('\n'))
-      if (c.op === 'delete' || c.op === 'removeRemote')
+      if (c.op === 'delete' || c.op === 'removeRemote' || c.op === 'tagDelete')
         await confirm(
           win,
-          c.op === 'delete' ? '删除本地分支？' : '移除远程配置和跟踪引用？',
+          { delete: '删除本地分支？', removeRemote: '移除远程配置和跟踪引用？', tagDelete: '删除本地标签？' }[
+            c.op
+          ],
           path + '\n' + c.name,
         )
+      if (c.op === 'stashDrop')
+        await confirm(win, '删除这条储藏？无法撤销。', `${path}\nstash@{${c.index}}`)
+      if (c.op === 'undoCommit')
+        await confirm(
+          win,
+          '撤销最近一次提交？',
+          `${path}\n${c.hash.slice(0, 8)}\n提交内的更改会保留在暂存区。`,
+        )
+      if (c.op === 'pushTag')
+        await confirm(win, '推送标签到远程？', `${path}\n${c.name} → ${c.remote}`)
       if (c.op === 'push') {
         const before = await git.execute(path, { op: 'status' })
         if (typeof before !== 'object' || !('branch' in before) || before.detached)
@@ -197,6 +223,8 @@ function create() {
     height,
     minWidth: 760,
     minHeight: 510,
+    frame: false,
+    icon: join(__dirname, '../../build/icon.png'),
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -206,9 +234,19 @@ function create() {
       webSecurity: true,
     },
   })
+  win.on('maximize', () => win.webContents.send('maximized', true))
+  win.on('unmaximize', () => win.webContents.send('maximized', false))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('before-input-event', (e, k) => {
+    // Reload keys never reach the page; forward them as the app's own refresh shortcut.
+    if (
+      k.type === 'keyDown' &&
+      !k.alt &&
+      !k.shift &&
+      (k.key === 'F5' || ((k.control || k.meta) && k.key.toLowerCase() === 'r'))
+    )
+      win.webContents.send('shortcut', 'refresh')
     if (
       ((k.control || k.meta) && ['r', 's', 'p', '+', '-', '=', '0'].includes(k.key.toLowerCase())) ||
       k.key === 'F5'
@@ -273,6 +311,7 @@ else {
   app
     .whenReady()
     .then(async () => {
+      if (process.platform === 'win32') app.setAppUserModelId('dev.novagit.assistant')
       Menu.setApplicationMenu(null)
       session.defaultSession.setPermissionRequestHandler((w, p, done) =>
         done(p === 'clipboard-sanitized-write' && w === win?.webContents),

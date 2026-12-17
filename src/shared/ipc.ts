@@ -17,7 +17,21 @@ export const command = z.discriminatedUnion('op', [
     hash: hash.optional(),
   }),
   z.object({ op: z.enum(['stage', 'unstage', 'discard']), files }),
-  z.object({ op: z.literal('commit'), message: text }),
+  z.object({ op: z.literal('commit'), message: text, amend: z.boolean().optional() }),
+  z.object({ op: z.literal('undoCommit'), hash }),
+  z.object({
+    op: z.literal('stashPush'),
+    message: z.string().max(4096).optional(),
+    untracked: z.boolean(),
+  }),
+  z.object({
+    op: z.enum(['stashApply', 'stashPop', 'stashDrop']),
+    index: z.int().min(0).max(100000),
+    hash,
+  }),
+  z.object({ op: z.literal('tagCreate'), name: text, hash, message: z.string().max(4096).optional() }),
+  z.object({ op: z.literal('tagDelete'), name: text }),
+  z.object({ op: z.literal('pushTag'), remote: text, name: text }),
   z.object({ op: z.enum(['create', 'switch', 'delete', 'merge', 'track']), name: text }),
   z.object({ op: z.literal('rename'), name: text, next: text }),
   z.object({ op: z.enum(['addRemote', 'editRemote']), name: text, url: text }),
@@ -36,6 +50,8 @@ export type Status = {
   changes: Change[]
   branches: { name: string; remote: boolean; upstream: string }[]
   remotes: { name: string; url: string }[]
+  stashes: { index: number; hash: string; message: string; date: string }[]
+  tags: { name: string; hash: string }[]
 }
 export type Commit = {
   hash: string
@@ -45,7 +61,16 @@ export type Commit = {
   subject: string
   refs: string
 }
-export type Detail = { message: string; files: string[] }
+export type DetailFile = {
+  path: string
+  oldPath?: string
+  /** name-status letter: A M D R C T */
+  status: string
+  /** -1 for binary files */
+  added: number
+  removed: number
+}
+export type Detail = { message: string; files: DetailFile[] }
 export type Output = { status: Status; history: Commit[]; detail: Detail; diff: string }
 export type Result<C extends Command> = C['op'] extends keyof Output ? Output[C['op']] : string
 export const preferences = z.strictObject({
@@ -73,10 +98,14 @@ export const action = z.discriminatedUnion('op', [
 export type Action = z.infer<typeof action>
 export type State = Settings & { version: string; warning: string }
 export interface API {
+  windowControl: (op: 'minimize' | 'toggleMaximize' | 'close') => Promise<void>
+  isMaximized: () => Promise<boolean>
+  onMaximized: (fn: (maximized: boolean) => void) => () => void
   manage: (a: Action) => Promise<State>
   run: <C extends Command>(id: string, c: C) => Promise<Result<C>>
   cancel: (id: string) => Promise<void>
   progress: (fn: (id: string, line: string) => void) => () => void
+  onShortcut: (fn: (name: 'refresh') => void) => () => void
 }
 declare global {
   interface Window {

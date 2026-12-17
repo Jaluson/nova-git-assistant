@@ -1,9 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import {
-  Check,
+  Archive,
   ChevronDown,
   ChevronRight,
+  CircleCheck,
   Copy,
+  FileDiff,
   Files,
   GitCommitHorizontal,
   History,
@@ -11,27 +13,30 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Search,
   Undo2,
 } from 'lucide-react'
-import type { Change, Command, Commit, Status } from '../../shared/ipc'
-import { commitGraph } from './commitGraph'
-import { useRead, WorkspaceDiff } from './WorkspaceDiff'
+import type { Change, Command, Status } from '../../shared/ipc'
+import { PathLabel, WorkspaceDiff } from './WorkspaceDiff'
 import { createPortal } from 'react-dom'
-import { Menu, menuAt, type Popup } from './components'
+import { Menu, Segmented, menuAt, type Form, type Notice, type Option, type Popup } from './components'
+import { ActionButton, HistoryView, type Action, type Context } from './History'
+import { keyLabel } from './shortcuts'
 import './workspace.css'
 
+export type View = 'changes' | 'history'
 type Props = {
   id: string
   status: Status
   busy: boolean
-  write: (c: Command) => Promise<boolean>
+  write: (c: Command) => Promise<string | null>
   middle: number
   resize: (width: number) => void
+  view: View
+  setView: (view: View) => void
+  prompt: (f: Form) => void
+  notify: (n: Notice) => void
 }
-type Action = { label: string; icon: ReactNode; run: () => void; disabled?: boolean; danger?: boolean }
 type ActiveMenu = Popup & { status: Status; busy: boolean }
-type Context = (event: MouseEvent<HTMLElement>, actions: Action[]) => void
 const labels: Record<string, string> = {
   M: '修改',
   A: '新增',
@@ -42,21 +47,16 @@ const labels: Record<string, string> = {
   '?': '未跟踪',
   U: '冲突',
 }
-const short = (hash: string) => hash.slice(0, 8)
 
-function ActionButton({ action }: { action: Action }) {
-  return (
-    <button
-      type="button"
-      title={action.label}
-      aria-label={action.label}
-      className={action.danger ? 'ws-danger' : ''}
-      disabled={action.disabled}
-      onClick={action.run}
-    >
-      {action.icon}
-    </button>
-  )
+/** Prompts for an optional stash message, then stashes. Shared with the keyboard shortcut. */
+export function stashPrompt(prompt: (f: Form) => void, write: Props['write'], untracked: boolean) {
+  prompt({
+    title: untracked ? '储藏全部更改（含未跟踪文件）' : '储藏已跟踪的更改',
+    hint: '储藏后工作区会恢复到最近一次提交，稍后可在侧栏“储藏”中恢复。',
+    fields: [{ label: '说明', optional: true }],
+    confirm: '储藏',
+    submit: ([message]) => void write({ op: 'stashPush', untracked, message }),
+  })
 }
 
 function ChangeGroup({
@@ -90,7 +90,7 @@ function ChangeGroup({
         label: prefix + (index ? '取消暂存' : '暂存'),
         icon: index ? <Minus /> : <Plus />,
         disabled,
-        run: () => write({ op: index ? 'unstage' : 'stage', files }),
+        run: () => void write({ op: index ? 'unstage' : 'stage', files }),
       },
     ]
     const tracked = changes.filter((c) => c.y !== '?' && !c.conflict).map((c) => c.path)
@@ -100,7 +100,7 @@ function ChangeGroup({
         icon: <Undo2 />,
         danger: true,
         disabled: busy || hasConflict || tracked.length > 5000,
-        run: () => write({ op: 'discard', files: tracked }),
+        run: () => void write({ op: 'discard', files: tracked }),
       })
     return list
   }
@@ -114,7 +114,8 @@ function ChangeGroup({
           onContextMenu={(e) => context(e, actions(items, true))}
         >
           {fold ? <ChevronRight /> : <ChevronDown />}
-          {title} <small>{items.length}</small>
+          {title}
+          <span className="badge">{items.length}</span>
         </button>
         {items.length > 0 && actions(items, true).map((a) => <ActionButton key={a.label} action={a} />)}
       </div>
@@ -122,13 +123,12 @@ function ChangeGroup({
         <div data-list>
           {items.map((c) => {
             const code = c.conflict ? 'U' : index ? c.x : c.y
-            const name = c.oldPath ? `${c.oldPath} → ${c.path}` : c.path
             const buttons = actions([c])
             return (
-              <div className="ws-row" key={c.path} data-current={selected === c.path}>
+              <div className="ws-row ws-change" key={c.path} data-current={selected === c.path}>
                 <button
                   className="ws-main"
-                  title={`${labels[code] || code} · ${name}`}
+                  title={`${labels[code] || code} · ${c.oldPath ? `${c.oldPath} → ` : ''}${c.path}\n双击${index ? '取消暂存' : '暂存'}`}
                   aria-pressed={selected === c.path}
                   onClick={() => select(c.path)}
                   onDoubleClick={() => {
@@ -137,10 +137,10 @@ function ChangeGroup({
                   }}
                   onContextMenu={(e) => context(e, [...buttons, copy(c.path, '复制路径')])}
                 >
-                  <b className="ws-kind" data-code={code}>
+                  <b className="st" data-code={code} aria-label={labels[code] || code}>
                     {code}
                   </b>
-                  <span className="ws-clip">{name}</span>
+                  <PathLabel path={c.path} oldPath={index ? c.oldPath : undefined} />
                 </button>
                 {buttons.map((a) => (
                   <ActionButton key={a.label} action={a} />
@@ -154,17 +154,69 @@ function ChangeGroup({
   )
 }
 
+const commitHash = (output: string) => /^\[[^\]]*? ([0-9a-f]{7,})\]/m.exec(output)?.[1]
+
 function CommitForm({
+  id,
+  status,
   busy,
   write,
   count,
   conflict,
-}: { count: number; conflict: boolean } & Pick<Props, 'busy' | 'write'>) {
-  const [message, set] = useState('')
-  const disabled = busy || conflict || !count || !message.trim()
+  committed,
+}: {
+  id: string
+  status: Status
+  count: number
+  conflict: boolean
+  committed: (hash: string | undefined, subject: string, amended: boolean) => void
+} & Pick<Props, 'busy' | 'write'>) {
+  const [summary, setSummary] = useState('')
+  const [body, setBody] = useState('')
+  const [amend, setAmend] = useState(false)
+  const [prefill, setPrefill] = useState<string>()
+  const pushed = !!status.upstream && status.ahead === 0
+  const canAmend = !!status.head && !pushed
+  const message = summary.trim() + (body.trim() ? '\n\n' + body.trim() : '')
+  const disabled = busy || conflict || !summary.trim() || (!amend && !count) || (amend && !canAmend)
+  const length = [...summary.trim()].length
+  async function toggleAmend(next: boolean) {
+    setAmend(next)
+    if (!next) {
+      if (prefill !== undefined && message === prefill) {
+        setSummary('')
+        setBody('')
+      }
+      setPrefill(undefined)
+      return
+    }
+    if (summary.trim() || body.trim() || !status.head) return
+    try {
+      const detail = await window.nova.run(id, { op: 'detail', hash: status.head })
+      const [first, ...rest] = detail.message.split('\n')
+      setSummary((s) => s || first)
+      setBody((b) => b || rest.join('\n').trim())
+      setPrefill(detail.message.trim())
+    } catch {
+      // Prefill is a convenience; the user can still type the message.
+    }
+  }
   async function submit() {
-    if (!disabled && (await write({ op: 'commit', message: message.trim() })))
-      set((current) => (current === message ? '' : current))
+    if (disabled) return
+    const sent = message
+    const output = await write({ op: 'commit', message: sent, amend })
+    if (output === null) return
+    committed(commitHash(output), summary.trim(), amend)
+    setSummary((s) => (s.trim() + (body.trim() ? '\n\n' + body.trim() : '') === sent ? '' : s))
+    setBody('')
+    setAmend(false)
+    setPrefill(undefined)
+  }
+  const keys = (e: React.KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      void submit()
+    }
   }
   return (
     <form
@@ -174,256 +226,80 @@ function CommitForm({
         void submit()
       }}
     >
+      <div className="ws-summary-field">
+        <input
+          value={summary}
+          aria-label="提交摘要"
+          placeholder={amend ? '修改后的提交摘要' : '提交摘要（必填）'}
+          maxLength={4096}
+          onChange={(e) => setSummary(e.target.value)}
+          onKeyDown={keys}
+        />
+        <span
+          className="ws-count"
+          data-level={length > 72 ? 'over' : length > 50 ? 'warn' : undefined}
+          title="摘要建议不超过 50 个字符，最多 72 个"
+        >
+          {length}
+        </span>
+      </div>
       <textarea
-        value={message}
-        aria-label="提交信息"
-        placeholder="提交信息"
+        value={body}
+        aria-label="详细描述"
+        placeholder="详细描述（可选）"
         maxLength={4096}
-        rows={3}
-        onChange={(e) => set(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
-            e.preventDefault()
-            void submit()
-          }
-        }}
+        rows={2}
+        onChange={(e) => setBody(e.target.value)}
+        onKeyDown={keys}
       />
-      <div className="ws-row">
-        <small>{conflict ? '请先解决冲突' : count ? `已暂存 ${count} 个文件` : '请先暂存文件'}</small>
-        <button className="primary" disabled={disabled} title="Ctrl + Enter">
+      <div className="ws-row ws-form-foot">
+        <label
+          className="ws-check"
+          title={
+            !status.head
+              ? '还没有提交'
+              : pushed
+                ? '最新提交已推送到上游，修改它需要强制推送，因此不提供'
+                : '用当前暂存内容和新信息替换最近一次提交'
+          }
+        >
+          <input
+            type="checkbox"
+            checked={amend}
+            disabled={!canAmend || busy}
+            onChange={(e) => void toggleAmend(e.target.checked)}
+          />
+          修改上次提交
+        </label>
+        <small>
+          {conflict ? '请先解决冲突' : count ? `已暂存 ${count} 个文件` : amend ? '仅修改提交信息' : '请先暂存文件'}
+        </small>
+        <button className="primary" disabled={disabled} title={`${amend ? '修改提交' : '提交'} (${keyLabel('commit')})`}>
           <GitCommitHorizontal />
-          提交
+          {amend ? '修改提交' : '提交'}
         </button>
       </div>
     </form>
   )
 }
 
-function HistoryRows({
-  list,
-  selected,
-  choose,
-  context,
-  copy,
-}: {
-  list: Commit[]
-  selected?: string
-  choose: (hash: string) => void
-  context: Context
-  copy: (text: string, label: string) => Action
-}) {
-  const graph = useMemo(() => commitGraph(list), [list])
-  const x = (lane: number) => 10 + lane * 14
-  return (
-    <div data-list className="ws-history" style={{ minWidth: x(graph.width) + 120 }}>
-      {list.map((c, i) => {
-        const row = graph.rows[i]
-        const cx = x(row.lane)
-        const parents = c.parents.map(short).join(', ') || '无'
-        return (
-          <button
-            key={c.hash}
-            className="ws-commit"
-            aria-pressed={selected === c.hash}
-            data-current={selected === c.hash}
-            title={`${c.subject}\n${c.author} · ${c.date}\n${c.hash}\n父提交 ${parents}`}
-            onClick={() => choose(c.hash)}
-            onContextMenu={(e) => context(e, [copy(c.hash, '复制提交哈希'), copy(c.subject, '复制标题')])}
-          >
-            <svg className="ws-graph" aria-hidden="true" style={{ width: x(graph.width) }} height="48">
-              <title>{`${short(c.hash)} · 父提交 ${parents}`}</title>
-              {row.through.map((l) => (
-                <path key={l} d={`M${x(l)} 0v48`} />
-              ))}
-              {row.incoming && <path d={`M${cx} 0v24`} />}
-              {row.targets.map((l) => (
-                <path key={'p' + l} d={`M${cx} 24C${cx} 40 ${x(l)} 32 ${x(l)} 48`} />
-              ))}
-              {row.external && <path d={`M${cx} 24v19`} strokeDasharray="3 3" />}
-              <circle cx={cx} cy={24} r={5} />
-            </svg>
-            <span className="ws-summary">
-              <span className="ws-clip">
-                {c.refs && <strong>{c.refs} </strong>}
-                {c.subject || '（无标题）'}
-              </span>
-              <small className="ws-clip">
-                {short(c.hash)} · {c.author} · {c.date.slice(0, 10)}
-              </small>
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-function CommitDetail({
-  id,
-  status,
-  commit,
-  copy,
-  context,
-}: { commit: Commit; copy: (text: string, label: string) => Action; context: Context } & Pick<
-  Props,
-  'id' | 'status'
->) {
-  const { data, message } = useRead(id, status, { op: 'detail', hash: commit.hash })
-  const [path, select] = useState('')
-  return (
-    <>
-      <div className="ws-info" tabIndex={0}>
-        <div className="ws-row">
-          <code className="selectable ws-clip">{commit.hash}</code>
-          <ActionButton action={copy(commit.hash, '复制提交哈希')} />
-        </div>
-        <small className="selectable">
-          {commit.author} · {commit.date}
-        </small>
-        {commit.refs && <div className="selectable">{commit.refs}</div>}
-        {!!commit.parents.length && (
-          <div className="ws-row ws-parents">
-            <small>父提交</small>
-            {commit.parents.map((hash) => (
-              <button key={hash} title={`复制 ${hash}`} onClick={copy(hash, '复制父提交哈希').run}>
-                {short(hash)}
-              </button>
-            ))}
-          </div>
-        )}
-        {message ||
-          (data && (
-            <>
-              <div className="ws-row">
-                <div className="selectable ws-message">{data.message}</div>
-                <ActionButton action={copy(data.message, '复制提交信息')} />
-              </div>
-              <small>更改的文件 · {data.files.length}</small>
-              <div data-list>
-                {data.files.map((file) => (
-                  <button
-                    className="ws-file"
-                    key={file}
-                    data-current={file === path}
-                    aria-pressed={file === path}
-                    onClick={() => select(file)}
-                    onContextMenu={(e) => context(e, [copy(file, '复制路径')])}
-                  >
-                    <Files />
-                    <span className="ws-clip" title={file}>
-                      {file}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ))}
-      </div>
-      {data && path && data.files.includes(path) ? (
-        <WorkspaceDiff id={id} status={status} path={path} hash={commit.hash} side="commit" />
-      ) : (
-        !!data?.files.length && <div className="ws-note">选择文件查看差异</div>
-      )}
-    </>
-  )
-}
-
-function HistoryView({
-  id,
-  status,
-  copy,
-  context,
-  layout,
-}: {
-  copy: (text: string, label: string) => Action
-  context: Context
-  layout: (list: ReactNode, detail: ReactNode) => ReactNode
-} & Pick<Props, 'id' | 'status'>) {
-  const [input, setInput] = useState('')
-  const [page, update] = useState<{ query: string; status: Status; previous: Commit[] }>({
-    query: '',
-    status,
-    previous: [],
-  })
-  const [selected, choose] = useState('')
-  if (page.status !== status) update({ ...page, status, previous: [] })
-  const { data, message } = useRead(id, status, {
-    op: 'history',
-    query: page.query,
-    skip: page.previous.length,
-  })
-  const list = useMemo(
-    () => Array.from(new Map([...page.previous, ...(data ?? [])].map((c) => [c.hash, c])).values()),
-    [page.previous, data],
-  )
-  const commit = list.find((c) => c.hash === selected) ?? list[0]
-  return layout(
-    <>
-      <form
-        className="ws-search"
-        onSubmit={(e) => {
-          e.preventDefault()
-          update({ query: input.trim(), status, previous: [] })
-          choose('')
-        }}
-      >
-        <input
-          type="search"
-          aria-label="搜索提交"
-          placeholder="搜索提交"
-          value={input}
-          maxLength={256}
-          onChange={(e) => {
-            setInput(e.target.value)
-            if (!e.target.value) update({ query: '', status, previous: [] })
-          }}
-        />
-        <button title="搜索" aria-label="搜索">
-          <Search />
-        </button>
-      </form>
-      <div className="ws-scroll" key={page.query}>
-        <HistoryRows list={list} selected={commit?.hash} choose={choose} context={context} copy={copy} />
-        {message ||
-          (!list.length ? (
-            <div className="ws-note">{page.query ? '没有匹配的提交' : '暂无提交'}</div>
-          ) : data?.length === 50 ? (
-            <button className="ws-more" onClick={() => update({ ...page, previous: list })}>
-              加载更多
-            </button>
-          ) : (
-            <div className="ws-note">已显示全部提交</div>
-          ))}
-      </div>
-    </>,
-    commit && (
-      <CommitDetail
-        key={commit.hash}
-        id={id}
-        status={status}
-        commit={commit}
-        context={context}
-        copy={copy}
-      />
-    ),
-  )
-}
-
 export default function Workspace(props: Props) {
-  const { id, status, busy, write, middle, resize } = props
-  const [history, toggle] = useState(false)
+  const { id, status, busy, write, middle, resize, view, setView, prompt, notify } = props
+  const history = view === 'history'
   const [selected, select] = useState<{ path: string; index: boolean }>()
   const [menu, show] = useState<ActiveMenu>()
-  const [notice, notify] = useState('')
   const root = useRef<HTMLDivElement>(null)
+  const latest = useRef(status)
+  latest.current = status
+  const paneDragOrigin = useRef(0)
   const [drag, setDrag] = useState<number>()
   const width = drag ?? middle
   const close = useCallback(() => show(undefined), [])
   const context: Context = (e, actions) => {
-    const popup = menuAt(
-      e,
-      actions.filter((a) => !a.disabled).map((a) => [a.label, a.run]),
+    const items = actions.flatMap((a): Option[] =>
+      Array.isArray(a) ? [a] : a.disabled ? [] : [a.danger ? [a.label, a.run, 'danger'] : [a.label, a.run]],
     )
+    const popup = menuAt(e, items)
     if (popup.items.length) {
       e.currentTarget.focus()
       show({ ...popup, status, busy })
@@ -436,37 +312,83 @@ export default function Workspace(props: Props) {
       run: async () => {
         try {
           await navigator.clipboard.writeText(text)
-          notify('已复制')
+          notify({ message: '已复制到剪贴板' })
         } catch (error) {
-          notify(`复制失败 ${error}`)
+          notify({ message: `复制失败 ${error}` })
         }
       },
     }
   }
+  function committed(hash: string | undefined, subject: string, amended: boolean) {
+    notify({
+      message: `${amended ? '已修改提交' : '已提交'} ${hash ?? ''} ${subject}`,
+      action:
+        !amended && hash
+          ? [
+              '撤销',
+              () => {
+                const head = latest.current.head
+                if (head?.startsWith(hash)) void write({ op: 'undoCommit', hash: head })
+                else notify({ message: '最新提交已变化，无法撤销' })
+              },
+            ]
+          : undefined,
+    })
+  }
   function layout(list: ReactNode, detail: ReactNode) {
     const clamp = (value: number) =>
-      Math.max(215, Math.min(900, (root.current?.clientWidth ?? 1200) - 210, Math.round(value)))
+      Math.max(240, Math.min(900, (root.current?.clientWidth ?? 1200) - 210, Math.round(value)))
     return (
       <>
-        <div className="ws-pane" style={{ width: width || 36 }}>
-          <div className="ws-bar">
+        <div className="ws-pane" style={{ width: width || 40 }}>
+          <div className="ws-bar ws-tabs">
             {!!width && (
-              <>
-                <button aria-pressed={!history} onClick={() => toggle(false)}>
-                  <Files />
-                  工作区
-                </button>
-                <button aria-pressed={history} onClick={() => toggle(true)}>
-                  <History />
-                  历史
-                </button>
-              </>
+              <Segmented
+                label="视图"
+                value={history ? 'history' : 'changes'}
+                onChange={setView}
+                options={[
+                  [
+                    'changes',
+                    <>
+                      <Files />
+                      工作区
+                      {!!status.changes.length && <span className="badge accent">{status.changes.length}</span>}
+                    </>,
+                    `工作区 (${keyLabel('changes')})`,
+                  ],
+                  [
+                    'history',
+                    <>
+                      <History />
+                      历史
+                    </>,
+                    `历史 (${keyLabel('history')})`,
+                  ],
+                ]}
+              />
+            )}
+            {!!width && !history && (
+              <button
+                className="ws-tool"
+                title={`储藏更改 (${keyLabel('stash')})`}
+                aria-label="储藏更改"
+                disabled={busy || !status.changes.length}
+                onClick={(e) =>
+                  context(e, [
+                    ['储藏已跟踪的更改…', () => stashPrompt(prompt, write, false)],
+                    ['储藏全部（含未跟踪）…', () => stashPrompt(prompt, write, true)],
+                  ])
+                }
+              >
+                <Archive />
+              </button>
             )}
             <button
-              className="ws-toggle"
+              className="ws-toggle ws-tool"
               title={width ? '折叠列表' : '展开列表'}
               aria-label={width ? '折叠列表' : '展开列表'}
-              onClick={() => resize(width ? 0 : 350)}
+              onClick={() => resize(width ? 0 : 360)}
             >
               {width ? <PanelLeftClose /> : <PanelLeftOpen />}
             </button>
@@ -491,19 +413,22 @@ export default function Workspace(props: Props) {
               e.key === 'Enter'
                 ? width
                   ? 0
-                  : 350
-                : e.key === 'ArrowLeft' && width <= 215
+                  : 360
+                : e.key === 'ArrowLeft' && width <= 240
                   ? 0
                   : clamp(width + (e.key === 'ArrowLeft' ? -20 : 20)),
             )
           }}
           onPointerDown={(e) => {
-            if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
+            if (e.button !== 0) return
+            const pane = e.currentTarget.previousElementSibling!
+            paneDragOrigin.current = e.clientX - pane.getBoundingClientRect().width
+            e.currentTarget.setPointerCapture(e.pointerId)
           }}
           onPointerMove={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId) && root.current) {
-              const next = e.clientX - root.current.getBoundingClientRect().left
-              setDrag(next < 90 ? 0 : clamp(next))
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              const next = e.clientX - paneDragOrigin.current
+              setDrag(next < 100 ? 0 : clamp(next))
             }
           }}
           onPointerUp={() => {
@@ -535,46 +460,59 @@ export default function Workspace(props: Props) {
         {layout(
           <>
             <div className="ws-scroll">
-              {!!conflicts.length && group('冲突', conflicts)}
-              {group('未暂存', work)}
-              {group('已暂存', staged, true)}
-              {!status.changes.length && (
-                <div className="ws-note">
-                  <Check /> 工作区干净
+              {status.changes.length ? (
+                <>
+                  {!!conflicts.length && group('冲突', conflicts)}
+                  {group('未暂存', work)}
+                  {group('已暂存', staged, true)}
+                </>
+              ) : (
+                <div className="ws-empty">
+                  <CircleCheck aria-hidden="true" className="ok" />
+                  <strong>工作区干净</strong>
+                  <span>
+                    没有待提交的更改
+                    {status.stashes.length ? `，另有 ${status.stashes.length} 条储藏可在侧栏恢复` : ''}。
+                  </span>
                 </div>
               )}
             </div>
-            <CommitForm count={staged.length} conflict={!!conflicts.length} busy={busy} write={write} />
+            <CommitForm
+              id={id}
+              status={status}
+              count={staged.length}
+              conflict={!!conflicts.length}
+              busy={busy}
+              write={write}
+              committed={committed}
+            />
           </>,
           current && !history ? (
             <WorkspaceDiff
               id={id}
               status={status}
               path={current.path}
+              oldPath={selected.index ? current.oldPath : undefined}
               side={selected.index ? 'index' : 'work'}
             />
           ) : (
-            <>
-              <div className="ws-bar">文件差异</div>
-              <div className="ws-note">{status.changes.length ? '选择文件查看差异' : '暂无更改'}</div>
-            </>
+            <div className="ws-empty">
+              <FileDiff aria-hidden="true" />
+              <strong>{status.changes.length ? '选择文件查看差异' : '暂无更改'}</strong>
+              {!!status.changes.length && <span>单击查看差异，双击暂存或取消暂存。</span>}
+            </div>
           ),
         )}
       </div>
       {history && (
         <div className="ws-view">
-          <HistoryView {...{ id, status, layout, context, copy }} />
+          <HistoryView {...{ id, status, layout, context, copy, write, prompt }} />
         </div>
       )}
       {menu &&
         menu.status === status &&
         menu.busy === busy &&
         createPortal(<Menu popup={menu} close={close} />, document.body)}
-      {notice && (
-        <button role="status" className="ws-notice" onClick={() => notify('')}>
-          {notice} ×
-        </button>
-      )}
     </div>
   )
 }

@@ -31,7 +31,8 @@ writeFileSync(join(repo, 'index.ts'), 'export const ready = false\n')
 git('add', '.')
 git('commit', '-qm', '初始化工作区')
 writeFileSync(join(repo, 'index.ts'), 'export const ready = true\n')
-writeFileSync(join(repo, '说明.md'), '# 示例\n')
+const longPath = '工作区使用说明与常见问题排查指南.md'
+writeFileSync(join(repo, longPath), '# 示例\n')
 const exe = process.argv[2]
 let app, page
 const errors = []
@@ -50,6 +51,9 @@ async function launch() {
     if (m.type() === 'error') console.error(m.text())
   })
 }
+// Theme switches play a view transition that takes pointer input for a moment; wait it out.
+const settle = () =>
+  page.waitForFunction(() => !document.activeViewTransition && !document.getAnimations().length)
 const button = (name) => page.getByRole('button', { name, exact: true }).first()
 async function choose(dir) {
   await app.evaluate(({ dialog }, path) => {
@@ -58,20 +62,160 @@ async function choose(dir) {
 }
 try {
   await launch()
+  const win = await app.browserWindow(page)
+  assert.equal(await page.locator('.bar').evaluate((el) => getComputedStyle(el).webkitAppRegion), 'drag')
+  assert.equal(await button('最小化').evaluate((el) => getComputedStyle(el).webkitAppRegion), 'no-drag')
+  await button('最大化').press('Enter')
+  await button('还原窗口').waitFor()
+  assert.ok(await win.evaluate((w) => w.isMaximized()))
+  await button('还原窗口').click()
+  await button('最大化').waitFor()
+  assert.equal(await win.evaluate((w) => w.isMaximized()), false)
+  await win.evaluate((w) => w.maximize())
+  await button('还原窗口').waitFor()
+  await win.evaluate((w) => w.unmaximize())
+  await button('最大化').waitFor()
+  await button('最小化').click()
+  assert.ok(await win.evaluate((w) => w.isMinimized()))
+  await win.evaluate((w) => w.restore())
+  await page.locator('.welcome-cards button').first().waitFor()
+  await page.screenshot({ path: '.test-output/welcome.png' })
+  // Ctrl+/ opens the shortcut list; dialogs swallow other shortcuts.
+  await page.keyboard.press('Control+/')
+  await page.getByRole('dialog', { name: '快捷键' }).getByText('暂存全部未暂存文件').waitFor()
+  await page.keyboard.press('Escape')
   await choose(repo)
-  await button('打开已有仓库').click()
+  await page.keyboard.press('Control+O')
   await page.getByText('index.ts', { exact: true }).first().click()
   await page
     .getByText(/ready = true/)
     .first()
     .waitFor()
+  assert.equal(await page.locator('.ws-code').innerText().then((t) => t.includes('diff --git')), false)
+  await page.locator('.ws-hunk-head').first().waitFor()
+  assert.equal(await page.locator('.ws-diff .stat').innerText(), '+1−1')
+  // Reload keys are forwarded as refresh and must not reload the page.
+  await page.evaluate(() => (window.__alive = true))
+  await page.keyboard.press('Control+R')
+  await page.keyboard.press('F5')
+  assert.equal(await page.evaluate(() => window.__alive), true)
   assert.equal(await page.locator('.bar').evaluate((el) => getComputedStyle(el).userSelect), 'none')
-  assert.equal(await page.locator('textarea').evaluate((el) => getComputedStyle(el).userSelect), 'text')
-  await page.getByTitle('设置', { exact: true }).click()
-  await page.locator('select').first().selectOption('light')
+  assert.equal(
+    await page.getByLabel('提交摘要').evaluate((el) => getComputedStyle(el).userSelect),
+    'text',
+  )
+  // Ctrl+A never highlights the whole window: outside fields it selects nothing,
+  // in the focused diff it selects only the diff, in a field it stays native.
+  const selected = () => page.evaluate(() => String(window.getSelection()))
+  await page.locator('.statusbar').click({ position: { x: 300, y: 5 } })
+  await page.keyboard.press('Control+A')
+  assert.equal(await selected(), '')
+  await page.locator('.ws-code').focus()
+  await page.keyboard.press('Control+A')
+  const diffText = await selected()
+  assert.ok(diffText.includes('ready = true') && !diffText.includes('@@'), diffText)
+  await page.getByLabel('提交摘要').fill('abc')
+  await page.keyboard.press('Control+A')
+  assert.deepEqual(
+    await page.getByLabel('提交摘要').evaluate((el) => [el.selectionStart, el.selectionEnd]),
+    [0, 3],
+  )
+  await page.getByLabel('提交摘要').fill('')
+  await button('设置').click()
+  await button('跟随系统').click()
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme })
+    const bg = await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor)
+    assert.equal(bg, colorScheme === 'dark' ? 'rgb(17, 18, 22)' : 'rgb(238, 240, 244)')
+  }
+  await button('浅色').click()
   await page.locator('html[data-theme=light]').waitFor()
+  await settle()
   await page.keyboard.press('Escape')
   await page.screenshot({ path: '.test-output/light.png' })
+  // Grabbing a divider off-center must not add the surrounding gutters to the drag distance.
+  for (const name of ['调整侧栏', '列表宽度']) {
+    const handle = page.getByRole('separator', { name })
+    const start = await handle.boundingBox()
+    for (const delta of [24, 0]) {
+      const box = await handle.boundingBox()
+      const y = box.y + box.height / 2
+      await page.mouse.move(box.x + 2, y)
+      await page.mouse.down()
+      await page.mouse.move(start.x + 2 + delta, y)
+      await page.mouse.up()
+      await page.waitForFunction(
+        ({ element, x }) => element.getBoundingClientRect().x === x,
+        { element: await handle.elementHandle(), x: start.x + delta },
+      )
+    }
+  }
+  const originalSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize())
+  const resize = (size) =>
+    app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), size)
+  await button('设置').click()
+  const font = page.locator('.select-trigger')
+  const originalFont = await font.getAttribute('data-value')
+  // The size list opens above the dialog; Escape closes only the list.
+  // Hovering a size previews it live; Escape restores the saved size.
+  await font.click()
+  await page.getByRole('option', { name: '16px' }).hover()
+  await page.waitForFunction(() => document.documentElement.style.fontSize === '16px')
+  const highlighted = () =>
+    page.locator('[role=option], .popup button').evaluateAll(
+      (els) => els.filter((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)').length,
+    )
+  assert.equal(await highlighted(), 1)
+  await page.keyboard.press('Escape')
+  await page.getByRole('listbox', { name: '界面字号' }).waitFor({ state: 'hidden' })
+  await page.waitForFunction((size) => document.documentElement.style.fontSize === size, originalFont + 'px')
+  assert.ok(await page.getByRole('dialog', { name: '设置' }).isVisible())
+  assert.ok(await font.evaluate((el) => el === document.activeElement))
+  await font.press('ArrowDown')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.locator('html[style*="18px"]').waitFor()
+  await page.keyboard.press('Escape')
+  await resize([760, 510])
+  await page.waitForFunction(() => innerWidth <= 760)
+  const separator = page.getByRole('separator', { name: '列表宽度' })
+  await separator.press('Enter')
+  await button('展开列表').waitFor()
+  await separator.press('Enter')
+  await button('折叠列表').waitFor()
+  await page.keyboard.press('Tab')
+  assert.ok(await page.locator('.ws-code:focus-visible').isVisible())
+  for (const selector of ['.bar', '.ws-pane > .ws-bar', '.ws-diff > .ws-bar', '.ws-form']) {
+    assert.ok(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth), selector)
+  }
+  await page.screenshot({ path: '.test-output/compact.png' })
+  const code = page.locator('.ws-code:visible')
+  await code.evaluate((el) => el.scrollBy(60, 0))
+  assert.ok(await code.evaluate((el) => el.scrollLeft > 0))
+  await page.getByText(longPath, { exact: true }).click()
+  await page.locator('.ws-diff').getByText(longPath, { exact: true }).waitFor()
+  assert.ok(await page.locator('.ws-diff .ws-bar').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await resize(originalSize)
+  await page.getByTitle('切换侧栏').click()
+  await page.locator('.nav').waitFor({ state: 'hidden' })
+  await page.getByTitle('切换侧栏').click()
+  await page.locator('.nav').waitFor()
+  // Exercise the stacked container breakpoint below the desktop window minimum.
+  const minimum = await win.evaluate((w) => w.getMinimumSize())
+  await win.evaluate((w) => w.setMinimumSize(500, 500))
+  await resize([590, 720])
+  await page.waitForFunction(() => innerWidth <= 590)
+  assert.equal(await separator.isVisible(), false)
+  const pane = await page.locator('.ws-pane:visible').boundingBox()
+  const detail = await page.locator('.ws-detail:visible').boundingBox()
+  assert.ok(detail.y > pane.y + pane.height)
+  await resize(originalSize)
+  await win.evaluate((w, [width, height]) => w.setMinimumSize(width, height), minimum)
+  await button('设置').click()
+  await font.click()
+  await page.getByRole('option', { name: originalFont + 'px' }).click()
+  await page.locator(`html[style*="${originalFont}px"]`).waitFor()
+  await page.keyboard.press('Escape')
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 0 })
   })
@@ -84,18 +228,86 @@ try {
   await page.getByTitle('关闭错误').click()
   await button('全部暂存').first().click()
   await button('全部取消暂存').waitFor()
-  await page.locator('textarea').fill('启用工作区')
+  await button('全部取消暂存').click()
+  await button('全部暂存').click()
+  await button('全部取消暂存').waitFor()
+  const summary = page.getByLabel('提交摘要')
+  await summary.fill('启用工作区')
   await page.keyboard.press('Control+Enter')
   await page.getByText('工作区干净').waitFor()
   assert.equal(git('log', '-1', '--format=%s'), '启用工作区')
-  await button('历史').click()
+  // Undo from the toast keeps the changes staged.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1 })
+  })
+  await page.locator('.toast').getByRole('button', { name: '撤销' }).click()
+  await button('全部取消暂存').waitFor()
+  assert.equal(git('log', '-1', '--format=%s'), '初始化工作区')
+  await summary.fill('启用工作区')
+  await page.getByRole('button', { name: '提交', exact: true }).click()
+  await page.getByText('工作区干净').waitFor()
+  // Amend prefills the last message and replaces the commit.
+  await page.getByLabel('修改上次提交').check()
+  await page.waitForFunction(() => document.querySelector('[aria-label="提交摘要"]').value === '启用工作区')
+  await summary.fill('启用工作区并补充说明')
+  await page.getByRole('button', { name: '修改提交', exact: true }).click()
+  await page.locator('.toast').getByText(/已修改提交/).waitFor()
+  assert.equal(git('log', '-1', '--format=%s'), '启用工作区并补充说明')
+  assert.equal(git('rev-list', '--count', 'HEAD'), '2')
+  // Stash with the shortcut, then pop it from the sidebar.
+  writeFileSync(join(repo, 'index.ts'), 'export const ready = "stashed"\n')
+  await page.getByText('index.ts', { exact: true }).first().waitFor()
+  await page.keyboard.press('Control+Shift+S')
+  await page.getByLabel('说明').fill('半成品')
+  await button('储藏').click()
+  await page.getByText('工作区干净').waitFor()
+  await page.locator('.tree').getByText('半成品').click()
+  await page.getByRole('menuitem', { name: '弹出（恢复并删除）' }).click()
+  await page.getByText('index.ts', { exact: true }).first().waitFor()
+  assert.equal(git('stash', 'list'), '')
+  assert.match(git('diff'), /stashed/)
+  await button('丢弃全部已跟踪更改（1）').click()
+  await page.getByText('工作区干净').waitFor()
+  await page.keyboard.press('Control+2')
   await page.locator('.ws-commit').first().click()
-  await page.getByTitle('设置', { exact: true }).click()
-  await page.locator('select').first().selectOption('dark')
+  await page.locator('.ws-commit').first().click({ button: 'right' })
+  // Pointer and keyboard share one highlight in menus.
+  const lit = (el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'
+  await page.getByRole('menuitem').first().hover()
+  assert.ok(await page.getByRole('menuitem').first().evaluate(lit))
+  await page.keyboard.press('ArrowDown')
+  assert.ok(await page.getByRole('menuitem').nth(1).evaluate(lit))
+  assert.equal(
+    await page
+      .getByRole('menuitem')
+      .evaluateAll((els) => els.filter((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)').length),
+    1,
+  )
+  await page.getByRole('menuitem', { name: '在此创建标签…' }).click()
+  await page.getByLabel('标签名称').fill('v1.0')
+  await button('创建标签').click()
+  await page.locator('.ws-commit .chip[data-kind="tag"]').getByText('v1.0').waitFor()
+  assert.equal(git('tag', '-l'), 'v1.0')
+  await button('设置').click()
+  await button('深色').click()
   await page.locator('html[data-theme=dark]').waitFor()
+  await settle()
   await page.keyboard.press('Escape')
+  await page.locator('.ws-file').first().click()
+  await page.locator('.ws-code').waitFor()
   await page.screenshot({ path: '.test-output/history.png' })
+  await button('设置').click()
+  await button('浅色').click()
+  await settle()
+  await page.keyboard.press('Escape')
+  await page.screenshot({ path: '.test-output/history-light.png' })
+  await button('设置').click()
+  await button('深色').click()
+  await settle()
+  await page.keyboard.press('Escape')
+  const toggle = page.getByTitle('切换侧栏')
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await toggle.hover()
   assert.equal(
     await page
       .locator('.bar button')
@@ -104,23 +316,23 @@ try {
     '0s',
   )
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  assert.notEqual(
-    await page
-      .locator('.bar button')
-      .first()
-      .evaluate((el) => getComputedStyle(el).transitionDuration),
-    '0s',
-  )
+  await page.mouse.move(0, 0)
+  await toggle.evaluate((el) => {
+    el.dataset.played = 'false'
+    el.addEventListener('transitionend', () => { el.dataset.played = 'true' }, { once: true })
+  })
+  await toggle.hover()
+  await page.locator('.bar button[data-played="true"]').waitFor()
   await page.getByTitle('新建分支').click()
   await page.getByLabel('分支名称').fill('topic')
-  await button('确认').click()
+  await button('创建').click()
   await page.locator('.statusbar').getByText('topic', { exact: true }).waitFor()
   assert.equal(git('branch', '--show-current'), 'topic')
   await page.locator('.tree').getByText('main', { exact: true }).dblclick()
   await page.locator('.statusbar').getByText('main', { exact: true }).waitFor()
   assert.equal(git('branch', '--show-current'), 'main')
   await choose(second)
-  await page.getByTitle('添加或克隆').click()
+  await page.getByTitle('添加或克隆仓库').click()
   await page.getByRole('menuitem', { name: '打开已有仓库' }).click()
   await page.locator('.repo').getByText('tools').waitFor()
   await page.locator('.tree').getByText('demo 工作台').click()
@@ -128,13 +340,13 @@ try {
   await button('工作区').click()
   await page.getByText('工作区干净').waitFor()
   await page.getByRole('separator', { name: '调整侧栏' }).press('ArrowRight')
-  await page.locator('.nav[style*="240px"]').waitFor()
+  await page.locator('.nav[style*="250px"]').waitFor()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(840, 610))
   await page.screenshot({ path: '.test-output/narrow.png' })
-  await app.close()
+  await Promise.all([app.waitForEvent('close', { timeout: 9000 }), button('关闭窗口').click()])
   app = null
   await launch()
-  await page.locator('html[data-theme=dark] .nav[style*="240px"]').waitFor()
+  await page.locator('html[data-theme=dark] .nav[style*="250px"]').waitFor()
   await page.getByText('工作区干净').waitFor()
   assert.deepEqual(errors, [])
   console.log('Electron UI OK:', exe || 'development binary')

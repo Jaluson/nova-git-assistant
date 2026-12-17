@@ -68,7 +68,10 @@ test('unborn index, literal paths, both diff sides, discard, history and rename'
   const [entry] = await run({ ...history, query: '[X]' })
   expect(entry).toMatchObject({ subject: 'First [x]', parents: [], author: 'Tester' })
   expect(await run({ ...history, skip: 1 })).toEqual([])
-  expect(await run({ op: 'detail', hash: entry.hash })).toEqual({ message, files })
+  expect(await run({ op: 'detail', hash: entry.hash })).toEqual({
+    message,
+    files: [{ path, status: 'A', added: 1, removed: 0 }],
+  })
   expect(await run({ op: 'diff', side: 'commit', hash: entry.hash, path })).toContain('+first')
   cli(repo, 'mv', '--', path, 'new')
   expect((await status()).changes).toContainEqual({
@@ -112,7 +115,7 @@ test('branch operations, conflict protection, resolution and detached HEAD', asy
   await run({ op: 'delete', name: 'feature' })
   const [merge] = await run({ op: 'history', skip: 0, query: '' })
   expect(merge.parents).toHaveLength(2)
-  expect((await run({ op: 'detail', hash: merge.hash })).files).toEqual(['file'])
+  expect((await run({ op: 'detail', hash: merge.hash })).files.map((f) => f.path)).toEqual(['file'])
   cli(repo, 'switch', '-q', '--detach')
   expect(await status()).toMatchObject({ detached: true, branch: merge.hash.slice(0, 7) })
 }, 30000)
@@ -172,6 +175,91 @@ test('switch and merge leave ignored local files intact', async () => {
     expect(cli(repo, 'branch', '--show-current')).toBe('main')
   }
 }, 15000)
+
+test('detail reports renames, binary files and line stats', async () => {
+  writeFileSync(join(repo, 'a.txt'), 'one\ntwo\nthree\nfour\nfive\n')
+  writeFileSync(join(repo, 'bin'), Buffer.from([0, 1, 2, 0, 3]))
+  cli(repo, 'add', '.')
+  cli(repo, 'commit', '-qm', 'base')
+  cli(repo, 'mv', 'a.txt', 'b.txt')
+  writeFileSync(join(repo, 'b.txt'), 'one\ntwo\nthree\nfour\nsix\n')
+  writeFileSync(join(repo, 'bin'), Buffer.from([0, 9, 9, 0]))
+  cli(repo, 'add', '-A')
+  cli(repo, 'commit', '-qm', 'move')
+  const head = cli(repo, 'rev-parse', 'HEAD')
+  const { files } = await run({ op: 'detail', hash: head })
+  expect(files).toContainEqual({ path: 'b.txt', oldPath: 'a.txt', status: 'R', added: 1, removed: 1 })
+  expect(files).toContainEqual({ path: 'bin', status: 'M', added: -1, removed: -1 })
+})
+
+test('amend, undo unpushed commit and guards', async () => {
+  await expect(run({ op: 'commit', message: 'x', amend: true })).rejects.toThrow(/可修改/)
+  await commit('one')
+  const first = (await status()).head!
+  await expect(run({ op: 'undoCommit', hash: first })).rejects.toThrow(/首个/)
+  await run({ op: 'commit', message: 'one, reworded', amend: true })
+  expect(cli(repo, 'log', '-1', '--format=%s')).toBe('one, reworded')
+  expect(cli(repo, 'rev-list', '--count', 'HEAD')).toBe('1')
+  await commit('two')
+  const second = (await status()).head!
+  await expect(run({ op: 'undoCommit', hash: first })).rejects.toThrow(/已变化/)
+  await run({ op: 'undoCommit', hash: second })
+  expect(cli(repo, 'log', '-1', '--format=%s')).toBe('one, reworded')
+  expect((await status()).changes).toContainEqual({ path: 'file', x: 'M', y: '.', conflict: false })
+  await run({ op: 'commit', message: 'two again' })
+  const url = join(base, 'remote.git')
+  cli(base, 'init', '--bare', url)
+  await run({ op: 'addRemote', name: 'origin', url })
+  await run({ op: 'push', remote: 'origin' })
+  await expect(run({ op: 'undoCommit', hash: (await status()).head! })).rejects.toThrow(/已推送/)
+}, 30000)
+
+test('stash push, apply, pop and drop with stale protection', async () => {
+  await commit('base')
+  await expect(run({ op: 'stashPush', untracked: false })).rejects.toThrow(/没有/)
+  writeFileSync(join(repo, 'new.txt'), 'untracked')
+  await expect(run({ op: 'stashPush', untracked: false })).rejects.toThrow(/没有/)
+  writeFileSync(join(repo, 'file'), 'changed')
+  await run({ op: 'stashPush', untracked: true, message: '  half done  ' })
+  let s = await status()
+  expect(s.changes).toEqual([])
+  expect(s.stashes).toHaveLength(1)
+  expect(s.stashes[0]).toMatchObject({ index: 0, message: expect.stringContaining('half done') })
+  const [entry] = s.stashes
+  await run({ op: 'stashApply', index: 0, hash: entry.hash })
+  expect(readFileSync(join(repo, 'file'), 'utf8')).toBe('changed')
+  expect((await status()).stashes).toHaveLength(1)
+  cli(repo, 'stash', '-u')
+  s = await status()
+  expect(s.stashes).toHaveLength(2)
+  await expect(run({ op: 'stashDrop', index: 0, hash: entry.hash })).rejects.toThrow(/已变化/)
+  await run({ op: 'stashDrop', index: 1, hash: entry.hash })
+  await run({ op: 'stashPop', index: 0, hash: s.stashes[0].hash })
+  s = await status()
+  expect(s.stashes).toEqual([])
+  expect(readFileSync(join(repo, 'new.txt'), 'utf8')).toBe('untracked')
+}, 30000)
+
+test('create, list, push and delete tags', async () => {
+  await commit('one')
+  const head = (await status()).head!
+  await run({ op: 'tagCreate', name: 'v1', hash: head })
+  await run({ op: 'tagCreate', name: 'v1.1', hash: head, message: 'release notes' })
+  await expect(run({ op: 'tagCreate', name: 'v1', hash: head })).rejects.toThrow(/已存在/)
+  await expect(run({ op: 'tagCreate', name: '-f', hash: head })).rejects.toThrow()
+  const tags = (await status()).tags
+  expect(tags).toContainEqual({ name: 'v1', hash: head })
+  expect(tags).toContainEqual({ name: 'v1.1', hash: head })
+  expect(cli(repo, 'cat-file', '-t', 'v1.1')).toBe('tag')
+  const url = join(base, 'remote.git')
+  cli(base, 'init', '--bare', url)
+  await run({ op: 'addRemote', name: 'origin', url })
+  await run({ op: 'pushTag', remote: 'origin', name: 'v1.1' })
+  expect(cli(url, 'tag', '-l')).toBe('v1.1')
+  await run({ op: 'tagDelete', name: 'v1' })
+  await expect(run({ op: 'tagDelete', name: 'v1' })).rejects.toThrow(/不存在/)
+  expect((await status()).tags.map((t) => t.name)).toEqual(['v1.1'])
+}, 30000)
 
 test('rejects unsafe options, paths and helpers, protects untracked files and cancels', async () => {
   await expect(run({ op: 'switch', name: '--discard-changes' })).rejects.toThrow()
