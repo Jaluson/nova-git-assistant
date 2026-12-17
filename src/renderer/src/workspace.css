@@ -488,22 +488,44 @@
   gap: 6px;
   height: 26px;
   padding: 0 8px 0 4px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(6px);
   color: var(--faint);
   font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
+/* A hairline after the label separates day groups without boxing them in. */
+.ws-day::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  margin-left: 4px;
+  background: linear-gradient(to right, var(--line), transparent);
+}
 .ws-day svg.ws-graph {
   height: 26px;
 }
 .ws-root .ws-commit {
+  --lc: var(--accent);
   position: relative;
   display: flex;
   height: var(--commit-h);
   padding: 0 8px 0 4px;
   width: 100%;
   gap: 6px;
+  border-radius: var(--row-radius);
+  /* Rows scrolled far out of view skip layout and paint; long histories stay smooth. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: var(--commit-h);
+}
+/* Hover and selection take the tint of the row's own lane, so the row reads as part of its branch. */
+.ws-root .ws-commit:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--lc) 7%, var(--hover));
+}
+.ws-root .ws-commit[data-current='true'] {
+  background-color: color-mix(in srgb, var(--lc) 12%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lc) 22%, transparent);
 }
 .ws-root .ws-commit[data-current='true']::before {
   content: '';
@@ -513,8 +535,10 @@
   bottom: 7px;
   width: 3px;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--lc);
+  animation: bar-in var(--dur-base) var(--ease);
 }
+
 .ws-commit[data-merge] .ws-commit-title > .ws-clip {
   color: var(--muted);
 }
@@ -533,11 +557,6 @@
 }
 .ws-commit-title > .ws-clip {
   flex: 0 1 auto;
-}
-.ws-commit-title .chip {
-  flex: 0 1 auto;
-  min-width: 28px;
-  max-width: 38%;
 }
 .chip-head {
   flex: none;
@@ -558,6 +577,32 @@
 }
 .ws-commit-meta code {
   font-size: 0.95em;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+/* Branch and tag badges sit on the meta line, so the subject keeps the whole first line. */
+.ws-commit-refs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 62%;
+}
+.ws-commit-refs .chip {
+  flex: 0 1 auto;
+  min-width: 34px;
+  height: 16px;
+  padding: 0 5px;
+  font-size: var(--fs-2xs);
+  vertical-align: 0;
+}
+.ws-commit-refs .chip[data-kind='local'] {
+  --chip: var(--lc);
+}
+.ws-commit-refs .chip[data-kind='head'] {
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--st-add) 35%, transparent);
 }
 .ws-commit-time {
   flex: none;
@@ -596,6 +641,26 @@ svg.ws-graph {
 }
 .ws-commit svg.ws-graph {
   height: var(--commit-h);
+}
+.ws-graph .ws-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.ws-commit:hover .ws-graph .ws-node {
+  transform: scale(1.3);
+}
+.ws-graph .ws-halo {
+  opacity: 0.2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: halo-in var(--dur-slow) var(--ease);
+}
+@keyframes halo-in {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
 }
 .ws-root .ws-more {
   width: calc(100% - 16px);
@@ -1713,4 +1778,44 @@ button[data-done] {
   .ws-preview-modes button[aria-pressed='true'] {
     outline: 2px solid Highlight;
   }
+}
+
+/* ------------------------------------------------------ motion polish --- */
+/* Short, purposeful entrances. All of them are switched off by the reduced-motion rule in tokens.css. */
+@keyframes bar-in {
+  from {
+    transform: scaleY(0.3);
+    opacity: 0;
+  }
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* The selection marker grows in where it lands. */
+.ws-root .ws-change[data-current='true']::before,
+.ws-root .ws-file[data-current='true']::before {
+  animation: bar-in var(--dur-base) var(--ease);
+}
+/* A file that moves between 未暂存 and 已暂存 slides into its new group, so the move is visible. */
+.ws-change {
+  animation: row-in var(--dur-base) var(--ease);
+}
+/* Switching between 工作区 and 历史, or picking another commit, fades the new content in. */
+.ws-body > *,
+.ws-info {
+  animation: rise-in var(--dur-slow) var(--ease);
+}
+.ws-root .ws-commit {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }

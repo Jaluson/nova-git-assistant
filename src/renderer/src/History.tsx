@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
@@ -155,7 +155,7 @@ function HistoryRows({
   const remotes = status.remotes.map((r) => r.name)
   const outgoing = useMemo(() => new Set(status.outgoing), [status.outgoing])
   const incoming = useMemo(() => new Set(status.incoming), [status.incoming])
-  const x = (l: number) => 12 + l * 14
+  const x = (l: number) => 14 + l * 16
   const width = x(graph.width) + 2
   // The lane under the pointer is highlighted by a data attribute (no re-render per pointer move).
   const hover = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -205,6 +205,8 @@ function HistoryRows({
               data-current={selected === c.hash}
               data-lc={row.lane % 6}
               data-merge={merge || undefined}
+              data-head={head || undefined}
+              style={{ '--lc': lane(row.lane) } as CSSProperties}
               title={`${c.subject}\n${c.author} · ${fullTime(c.date)}\n${c.hash}\n父提交 ${parents}`}
               onClick={() => choose(c.hash)}
               onContextMenu={(e) => shared.context(e, commitActions(shared, c))}
@@ -224,7 +226,9 @@ function HistoryRows({
                   />
                 ))}
                 {row.external && <path d={`M${cx} ${mid}v${mid - 4}`} strokeDasharray="3 3" stroke={lane(row.lane)} />}
-                {head && <circle cx={cx} cy={mid} r={9} fill={lane(row.lane)} opacity={0.18} stroke="none" />}
+                {(head || selected === c.hash) && (
+                  <circle className="ws-halo" cx={cx} cy={mid} r={9.5} fill={lane(row.lane)} stroke="none" />
+                )}
                 {merge ? (
                   <rect
                     x={cx - 4.5}
@@ -239,6 +243,7 @@ function HistoryRows({
                   />
                 ) : (
                   <circle
+                    className="ws-node"
                     cx={cx}
                     cy={mid}
                     r={head ? 5.5 : 4.5}
@@ -254,7 +259,6 @@ function HistoryRows({
                   <span className="ws-clip">
                     {c.subject ? <Matched text={c.subject} needle={needle} /> : '（无标题）'}
                   </span>
-                  <RefChips refs={parseRefs(c.refs, remotes)} limit={2} />
                   {sync && (
                     <span
                       className="ws-sync-mark"
@@ -266,6 +270,11 @@ function HistoryRows({
                   )}
                 </span>
                 <small className="ws-commit-meta">
+                  {c.refs && (
+                    <span className="ws-commit-refs">
+                      <RefChips refs={parseRefs(c.refs, remotes)} limit={2} />
+                    </span>
+                  )}
                   <span className="ws-clip">
                     <code>{short(c.hash)}</code> · {c.author}
                   </span>

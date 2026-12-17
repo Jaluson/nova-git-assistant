@@ -192,7 +192,8 @@ button {
   transition:
     background-color 120ms var(--ease),
     color 120ms var(--ease),
-    box-shadow 120ms var(--ease);
+    box-shadow 120ms var(--ease),
+    transform 120ms var(--ease);
 }
 button:hover:not(:disabled) {
   background-color: var(--hover);
@@ -203,8 +204,13 @@ button:active:not(:disabled) {
 button:disabled {
   opacity: 0.42;
 }
+/* Pressed feedback for compact controls. List rows are buttons too, so they are left out. */
+:is(.bar button, .ws-tool, .ws-bar button, button.primary, button.secondary):active:not(:disabled) {
+  transform: scale(0.96);
+}
 button.primary {
-  background: var(--accent);
+  background: var(--accent)
+    linear-gradient(to bottom, color-mix(in srgb, #fff 14%, transparent), transparent 60%);
   color: var(--accent-fg);
   min-height: 32px;
   font-weight: 600;
@@ -212,7 +218,8 @@ button.primary {
   box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 button.primary:not(:disabled):hover {
-  background: var(--accent-strong);
+  background-color: var(--accent-strong);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 button.primary:focus-visible {
   outline-offset: 2px;
