@@ -751,7 +751,8 @@ function App() {
               replay={() => {
                 writeStored('onboarding', true)
                 show('')
-                notify({ message: '新手引导会在工作区重新显示，请切换仓库或刷新后查看' })
+                if (status) switchView('changes')
+                else notify({ message: '打开仓库后可在工作区查看新手引导' })
                 dispatchEvent(new Event('nova:onboarding'))
               }}
             />

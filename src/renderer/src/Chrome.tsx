@@ -142,17 +142,17 @@ export function StatusBar({
   openLogs: () => void
 }) {
   const count = status?.changes.length ?? 0
+  const branch = status ? `${status.detached ? '分离 HEAD · ' : ''}${status.branch || '未提交'}` : '未打开仓库'
   return (
     <footer className="statusbar">
-      <span className="branch">
+      <span className="branch" title={branch}>
         <GitBranch />
-        {status ? `${status.detached ? '分离 HEAD · ' : ''}${status.branch || '未提交'}` : '未打开仓库'}
+        <span className="ref-name">{branch}</span>
       </span>
       {status && (
-        <span title={status.upstream ? `上游 ${status.upstream}` : '当前分支没有上游'}>
-          {status.upstream
-            ? `${status.upstream} · ${status.ahead || status.behind ? `↑${status.ahead} ↓${status.behind}` : '已同步'}`
-            : '无上游'}
+        <span className="upstream" title={status.upstream ? `上游 ${status.upstream}` : '当前分支没有上游'}>
+          <span className="ref-name">{status.upstream || '无上游'}</span>
+          {status.upstream && (status.ahead || status.behind ? `↑${status.ahead} ↓${status.behind}` : '已同步')}
         </span>
       )}
       <div className="spacer" />
@@ -173,7 +173,7 @@ export function StatusBar({
         {status ? (count ? `${count} 个文件有改动` : '工作区干净') : ''}
       </span>
       {status && !!status.remotes.length && (
-        <span title="最近一次 Fetch 或 Pull 的时间">
+        <span className="last-fetch" title="最近一次 Fetch 或 Pull 的时间">
           {fetched[id] ? (
             <>
               上次获取 <Ago date={new Date(fetched[id]).toISOString()} />

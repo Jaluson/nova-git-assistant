@@ -869,7 +869,16 @@ export default function Workspace(props: Props) {
             <div className="ws-empty">
               <FileDiff aria-hidden="true" />
               <strong>{status.changes.length ? '选择文件查看差异' : '暂无更改'}</strong>
-              {!!status.changes.length && <span>单击查看差异，双击暂存或取消暂存。</span>}
+              {!!status.changes.length && (
+                <>
+                  <span>单击查看差异，双击暂存或取消暂存。</span>
+                  <span className="ws-file-keys">
+                    <kbd>{keyLabel('prevFile')}</kbd>
+                    <kbd>{keyLabel('nextFile')}</kbd>
+                    切换文件
+                  </span>
+                </>
+              )}
             </div>
           ),
         )}

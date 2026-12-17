@@ -109,6 +109,24 @@ export function splitMiddle(name: string): [string, string] {
   return [name.slice(0, name.length - tail.length), tail]
 }
 
+/** Match complete remote prefixes before shortening labels. Remotes can themselves contain '/'. */
+export function groupRemoteBranches<T extends { name: string }>(remotes: string[], branches: T[]) {
+  const names = [...remotes].sort((a, b) => b.length - a.length)
+  const byRemote = new Map<string, T[]>()
+  const unmatched: T[] = []
+  for (const branch of branches) {
+    const remote = names.find((name) => branch.name.startsWith(name + '/'))
+    if (!remote) {
+      unmatched.push(branch)
+      continue
+    }
+    const group = byRemote.get(remote)
+    if (group) group.push(branch)
+    else byRemote.set(remote, [branch])
+  }
+  return { byRemote, unmatched }
+}
+
 /**
  * Groups branch names into folders by their first path segment when two or more share it
  * ("feat/a", "feat/b" → feat/). Single names stay at the top level, in their original order.

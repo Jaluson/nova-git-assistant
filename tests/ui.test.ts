@@ -3,7 +3,7 @@ import { inlineCode, isPersonTrailer, parseMessage } from '../src/renderer/src/c
 import { highlight, langOf } from '../src/renderer/src/highlight'
 import { changedRanges, pairLines, whitespaceOnly } from '../src/renderer/src/wordDiff'
 import { parseDiff, splitRows } from '../src/renderer/src/diffParse'
-import { branchFolders, dayGroup, splitMatches, splitMiddle } from '../src/renderer/src/format'
+import { branchFolders, dayGroup, groupRemoteBranches, splitMatches, splitMiddle } from '../src/renderer/src/format'
 
 it('splits a commit body into lists, paragraphs and trailers', () => {
   const body = [
@@ -100,6 +100,18 @@ it('pairs deletions with additions and lays hunks out side by side', () => {
     { left: 4, right: 4 },
     { left: 5 },
   ])
+})
+
+it('keeps duplicate names, nested remote prefixes and unmatched refs distinct before folding folders', () => {
+  const refs = ['origin/main', 'team/main', 'team/ui/main', 'origin/feat/a', 'origin/feat/b', 'original/main']
+    .map((name) => ({ name }))
+  const { byRemote, unmatched } = groupRemoteBranches(['origin', 'team', 'team/ui'], refs)
+  expect(byRemote.get('origin')).toEqual([refs[0], refs[3], refs[4]])
+  expect(byRemote.get('team')).toEqual([refs[1]])
+  expect(byRemote.get('team/ui')).toEqual([refs[2]])
+  expect(unmatched).toEqual([{ name: 'original/main' }])
+  const origin = byRemote.get('origin')!.map((ref) => ({ name: ref.name.slice('origin/'.length), ref }))
+  expect(branchFolders(origin)[1].items.map(({ ref }) => ref.name)).toEqual(['origin/feat/a', 'origin/feat/b'])
 })
 
 it('groups days, splits names for middle truncation, folders and matches', () => {

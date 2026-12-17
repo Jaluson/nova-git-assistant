@@ -29,7 +29,8 @@
 }
 .ws-pane {
   flex: none;
-  max-width: max(240px, 100% - clamp(240px, 56%, 440px) - var(--pane-gap));
+  container: list-pane / inline-size;
+  max-width: max(240px, 100% - clamp(240px, 56%, 440px) - 1px);
 }
 .ws-root button:where(:not(.primary, .secondary)) {
   padding: 0 6px;
@@ -54,20 +55,32 @@
 /* ---------------------------------------------------------- pane bar --- */
 .ws-bar {
   padding: 0 8px;
-  height: 44px;
+  min-height: var(--pane-bar-h);
   flex: none;
   border-bottom: 1px solid var(--line);
 }
 .ws-tabs .segmented.sliding {
-  padding: 2px;
+  align-self: stretch;
+  padding: 0;
+  gap: 4px;
+  background: transparent;
+  box-shadow: none;
 }
 .ws-tabs .segmented-thumb {
-  top: 2px;
-  bottom: 2px;
+  top: auto;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 0;
+  background: var(--accent);
+  box-shadow: none;
 }
 .ws-tabs .segmented.sliding button {
-  min-height: 28px;
-  padding-inline: 10px;
+  padding-inline: 8px;
+  gap: 5px;
+}
+.ws-tabs .segmented svg {
+  width: 14px;
+  height: 14px;
 }
 .ws-tabs .segmented .badge {
   height: 16px;
@@ -99,7 +112,11 @@
   flex: 1;
 }
 .ws-group {
-  margin: 6px;
+  margin: 4px 6px;
+}
+.ws-group + .ws-group {
+  padding-top: 3px;
+  border-top: 1px solid var(--line);
 }
 .ws-row {
   position: relative;
@@ -158,12 +175,12 @@
 }
 .ws-groupbar {
   color: var(--muted);
-  font-size: var(--fs-sm);
+  font-size: max(12px, var(--fs-sm));
+  padding: 0;
 }
 .ws-groupbar .ws-main {
   font-weight: 600;
   gap: 4px;
-  letter-spacing: 0.02em;
 }
 .ws-groupbar .ws-main svg {
   width: 14px;
@@ -219,11 +236,11 @@
   min-height: 140px;
 }
 .ws-empty > svg {
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   stroke-width: 1.4;
-  color: var(--faint);
-  margin-bottom: 6px;
+  color: var(--muted);
+  margin-bottom: 4px;
 }
 .ws-empty > svg.ok {
   color: var(--st-add);
@@ -235,6 +252,13 @@
 .ws-empty span {
   max-width: 300px;
   line-height: 1.5;
+}
+.ws-file-keys {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: var(--fs-code);
 }
 .ws-note {
   display: flex;
@@ -266,31 +290,47 @@
 
 /* --------------------------------------------------------- commit form --- */
 .ws-form {
+  --radius: 5px;
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
   background: var(--panel);
-  padding: 10px;
+  padding: 8px;
   border-top: 1px solid var(--line);
   max-height: 55%;
   overflow: auto;
 }
 .ws-summary-field {
-  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.ws-summary-field:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .ws-summary-field input {
-  width: 100%;
-  height: 34px;
-  padding-right: 40px;
+  flex: 1;
+  padding: 5px 8px;
   font-weight: 500;
+  border: none;
+  background: transparent;
+}
+.ws-summary-field input:focus {
+  box-shadow: none;
+}
+.ws-summary-field .ws-tool {
+  min-height: 24px;
+  color: var(--muted);
 }
 .ws-count {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  font: 600 var(--fs-xs) var(--mono);
-  color: var(--faint);
-  pointer-events: none;
+  margin-inline: 2px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 .ws-count[data-level='warn'] {
   color: var(--st-mod);
@@ -304,16 +344,21 @@
   /* Grows with its content instead of showing the native resize grip. */
   resize: none;
   field-sizing: content;
-  min-height: 44px;
+  min-height: 38px;
   max-height: 160px;
-  padding: 7px 10px;
+  padding: 5px 8px;
 }
 .ws-form-foot {
-  gap: 10px;
+  gap: 6px;
   padding: 0;
+  flex-wrap: wrap;
+  font-size: var(--fs-code);
+}
+.ws-form-foot .ws-split {
+  margin-left: auto;
 }
 .ws-form-foot .primary {
-  margin-left: auto;
+  min-height: 28px;
 }
 .ws-form-foot small {
   flex: 1;
@@ -1323,16 +1368,25 @@ svg.ws-graph {
 .ws-pane:has(:focus-visible),
 .ws-detail:has(:focus-visible),
 .nav:has(:focus-visible) {
-  box-shadow:
-    var(--pane-shadow),
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: -1px;
 }
 
 /* --------------------------------------------------------- responsive --- */
-@container workspace (width < 650px) {
-  .ws-tabs .segmented.sliding button {
-    padding-inline: 6px;
+@container list-pane (width < 320px) {
+  .ws-form-foot small {
+    display: none;
   }
+}
+@container list-pane (width < 280px) {
+  .ws-tabs .segmented.sliding button {
+    padding-inline: 4px;
+  }
+  .ws-tabs .segmented svg {
+    display: none;
+  }
+}
+@container workspace (width < 650px) {
   .ws-line .ln {
     width: 4.5ch;
     font-size: 0.9em;
@@ -1340,12 +1394,6 @@ svg.ws-graph {
   }
   .ws-line .ln + .ln {
     left: 4.5ch;
-  }
-  .ws-form {
-    padding: 8px;
-  }
-  .ws-form-foot small {
-    display: none;
   }
   .ws-diff-tools,
   .ws-diff .ws-bar .chip {
@@ -1363,7 +1411,8 @@ svg.ws-graph {
 @container workspace (width < 460px) {
   .ws-view {
     flex-direction: column;
-    gap: var(--pane-gap);
+    gap: 1px;
+    background: var(--line);
   }
   .ws-pane {
     width: 100% !important;
@@ -1371,12 +1420,9 @@ svg.ws-graph {
     height: 50%;
   }
   .ws-pane:has(.ws-body[hidden]) {
-    height: 44px;
+    height: var(--pane-bar-h);
   }
   .ws-resizer {
-    display: none;
-  }
-  .ws-form textarea {
     display: none;
   }
 }
@@ -1567,20 +1613,18 @@ svg.ws-graph {
 .ws-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
 }
 .ws-chips button {
-  min-height: 22px;
-  padding: 0 8px;
-  border-radius: 11px;
-  font-size: var(--fs-xs);
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: var(--row-radius);
+  font-size: var(--fs-sm);
   color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .ws-chips button[aria-pressed='true'] {
   color: var(--accent-fg);
   background: var(--accent);
-  box-shadow: none;
 }
 .ws-split {
   display: inline-flex;

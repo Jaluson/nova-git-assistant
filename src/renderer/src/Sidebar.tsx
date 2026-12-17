@@ -15,7 +15,7 @@ import {
   Tag,
 } from 'lucide-react'
 import { Group, MiddleText, menuAt, type Options, type Form, type Popup } from './components'
-import { branchFolders, fullTime } from './format'
+import { branchFolders, fullTime, groupRemoteBranches } from './format'
 import { Ago } from './Ago'
 import { StashView, type Stash } from './StashView'
 import { nameError } from '../../shared/names'
@@ -73,9 +73,13 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     .filter((r) => r.path.toLowerCase().includes(needle))
     .sort((a, b) => Number(b.star) - Number(a.star))
   const remotes = status?.remotes ?? []
-  function branches(remote: boolean) {
-    const list = status?.branches.filter((b) => b.remote === remote) ?? []
-    const row = ({ name, upstream, ahead, behind, date, merged }: (typeof list)[number], nested: boolean) => {
+  const local = status?.branches.filter((b) => !b.remote) ?? []
+  const { byRemote, unmatched } = groupRemoteBranches(
+    remotes.map((r) => r.name),
+    status?.branches.filter((b) => b.remote) ?? [],
+  )
+  function branches(list: Status['branches'], prefix = '') {
+    const row = ({ name, remote, upstream, ahead, behind, date, merged }: (typeof list)[number], nested: boolean) => {
         if (!status) return null
         const active = !remote && !status.detached && status.branch === name
         const key = (remote ? 'r' : 'l') + name
@@ -118,17 +122,18 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           ])
           if (!active) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
         }
-        const label = remote ? name.slice(name.indexOf('/') + 1) : name
+        const label = name.slice(prefix.length)
         const shown = nested ? label.slice(label.indexOf('/') + 1) : label
         return (
           <div
             key={key}
-            className={'tree ' + (picked === key ? 'chosen' : '') + (nested ? ' in-folder' : '')}
+            className={'tree ' + (picked === key ? 'picked' : '') + (nested ? ' in-folder' : '')}
             data-merged={(!remote && !active && merged) || undefined}
             onContextMenu={(e) => popup(menuAt(e, items))}
           >
             <button
               className={active ? 'active' : ''}
+              aria-current={active || undefined}
               title={
                 name +
                 (date ? `\n最近提交 ${fullTime(date)}` : '') +
@@ -164,9 +169,9 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           </div>
         )
     }
-    // Branches sharing a prefix such as feat/ fold into a folder; remote names skip the remote part.
-    const strip = (n: string) => (remote ? n.slice(n.indexOf('/') + 1) : n)
-    const groups = branchFolders(list.map((b) => ({ ...b, name: strip(b.name), full: b.name })))
+    // Only group display names. Actions must always receive the original ref.
+    if (list[0]?.remote && !prefix) return list.map((b) => row(b, false))
+    const groups = branchFolders(list.map((branch) => ({ name: branch.name.slice(prefix.length), branch })))
     return groups.map(({ folder, items }): ReactNode =>
       folder ? (
         <details key={'f' + folder} className="folder" open>
@@ -176,10 +181,10 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
             <span>{folder}</span>
             <small>{items.length}</small>
           </summary>
-          {items.map((b) => row({ ...b, name: b.full }, true))}
+          {items.map(({ branch }) => row(branch, true))}
         </details>
       ) : (
-        items.map((b) => row({ ...b, name: b.full }, false))
+        items.map(({ branch }) => row(branch, false))
       ),
     )
   }
@@ -195,9 +200,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
       <Plus />
     </button>
   )
-  const local = status?.branches.filter((b) => !b.remote).length ?? 0
-  const mergedNames =
-    status?.branches.filter((b) => !b.remote && b.merged && !(!status.detached && b.name === status.branch)).map((b) => b.name) ?? []
+  const mergedNames = local.filter((b) => b.merged && (status?.detached || b.name !== status?.branch)).map((b) => b.name)
   return (
     <aside className="sidebar" aria-label="仓库导航">
       <div className="search">
@@ -207,7 +210,10 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           aria-label="搜索仓库"
           placeholder="搜索仓库"
           value={query}
-          onChange={(e) => search(e.target.value)}
+          onChange={(e) => {
+            search(e.target.value)
+            e.currentTarget.closest('aside')?.scrollTo({ top: 0 })
+          }}
         />
       </div>
       <Group
@@ -254,7 +260,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         <>
           <Group
             name="本地分支"
-            count={local}
+            count={local.length}
             extra={
               <>
                 {!!mergedNames.length && (
@@ -279,14 +285,14 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                   branchPrompt(
                     prompt,
                     write,
-                    status.branches.filter((b) => !b.remote).map((b) => b.name),
+                    local.map((b) => b.name),
                   ),
                 )}
               </>
             }
           >
-            {branches(false)}
-            {!local && <div className="hint">首次提交后显示分支</div>}
+            {branches(local)}
+            {!local.length && <div className="hint">首次提交后显示分支</div>}
           </Group>
           <Group
             name="远程"
@@ -310,7 +316,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 ],
                 ['移除远程…', () => write({ op: 'removeRemote', name }), 'danger'],
               ]
-              const tracked = status.branches.filter((b) => b.remote && b.name.startsWith(name + '/'))
+              const tracked = byRemote.get(name) ?? []
               return (
                 <div key={name} className="remote-block">
                   <div className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
@@ -323,9 +329,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                       <Ellipsis />
                     </button>
                   </div>
+                  {!!tracked.length && <div className="nested">{branches(tracked, name + '/')}</div>}
                 </div>
               )
             })}
+            {branches(unmatched)}
             {!remotes.length && (
               <div className="hint hint-action">
                 <span>尚未配置远程，无法 Fetch、Pull 或 Push。</span>
@@ -335,7 +343,6 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 </button>
               </div>
             )}
-            <div className="nested">{branches(true)}</div>
           </Group>
           <Group name="标签" count={status.tags.length}>
             {status.tags.map(({ name, hash }) => {
@@ -362,7 +369,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 </div>
               )
             })}
-            {!status.tags.length && <div className="hint">在历史中右键提交可创建标签</div>}
+            {!status.tags.length && <div className="hint">右键历史提交创建标签</div>}
           </Group>
           <Group name="储藏" count={status.stashes.length}>
             {status.stashes.map(({ index, hash, message, date }) => {
@@ -395,7 +402,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
             })}
             {!status.stashes.length && (
               <div className="hint">
-                暂无储藏。临时搁置当前更改可按 <kbd>{keyLabel('stash')}</kbd>
+                储藏更改 <kbd>{keyLabel('stash')}</kbd>
               </div>
             )}
           </Group>

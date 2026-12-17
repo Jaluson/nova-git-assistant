@@ -26,8 +26,7 @@
   --row-radius: 6px;
   --radius: 8px;
   --overlay-radius: 12px;
-  --pane-radius: 12px;
-  --pane-gap: 8px;
+  --pane-bar-h: max(36px, 1.5rem + 10px);
   --gap: 8px;
   --row-h: 30px;
   --commit-h: 44px;
@@ -76,7 +75,6 @@
 
   --shadow-1: 0 0 0 1px light-dark(#10183008, #ffffff0d), 0 1px 2px light-dark(#1018300d, #0006);
   --shadow-pop: 0 0 0 1px light-dark(#1018300f, #ffffff14), 0 12px 32px light-dark(#10183024, #000a);
-  --pane-shadow: var(--shadow-1);
   --ease: cubic-bezier(0.2, 0, 0, 1);
   /* Mirrors MOTION in motion.ts. */
   --dur-fast: 120ms;
@@ -504,11 +502,13 @@ kbd {
   align-items: center;
 }
 .bar {
-  height: 46px;
+  --radius: 5px;
+  height: 40px;
   flex: none;
-  padding-left: 10px;
+  padding-left: 8px;
   gap: 2px;
-  background: var(--desk);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
   -webkit-app-region: drag;
 }
 .logo {
@@ -536,15 +536,18 @@ kbd {
   stroke: none;
 }
 .bar > .logo {
-  margin: 0 8px 0 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  margin-right: 4px;
 }
 .bar .spacer {
   min-width: 48px;
 }
 .bar button {
   -webkit-app-region: no-drag;
-  min-height: 30px;
-  padding-inline: 8px;
+  min-height: 28px;
+  padding-inline: 7px;
   color: var(--muted);
 }
 .bar button:hover:not(:disabled) {
@@ -559,12 +562,12 @@ kbd {
   flex: 0 1 auto;
   min-width: 150px;
   max-width: min(480px, 36vw);
-  height: 32px;
+  height: 29px;
   justify-content: flex-start;
   gap: 8px;
   color: var(--fg);
   background: var(--surface);
-  box-shadow: var(--shadow-1);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .repo strong {
   flex: 0 1 auto;
@@ -575,6 +578,12 @@ kbd {
   flex: 0 10 auto;
   min-width: 56px;
   max-width: 60%;
+  padding: 0 2px;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  background: transparent;
+  box-shadow: none;
 }
 .repo .chip span {
   overflow: hidden;
@@ -631,74 +640,88 @@ kbd {
 
 /* -------------------------------------------------------- app shell --- */
 .desk {
+  --row-radius: 4px;
+  --row-h: 28px;
   display: flex;
-  padding: 0 var(--pane-gap) var(--pane-gap);
-  background: var(--desk);
   min-height: 0;
   flex: 1;
   overflow: hidden;
 }
-.nav,
+[data-density='compact'] .desk {
+  --row-h: 24px;
+}
 .ws-pane,
 .ws-detail {
   background: var(--surface);
-  border-radius: var(--pane-radius);
-  box-shadow: var(--pane-shadow);
 }
 .nav {
   flex: none;
   max-width: 34vw;
-  overflow: auto;
+  background: var(--panel);
+  overflow: hidden;
 }
 
 /* ----------------------------------------------------------- sidebar --- */
 .sidebar {
-  padding: 10px 8px;
+  container: sidebar / inline-size;
+  height: 100%;
+  overflow: auto;
+  scroll-padding-top: var(--pane-bar-h);
 }
 .search {
-  position: relative;
-  margin: 0 2px 8px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: var(--pane-bar-h);
+  padding: 0 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
 }
 .search svg {
   position: absolute;
-  top: 50%;
-  left: 9px;
-  width: 15px;
-  height: 15px;
-  transform: translateY(-50%);
-  color: var(--faint);
+  left: 16px;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
   pointer-events: none;
 }
 .search input {
   width: 100%;
-  height: 30px;
-  padding-left: 30px;
-  background: var(--panel);
-  border-color: transparent;
+  height: calc(var(--pane-bar-h) - 9px);
+  padding: 0 6px 0 27px;
+  background: var(--surface);
+  border-color: var(--line);
+  border-radius: 5px;
 }
-.group {
-  padding-bottom: 6px;
+.search input:focus {
+  border-color: var(--focus);
 }
 .group-wrap {
   position: relative;
+  margin: 4px 6px;
 }
 .group-wrap + .group-wrap {
-  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 3px;
 }
 .group > summary {
   display: flex;
   gap: 4px;
   align-items: center;
-  min-height: 28px;
-  padding-left: 4px;
-  font-size: var(--fs-xs);
+  min-height: var(--row-h);
+  padding: 0 2px;
+  font-size: max(12px, var(--fs-sm));
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
   cursor: default;
   list-style: none;
   border-radius: var(--row-radius);
+}
+.group > summary:hover {
+  color: var(--fg);
+  background: var(--hover);
 }
 .group > summary::-webkit-details-marker {
   display: none;
@@ -708,31 +731,35 @@ kbd {
   height: 14px;
   transition: transform 150ms var(--ease);
 }
-.group > summary .badge {
-  margin-left: 2px;
+.group > summary .badge,
+.ws-groupbar .badge {
+  min-width: 0;
+  padding: 0 2px;
+  background: transparent;
+  font-size: var(--fs-sm);
+  font-weight: 400;
 }
 .group-extra {
   position: absolute;
-  top: 4px;
+  top: 0;
   right: 0;
   display: flex;
-  gap: 2px;
-  height: 28px;
+  height: var(--row-h);
   align-items: center;
 }
 .group-wrap + .group-wrap > .group-extra {
-  top: 8px;
+  top: 3px;
 }
 .group-extra button {
   min-height: 24px;
-  padding: 0 4px;
+  padding: 0 5px;
   color: var(--muted);
-  opacity: 0;
+  border-radius: var(--row-radius);
 }
-.group-wrap:hover .group-extra button,
-.group-wrap:focus-within .group-extra button,
-.group-extra button:focus-visible {
-  opacity: 1;
+.group-extra svg,
+.tree button > svg {
+  width: 14px;
+  height: 14px;
 }
 .group:not([open]) > summary > svg {
   transform: rotate(-90deg);
@@ -742,18 +769,22 @@ kbd {
   display: flex;
   align-items: center;
   border-radius: var(--row-radius);
-  padding-left: 8px;
-  margin-top: 1px;
 }
 .tree button {
   min-height: var(--row-h);
+  border-radius: inherit;
+  padding: 0 5px;
 }
 .tree button:first-child {
   flex: 1;
   justify-content: flex-start;
-  gap: 8px;
-  padding-left: 4px;
+  padding-left: 10px;
   min-width: 0;
+}
+.tree button:first-child > span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
 }
 .tree button:first-child > svg {
   color: var(--muted);
@@ -766,19 +797,21 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Keep the menu in the tab order without reserving space in every row. */
 .tree button + button {
+  position: absolute;
+  right: 0;
   opacity: 0;
-  min-height: 24px;
-  padding: 0 4px;
+  pointer-events: none;
   color: var(--muted);
 }
-.tree:hover,
-.tree:focus-within {
+.tree:is(:hover, :focus-within) {
   background: var(--hover);
 }
-.tree:hover button,
-.tree:focus-within button {
+.tree:is(:hover, :focus-within) button + button {
+  position: static;
   opacity: 1;
+  pointer-events: auto;
 }
 .tree button:hover:not(:disabled) {
   background: transparent;
@@ -786,28 +819,28 @@ kbd {
 .tree button + button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
-.tree.chosen {
+.tree.chosen,
+.tree.picked {
   background: var(--selected);
-  font-weight: 600;
 }
 .tree.chosen::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 7px;
-  bottom: 7px;
+  top: 5px;
+  bottom: 5px;
   width: 3px;
   border-radius: 2px;
   background: var(--accent);
 }
-.tree.chosen button:first-child > svg,
-.tree .active > svg {
-  color: var(--accent);
-}
-.tree .active {
+.tree button[aria-current] {
   font-weight: 600;
 }
-.tree .star {
+.tree button[aria-current] > svg {
+  color: var(--accent);
+  stroke-width: 2.25;
+}
+.tree button:first-child > .star {
   color: var(--st-mod);
 }
 .hint {
@@ -816,8 +849,16 @@ kbd {
   font-size: var(--fs-code);
   line-height: 1.6;
 }
+.sidebar .hint {
+  padding: 2px 4px 4px 20px;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
 .hint kbd {
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
+  padding: 0 4px;
+  height: 19px;
+  background: var(--surface);
 }
 .hint-action {
   display: grid;
@@ -832,7 +873,9 @@ kbd {
   flex: none;
   padding: 0 4px;
   border-radius: 4px;
-  font: 600 var(--fs-2xs) / 16px var(--mono);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -843,8 +886,21 @@ kbd {
 .tree .track + .track {
   margin-left: -4px;
 }
-.tree .mid {
-  flex: 0 1 auto;
+.nested {
+  margin-left: 16px;
+  border-left: 1px solid var(--line-strong);
+}
+.nested .tree::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 6px;
+  border-top: 1px solid var(--line-strong);
+}
+.folder > summary span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .folder > summary {
   display: flex;
@@ -881,6 +937,28 @@ kbd {
 .tree.in-folder {
   margin-left: 14px;
 }
+@container sidebar (width < 210px) {
+  .group-wrap {
+    margin-inline: 4px;
+  }
+  .tree button:first-child {
+    gap: 4px;
+    padding-left: 6px;
+  }
+  .tree small:not(.track) {
+    display: none;
+  }
+  .tree .track {
+    padding-inline: 2px;
+    max-width: none;
+  }
+  .tree .track + .track {
+    margin-left: 0;
+  }
+  .nested {
+    margin-left: 12px;
+  }
+}
 
 /* ------------------------------------------------------------ icon rail --- */
 .rail {
@@ -889,12 +967,10 @@ kbd {
   align-items: center;
   gap: 2px;
   flex: none;
-  width: 42px;
-  margin-right: var(--pane-gap);
-  padding: 6px 0;
-  border-radius: var(--pane-radius);
-  background: var(--surface);
-  box-shadow: var(--pane-shadow);
+  width: 40px;
+  padding: 4px 0;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
   animation: appear 150ms var(--ease);
 }
 .rail button {
@@ -928,39 +1004,40 @@ kbd {
 }
 
 /* ---------------------------------------------------------- resizers --- */
+/* A 1px seam with a wider grab area on both sides. */
 :where(.divider, .ws-resizer) {
-  flex: 0 0 var(--pane-gap);
+  position: relative;
+  z-index: 5;
+  flex: 0 0 7px;
+  margin-inline: -3px;
   cursor: col-resize;
   touch-action: none;
   display: grid;
-  place-items: center;
+  justify-items: center;
 }
 :is(.divider, .ws-resizer)::after {
   content: '';
-  width: 2px;
-  height: 40px;
-  border-radius: 2px;
-  background: transparent;
-  transition: background-color 150ms var(--ease);
-}
-:is(.divider, .ws-resizer):is(:hover, :active)::after {
-  background: var(--line-strong);
+  width: 1px;
+  background: var(--line);
+  transition: background-color var(--dur-fast) var(--ease);
 }
 :is(.divider, .ws-resizer):focus-visible {
   outline: none;
 }
-:is(.divider, .ws-resizer):focus-visible::after {
-  width: 4px;
+:is(.divider, .ws-resizer):is(:hover, :active, :focus-visible)::after {
+  width: 3px;
   background: var(--accent);
 }
 
 /* --------------------------------------------------------- statusbar --- */
 .statusbar {
-  height: 26px;
+  --radius: 4px;
+  min-height: 25px;
   flex: none;
-  gap: 10px;
-  background: var(--desk);
-  padding: 0 6px 0 12px;
+  gap: 8px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 0 6px 0 10px;
   font-size: var(--fs-sm);
   color: var(--muted);
   white-space: nowrap;
@@ -969,13 +1046,26 @@ kbd {
   width: 14px;
   height: 14px;
 }
-.statusbar > span {
+.statusbar > span:where(:not(.sr-only)) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 32vw;
+  max-width: 28vw;
+  min-width: 0;
+  overflow: hidden;
+}
+.statusbar .upstream,
+.statusbar .last-fetch {
+  padding-left: 8px;
+  border-left: 1px solid var(--line-strong);
+}
+.statusbar .ref-name {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.statusbar .failed,
+.statusbar button {
+  flex: none;
 }
 .statusbar .branch {
   font-weight: 600;
@@ -1032,7 +1122,7 @@ kbd {
     0 0 0 4px var(--swatch);
 }
 .alert {
-  margin: 0 var(--pane-gap) var(--pane-gap);
+  margin: 6px 8px;
   padding: 8px 8px 8px 12px;
   border-radius: var(--radius);
   color: var(--st-del);
@@ -1062,8 +1152,6 @@ kbd {
   overflow: auto;
   padding: 32px 20px;
   background: var(--surface);
-  border-radius: var(--pane-radius);
-  box-shadow: var(--pane-shadow);
 }
 .welcome {
   width: min(640px, 100%);
@@ -1960,26 +2048,15 @@ dialog:has(.settings) {
 
 /* ------------------------------------------------------- responsive --- */
 @media (max-width: 960px) {
-  :root {
-    --pane-gap: 6px;
-  }
   .nav {
     max-width: 26vw;
   }
-  .sidebar {
-    padding-inline: 5px;
-  }
-  .remote-label {
+  .remote-label,
+  .statusbar .last-fetch {
     display: none;
   }
   .bar {
     gap: 0;
-  }
-  .tree {
-    padding-left: 2px;
-  }
-  .tree small {
-    display: none;
   }
   .welcome-cards {
     grid-template-columns: 1fr;
@@ -2003,7 +2080,11 @@ dialog:has(.settings) {
   }
 }
 @media (forced-colors: active) {
-  .tree.chosen::before,
+  .tree.chosen,
+  .tree.picked {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
   .chip,
   .st {
     forced-color-adjust: none;
@@ -2191,35 +2272,56 @@ dialog:has(.palette) {
   background: var(--selected);
 }
 
-/* onboarding card */
+/* The completed guide takes one row, like a collapsed file group. */
 .onboard {
-  margin: 6px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
-  animation: appear var(--dur-slow) var(--ease);
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 .onboard header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  color: var(--muted);
+  font-size: max(12px, var(--fs-sm));
+}
+.onboard header button {
+  min-height: var(--row-h);
+  border-radius: var(--row-radius);
+}
+.onboard header button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 4px;
+}
+.onboard header svg {
+  width: 14px;
+  height: 14px;
+}
+.onboard header small {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  gap: 2px;
+  font-size: inherit;
+}
+.onboard header small svg {
+  color: var(--st-add);
 }
 .onboard ol {
   list-style: none;
-  margin: 8px 0 0;
+  margin: 4px 6px 8px;
   padding: 0;
   display: grid;
   gap: 8px;
 }
 .onboard li {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: flex-start;
-  opacity: 0.7;
+  color: var(--muted);
 }
 .onboard li[data-next] {
-  opacity: 1;
+  color: var(--fg);
 }
 .onboard li div {
   display: grid;
@@ -2327,6 +2429,9 @@ dialog:has(.stash-view) {
   background: transparent;
 }
 :root[data-mica='on'] .nav,
+:root[data-mica='on'] .rail {
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+}
 :root[data-mica='on'] .ws-pane,
 :root[data-mica='on'] .ws-detail {
   background: color-mix(in srgb, var(--surface) 86%, transparent);
@@ -2336,16 +2441,6 @@ dialog:has(.stash-view) {
 :root[data-blur] .bar {
   filter: saturate(0.4);
   opacity: 0.85;
-}
-
-/* a push that is ready breathes softly */
-.bar .sync.ready svg {
-  animation: breathe 2.6s ease-in-out infinite;
-}
-@keyframes breathe {
-  50% {
-    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent));
-  }
 }
 
 /* the sidebar fades its content in after the width changes */

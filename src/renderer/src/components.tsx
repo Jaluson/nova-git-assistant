@@ -129,9 +129,9 @@ export function Group({
     <div className="group-wrap">
       <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
-          <ChevronDown />
+          <ChevronDown aria-hidden="true" />
           {name}
-          {!!count && <span className="badge">{count}</span>}
+          {count !== undefined && <span className="badge">{count}</span>}
         </summary>
         <div data-list>{children}</div>
       </details>
