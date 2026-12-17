@@ -7,7 +7,9 @@ import {
   Ellipsis,
   Folder,
   FolderGit2,
+  FolderTree,
   GitBranch,
+  Lock,
   Globe,
   Plus,
   Search,
@@ -25,12 +27,20 @@ import { groupSections } from './repoList'
 import { groupPrompt } from './Overview'
 import { readStored, writeStored } from './persist'
 import type { Action, Command, Repo, State, Status } from '../../shared/ipc'
+/** Same folder, ignoring the separator, a trailing separator and (on Windows paths) case. */
+function samePath(a: string, b: string) {
+  const norm = (p: string) => {
+    const s = p.replace(/\\/g, '/').replace(/\/+$/, '')
+    return /^[a-z]:/i.test(s) ? s.toLowerCase() : s
+  }
+  return norm(a) === norm(b)
+}
 export const urlHint = '使用 HTTPS、SSH 或本地路径，不要在地址中填写密码或 Token。'
 type Props = {
   state: State
   status?: Status
   manage: (a: Action) => void
-  write: (c: Command) => void
+  write: (c: Command) => Promise<string | null> | void
   popup: (p: Popup) => void
   prompt: (f: Form) => void
   add: Options
@@ -50,6 +60,60 @@ export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => v
     ],
     confirm: '创建',
     submit: ([name]) => write({ op: 'create', name }),
+  })
+}
+/** The last part of a file system path, with either separator. */
+const leaf = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
+/** A folder next to `beside`, named after it and the branch: D:\code\app → D:\code\app-fix-login. */
+export function worktreePath(beside: string, branch: string) {
+  const sep = beside.includes('\\') ? '\\' : '/'
+  const trimmed = beside.replace(/[\\/]+$/, '')
+  const parent = trimmed.slice(0, Math.max(trimmed.lastIndexOf(sep), 0)) || sep
+  return (parent.endsWith(sep) ? parent : parent + sep) + leaf(trimmed) + '-' + branch.replace(/[\\/:*?"<>|\s]+/g, '-')
+}
+/**
+ * Asks where to check out a branch in a new worktree. A name that is an existing local branch
+ * checks it out; any other name starts a new branch at `from` (default: the current commit).
+ */
+export function worktreePrompt(
+  prompt: (f: Form) => void,
+  write: (c: Command) => Promise<string | null> | void,
+  open: (path: string) => void,
+  status: Status,
+  repoPath: string,
+  branch = '',
+  from?: string,
+) {
+  const local = new Set(status.branches.filter((b) => !b.remote).map((b) => b.name))
+  const taken = new Map(status.worktrees.filter((w) => w.branch).map((w) => [w.branch, w.path]))
+  const beside = status.worktrees.find((w) => w.main)?.path ?? repoPath
+  const go = async ([name, path]: string[], opening: boolean) => {
+    const create = !local.has(name)
+    const r = await write({ op: 'worktreeAdd', path, branch: name, create, ...(create && from && { from }) })
+    if (typeof r === 'string' && opening) open(path)
+  }
+  prompt({
+    title: '新建工作树',
+    hint:
+      '工作树是同一个仓库的另一个目录，可以同时检出另一个分支，两边各自修改和提交，不用来回切换或储藏。' +
+      (from ? `新分支会从 ${from} 创建并跟踪它。` : '填已有的本地分支会直接检出它，填新名字会从当前提交创建分支。'),
+    fields: [
+      {
+        label: '分支',
+        validate: (v) =>
+          nameError(v) || (taken.has(v) ? `这个分支已在 ${leaf(taken.get(v)!)} 中检出，一个分支只能在一个工作树里` : ''),
+      },
+      {
+        label: '位置',
+        hint: '一个不存在或空的文件夹，放在仓库目录之外。',
+        validate: (v) => (/^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(v.trim()) ? '' : '请填写完整路径'),
+      },
+    ],
+    initial: [branch, worktreePath(beside, branch || 'worktree')],
+    follow: { from: 0, to: 1, value: (name) => worktreePath(beside, name || 'worktree') },
+    alternative: { label: '只创建', submit: (values) => void go(values, false) },
+    confirm: '创建并打开',
+    submit: (values) => void go(values, true),
   })
 }
 /**
@@ -119,14 +183,16 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
       <button
         aria-current={current === r.id || undefined}
         title={
-          r.path + (state.missing.includes(r.id) ? '\n目录已移动或删除，可在菜单中重新定位' : '\n双击打开所在目录')
+          r.path +
+          (r.worktreeOf ? `\n工作树，属于 ${r.worktreeOf}` : '') +
+          (state.missing.includes(r.id) ? '\n目录已移动或删除，可在菜单中重新定位' : '\n双击打开所在目录')
         }
         onClick={() => {
           if (current !== r.id) manage({ op: 'visit', id: r.id })
         }}
         onDoubleClick={() => manage({ op: 'open', id: r.id })}
       >
-        {r.star ? <Star className="star" fill="currentColor" /> : <FolderGit2 />}
+        {r.star ? <Star className="star" fill="currentColor" /> : r.worktreeOf ? <FolderTree /> : <FolderGit2 />}
         <span>{r.name}</span>
         {state.missing.includes(r.id) && (
           <TriangleAlert className="repo-missing" aria-label="目录已移动或删除" />
@@ -146,6 +212,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     remotes.map((r) => r.name),
     status?.branches.filter((b) => b.remote && shown(b)) ?? [],
   )
+  const worktrees = status?.worktrees ?? []
+  const repoPath = state.repos.find((r) => r.id === current)?.path ?? ''
+  const openWorktree = (path: string) => current && manage({ op: 'openWorktree', id: current, path })
+  const newWorktree = (branch?: string, from?: string) =>
+    status && worktreePrompt(prompt, write, openWorktree, status, repoPath, branch, from)
   function branches(list: Status['branches'], prefix = '') {
     const row = (
       { name, remote, upstream, ahead, behind, date, merged, gone, subject, author }: (typeof list)[number],
@@ -154,9 +225,13 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         if (!status) return null
         const active = !remote && !status.detached && status.branch === name
         const key = (remote ? 'r' : 'l') + name
-        const change = () => switchBranch(prompt, write, status, name, remote)
+        // A branch checked out in another worktree can't be switched to here; open that worktree instead.
+        const elsewhere = remote ? undefined : worktrees.find((w) => !w.current && w.branch === name)
+        const change = () =>
+          elsewhere ? openWorktree(elsewhere.path) : switchBranch(prompt, write, status, name, remote)
         const items: Options = []
-        if (!active)
+        if (elsewhere) items.push([`打开工作树 ${leaf(elsewhere.path)}`, change])
+        else if (!active)
           items.push(
             [remote ? '创建跟踪分支并切换' : '切换到此分支', change],
             [
@@ -171,6 +246,14 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 }),
             ],
           )
+        if (!active && !elsewhere)
+          items.push([
+            '在新工作树中检出…',
+            () => {
+              const own = remote ? remotes.find((r) => name.startsWith(r.name + '/'))?.name : undefined
+              newWorktree(own ? name.slice(own.length + 1) : name, remote ? name : undefined)
+            },
+          ])
         if (compare && !active) items.push([`与 ${status.detached ? '当前提交' : status.branch} 比较`, () => compare(name)])
         items.push(['复制分支名', () => copy(name)])
         if (!remote) {
@@ -215,7 +298,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 submit: ([next]) => write({ op: 'rename', name, next }),
               }),
           ])
-          if (!active) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
+          if (!active && !elsewhere) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
         } else items.push(['删除远程分支…', () => write({ op: 'deleteRemoteBranch', name }), 'danger'])
         const label = name.slice(prefix.length)
         const shown = nested ? label.slice(label.indexOf('/') + 1) : label
@@ -236,7 +319,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 (gone ? '\n上游分支已在远程删除' : '') +
                 (!remote && !active && merged ? '\n已合并到当前分支，可以清理' : '') +
                 (upstream ? `\n上游 ${upstream}${ahead || behind ? `（领先 ${ahead}，落后 ${behind}）` : '（已同步）'}` : '') +
-                (active ? '\n当前分支' : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
+                (active
+                  ? '\n当前分支'
+                  : elsewhere
+                    ? `\n已在工作树 ${elsewhere.path} 中检出，双击打开`
+                    : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
               }
               onClick={() => pick(key)}
               onDoubleClick={() => !active && change()}
@@ -247,7 +334,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 }
               }}
             >
-              {active ? <Check /> : <GitBranch />}
+              {active ? <Check /> : elsewhere ? <FolderTree aria-label="在其他工作树中检出" /> : <GitBranch />}
               <MiddleText text={shown} />
               {!!ahead && (
                 <small className="track" data-dir="out" aria-label={`领先 ${ahead}`}>
@@ -399,6 +486,93 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           >
             {branches(local)}
             {!local.length && <div className="hint">{needle && allLocal.length ? '未匹配到分支' : '首次提交后显示分支'}</div>}
+          </Group>
+          <Group
+            name="工作树"
+            count={worktrees.length}
+            extra={
+              <>
+                {worktrees.some((w) => w.prunable) && (
+                  <button
+                    title="清理目录已删除的工作树记录"
+                    aria-label="清理工作树记录"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      void write({ op: 'worktreePrune' })
+                    }}
+                  >
+                    <Brush />
+                  </button>
+                )}
+                {plus('新建工作树', () => newWorktree())}
+              </>
+            }
+          >
+            {worktrees.length > 1 ? (
+              worktrees.map((w) => {
+                const entry = state.repos.find((r) => samePath(r.path, w.path))
+                const items: Options = []
+                if (!w.current && !w.prunable && !w.bare) items.push(['打开', () => openWorktree(w.path)])
+                items.push(['复制路径', () => copy(w.path)])
+                if (!w.main && !w.current && !w.prunable && !w.locked)
+                  items.push([
+                    '删除工作树…',
+                    async () => {
+                      const r = await write({ op: 'worktreeRemove', path: w.path })
+                      // Its folder is gone, so its entry in the repository list goes too.
+                      if (typeof r === 'string' && entry) manage({ op: 'forget', id: entry.id })
+                    },
+                    'danger',
+                  ])
+                return (
+                  <div
+                    key={w.path}
+                    className={'tree' + (w.current ? ' chosen' : '')}
+                    data-merged={w.prunable ? true : undefined}
+                    onContextMenu={(e) => popup(menuAt(e, items))}
+                  >
+                    <button
+                      aria-current={w.current || undefined}
+                      title={
+                        w.path +
+                        (w.main ? '\n主工作树' : '') +
+                        (w.locked ? `\n已锁定：${w.locked}` : '') +
+                        (w.prunable ? `\n${w.prunable}，可以清理` : '') +
+                        (w.current ? '\n当前打开的工作树' : !w.prunable && !w.bare ? '\n双击打开' : '')
+                      }
+                      onDoubleClick={() => !w.current && !w.prunable && !w.bare && openWorktree(w.path)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !w.current && !w.prunable && !w.bare) {
+                          e.preventDefault()
+                          openWorktree(w.path)
+                        }
+                      }}
+                    >
+                      {w.current ? <Check /> : <FolderTree />}
+                      <MiddleText text={leaf(w.path)} />
+                      <small className="wt-branch">{w.branch || (w.bare ? '裸仓库' : w.head.slice(0, 7))}</small>
+                      {w.locked && <Lock className="wt-lock" aria-label="已锁定" />}
+                      {w.prunable && (
+                        <small className="track" data-dir="gone">
+                          已删除
+                        </small>
+                      )}
+                    </button>
+                    <button title="工作树操作" aria-label={`${leaf(w.path)} 工作树操作`} onClick={(e) => popup(menuAt(e, items))}>
+                      <Ellipsis />
+                    </button>
+                  </div>
+                )
+              })
+            ) : (
+              <div className="hint hint-action">
+                <span>在另一个目录同时检出其他分支，不用来回切换或储藏。</span>
+                <button className="secondary" onClick={() => newWorktree()}>
+                  <Plus />
+                  新建工作树
+                </button>
+              </div>
+            )}
           </Group>
           <Group
             name="远程"

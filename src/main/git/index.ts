@@ -11,6 +11,7 @@ import {
   type DetailFile,
   type Blob,
   type Compare,
+  type Worktree,
 } from '../../shared/ipc'
 import { buildPatch } from '../../shared/patch'
 import { run, redact, type Options } from './runner'
@@ -62,6 +63,50 @@ function checkName(name: string) {
   if (/^[-+@]|[\s:~^?*[\\]|\.\.|@\{|^\.|\/$|\p{Cc}/u.test(name)) throw new Error('无效的分支或远程名称')
 }
 
+/**
+ * Parses `git worktree list --porcelain` (fields end with NUL under -z, otherwise with a newline;
+ * an empty field ends a record). `cwd` marks the worktree the list was read in.
+ */
+export function parseWorktrees(text: string, cwd: string, nul = true): Worktree[] {
+  const list: Worktree[] = []
+  let w: Worktree | undefined
+  for (const raw of text.split(nul ? '\0' : '\n')) {
+    const field = nul ? raw : raw.replace(/\r$/, '')
+    if (!field) {
+      w = undefined
+      continue
+    }
+    const space = field.indexOf(' ')
+    const key = space < 0 ? field : field.slice(0, space)
+    const value = space < 0 ? '' : field.slice(space + 1)
+    if (key === 'worktree') {
+      const path = resolve(value)
+      w = { path, head: '', branch: '', detached: false, bare: false, main: !list.length, current: relative(path, cwd) === '' }
+      list.push(w)
+    } else if (!w) continue
+    else if (key === 'HEAD') w.head = value
+    else if (key === 'branch') w.branch = value.replace(/^refs\/heads\//, '')
+    else if (key === 'detached') w.detached = true
+    else if (key === 'bare') w.bare = true
+    else if (key === 'locked') w.locked = redact(value) || '已锁定'
+    else if (key === 'prunable') w.prunable = redact(value) || '目录已不存在'
+  }
+  return list
+}
+
+/** Where a new worktree may go: an absolute path whose parent exists, missing or empty, outside the repository. */
+async function checkWorktreePath(path: string, cwd: string) {
+  if (!isAbsolute(path) || /\p{Cc}/u.test(path)) throw new Error('请填写工作树的完整路径')
+  const target = resolve(path)
+  const inside = relative(await realpath(cwd), target)
+  if (!inside || (!inside.startsWith('..') && !isAbsolute(inside))) throw new Error('工作树不能放在当前仓库的目录里')
+  const parent = await stat(resolve(target, '..')).catch(() => undefined)
+  if (!parent?.isDirectory()) throw new Error('上级目录不存在')
+  const existing = await stat(target).catch(() => undefined)
+  if (existing && (!existing.isDirectory() || (await readdir(target)).length)) throw new Error('目标目录已存在且不为空')
+  return target
+}
+
 function checkUrl(url: string) {
   const withoutSshUser = url.replace(/^ssh:\/\/[^:@/\s]+@/i, 'ssh://')
   if (/^[-\s]|\p{Cc}|^[\w+.-]+::/u.test(url) || redact(withoutSshUser) !== withoutSshUser) {
@@ -90,6 +135,7 @@ function parseStatus(raw: string): Status {
     remotes: [],
     stashes: [],
     tags: [],
+    worktrees: [],
     outgoing: [],
     incoming: [],
     operation: '',
@@ -177,6 +223,20 @@ export class Git {
   async root(path: string): Promise<string> {
     return resolve((await this.run(path, ['rev-parse', '--show-toplevel'])).replace(/\r?\n$/, ''))
   }
+  /** The Git directories of a working tree: its own and the one its worktrees share. */
+  async gitDirs(path: string): Promise<{ own: string; common: string }> {
+    const [own, common] = lines(await this.run(path, ['rev-parse', '--git-dir', '--git-common-dir'])).map((l) =>
+      l.replace(/\r$/, ''),
+    )
+    if (!own || !common) throw new Error('无法读取 Git 目录')
+    return { own: resolve(path, own), common: resolve(path, common) }
+  }
+  /** Uncommitted changes and untracked files (ignored ones aside) in a working tree. */
+  async dirty(path: string): Promise<number> {
+    return records(await this.run(path, ['status', '--porcelain=v1', '-z', '--untracked-files=normal'])).filter(
+      (r) => /^[ MADRCUT?!]{2} /.test(r),
+    ).length
+  }
   async init(path: string): Promise<void> {
     await this.run(path, ['init'])
   }
@@ -208,6 +268,14 @@ export class Git {
       parseStatus(
         await git(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all', '--renames']),
       )
+    /** Worktrees of this repository; -z needs Git 2.36, older Git gets the newline form. */
+    const worktrees = async () => {
+      try {
+        return parseWorktrees(await git(['worktree', 'list', '--porcelain', '-z']), cwd)
+      } catch {
+        return parseWorktrees(await git(['worktree', 'list', '--porcelain']).catch(() => ''), cwd, false)
+      }
+    }
     const hasHead = async () =>
       !!(await git(['rev-parse', '--verify', '--quiet', 'HEAD'], { allowOne: true }))
     const diff = [
@@ -267,7 +335,7 @@ export class Git {
     }
     const fullStatus = async (): Promise<Status> => {
           // Independent reads run side by side; Git handles concurrent readers.
-          const [s, refs, remoteList, tags, stashes, merged, paths, identity] = await Promise.all([
+          const [s, refs, remoteList, tags, stashes, merged, paths, identity, worktreeList] = await Promise.all([
             state(),
             git([
               'for-each-ref',
@@ -286,7 +354,9 @@ export class Git {
             git(['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads']).catch(() => ''),
             operation(),
             git(['config', '--get-regexp', '^user\\.(name|email)$'], { allowOne: true }),
+            worktrees(),
           ])
+          s.worktrees = worktreeList
           const mergedRefs = new Set(lines(merged))
           for (const line of lines(refs)) {
             const [ref, upstream, symbolic, track = '', date = '', author = '', subject = ''] = line.split('\0')
@@ -668,6 +738,28 @@ export class Git {
         return write(['remote', 'remove', c.name])
       case 'fetch':
         return write(['fetch', c.prune ? '--prune' : '--no-prune', '--progress', '--', c.remote], network)
+      case 'worktreeAdd': {
+        checkName(c.branch)
+        if (c.from) checkName(c.from)
+        const path = await checkWorktreePath(c.path, cwd)
+        const known = (await fullStatus()).branches
+        if (c.create) {
+          if (known.some((b) => !b.remote && b.name === c.branch)) throw new Error('已有同名分支')
+          return write(['worktree', 'add', '-b', c.branch, '--', path, c.from ? await ref(c.from) : 'HEAD'])
+        }
+        if (!known.some((b) => !b.remote && b.name === c.branch)) throw new Error(`找不到本地分支 ${c.branch}`)
+        return write(['worktree', 'add', '--', path, c.branch])
+      }
+      case 'worktreeRemove': {
+        const target = (await worktrees()).find((w) => relative(w.path, resolve(c.path)) === '')
+        if (!target) throw new Error('找不到该工作树，请刷新')
+        if (target.main) throw new Error('不能删除主工作树')
+        if (target.current) throw new Error('不能删除正在使用的工作树，请从其他工作树操作')
+        if (target.locked) throw new Error(`工作树已锁定：${target.locked}`)
+        return write(['worktree', 'remove', ...(c.force ? ['--force'] : []), '--', target.path])
+      }
+      case 'worktreePrune':
+        return write(['worktree', 'prune', '--verbose'])
       case 'pushBranch': {
         const branches = lines(
           await git(['for-each-ref', '--format=%(refname:short)%00%(upstream:short)%00%(objectname)', `refs/heads/${c.name}`]),

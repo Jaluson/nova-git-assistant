@@ -78,3 +78,32 @@ test('cancelling a repository cancels its running and queued tasks only', async 
   a.finish()
   expect(await ra).toBe('ok')
 })
+
+test('worktrees of one repository share a write lock: the second write waits its turn and can be cancelled', async () => {
+  const tasks = new Tasks()
+  const a = controllable()
+  const b = controllable()
+  const order: string[] = []
+  const first = tasks.run('main', true, a.fn, { op: 'commit' }, '/repo/.git').then((r) => (order.push('main'), r))
+  const second = tasks.run('linked', true, b.fn, { op: 'commit' }, '/repo/.git').then((r) => (order.push('linked'), r))
+  const third = tasks.run('linked2', true, async () => 'never', { op: 'fetch' }, '/repo/.git')
+  // Another repository is not held back.
+  expect(await tasks.run('other', true, async () => 'free', { op: 'commit' }, '/other/.git')).toBe('free')
+  await tick()
+  expect(tasks.list().map((t) => [t.repo, t.state])).toEqual([
+    ['main', 'running'],
+    ['linked', 'queued'],
+    ['linked2', 'queued'],
+  ])
+  tasks.cancel('linked2')
+  await expect(third).rejects.toThrow('操作已取消')
+  // The same repository still refuses a second write at once.
+  await expect(tasks.run('linked', true, async () => 1, { op: 'stage' }, '/repo/.git')).rejects.toThrow('已有写操作')
+  b.finish()
+  await tick()
+  expect(order).toEqual([])
+  a.finish()
+  expect(await Promise.all([first, second])).toEqual(['ok', 'ok'])
+  expect(order).toEqual(['main', 'linked'])
+  expect(tasks.list()).toEqual([])
+})

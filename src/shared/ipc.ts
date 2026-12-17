@@ -84,6 +84,21 @@ export const command = z.discriminatedUnion('op', [
    * repository last saw it (--force-with-lease), so commits pushed by others are never lost unseen.
    */
   z.object({ op: z.literal('pushBranch'), name: text, remote: text, force: z.boolean().optional() }),
+  /**
+   * A new linked worktree at `path` (absolute; missing or an empty folder) with `branch` checked out.
+   * With `create`, the branch is new and starts at `from` (default HEAD).
+   */
+  z.object({
+    op: z.literal('worktreeAdd'),
+    path: text,
+    branch: text,
+    create: z.boolean(),
+    from: text.optional(),
+  }),
+  /** Removes a linked worktree and its folder; the main process confirms first and decides on --force. */
+  z.object({ op: z.literal('worktreeRemove'), path: text, force: z.boolean().optional() }),
+  /** Forgets worktrees whose folders are gone. */
+  z.object({ op: z.literal('worktreePrune') }),
   /** Deletes a branch on its remote, named as in the remote branch list ("origin/feature"). */
   z.object({ op: z.literal('deleteRemoteBranch'), name: text }),
   /** Commits on each side of two branches since they split, and the files changed on `head` since then. */
@@ -143,6 +158,25 @@ export type Status = {
   remotes: { name: string; url: string }[]
   stashes: { index: number; hash: string; message: string; date: string }[]
   tags: { name: string; hash: string }[]
+  /** Working trees of this repository: the main one first, then linked ones. */
+  worktrees: Worktree[]
+}
+/** One working tree from `git worktree list`. */
+export type Worktree = {
+  path: string
+  head: string
+  /** Checked-out branch; empty when detached or bare. */
+  branch: string
+  detached: boolean
+  bare: boolean
+  /** Reason given when it was locked (or '已锁定'). */
+  locked?: string
+  /** Why Git would prune it, usually a folder that is gone. */
+  prunable?: string
+  /** The repository's main working tree. */
+  main: boolean
+  /** The working tree this status was read in. */
+  current: boolean
 }
 /** What a list of many repositories shows about each one; one `git status` call. */
 export type Summary = {
@@ -268,6 +302,8 @@ export const config = z.object({
       opened: z.int().min(0).optional(),
       /** Group name, for sorting lists of many repositories; absent when ungrouped. */
       group: groupName.optional(),
+      /** For a linked worktree: the path of its repository's main working tree. */
+      worktreeOf: text.optional(),
     }),
   ),
   /** The open repository. Older configs have none: the first repository is then the open one. */
@@ -300,6 +336,8 @@ export const action = z.discriminatedUnion('op', [
     paths: z.array(text).nonempty().max(500),
     group: z.union([groupName, z.literal('')]).optional(),
   }),
+  /** Opens a worktree of the repository `id` as a repository entry (added to the list when new). */
+  z.object({ op: z.literal('openWorktree'), id: text, path: text }),
 ])
 export type Action = z.infer<typeof action>
 export type State = Settings & {

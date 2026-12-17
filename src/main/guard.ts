@@ -11,12 +11,16 @@ type Job = { controller: AbortController; info?: TaskInfo }
 
 /**
  * Git tasks across repositories. Writes to one repository never overlap; writes to different
- * repositories run side by side. Network tasks (fetch, pull, push, clone) wait in a queue so
+ * repositories run side by side. Worktrees of one repository share refs and objects, so their
+ * writes share a lock (the common Git directory): a write to one waits while another worktree
+ * of the same repository writes. Network tasks (fetch, pull, push, clone) wait in a queue so
  * that no more than `networkLimit` talk to remotes at once; a queued task can be cancelled
  * before it starts.
  */
 export class Tasks {
   private writes = new Set<string>()
+  private held = new Set<string>()
+  private lockWaiters = new Map<string, (() => void)[]>()
   private jobs = new Map<string, Set<Job>>()
   private network = 0
   private waiting: (() => void)[] = []
@@ -75,11 +79,46 @@ export class Tasks {
       signal.addEventListener('abort', stop, { once: true })
     })
   }
+  /** Waits until no other write holds `lock`; rejects if the signal aborts first. */
+  private async acquire(lock: string, signal: AbortSignal) {
+    while (this.held.has(lock)) {
+      signal.throwIfAborted()
+      await new Promise<void>((resolve, reject) => {
+        const list = this.lockWaiters.get(lock) ?? []
+        const wake = () => {
+          signal.removeEventListener('abort', stop)
+          resolve()
+        }
+        const stop = () => {
+          const rest = (this.lockWaiters.get(lock) ?? []).filter((w) => w !== wake)
+          if (rest.length) this.lockWaiters.set(lock, rest)
+          else this.lockWaiters.delete(lock)
+          reject(new Error('操作已取消'))
+        }
+        list.push(wake)
+        this.lockWaiters.set(lock, list)
+        signal.addEventListener('abort', stop, { once: true })
+      })
+    }
+    this.held.add(lock)
+  }
+  private unlock(lock: string) {
+    this.held.delete(lock)
+    const list = this.lockWaiters.get(lock)
+    const next = list?.shift()
+    if (!list?.length) this.lockWaiters.delete(lock)
+    next?.()
+  }
   private release() {
     this.network--
     this.waiting.shift()?.()
   }
-  async run<T>(id: string, write: boolean, fn: (signal: AbortSignal) => Promise<T>, meta?: TaskMeta) {
+  /**
+   * Runs `fn` as a task of repository `id`. A write holds `lock` (the repository by default) for
+   * its whole run; another write of the same repository fails at once, while a write of another
+   * repository sharing the lock waits its turn.
+   */
+  async run<T>(id: string, write: boolean, fn: (signal: AbortSignal) => Promise<T>, meta?: TaskMeta, lock = id) {
     if (write && this.writes.has(id)) throw Error('仓库已有写操作，请稍后重试')
     if (write) this.writes.add(id)
     const controller = new AbortController()
@@ -89,15 +128,24 @@ export class Tasks {
         id: ++this.serial,
         repo: id,
         op: meta.op,
-        state: meta.network ? 'queued' : 'running',
+        state: meta.network || (write && this.held.has(lock)) ? 'queued' : 'running',
         started: Date.now(),
       }
     const jobs = this.jobs.get(id) ?? new Set()
     jobs.add(job)
     this.jobs.set(id, jobs)
     if (job.info) this.changed()
-    let slot = false
+    let slot = false,
+      locked = false
     try {
+      if (write) {
+        await this.acquire(lock, controller.signal)
+        locked = true
+        if (job.info && !meta?.network && job.info.state === 'queued') {
+          job.info.state = 'running'
+          this.changed()
+        }
+      }
       if (meta?.network) {
         await this.slot(controller.signal)
         slot = true
@@ -109,6 +157,7 @@ export class Tasks {
       return await fn(controller.signal)
     } finally {
       if (slot) this.release()
+      if (locked) this.unlock(lock)
       jobs.delete(job)
       if (!jobs.size) this.jobs.delete(id)
       if (write) this.writes.delete(id)

@@ -156,8 +156,10 @@ export type Form = {
   submit: (values: string[]) => void
   hint?: string
   confirm?: string
-  /** A second way to go ahead, shown between Cancel and the confirm button. */
-  alternative?: { label: string; submit: () => void }
+  /** Fills field `to` from field `from` as it is typed, until `to` is edited by hand. */
+  follow?: { from: number; to: number; value: (source: string) => string }
+  /** A second way to go ahead, shown between Cancel and the confirm button; it checks the fields too. */
+  alternative?: { label: string; submit: (values: string[]) => void }
 }
 /** One segment: value, content, and an optional tooltip. */
 export type Segment<T> = readonly [T, ReactNode, string?]
@@ -405,6 +407,7 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
   const fields = form.fields.map((f) => (typeof f === 'string' ? { label: f } : f))
   const [values, setValues] = useState(() => fields.map((_, i) => form.initial?.[i] ?? ''))
   const [touched, touch] = useState(false)
+  const [edited, setEdited] = useState(false)
   const leave = useContext(Leave)
   const errors = fields.map((f, i) => {
     const v = values[i].trim()
@@ -425,9 +428,11 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
             return
           }
           const trimmed = values.map((v) => v.trim())
+          const alternative = (e.nativeEvent as SubmitEvent).submitter?.dataset.alternative !== undefined
           leave(() => {
             close()
-            form.submit(trimmed)
+            if (alternative) form.alternative!.submit(trimmed)
+            else form.submit(trimmed)
           })
         }}
       >
@@ -438,8 +443,19 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
             required: !f.optional,
             autoComplete: 'off',
             value: values[i],
-            onChange: (e: { target: { value: string } }) =>
-              setValues((prev) => prev.map((v, j) => (j === i ? e.target.value : v))),
+            onChange: (e: { target: { value: string } }) => {
+              const follow = form.follow
+              if (follow && i === follow.to) setEdited(true)
+              setValues((prev) =>
+                prev.map((v, j) =>
+                  j === i
+                    ? e.target.value
+                    : follow && i === follow.from && j === follow.to && !edited
+                      ? follow.value(e.target.value.trim())
+                      : v,
+                ),
+              )
+            },
             maxLength: 4096,
             'aria-invalid': !!errors[i] || undefined,
             'aria-describedby': errors[i] ? 'err-' + i : undefined,
@@ -465,16 +481,7 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
             取消
           </button>
           {form.alternative && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() =>
-                leave(() => {
-                  close()
-                  form.alternative!.submit()
-                })
-              }
-            >
+            <button className="secondary" data-alternative disabled={touched && bad}>
               {form.alternative.label}
             </button>
           )}

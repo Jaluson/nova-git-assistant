@@ -1,7 +1,7 @@
 // End-to-end check of working with many repositories: folder scan, overview, groups and safe batch operations.
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
@@ -200,6 +200,38 @@ try {
   await page.screenshot({ path: '.test-output/compare.png' })
   await button('关闭比较', compare).click()
   await compare.waitFor({ state: 'detached' })
+
+  // Worktrees: a second folder with another branch, opened as its own repository entry and removed again.
+  await page.getByRole('button', { name: '新建工作树' }).first().click()
+  const form = page.locator('dialog[open]')
+  await form.getByLabel('分支').fill('wt-feature')
+  // The location follows the branch name until it is edited.
+  assert.equal(await form.getByLabel('位置').inputValue(), join(projects, 'delta-wt-feature'))
+  await form.getByLabel('位置').fill(join(projects, 'delta-wt'))
+  await form.getByLabel('分支').fill('wt-feature')
+  assert.equal(await form.getByLabel('位置').inputValue(), join(projects, 'delta-wt'))
+  await button('创建并打开', form).click()
+  await page.locator('.repo strong', { hasText: 'delta-wt' }).waitFor()
+  assert.equal(git(join(projects, 'delta-wt'), 'branch', '--show-current'), 'wt-feature')
+  const trees = page.locator('.sidebar .group-wrap', { has: page.locator('summary', { hasText: '工作树' }) })
+  await trees.locator('.tree').nth(1).waitFor()
+  assert.equal(await trees.locator('.tree.chosen').innerText().then((t) => t.includes('delta-wt')), true)
+  await page.screenshot({ path: '.test-output/worktrees.png' })
+  // topic is checked out in delta, so here it opens that worktree instead of switching.
+  await page.getByRole('button', { name: '在其他工作树中检出 topic' }).dblclick()
+  await page.locator('.repo strong', { hasText: /^delta$/ }).waitFor()
+  await app.evaluate(() => {
+    globalThis.asked = []
+  })
+  await trees.locator('.tree', { hasText: 'delta-wt' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '删除工作树…' }).click()
+  await trees.locator('.tree').getByText('delta-wt').waitFor({ state: 'detached' })
+  const removing = await app.evaluate(() => globalThis.asked.map((o) => o.message))
+  assert.deepEqual(removing, ['删除工作树？'])
+  assert.equal(existsSync(join(projects, 'delta-wt')), false)
+  await page.waitForFunction(() =>
+    window.nova.manage({ op: 'load' }).then((s) => !s.repos.some((r) => r.name === 'delta-wt')),
+  )
 
   // Timed Fetch can cover every repository.
   await button('设置').click()

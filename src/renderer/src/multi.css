@@ -651,3 +651,21 @@ dialog:has(.ov-confirm) {
     flex-wrap: wrap;
   }
 }
+
+/* Worktrees in the sidebar: folder name, then the branch checked out there. */
+.tree .wt-branch {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.tree .wt-lock {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}

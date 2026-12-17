@@ -88,6 +88,21 @@ function repository(id: string) {
   if (!repo) throw Error('仓库未注册')
   return repo
 }
+/** Lock keys by repository path: the common Git directory, which all worktrees of a repository share. */
+const commonDirs = new Map<string, string>()
+async function lockKey(id: string, path: string) {
+  const known = commonDirs.get(path)
+  if (known) return known
+  try {
+    const { common } = await service(id, new AbortController().signal).gitDirs(path)
+    const real = await realpath(common)
+    const key = 'git:' + (process.platform === 'win32' ? real.toLowerCase() : real)
+    commonDirs.set(path, key)
+    return key
+  } catch {
+    return id
+  }
+}
 async function checkRoot(git: Git, path: string) {
   if (!samePath(await realpath(path), path) || !samePath(await realpath(await git.root(path)), path))
     throw Error('仓库位置已变化，请重新定位')
@@ -321,6 +336,37 @@ async function manage(a: Action): Promise<State> {
       { op: 'addMany' },
     )
   }
+  if (a.op === 'openWorktree') {
+    // Only a worktree that the registered repository itself lists can be opened this way.
+    const source = repository(a.id)
+    await tasks.run(a.id, false, async (signal) => {
+      const git = service(a.id, signal)
+      const s = await git.execute(source.path, { op: 'status' })
+      const list = typeof s === 'object' && 'worktrees' in s ? s.worktrees : []
+      const target = list.find((w) => samePath(w.path, a.path))
+      if (!target || target.bare || target.prunable) throw Error('找不到该工作树，请刷新')
+      const root = await realpath(target.path)
+      if (!samePath(await realpath(await git.root(root)), root)) throw Error('工作树目录不可用')
+      const main = list.find((w) => w.main)?.path
+      await store.update((v) => {
+        let entry = v.repos.find((r) => samePath(r.path, root))
+        if (!entry) {
+          entry = {
+            id: randomUUID(),
+            name: basename(root) || root,
+            path: root,
+            star: false,
+            ...(source.group && { group: source.group }),
+            ...(!target.main && main && { worktreeOf: main }),
+          }
+          // Listed right after the repository it was opened from.
+          const at = v.repos.findIndex((r) => r.id === source.id)
+          v.repos.splice(at + 1, 0, entry)
+        }
+        visitRepo(v, entry.id, Date.now())
+      })
+    })
+  }
   syncShell()
   return {
     ...(scan && { scan }),
@@ -335,8 +381,20 @@ async function manage(a: Action): Promise<State> {
 /** Things that follow the repository list: the file watcher and the taskbar jump list. */
 function syncShell() {
   const open = activeRepo(store.value)
-  if (open && win && !win.isDestroyed()) watcher.start(open.id, open.path)
-  else watcher.stop()
+  if (open && win && !win.isDestroyed()) {
+    watcher.start(open.id, open.path)
+    // A linked worktree keeps HEAD, its index and the shared refs outside its folder; watch those too.
+    void service(open.id, new AbortController().signal)
+      .gitDirs(open.path)
+      .then(({ own, common }) => {
+        const inside = relative(open.path, own)
+        if (!inside.startsWith('..') && !isAbsolute(inside)) return
+        const name = relative(common, own).replace(/\\/g, '/')
+        if (activeRepo(store.value)?.id === open.id && name.startsWith('worktrees/'))
+          watcher.start(open.id, open.path, { dir: common, own: name })
+      })
+      .catch(() => {})
+  } else watcher.stop()
   if (app.isPackaged && process.platform === 'win32')
     try {
       app.setJumpList([
@@ -455,11 +513,32 @@ function register() {
     const { path } = repository(id)
     const write = !reads.has(c.op)
     const started = Date.now()
+    const lock = write ? await lockKey(id, path) : id
     if (write && !win.isDestroyed()) win.setProgressBar(2, { mode: 'indeterminate' })
     return tasks
       .run(id, write, async (signal) => {
       const git = service(id, signal)
       await checkRoot(git, path)
+      let run = c
+      if (c.op === 'worktreeRemove') {
+        // The main process looks at the worktree itself and asks; uncommitted work decides --force.
+        const s = await git.execute(path, { op: 'status' })
+        const target = typeof s === 'object' && 'worktrees' in s ? s.worktrees.find((w) => samePath(w.path, c.path)) : undefined
+        if (!target || target.main || target.current) throw Error('只能删除其他的工作树，请刷新后重试')
+        const dirty = target.prunable ? 0 : await git.dirty(target.path)
+        await confirm(
+          win,
+          dirty ? '删除工作树和其中未提交的改动？' : '删除工作树？',
+          [
+            target.path,
+            `分支：${target.branch || '（分离 HEAD）'}`,
+            dirty
+              ? `有 ${dirty} 个文件的改动或未跟踪文件还没提交，删除后无法恢复。`
+              : '工作树是干净的。删除的是这个目录，分支和提交都会保留。',
+          ].join('\n'),
+        )
+        run = { ...c, force: dirty > 0 }
+      }
       if (c.op === 'discard')
         await confirm(win, '丢弃以下文件的未暂存修改？无法撤销。', [path, ...c.files].join('\n'))
       if (c.op === 'patch' && c.mode === 'discard')
@@ -547,7 +626,7 @@ function register() {
         if (repository(id).path !== path) throw Error('仓库已切换')
         await checkRoot(git, path)
       }
-      const result = await git.execute(path, c)
+      const result = await git.execute(path, run)
       if (
         c.op === 'diff' &&
         typeof result === 'string' &&
@@ -555,7 +634,7 @@ function register() {
       )
         throw Error('差异超过 2 百万字符或 10000 行，请在本地编辑器查看')
       return result
-    }, write ? { op: c.op, network: networkOps.has(c.op) } : undefined)
+    }, write ? { op: c.op, network: networkOps.has(c.op) } : undefined, lock)
       .then(
         (result) => {
           if (write) finished(id, c.op, started, undefined)
