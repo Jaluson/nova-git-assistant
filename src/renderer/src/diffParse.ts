@@ -111,3 +111,39 @@ export function splitRows(lines: DiffLine[]): SplitRow[] {
   }
   return rows
 }
+
+export type Mark = { top: number; height: number; kind: 'add' | 'del' | 'mod' }
+
+/**
+ * Where the changed runs sit along the diff, as fractions of its row count. Computed from the
+ * parsed lines rather than measured from the page, so hunks the browser has not laid out
+ * (long diffs skip off-screen hunks) still get their marks.
+ */
+export function changeMarks(parsed: ParsedDiff, split: boolean, folded: ReadonlySet<number> = new Set()): Mark[] {
+  let rows = 0
+  const runs: { at: number; len: number; kind: Mark['kind'] }[] = []
+  const change = (kind: Mark['kind']) => {
+    const last = runs.at(-1)
+    if (last && last.kind === kind && last.at + last.len === rows) last.len++
+    else runs.push({ at: rows, len: 1, kind })
+    rows++
+  }
+  parsed.hunks.forEach((hunk, i) => {
+    if (hunk.hidden) rows++
+    rows++
+    if (folded.has(i)) return
+    if (split) {
+      for (const { left, right } of splitRows(hunk.lines)) {
+        const del = left !== undefined && hunk.lines[left].kind === 'del'
+        const add = right !== undefined && hunk.lines[right].kind === 'add'
+        if (del || add) change(del && add ? 'mod' : add ? 'add' : 'del')
+        else rows++
+      }
+    } else
+      for (const line of hunk.lines) {
+        if (line.kind === 'add' || line.kind === 'del') change(line.kind)
+        else rows++
+      }
+  })
+  return rows ? runs.map((r) => ({ top: r.at / rows, height: r.len / rows, kind: r.kind })) : []
+}

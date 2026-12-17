@@ -78,6 +78,11 @@
   --shadow-pop: 0 0 0 1px light-dark(#1018300f, #ffffff14), 0 12px 32px light-dark(#10183024, #000a);
   --pane-shadow: var(--shadow-1);
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Mirrors MOTION in motion.ts. */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 320ms;
+  --dur-reveal: 420ms;
 
   accent-color: var(--accent);
   color: var(--fg);
@@ -674,7 +679,10 @@ kbd {
 .group {
   padding-bottom: 6px;
 }
-.group + .group {
+.group-wrap {
+  position: relative;
+}
+.group-wrap + .group-wrap {
   padding-top: 4px;
 }
 .group > summary {
@@ -703,16 +711,27 @@ kbd {
 .group > summary .badge {
   margin-left: 2px;
 }
-.group > summary button {
-  margin-left: auto;
+.group-extra {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  align-items: center;
+}
+.group-wrap + .group-wrap > .group-extra {
+  top: 8px;
+}
+.group-extra button {
   min-height: 24px;
   padding: 0 4px;
   color: var(--muted);
   opacity: 0;
 }
-.group > summary:hover button,
-.group > summary:focus-within button,
-.group > summary button:focus-visible {
+.group-wrap:hover .group-extra button,
+.group-wrap:focus-within .group-extra button,
+.group-extra button:focus-visible {
   opacity: 1;
 }
 .group:not([open]) > summary > svg {
@@ -1020,6 +1039,9 @@ kbd {
   background: color-mix(in srgb, var(--st-del) 9%, var(--surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-del) 25%, transparent);
 }
+.alert[data-shake] {
+  animation: shake 320ms var(--ease);
+}
 .alert span {
   flex: 1;
   overflow: auto;
@@ -1193,7 +1215,14 @@ dialog {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  animation: pop-in 120ms var(--ease);
+  animation: pop-in var(--dur-fast) var(--ease);
+  transform-origin: var(--origin, top left);
+}
+.popup button {
+  animation: item-in var(--dur-base) calc(var(--i, 0) * 14ms) var(--ease) backwards;
+}
+.popup button svg {
+  flex: none;
 }
 .popup:focus {
   outline: none;
@@ -1504,6 +1533,23 @@ dialog {
     outline: 1px solid Highlight;
   }
 }
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
 @keyframes pop-in {
   from {
     opacity: 0;
@@ -1523,6 +1569,12 @@ dialog {
 }
 dialog[open] {
   animation: pop-in 160ms var(--ease);
+}
+dialog[data-leaving] {
+  animation: pop-out 140ms var(--ease) forwards;
+}
+dialog[data-leaving]::backdrop {
+  animation: fade-out 140ms var(--ease) forwards;
 }
 dialog::backdrop {
   background: light-dark(#10183040, #0009);
@@ -1820,11 +1872,21 @@ dialog:has(.settings) {
 }
 
 /* -------------------------------------------------------------- toast --- */
-.toast {
+.toasts {
   position: fixed;
   z-index: 900;
   left: 50%;
   bottom: 40px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+  max-width: min(520px, 90vw);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1834,11 +1896,30 @@ dialog:has(.settings) {
   color: var(--fg);
   background: var(--raised);
   box-shadow: var(--shadow-pop);
-  transform: translateX(-50%);
-  animation: toast-in 180ms var(--ease);
+  animation: toast-in var(--dur-base) var(--ease);
 }
 .toast > svg {
+  flex: none;
   color: var(--st-add);
+}
+.toast[data-tone='error'] {
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 0 0 1px color-mix(in srgb, var(--st-del) 35%, transparent);
+  animation:
+    toast-in var(--dur-base) var(--ease),
+    shake 320ms 120ms var(--ease);
+}
+.toast[data-tone='error'] > svg {
+  color: var(--st-del);
+}
+.toast .check circle,
+.toast .check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.toast .check path {
+  animation: draw 360ms 80ms var(--ease) backwards;
 }
 .toast span {
   overflow-wrap: anywhere;
@@ -1853,7 +1934,27 @@ dialog:has(.settings) {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 6px);
+    transform: translateY(6px);
+  }
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
   }
 }
 
@@ -1914,4 +2015,363 @@ dialog:has(.settings) {
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* ===================================================== round 3 additions === */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.num,
+.badge,
+.track,
+.statusbar,
+.ws-count,
+.ws-commit-time {
+  font-variant-numeric: tabular-nums;
+}
+.field-error {
+  color: var(--st-del);
+  font-size: var(--fs-xs);
+}
+.field input[aria-invalid='true'],
+input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--st-del);
+}
+[data-pop] {
+  animation: num-pop var(--dur-base) var(--ease);
+}
+@keyframes num-pop {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+/* progress under the title bar */
+.progress-line {
+  position: relative;
+  flex: none;
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.progress-line > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur-base) var(--ease);
+}
+.progress-line[data-indeterminate] > i {
+  width: 35%;
+  animation: indeterminate 1.1s var(--ease) infinite;
+}
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+/* status bar summary button */
+.statusbar .summary {
+  min-height: 0;
+  height: 20px;
+  padding: 0 6px;
+  gap: 5px;
+}
+.statusbar .summary .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-mod);
+}
+.statusbar .summary svg {
+  color: var(--st-add);
+}
+.statusbar .spacer {
+  flex: 1;
+}
+
+/* log panel */
+.logpanel {
+  gap: 10px;
+}
+.log-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.log-tools input[type='search'],
+.log-tools input:not([type]) {
+  flex: 1;
+  min-width: 0;
+}
+.logpanel .logs {
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  white-space: normal;
+}
+.log-entry {
+  white-space: pre-wrap;
+  padding: 2px 8px;
+  border-radius: var(--row-radius);
+  border-left: 2px solid transparent;
+}
+.log-entry[data-level='error'] {
+  color: var(--st-del);
+  border-left-color: var(--st-del);
+  background: color-mix(in srgb, var(--st-del) 8%, transparent);
+}
+.keys-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0;
+}
+
+/* command palette */
+dialog:has(.palette) {
+  width: min(560px, 92vw);
+  align-self: start;
+  margin-top: 12vh;
+}
+.palette {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+}
+.palette input {
+  width: 100%;
+  height: 38px;
+  font-size: var(--fs-md, 14px);
+}
+.palette [role='listbox'] {
+  display: grid;
+  gap: 2px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.palette [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--row-radius);
+  cursor: default;
+}
+.palette [role='option'] > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.palette [role='option'] > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette [role='option'] small {
+  color: var(--faint);
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette [role='option'][aria-selected='true'] {
+  background: var(--selected);
+}
+
+/* onboarding card */
+.onboard {
+  margin: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+  animation: appear var(--dur-slow) var(--ease);
+}
+.onboard header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.onboard ol {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.onboard li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  opacity: 0.7;
+}
+.onboard li[data-next] {
+  opacity: 1;
+}
+.onboard li div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.onboard small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.onboard-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.onboard li[data-next] .onboard-mark {
+  color: var(--accent-fg);
+  background: var(--accent);
+  box-shadow: none;
+}
+.onboard li[data-done] .onboard-mark {
+  color: var(--st-add);
+  box-shadow: inset 0 0 0 1px var(--st-add);
+}
+.onboard-mark svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* settings extras */
+.swatch-custom {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.swatch-custom::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.swatch-custom::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+.settings-warn {
+  color: var(--st-del);
+}
+
+/* branch list: merged branches fade, clone/folder drop hint */
+.tree[data-merged] > button:first-child {
+  color: var(--faint);
+}
+.tree[data-merged] > button:first-child svg {
+  opacity: 0.6;
+}
+.chip-icon {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+body[data-dropping] .desk,
+body[data-dropping] .start {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}
+.stash-view {
+  gap: 10px;
+}
+.stash-body {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr);
+  gap: 8px;
+  max-height: 55vh;
+  min-height: 200px;
+}
+.stash-body > * {
+  min-width: 0;
+  overflow: auto;
+}
+dialog:has(.stash-view) {
+  width: min(900px, 94vw);
+}
+.stash-view footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* a mica-style translucent chrome when the window material is enabled */
+:root[data-mica='on'] {
+  --desk: transparent;
+}
+:root[data-mica='on'] body,
+:root[data-mica='on'] .bar,
+:root[data-mica='on'] .statusbar {
+  background: transparent;
+}
+:root[data-mica='on'] .nav,
+:root[data-mica='on'] .ws-pane,
+:root[data-mica='on'] .ws-detail {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+}
+
+/* idle window: the toolbar loses its accent, like native Windows apps */
+:root[data-blur] .bar {
+  filter: saturate(0.4);
+  opacity: 0.85;
+}
+
+/* a push that is ready breathes softly */
+.bar .sync.ready svg {
+  animation: breathe 2.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent));
+  }
+}
+
+/* the sidebar fades its content in after the width changes */
+.nav {
+  animation: appear var(--dur-slow) var(--ease);
+}
+
+/* high contrast: rely on system colours, keep focus and selection visible */
+@media (forced-colors: active) {
+  .toast,
+  .alert,
+  .onboard,
+  .ws-conflict,
+  .ws-banner {
+    border: 1px solid CanvasText;
+  }
+  .palette [role='option'][aria-selected='true'],
+  .ws-change[data-marked],
+  .ws-file[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .progress-line > i {
+    background: Highlight;
+  }
+  .ws-line[data-change] {
+    forced-color-adjust: none;
+  }
 }

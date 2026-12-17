@@ -6,6 +6,7 @@ import {
   Ellipsis,
   Folder,
   FolderTree,
+  GitBranch,
   GitCommitHorizontal,
   History as HistoryIcon,
   List,
@@ -17,9 +18,12 @@ import {
 } from 'lucide-react'
 import type { Command, Commit, DetailFile, Status } from '../../shared/ipc'
 import { commitGraph } from './commitGraph'
-import { useRead, WorkspaceDiff, PathLabel, Stat, StatBar, FileIcon } from './WorkspaceDiff'
+import { refsKey, useRead, WorkspaceDiff, PathLabel, Stat, StatBar, FileIcon } from './WorkspaceDiff'
 import { Avatar, RefChips, Select, Ui, type Form, type Option } from './components'
-import { dayGroup, fullTime, parseRefs, relativeTime, splitMatches, splitPath } from './format'
+import { Ago } from './Ago'
+import { readStored, writeStored } from './persist'
+import { nameError } from '../../shared/names'
+import { dayGroup, fullTime, parseRefs, splitMatches, splitPath } from './format'
 import { inlineCode, isPersonTrailer, parseMessage } from './commitMessage'
 
 export type Action = {
@@ -66,6 +70,22 @@ function tagPrompt({ prompt, write }: Shared, c: Commit) {
   })
 }
 
+function branchFromPrompt({ prompt, write, status }: Shared, c: Commit) {
+  prompt({
+    title: `从 ${short(c.hash)} 新建分支`,
+    hint: '新分支从这个提交开始，并立即切换过去。',
+    fields: [
+      {
+        label: '分支名称',
+        validate: (v) =>
+          nameError(v) || (status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
+      },
+    ],
+    confirm: '创建并切换',
+    submit: ([name]) => void write({ op: 'create', name, from: c.hash }),
+  })
+}
+
 /** Menu entries shared by a history row and the commit detail. */
 function commitActions(shared: Shared, c: Commit): Option[] {
   const { status, copy, write } = shared
@@ -74,6 +94,36 @@ function commitActions(shared: Shared, c: Commit): Option[] {
     ['复制标题', copy(c.subject, '复制标题').run],
     ['在此创建标签…', () => tagPrompt(shared, c)],
   ]
+  items.push(['从此提交新建分支…', () => branchFromPrompt(shared, c)])
+  if (c.parents.length <= 1) {
+    const dirty = status.changes.length > 0
+    items.push([
+      'Cherry-pick 到当前分支…',
+      () =>
+        shared.prompt({
+          title: 'Cherry-pick 提交',
+          hint: dirty
+            ? '工作区有未提交的更改，请先提交或储藏后再试。'
+            : `把 ${short(c.hash)} ${c.subject} 的更改作为新提交应用到 ${status.branch}。遇到冲突时可在工作区中止。`,
+          fields: [],
+          confirm: '拣选',
+          submit: () => void write({ op: 'cherryPick', hash: c.hash }),
+        }),
+    ])
+    items.push([
+      'Revert 此提交…',
+      () =>
+        shared.prompt({
+          title: 'Revert 提交',
+          hint: dirty
+            ? '工作区有未提交的更改，请先提交或储藏后再试。'
+            : `创建一个新提交来撤销 ${short(c.hash)} 的更改，历史不会被改写。`,
+          fields: [],
+          confirm: '还原',
+          submit: () => void write({ op: 'revert', hash: c.hash }),
+        }),
+    ])
+  }
   if (c.hash === status.head && c.parents.length === 1)
     items.push(['撤销此提交（保留更改）', () => void write({ op: 'undoCommit', hash: c.hash }), 'danger'])
   return items
@@ -107,8 +157,27 @@ function HistoryRows({
   const incoming = useMemo(() => new Set(status.incoming), [status.incoming])
   const x = (l: number) => 12 + l * 14
   const width = x(graph.width) + 2
+  // The lane under the pointer is highlighted by a data attribute (no re-render per pointer move).
+  const hover = (e: React.PointerEvent<HTMLDivElement>) => {
+    const lc = (e.target as Element).closest<HTMLElement>('.ws-commit')?.dataset.lc
+    if (lc === undefined) delete e.currentTarget.dataset.hl
+    else e.currentTarget.dataset.hl = lc
+  }
+  // Lines draw themselves in once when the history first appears.
+  const [draw, setDraw] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setDraw(false), 1000)
+    return () => clearTimeout(timer)
+  }, [])
   return (
-    <div data-list className="ws-history" style={{ minWidth: width + 160 }}>
+    <div
+      data-list
+      className="ws-history"
+      data-draw={draw || undefined}
+      style={{ minWidth: width + 160 }}
+      onPointerOver={hover}
+      onPointerLeave={(e) => delete e.currentTarget.dataset.hl}
+    >
       {list.map((c, i) => {
         const row = graph.rows[i]
         const cx = x(row.lane)
@@ -134,6 +203,7 @@ function HistoryRows({
               className="ws-commit"
               aria-pressed={selected === c.hash}
               data-current={selected === c.hash}
+              data-lc={row.lane % 6}
               data-merge={merge || undefined}
               title={`${c.subject}\n${c.author} · ${fullTime(c.date)}\n${c.hash}\n父提交 ${parents}`}
               onClick={() => choose(c.hash)}
@@ -141,11 +211,13 @@ function HistoryRows({
             >
               <svg className="ws-graph" aria-hidden="true" style={{ width }} height={h}>
                 {row.through.map((l) => (
-                  <path key={l} d={`M${x(l)} 0v${h}`} stroke={lane(l)} />
+                  <path key={l} d={`M${x(l)} 0v${h}`} stroke={lane(l)} data-lc={l % 6} pathLength={1} />
                 ))}
-                {row.incoming && <path d={`M${cx} 0v${mid}`} stroke={lane(row.lane)} />}
+                {row.incoming && <path d={`M${cx} 0v${mid}`} stroke={lane(row.lane)} data-lc={row.lane % 6} pathLength={1} />}
                 {row.targets.map((l) => (
                   <path
+                    data-lc={l % 6}
+                    pathLength={1}
                     key={'p' + l}
                     d={l === row.lane ? `M${cx} ${mid}v${mid}` : `M${cx} ${mid}C${cx} ${h - 6} ${x(l)} ${mid + 6} ${x(l)} ${h}`}
                     stroke={lane(l)}
@@ -197,7 +269,9 @@ function HistoryRows({
                   <span className="ws-clip">
                     <code>{short(c.hash)}</code> · {c.author}
                   </span>
-                  <span className="ws-commit-time">{relativeTime(c.date)}</span>
+                  <span className="ws-commit-time">
+                    <Ago date={c.date} />
+                  </span>
                 </small>
               </span>
             </button>
@@ -356,11 +430,13 @@ function CommitDetail({
   loaded,
   choose,
   shared,
+  byAuthor,
 }: {
   commit: Commit
   loaded: Set<string>
   choose: (hash: string) => void
   shared: Shared
+  byAuthor: (author: string) => void
 }) {
   const { id, status, copy, context } = shared
   const { data, message } = useRead(id, status, { op: 'detail', hash: commit.hash })
@@ -436,9 +512,17 @@ function CommitDetail({
             <div>
               <dt>作者</dt>
               <dd className="selectable">
-                <Avatar name={commit.author} small />
-                <strong>{commit.author}</strong>
-                <small title={fullTime(commit.date)}>{relativeTime(commit.date)}</small>
+                <button
+                  className="ws-author"
+                  title={`只看 ${commit.author} 的提交`}
+                  onClick={() => byAuthor(commit.author)}
+                >
+                  <Avatar name={commit.author} small />
+                  <strong>{commit.author}</strong>
+                </button>
+                <small title={fullTime(commit.date)}>
+                  <Ago date={commit.date} />
+                </small>
               </dd>
             </div>
             {(committerDiffers || recommitted) && (
@@ -447,7 +531,9 @@ function CommitDetail({
                 <dd className="selectable">
                   {committerDiffers && <Avatar name={commit.committer} small />}
                   {committerDiffers && <strong>{commit.committer}</strong>}
-                  <small title={fullTime(commit.committerDate)}>{relativeTime(commit.committerDate)}</small>
+                  <small title={fullTime(commit.committerDate)}>
+                    <Ago date={commit.committerDate} />
+                  </small>
                 </dd>
               </div>
             )}
@@ -479,8 +565,8 @@ function CommitDetail({
                     <button
                       key={hash}
                       className="ws-hash"
-                      title={loaded.has(hash) ? `查看 ${hash}` : `复制 ${hash}`}
-                      onClick={() => (loaded.has(hash) ? choose(hash) : copy(hash, '复制父提交哈希').run())}
+                      title={`查看 ${hash}${loaded.has(hash) ? '' : '（读取单个提交）'}`}
+                      onClick={() => choose(hash)}
                     >
                       <code>{short(hash)}</code>
                     </button>
@@ -545,8 +631,20 @@ function CommitDetail({
   )
 }
 
-type Filters = { query: string; author: string; path: string; days: number }
-const blank: Filters = { query: '', author: '', path: '', days: 0 }
+type Filters = { query: string; author: string; path: string; days: number; current: boolean }
+const blank: Filters = { query: '', author: '', path: '', days: 0, current: false }
+const looksLikeHash = (v: string) => /^[0-9a-f]{7,40}$/i.test(v.trim())
+/** Saved filters of a repository, kept only if every field has the right type. */
+function savedFilters(id: string): Filters {
+  const v = readStored<Partial<Filters>>('history:' + id, {})
+  return {
+    query: typeof v.query === 'string' ? v.query : '',
+    author: typeof v.author === 'string' ? v.author : '',
+    path: typeof v.path === 'string' ? v.path : '',
+    days: typeof v.days === 'number' ? v.days : 0,
+    current: v.current === true,
+  }
+}
 const periods = [
   { value: 0, label: '不限时间' },
   { value: 1, label: '24 小时内' },
@@ -560,15 +658,35 @@ export function HistoryView({
   ...shared
 }: Shared & { layout: (list: ReactNode, detail: ReactNode) => ReactNode }) {
   const { id, status } = shared
-  const [input, setInput] = useState(blank)
+  const [saved] = useState(() => savedFilters(id))
+  const [input, setInput] = useState(saved)
   const [panel, setPanel] = useState(false)
-  const [page, update] = useState<{ filters: Filters; status: Status; previous: Commit[] }>({
-    filters: blank,
-    status,
+  const refs = refsKey(status)
+  const [page, update] = useState<{ filters: Filters; refs: string; previous: Commit[] }>({
+    filters: saved,
+    refs,
     previous: [],
   })
-  const [selected, choose] = useState('')
-  if (page.status !== status) update({ ...page, status, previous: [] })
+  const [selected, select] = useState('')
+  // A commit that is not in the loaded pages (a parent, or a hash typed into the search) is read on its own.
+  const [single, setSingle] = useState<Commit>()
+  const [jumpError, setJumpError] = useState('')
+  const wanted = useRef('')
+  const choose = (hash: string) => {
+    wanted.current = hash
+    select(hash)
+    setJumpError('')
+    if (!hash || list.some((c) => c.hash === hash)) return setSingle(undefined)
+    window.nova.run(id, { op: 'commitInfo', rev: hash }).then(
+      (c) => {
+        // Only the latest request may show: an older answer must not replace a newer pick.
+        if (wanted.current === hash) setSingle(c)
+      },
+      (e) => setJumpError(String(e).replace(/^.*?Error invoking remote method '[^']+': /, '').replace(/^Error: /, '')),
+    )
+  }
+  // Loaded pages are only dropped when HEAD or a ref moved, not when status was merely re-read.
+  if (page.refs !== refs) update({ ...page, refs, previous: [] })
   const { filters } = page
   const { data, message } = useRead(
     id,
@@ -580,6 +698,7 @@ export function HistoryView({
       ...(filters.author && { author: filters.author }),
       ...(filters.path && { path: filters.path }),
       ...(filters.days && { days: filters.days }),
+      ...(filters.current && { current: true }),
     },
     'rows',
   )
@@ -588,7 +707,7 @@ export function HistoryView({
     [page.previous, data],
   )
   const loaded = useMemo(() => new Set(list.map((c) => c.hash)), [list])
-  const commit = list.find((c) => c.hash === selected) ?? list[0]
+  const commit = list.find((c) => c.hash === selected) ?? (single?.hash === selected ? single : undefined) ?? list[0]
   const apply = (next: Filters) => {
     setPanel(false)
     const clean = {
@@ -596,16 +715,21 @@ export function HistoryView({
       author: next.author.trim(),
       path: next.path.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''),
       days: next.days,
+      current: next.current,
     }
     setInput(clean)
-    update({ filters: clean, status, previous: [] })
-    choose('')
+    writeStored('history:' + id, clean)
+    update({ filters: clean, refs, previous: [] })
+    select('')
+    setSingle(undefined)
+    setJumpError('')
   }
   const active = (
     [
       ['author', '作者', filters.author],
       ['path', '路径', filters.path],
       ['days', '时间', periods.find((p) => p.value === filters.days && p.value)?.label ?? ''],
+      ['current', '范围', filters.current ? '仅当前分支' : ''],
     ] as const
   ).filter(([, , value]) => value)
   const filtered = !!(filters.query || active.length)
@@ -617,6 +741,8 @@ export function HistoryView({
         onSubmit={(e) => {
           e.preventDefault()
           apply(input)
+          // A pasted hash opens that commit directly, whichever branch it is on.
+          if (looksLikeHash(input.query)) choose(input.query.trim())
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && panel) {
@@ -637,6 +763,16 @@ export function HistoryView({
             if (!e.target.value && filters.query) apply({ ...input, query: '' })
           }}
         />
+        <button
+          type="button"
+          className="ws-tool"
+          aria-pressed={filters.current}
+          title={filters.current ? '正在只看当前分支，点击恢复所有分支' : '只看当前分支的提交'}
+          aria-label="仅当前分支"
+          onClick={() => apply({ ...input, current: !filters.current })}
+        >
+          <GitBranch />
+        </button>
         <button
           type="button"
           className="ws-tool"
@@ -686,7 +822,7 @@ export function HistoryView({
               <button
                 aria-label={`清除${label}筛选`}
                 title={`清除${label}筛选`}
-                onClick={() => apply({ ...filters, [key]: key === 'days' ? 0 : '' })}
+                onClick={() => apply({ ...filters, [key]: key === 'days' ? 0 : key === 'current' ? false : '' })}
               >
                 <X />
               </button>
@@ -695,6 +831,11 @@ export function HistoryView({
           <button className="ws-clear" onClick={() => apply(blank)}>
             全部清除
           </button>
+        </div>
+      )}
+      {jumpError && (
+        <div className="ws-note ws-error selectable" role="alert">
+          <span>{jumpError}</span>
         </div>
       )}
       <div className="ws-scroll" key={JSON.stringify(filters)}>
@@ -729,7 +870,14 @@ export function HistoryView({
       </div>
     </>,
     commit ? (
-      <CommitDetail key={commit.hash} commit={commit} loaded={loaded} choose={choose} shared={shared} />
+      <CommitDetail
+        key={commit.hash}
+        commit={commit}
+        loaded={loaded}
+        choose={choose}
+        shared={shared}
+        byAuthor={(author) => apply({ ...filters, author })}
+      />
     ) : (
       <div className="ws-empty">
         <HistoryIcon aria-hidden="true" />

@@ -1,15 +1,23 @@
 import { spawn } from 'node:child_process'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { existsSync } from 'node:fs'
+import { explain } from './errors'
 
 // Resolve before changing cwd: a repository may contain a file named git.exe.
+let found: { path: string; resolved: string } | undefined
 function executable(binary: string) {
   if (isAbsolute(binary)) return binary
   if (binary !== 'git') throw Error('Git 路径必须是绝对路径')
-  for (const folder of (process.env.PATH ?? '').split(delimiter)) {
+  const path = process.env.PATH ?? ''
+  // The lookup scans every PATH folder, so it is cached until PATH or the file itself changes.
+  if (found && found.path === path && existsSync(found.resolved)) return found.resolved
+  for (const folder of path.split(delimiter)) {
     if (!isAbsolute(folder)) continue
-    const path = join(folder, process.platform === 'win32' ? 'git.exe' : 'git')
-    if (existsSync(path)) return path
+    const resolved = join(folder, process.platform === 'win32' ? 'git.exe' : 'git')
+    if (existsSync(resolved)) {
+      found = { path, resolved }
+      return resolved
+    }
   }
   throw Error('系统 PATH 中找不到 Git')
 }
@@ -37,6 +45,8 @@ function environment() {
   }
   return {
     ...env,
+    // Reads must not rewrite the index: that would wake the file watcher and loop.
+    GIT_OPTIONAL_LOCKS: '0',
     GIT_TERMINAL_PROMPT: '0',
     GCM_INTERACTIVE: 'Never',
     GIT_LITERAL_PATHSPECS: '1',
@@ -127,7 +137,9 @@ export function run(
       else
         reject(
           new Error(
-            redact([stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `Git 退出码 ${code}`),
+            explain(
+              redact([stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `Git 退出码 ${code}`),
+            ),
           ),
         )
     })

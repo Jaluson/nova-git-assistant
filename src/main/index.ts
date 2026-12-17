@@ -1,12 +1,28 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, type IpcMainInvokeEvent } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  Notification,
+  screen,
+  session,
+  shell,
+  type IpcMainInvokeEvent,
+} from 'electron'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { lstat, realpath, readdir, stat } from 'node:fs/promises'
+import { lstat, mkdir, realpath, readdir, stat } from 'node:fs/promises'
 import { action, command, type Action, type State } from '../shared/ipc'
+import { cloneName } from '../shared/names'
 import { Git, redact } from './git'
 import { Store } from './store'
 import { Tasks, verifySource } from './guard'
+import { createLogger } from './logging'
+import { RepoWatcher } from './watch'
 import { choose, confirm, reveal, revealItem, samePath } from './platform'
 
 const tasks = new Tasks()
@@ -14,13 +30,42 @@ let win: BrowserWindow,
   store: Store,
   version = '',
   warning = ''
+let logger: ReturnType<typeof createLogger>
+const watcher = new RepoWatcher((id) => {
+  if (win && !win.isDestroyed()) win.webContents.send('changed', id)
+})
+/** Repository id a jump list entry or second launch asked for. */
+const visitArg = (argv: string[]) => argv.find((a) => a.startsWith('--visit='))?.slice(8)
 const page = new URL(
   (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
     pathToFileURL(join(__dirname, '../renderer/index.html')).href,
 ).href
+/**
+ * Forwards Git progress to the window. Percentage lines arrive by the hundred, so they are
+ * coalesced to one per 100 ms; other lines go out at once, after any pending percentage line.
+ */
 function service(id: string, signal: AbortSignal, binary = store.value.git) {
-  return new Git(binary || 'git', signal, (line) => {
-    if (!win.isDestroyed()) win.webContents.send('progress', id, redact(line))
+  let pending: string | undefined
+  let timer: NodeJS.Timeout | undefined
+  const send = (line: string) => {
+    if (!win.isDestroyed()) win.webContents.send('progress', id, line)
+  }
+  const flush = () => {
+    clearTimeout(timer)
+    timer = undefined
+    if (pending !== undefined) send(pending)
+    pending = undefined
+  }
+  return new Git(binary || 'git', signal, (raw) => {
+    const line = redact(raw)
+    const percent = /(\d{1,3})%/.exec(line)?.[1]
+    if (percent && !win.isDestroyed() && id) win.setProgressBar(Math.min(1, Number(percent) / 100))
+    if (!percent) {
+      flush()
+      return send(line)
+    }
+    pending = line
+    timer ??= setTimeout(flush, 100)
   })
 }
 function repository(id: string) {
@@ -44,7 +89,32 @@ async function detect(binary: string) {
 }
 async function manage(a: Action): Promise<State> {
   if (a.op === 'load') await detect(store.value.git)
-  if (a.op === 'prefs') await store.update((v) => Object.assign(v.prefs, a.prefs))
+  if (a.op === 'prefs') {
+    await store.update((v) => Object.assign(v.prefs, a.prefs))
+    applyBackdrop()
+  }
+  if (a.op === 'openLogs') {
+    await mkdir(logger.directory, { recursive: true })
+    await reveal(logger.directory)
+  }
+  if (a.op === 'trash') {
+    // Recoverable: the file goes to the recycle bin. Only untracked files qualify.
+    const root = repository(a.id).path
+    if (/^[\\/]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(a.path)) throw Error('无效的文件路径')
+    const file = await realpath(join(root, a.path)).catch(() => {
+      throw Error('文件在工作区中不存在')
+    })
+    const inside = relative(await realpath(root), file)
+    if (!inside || inside.startsWith('..') || isAbsolute(inside) || (await lstat(file)).isDirectory())
+      throw Error('无效的文件路径')
+    await tasks.run(a.id, true, async (signal) => {
+      const state = await service(a.id, signal).execute(root, { op: 'status' })
+      if (typeof state !== 'object' || !('changes' in state) || !state.changes.some((c) => c.path === a.path && c.x === '?'))
+        throw Error('只有未跟踪的文件可以移到回收站')
+      await confirm(win, '把此文件移到回收站？可从回收站恢复。', join(root, a.path))
+      await shell.trashItem(file)
+    })
+  }
   if (a.op === 'chooseGit' || a.op === 'resetGit') {
     const path = a.op === 'chooseGit' ? await choose(win, '选择受信任的 Git 程序', true) : ''
     if (path !== undefined) {
@@ -86,21 +156,38 @@ async function manage(a: Action): Promise<State> {
       }
     })
   }
-  if (a.op === 'add' || a.op === 'init' || a.op === 'clone' || a.op === 'locate') {
-    const path = await choose(
-      win,
-      {
-        add: '选择可信的本地 Git 仓库',
-        init: '选择要初始化的目录',
-        clone: '选择空的克隆目标目录',
-        locate: '重新选择仓库目录',
-      }[a.op],
-    )
-    if (path)
+  if (a.op === 'add' || a.op === 'addPath' || a.op === 'init' || a.op === 'clone' || a.op === 'locate') {
+    const chosen =
+      a.op === 'addPath'
+        ? await realpath(a.path).catch(() => {
+            throw Error('目录不可用')
+          })
+        : await choose(
+            win,
+            {
+              add: '选择可信的本地 Git 仓库',
+              init: '选择要初始化的目录',
+              clone: '选择克隆目标目录（非空时会在其中新建子目录）',
+              locate: '重新选择仓库目录',
+            }[a.op],
+          )
+    if (chosen && a.op === 'addPath') {
+      if (!(await stat(chosen)).isDirectory()) throw Error('请拖入仓库根目录，而不是文件')
+      // The path came from a drop, not from the native chooser, so the user confirms it.
+      await confirm(win, '把此目录添加为仓库？Git 可能执行其中的钩子和过滤器，请只添加可信的仓库。', chosen)
+    }
+    if (chosen)
       await tasks.run('', true, async (signal) => {
+        let path: string = chosen
         const git = service('', signal)
         if (a.op === 'clone') {
-          if ((await readdir(path)).length) throw Error('克隆目标必须为空目录')
+          if ((await readdir(path)).length) {
+            // A non-empty folder gets a new subfolder named after the repository.
+            const name = cloneName(a.url)
+            const child = join(path, name)
+            await mkdir(child)
+            path = await realpath(child)
+          }
           await git.clone(a.url, path)
         }
         if (a.op === 'init') {
@@ -120,7 +207,50 @@ async function manage(a: Action): Promise<State> {
         })
       })
   }
+  syncShell()
   return { ...store.value, version, warning: [warning, store.warning].filter(Boolean).join('\n') }
+}
+/** Things that follow the repository list: the file watcher and the taskbar jump list. */
+function syncShell() {
+  const first = store.value.repos[0]
+  if (first && win && !win.isDestroyed()) watcher.start(first.id, first.path)
+  else watcher.stop()
+  if (app.isPackaged && process.platform === 'win32')
+    try {
+      app.setJumpList([
+        {
+          type: 'tasks',
+          items: store.value.repos.slice(0, 8).map((r) => ({
+            type: 'task' as const,
+            title: r.name,
+            description: r.path,
+            program: process.execPath,
+            args: `--visit=${r.id}`,
+            iconPath: process.execPath,
+            iconIndex: 0,
+          })),
+        },
+      ])
+    } catch {
+      // The jump list is a convenience.
+    }
+}
+/** Mica backdrop and the matching opaque background color before first paint. */
+function applyBackdrop() {
+  if (!win || win.isDestroyed()) return
+  const { theme, mica } = store.value.prefs
+  if (process.platform === 'win32') {
+    try {
+      win.setBackgroundMaterial(mica ? 'mica' : 'none')
+    } catch {
+      // Older Windows builds have no backdrop material.
+    }
+  }
+  win.setBackgroundColor(mica ? '#00000000' : desk(theme))
+}
+function desk(theme: 'system' | 'light' | 'dark') {
+  const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
+  return dark ? '#111216' : '#eef0f4'
 }
 function handle(channel: string, fn: (...args: unknown[]) => Promise<unknown>) {
   ipcMain.handle(channel, async (e: IpcMainInvokeEvent, ...args: unknown[]) => {
@@ -156,6 +286,13 @@ function register() {
     if (!a.success) throw Error('无效设置请求')
     return manage(a.data)
   })
+  handle('badge', async (count) => {
+    if (typeof count !== 'number' || process.platform !== 'win32') return
+    win.setOverlayIcon(count > 0 ? badgeIcon() : null, count > 0 ? `${count} 个未提交的改动` : '')
+  })
+  ipcMain.on('log-error', (e, message) => {
+    if (e.sender === win.webContents && typeof message === 'string') void logger.write('renderer', message)
+  })
   handle('cancel', async (id) => {
     if (typeof id !== 'string') throw Error('无效任务')
     if (id) repository(id)
@@ -166,12 +303,24 @@ function register() {
     if (typeof id !== 'string' || !parsed.success) throw Error('无效 Git 请求')
     const c = parsed.data
     const { path } = repository(id)
-    const write = !['status', 'diff', 'history', 'detail', 'blob'].includes(c.op)
-    return tasks.run(id, write, async (signal) => {
+    const write = !['status', 'diff', 'history', 'detail', 'blob', 'commitInfo'].includes(c.op)
+    const started = Date.now()
+    if (write && !win.isDestroyed()) win.setProgressBar(2, { mode: 'indeterminate' })
+    return tasks
+      .run(id, write, async (signal) => {
       const git = service(id, signal)
       await checkRoot(git, path)
       if (c.op === 'discard')
         await confirm(win, '丢弃以下文件的未暂存修改？无法撤销。', [path, ...c.files].join('\n'))
+      if (c.op === 'patch' && c.mode === 'discard')
+        await confirm(win, '丢弃选中的未暂存修改？无法撤销。', `${path}\n${c.path}（第 ${c.hunk + 1} 块）`)
+      if (c.op === 'resolveOurs' || c.op === 'resolveTheirs')
+        await confirm(
+          win,
+          c.op === 'resolveOurs' ? '用当前分支（我方）的版本覆盖这些冲突文件？' : '用被合并一方（他方）的版本覆盖这些冲突文件？',
+          [path, ...c.files].join('\n'),
+        )
+      if (c.op === 'abort') await confirm(win, '中止正在进行的合并/拣选/还原？未提交的结果会被丢弃。', path)
       if (c.op === 'delete' || c.op === 'removeRemote' || c.op === 'tagDelete')
         await confirm(
           win,
@@ -226,16 +375,72 @@ function register() {
         throw Error('差异超过 2 百万字符或 10000 行，请在本地编辑器查看')
       return result
     })
+      .then(
+        (result) => {
+          if (write) finished(id, c.op, started, undefined)
+          return result
+        },
+        (error) => {
+          if (write) finished(id, c.op, started, error)
+          throw error
+        },
+      )
   })
 }
+let badge: Electron.NativeImage | undefined
+/** A 16×16 accent dot, drawn pixel by pixel so no image file has to ship. */
+function badgeIcon() {
+  if (badge) return badge
+  const size = 16
+  const buffer = Buffer.alloc(size * size * 4)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const distance = Math.hypot(x - 7.5, y - 7.5)
+      const alpha = Math.max(0, Math.min(1, 7.5 - distance))
+      const i = (y * size + x) * 4
+      buffer.set([0xfc, 0x5d, 0x6d, Math.round(alpha * 255)], i) // BGRA of #6d5dfc
+    }
+  return (badge = nativeImage.createFromBitmap(buffer, { width: size, height: size }))
+}
+/** Clears the taskbar progress; a long task that ended in the background gets a flash and a notice. */
+function finished(id: string, op: string, started: number, error: unknown) {
+  if (win.isDestroyed()) return
+  if (error) {
+    win.setProgressBar(1, { mode: 'error' })
+    setTimeout(() => !win.isDestroyed() && win.setProgressBar(-1), 1500)
+  } else win.setProgressBar(-1)
+  if (win.isFocused() || Date.now() - started < 3000 || !store.value.prefs.notify) return
+  win.flashFrame(true)
+  if (Notification.isSupported()) {
+    const name = store.value.repos.find((r) => r.id === id)?.name ?? ''
+    new Notification({
+      title: 'Nova-Git 助手',
+      body: `${name} · ${op} ${error ? '失败' : '已完成'}`,
+      silent: true,
+    }).show()
+  }
+}
+/** Saved window position, if it still lies on a connected display. */
+function placement() {
+  const { x, y, width } = store.value
+  if (x === undefined || y === undefined) return {}
+  const visible = screen.getAllDisplays().some(({ workArea: a }) =>
+    x + width > a.x + 80 && x < a.x + a.width - 80 && y >= a.y - 8 && y < a.y + a.height - 80,
+  )
+  return visible ? { x, y } : {}
+}
 function create() {
-  const { width, height } = store.value
+  const { width, height, maximized } = store.value
   win = new BrowserWindow({
     width,
     height,
+    ...placement(),
     minWidth: 760,
     minHeight: 510,
     frame: false,
+    // Without this a dark theme flashes white until the page paints.
+    backgroundColor: store.value.prefs.mica ? '#00000000' : desk(store.value.prefs.theme),
+    ...(store.value.prefs.mica && process.platform === 'win32' && { backgroundMaterial: 'mica' as const }),
     icon: join(__dirname, '../../build/icon.png'),
     show: false,
     webPreferences: {
@@ -281,19 +486,52 @@ function create() {
           : [{ role: 'copy' }],
       ).popup({ window: win })
   })
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    if (maximized) win.maximize()
+    win.show()
+  })
+  win.on('focus', () => win.flashFrame(false))
   let closing = false
   win.on('close', (e) => {
     if (closing) return
     e.preventDefault()
     if (tasks.writing) {
-      dialog.showErrorBox('仍有 Git 操作', '请先等待操作完成或取消任务。')
+      const choice = dialog.showMessageBoxSync(win, {
+        type: 'warning',
+        message: '仍有 Git 操作在进行',
+        detail: '直接退出可能让操作停在中途。取消任务不会回滚已经发生的 Git 更改。',
+        buttons: ['继续等待', '取消任务并退出'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (choice === 1) {
+        tasks.cancel()
+        // Give the cancelled processes a moment to end, then close for real.
+        const deadline = Date.now() + 5000
+        const retry = () => (!tasks.writing || Date.now() > deadline ? win.close() : setTimeout(retry, 100))
+        setTimeout(retry, 100)
+      }
       return
     }
-    const { width, height } = win.getNormalBounds()
+    // Let the page write preferences it still holds back (they are saved a moment after a change).
+    const settled = new Promise<void>((resolve) => {
+      const ready = () => {
+        clearTimeout(timer)
+        ipcMain.removeListener('close-ready', ready)
+        resolve()
+      }
+      const timer = setTimeout(ready, 1500)
+      ipcMain.on('close-ready', ready)
+      win.webContents.send('before-close')
+    })
+    const { x, y, width, height } = win.getNormalBounds()
+    const isMaximized = win.isMaximized()
+    watcher.stop()
     tasks.cancel()
-    store
-      .update((v) => Object.assign(v, { width, height }))
+    settled
+      .then(() =>
+        store.update((v) => Object.assign(v, { x, y, width, height, maximized: isMaximized })),
+      )
       .then(() => {
         closing = true
         win.close()
@@ -314,10 +552,21 @@ function create() {
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
     if (win && !win.isDestroyed()) {
       win.restore()
       win.focus()
+      const wanted = visitArg(argv)
+      if (wanted && store.value.repos.some((r) => r.id === wanted))
+        void store
+          .update((v) => {
+            const i = v.repos.findIndex((r) => r.id === wanted)
+            if (i > 0) v.repos.unshift(...v.repos.splice(i, 1))
+          })
+          .then(() => {
+            syncShell()
+            win.webContents.send('shortcut', 'reload')
+          })
     }
   })
   app
@@ -332,9 +581,19 @@ else {
         (w, p) => p === 'clipboard-sanitized-write' && w === win?.webContents,
       )
       store = new Store(join(app.getPath('userData'), 'nova.json'))
+      logger = createLogger(app.getPath('logs'))
+      process.on('uncaughtException', (e) => void logger.write('main', String(e?.stack ?? e)))
+      process.on('unhandledRejection', (e) => void logger.write('main', String((e as Error)?.stack ?? e)))
       await store.load()
+      const wanted = visitArg(process.argv)
+      if (wanted && store.value.repos.some((r) => r.id === wanted))
+        await store.update((v) => {
+          const i = v.repos.findIndex((r) => r.id === wanted)
+          if (i > 0) v.repos.unshift(...v.repos.splice(i, 1))
+        })
       register()
       create()
+      syncShell()
       app.on('activate', () => {
         if (!BrowserWindow.getAllWindows().length) create()
       })

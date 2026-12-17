@@ -11,6 +11,7 @@ export const shortcuts = {
   newBranch: { keys: ['Ctrl+Shift+N'], label: '新建分支' },
   sidebar: { keys: ['Ctrl+B'], label: '显示或隐藏侧栏' },
   open: { keys: ['Ctrl+O'], label: '打开本地仓库' },
+  palette: { keys: ['Ctrl+K'], label: '命令面板：搜索命令、分支、仓库' },
   settings: { keys: ['Ctrl+,'], label: '打开设置' },
   help: { keys: ['Ctrl+/'], label: '查看快捷键' },
   nextFile: { keys: [']'], label: '下一个文件' },

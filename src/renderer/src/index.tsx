@@ -7,15 +7,12 @@ import {
   ArrowUpFromLine,
   CloudDownload,
   RefreshCw,
-  Settings,
-  Terminal,
+  Settings as SettingsIcon,
   Plus,
   ChevronDown,
   AlertCircle,
   Keyboard,
   X,
-  CircleAlert,
-  CircleCheck,
   Files,
   History,
   Archive,
@@ -23,49 +20,39 @@ import {
   Globe,
   FolderOpen,
   FolderPlus,
+  Search,
 } from 'lucide-react'
 import type { Action, Command, Prefs, Repo, State, Status } from '../../shared/ipc'
 import {
   Menu,
   Dialog,
   Prompt,
-  Toast,
-  Segmented,
-  Select,
-  menuAt,
+  Toasts,
   Ui,
+  menuAt,
   type Options,
   type Form,
   type Notice,
   type Popup,
+  type Toasted,
 } from './components'
 import Sidebar, { branchPrompt, remotePrompt, urlHint } from './Sidebar'
 import Workspace, { stashPrompt, type View } from './Workspace'
 import { Logo, Welcome } from './Welcome'
 import RepoSwitcher, { type SwitcherAction, type SwitcherAnchor } from './RepoSwitcher'
-import { keyLabel, shortcuts, useShortcuts } from './shortcuts'
-import { relativeTime } from './format'
+import { Palette, type Command as PaletteCommand } from './Palette'
+import { Settings } from './Settings'
+import { LogPanel, ProgressLine, ShortcutList, StatusBar, WindowControls } from './Chrome'
+import { keyLabel, useShortcuts } from './shortcuts'
+import { addLog, clearProgress, errorText, reportProgress } from './session'
+import { readStored, writeStored } from './persist'
+import { applyAccent } from './accent'
+import { duration, MOTION } from './motion'
 import './styles/tokens.css'
 const api = window.nova
-const fontSizes = [12, 13, 14, 15, 16, 17, 18].map((n) => ({
-  value: n,
-  label: n + 'px',
-  tag: n === 13 ? '默认' : undefined,
-}))
-const accents: [Prefs['accent'], string, string][] = [
-  ['violet', '紫', '#6d5dfc'],
-  ['blue', '蓝', '#2563eb'],
-  ['green', '绿', '#16825d'],
-  ['orange', '橙', '#c2410c'],
-]
 /** Asks the open diff or file list to move; see WorkspaceDiff and History. */
 const nav = (kind: 'file' | 'hunk', step: number) =>
   dispatchEvent(new CustomEvent('nova:nav', { detail: { kind, step } }))
-function errorText(e: unknown) {
-  return String(e)
-    .replace(/^.*?Error invoking remote method '[^']+': /, '')
-    .replace(/^Error: /, '')
-}
 const opNames: Partial<Record<Command['op'], string>> = {
   stage: '暂存',
   unstage: '取消暂存',
@@ -92,91 +79,31 @@ const opNames: Partial<Record<Command['op'], string>> = {
   tagDelete: '删除标签',
   pushTag: '推送标签',
 }
-function WindowControls({ onError }: { onError: (message: string) => void }) {
-  const [maximized, setMaximized] = useState(false)
-  useEffect(() => {
-    let pending = true
-    const unsubscribe = api.onMaximized((value) => {
-      pending = false
-      setMaximized(value)
-    })
-    api
-      .isMaximized()
-      .then((value) => {
-        if (pending) setMaximized(value)
-      })
-      .catch((e) => onError(errorText(e)))
-    return () => {
-      pending = false
-      unsubscribe()
-    }
-  }, [onError])
-  const control = (op: Parameters<typeof api.windowControl>[0]) =>
-    api.windowControl(op).catch((e) => onError(errorText(e)))
-  return (
-    <div className="window-controls" role="group" aria-label="窗口控制">
-      <button title="最小化" aria-label="最小化" onClick={() => control('minimize')}>
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M3 8.5h10" />
-        </svg>
-      </button>
-      <button
-        title={maximized ? '还原窗口' : '最大化'}
-        aria-label={maximized ? '还原窗口' : '最大化'}
-        onClick={() => control('toggleMaximize')}
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d={maximized ? 'M5.5 5.5v-3h8v8h-3 M2.5 5.5h8v8h-8z' : 'M3.5 3.5h9v9h-9z'} />
-        </svg>
-      </button>
-      <button
-        className="window-close"
-        title="关闭窗口"
-        aria-label="关闭窗口"
-        onClick={() => control('close')}
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M3 3l10 10M13 3L3 13" />
-        </svg>
-      </button>
-    </div>
-  )
-}
-function ShortcutList() {
-  return (
-    <dl className="pad keys">
-      {Object.values(shortcuts).map(({ keys, label }) => (
-        <div key={label} style={{ display: 'contents' }}>
-          <dt>{label}</dt>
-          <dd>
-            {keys.map((k) => (
-              <kbd key={k}>{k}</kbd>
-            ))}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
 function App() {
   const [state, set] = useState<State>(),
     [snap, snapshot] = useState<{ id: string; status: Status }>(),
     [error, fail] = useState(''),
     [busy, task] = useState(''),
-    [progress, report] = useState(''),
-    [logs, record] = useState<string[]>([]),
     [loading, load] = useState(false)
   const [popup, menu] = useState<Popup>(),
     [form, prompt] = useState<Form>(),
     [modal, show] = useState(''),
+    [palette, setPalette] = useState(false),
     [left, drag] = useState<number>(),
     [view, setView] = useState<View>('changes'),
-    [notice, notify] = useState<Notice>(),
+    [notices, setNotices] = useState<Toasted[]>([]),
     [switcher, openSwitcher] = useState<SwitcherAnchor>(),
-    [fetched, setFetched] = useState<Record<string, number>>({}),
-    [, tick] = useState(0)
+    [fetched, setFetched] = useState<Record<string, number>>(() => readStored('fetched', {}))
   const close = useCallback(() => menu(undefined), [])
-  const dismiss = useCallback(() => notify(undefined), [])
+  const noticeKey = useRef(0)
+  /** Shows a notice. A repeat of the same message replaces it; the newest three stay, so an Undo is not pushed out by a copy confirmation. */
+  const notify = useCallback((n: Notice) => {
+    setNotices((prev) => [
+      ...prev.filter((p) => p.message !== n.message).slice(-2),
+      { ...n, key: ++noticeKey.current },
+    ])
+  }, [])
+  const dismiss = useCallback((key: number) => setNotices((prev) => prev.filter((n) => n.key !== key)), [])
   const active = state?.repos[0],
     id = active?.id ?? '',
     prefs = state?.prefs,
@@ -187,13 +114,11 @@ function App() {
     pending = useRef(false),
     current = useRef(id)
   current.current = id
-  function log(s: string) {
-    record((prev) => [`${new Date().toLocaleTimeString()}  ${s.slice(0, 6000)}`, ...prev.slice(0, 199)])
-  }
+  const log = addLog
   const problem = useCallback((e: unknown) => {
     const msg = errorText(e)
     fail(msg)
-    log(msg)
+    addLog(msg, 'error')
   }, [])
   const refresh = useCallback(
     async (force = true) => {
@@ -204,10 +129,9 @@ function App() {
       try {
         const s = await api.run(id, { op: 'status' })
         if (token === serial.current) {
+          // An unchanged status keeps its identity, so history paging and open menus survive a re-read.
           snapshot((old) =>
-            !force && old?.id === id && JSON.stringify(old.status) === JSON.stringify(s)
-              ? old
-              : { id, status: s },
+            old?.id === id && JSON.stringify(old.status) === JSON.stringify(s) ? old : { id, status: s },
           )
         }
       } catch (e) {
@@ -230,10 +154,15 @@ function App() {
       if (!pending.current) void refresh(true)
     }
     window.addEventListener('focus', focus)
+    // Changes on disk arrive through the file watcher; this slow poll is only a safety net.
     const timer = setInterval(() => {
       if (document.hasFocus()) void refresh(false)
-    }, 6000)
+    }, 30000)
+    const off = api.onChanged((changed) => {
+      if (changed === current.current) void refresh(false)
+    })
     return () => {
+      off()
       serial.current++
       pending.current = false
       load(false)
@@ -244,20 +173,18 @@ function App() {
   useEffect(
     () =>
       api.progress((key, line) => {
-        if (key === current.current || !key) {
-          report(line)
-          log(line)
-        }
+        if (key === current.current || !key) reportProgress(line)
       }),
     [],
   )
   async function manage(a: Action) {
     if (lock.current) return
-    const quiet = a.op === 'prefs' || a.op === 'star' || a.op === 'open' || a.op === 'revealFile'
+    const quiet =
+      a.op === 'prefs' || a.op === 'star' || a.op === 'open' || a.op === 'revealFile' || a.op === 'openLogs'
     if (!quiet) {
       lock.current = a.op
       task(a.op === 'clone' ? '克隆中' : '处理中')
-      report('')
+      clearProgress()
       fail('')
     }
     try {
@@ -281,10 +208,13 @@ function App() {
   }, [])
   useEffect(() => {
     if (prefs) {
-      document.documentElement.dataset.theme = prefs.theme
-      document.documentElement.dataset.accent = prefs.accent
-      document.documentElement.dataset.density = prefs.density
-      document.documentElement.style.fontSize = prefs.font + 'px'
+      const root = document.documentElement
+      root.dataset.theme = prefs.theme
+      root.dataset.accent = prefs.accent
+      root.dataset.density = prefs.density
+      root.dataset.mica = prefs.mica ? 'on' : 'off'
+      root.style.fontSize = prefs.font + 'px'
+      applyAccent(root, prefs.accent, prefs.accentColor)
     }
   }, [prefs])
   /** Runs a Git command; resolves to Git's output, or null when it failed. */
@@ -295,14 +225,19 @@ function App() {
     pending.current = false
     load(false)
     task(opNames[c.op] ?? c.op)
-    report('')
+    clearProgress()
     fail('')
     log(`${active?.name} · ${c.op}`)
     try {
       const result = await api.run(id, c)
       const output = typeof result === 'string' ? result : ''
       log(`${opNames[c.op] ?? c.op} 完成 ${output}`)
-      if (c.op === 'fetch' || c.op === 'pull') setFetched((f) => ({ ...f, [id]: Date.now() }))
+      if (c.op === 'fetch' || c.op === 'pull')
+        setFetched((f) => {
+          const next = { ...f, [id]: Date.now() }
+          writeStored('fetched', next)
+          return next
+        })
       return output
     } catch (e) {
       problem(e)
@@ -310,20 +245,48 @@ function App() {
     } finally {
       lock.current = ''
       task('')
+      clearProgress()
       void refresh(false)
     }
   }
-  function save(prefs: Partial<Prefs>) {
-    void manage({ op: 'prefs', prefs })
-  }
-  /** Applies the theme at once and, motion permitting, reveals it in a circle from the button. */
-  function switchTheme(theme: Prefs['theme'], from: HTMLElement) {
-    const root = document.documentElement
-    const apply = () => {
-      root.dataset.theme = theme
+  // Preference changes show at once and are written together shortly after, so holding an arrow key
+  // or dragging a divider does not rewrite the config file on every step. A failed write reloads the saved values.
+  const queued = useRef<Partial<Prefs>>({})
+  const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const flush = useCallback(async () => {
+    clearTimeout(flushTimer.current)
+    const batch = queued.current
+    if (!Object.keys(batch).length) return
+    queued.current = {}
+    try {
+      const result = await api.manage({ op: 'prefs', prefs: batch })
+      // Fields changed again while this write was running stay as the user left them.
+      set({ ...result, prefs: { ...result.prefs, ...queued.current } })
+    } catch (e) {
+      problem(e)
+      queued.current = {}
+      api.manage({ op: 'load' }).then(set, () => {})
     }
-    save({ theme })
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply()
+  }, [problem])
+  function save(prefs: Partial<Prefs>) {
+    queued.current = { ...queued.current, ...prefs }
+    set((s) => (s ? { ...s, prefs: { ...s.prefs, ...prefs } } : s))
+    clearTimeout(flushTimer.current)
+    flushTimer.current = setTimeout(() => void flush(), 250)
+  }
+  useEffect(() => {
+    const onHide = () => void flush()
+    window.addEventListener('pagehide', onHide)
+    // Closing the window waits for pending preferences to be written first.
+    const off = api.onBeforeClose((done) => void flush().finally(done))
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      off()
+    }
+  }, [flush])
+  /** Runs a change to the look and, motion permitting, reveals it in a circle growing from the clicked control. */
+  function reveal(apply: () => void, from: HTMLElement) {
+    if (!document.startViewTransition || !duration(MOTION.reveal)) return apply()
     const r = from.getBoundingClientRect()
     const x = r.left + r.width / 2
     const y = r.top + r.height / 2
@@ -331,19 +294,32 @@ function App() {
     const transition = document.startViewTransition(apply)
     transition.ready
       .then(() =>
-        root.animate(
+        document.documentElement.animate(
           { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-          { duration: 420, easing: 'cubic-bezier(0.2, 0, 0, 1)', pseudoElement: '::view-transition-new(root)' },
+          { duration: MOTION.reveal, easing: 'cubic-bezier(0.2, 0, 0, 1)', pseudoElement: '::view-transition-new(root)' },
         ),
       )
       .catch(() => {})
+  }
+  function switchTheme(theme: Prefs['theme'], from: HTMLElement) {
+    save({ theme })
+    reveal(() => {
+      document.documentElement.dataset.theme = theme
+    }, from)
+  }
+  function switchAccent(accent: Prefs['accent'], from: HTMLElement) {
+    save({ accent })
+    reveal(() => {
+      document.documentElement.dataset.accent = accent
+      if (prefs) applyAccent(document.documentElement, accent, prefs.accentColor)
+    }, from)
   }
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text)
       notify({ message: '已复制到剪贴板' })
     } catch (e) {
-      notify({ message: `复制失败 ${e}` })
+      notify({ message: `复制失败 ${e}`, tone: 'error' })
     }
   }
   function doRefresh() {
@@ -369,13 +345,57 @@ function App() {
   const add: Options = addActions.map((a): Options[number] => [a.label, a.run])
   const width = left ?? prefs?.left ?? 240
   const ready = !!status && !busy
+  const localNames = status?.branches.filter((b) => !b.remote).map((b) => b.name) ?? []
   function switchView(next: View) {
     setView(next)
     if (prefs?.middle === 0) save({ middle: 360 })
   }
   const refreshKey = useRef(doRefresh)
   refreshKey.current = doRefresh
-  useEffect(() => api.onShortcut(() => refreshKey.current()), [])
+  useEffect(
+    () =>
+      api.onShortcut((name) => {
+        if (name === 'reload') void manage({ op: 'load' })
+        else refreshKey.current()
+      }),
+    [],
+  )
+  // The taskbar overlay dot says there is something to commit or push.
+  const pendingWork = status ? status.changes.length + status.ahead : 0
+  useEffect(() => {
+    void api.setBadge(pendingWork).catch(() => {})
+  }, [pendingWork])
+  // Optional timed Fetch. It runs like a manual one, so progress, logs and errors look the same.
+  const autoFetch = prefs?.autoFetch ?? 0
+  const autoRemote = status?.upstream?.split('/')[0] || status?.remotes[0]?.name
+  useEffect(() => {
+    if (!autoFetch || !autoRemote) return
+    const timer = setInterval(() => {
+      if (!lock.current && current.current === id) void write({ op: 'fetch', remote: autoRemote })
+    }, autoFetch * 60000)
+    return () => clearInterval(timer)
+  }, [autoFetch, autoRemote, id])
+  // A folder dropped on the window is offered as a repository; the main process asks the user to confirm.
+  useEffect(() => {
+    const onDrop = (e: Event) => void manage({ op: 'addPath', path: (e as CustomEvent<string>).detail })
+    window.addEventListener('nova:drop', onDrop)
+    return () => window.removeEventListener('nova:drop', onDrop)
+  }, [])
+  // Ctrl + wheel changes the interface font size one step at a time.
+  const fontRef = useRef(13)
+  fontRef.current = prefs?.font ?? 13
+  useEffect(() => {
+    const onZoom = (e: Event) => {
+      const next = Math.max(12, Math.min(18, fontRef.current + (e as CustomEvent<number>).detail))
+      if (next === fontRef.current) return
+      fontRef.current = next
+      document.documentElement.style.fontSize = next + 'px'
+      save({ font: next })
+      notify({ message: `界面字号 ${next}px` })
+    }
+    window.addEventListener('nova:zoom', onZoom)
+    return () => window.removeEventListener('nova:zoom', onZoom)
+  }, [])
   useShortcuts({
     refresh: doRefresh,
     changes: () => status && switchView('changes'),
@@ -387,9 +407,10 @@ function App() {
     stash: () => {
       if (ready && status.changes.length) stashPrompt(prompt, write, true)
     },
-    newBranch: () => ready && branchPrompt(prompt, write),
+    newBranch: () => ready && branchPrompt(prompt, write, localNames),
     sidebar: () => save({ left: width ? 0 : 240 }),
     open: () => !busy && state?.version && manage({ op: 'add' }),
+    palette: () => setPalette(true),
     settings: () => show('设置'),
     help: () => show('快捷键'),
     nextFile: () => nav('file', 1),
@@ -397,11 +418,6 @@ function App() {
     nextHunk: () => nav('hunk', 1),
     prevHunk: () => nav('hunk', -1),
   })
-  // Keeps relative times such as "上次获取 3 分钟前" current.
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 30000)
-    return () => clearInterval(timer)
-  }, [])
   /** Secondary actions of one repository, shown as a menu where the switcher was. */
   function repoActions(r: Repo, x: number, y: number) {
     const items: Options = [
@@ -427,13 +443,44 @@ function App() {
     copy: (text: string) => void copy(text),
     reveal: (path: string) => void manage({ op: 'revealFile', id, path }),
   }
+  const paletteCommands: PaletteCommand[] = [
+    { label: '刷新状态', keys: keyLabel('refresh').split(' / ')[0], run: doRefresh },
+    { label: '打开设置', keys: keyLabel('settings'), run: () => show('设置') },
+    { label: '查看快捷键', keys: keyLabel('help'), run: () => show('快捷键') },
+    { label: '查看操作日志', run: () => show('操作日志') },
+    { label: '打开本地仓库…', keys: keyLabel('open'), run: () => manage({ op: 'add' }) },
+    { label: '初始化新仓库…', run: () => manage({ op: 'init' }) },
+    ...(status
+      ? ([
+          { label: '切换到工作区', keys: keyLabel('changes'), run: () => switchView('changes') },
+          { label: '切换到历史', keys: keyLabel('history'), run: () => switchView('history') },
+          { label: '新建分支…', keys: keyLabel('newBranch'), run: () => branchPrompt(prompt, write, localNames) },
+          ...(status.changes.length
+            ? [{ label: '储藏全部更改…', keys: keyLabel('stash'), run: () => stashPrompt(prompt, write, true) }]
+            : []),
+          ...(status.remotes.length
+            ? [
+                { label: 'Fetch', hint: '获取远程更新', run: () => void write({ op: 'fetch', remote: autoRemote! }) },
+                { label: 'Pull', hint: '快进拉取上游提交', run: () => void write({ op: 'pull', remote: autoRemote! }) },
+                { label: 'Push', hint: '推送当前分支', run: () => void write({ op: 'push', remote: autoRemote! }) },
+              ]
+            : []),
+          ...status.branches
+            .filter((b) => !b.remote && b.name !== status.branch)
+            .map((b) => ({ label: '切换分支 ' + b.name, hint: '分支', run: () => void write({ op: 'switch', name: b.name }) })),
+        ] satisfies PaletteCommand[])
+      : []),
+    ...(state?.repos ?? [])
+      .filter((r) => r.id !== id)
+      .map((r) => ({ label: '切换仓库 ' + r.name, hint: r.path, run: () => void manage({ op: 'visit', id: r.id }) })),
+  ]
   const remoteOps = [
     { op: 'fetch', label: 'Fetch', icon: CloudDownload, count: 0, hint: '获取远程更新，不修改工作区' },
     { op: 'pull', label: 'Pull', icon: ArrowDownToLine, count: status?.behind ?? 0, hint: '快进拉取上游提交' },
     { op: 'push', label: 'Push', icon: ArrowUpFromLine, count: status?.ahead ?? 0, hint: '推送当前分支' },
   ] as const
   return (
-    <>
+    <Ui.Provider value={ui}>
       <header className="bar" aria-label="仓库工具栏">
         <Logo />
         <button
@@ -510,18 +557,27 @@ function App() {
         >
           <RefreshCw />
         </button>
+        <button title={`命令面板 (${keyLabel('palette')})`} aria-label="命令面板" onClick={() => setPalette(true)}>
+          <Search />
+        </button>
         <button title={`快捷键 (${keyLabel('help')})`} aria-label="快捷键" onClick={() => show('快捷键')}>
           <Keyboard />
         </button>
         <button title={`设置 (${keyLabel('settings')})`} aria-label="设置" onClick={() => show('设置')}>
-          <Settings />
+          <SettingsIcon />
         </button>
         <WindowControls onError={fail} />
       </header>
+      <ProgressLine busy={!!busy} />
       {(error || state?.warning) && (
-        <div className="alert" role="alert">
+        <div className="alert" role="alert" data-shake={error ? error : undefined}>
           <AlertCircle />
           <span className="selectable">{error || state?.warning}</span>
+          {error && (
+            <button className="secondary" onClick={() => show('操作日志')}>
+              查看日志
+            </button>
+          )}
           {id && !status && (
             <button className="secondary" onClick={() => manage({ op: 'locate', id })}>
               重新定位
@@ -616,7 +672,7 @@ function App() {
                   title={`新建分支 (${keyLabel('newBranch')})`}
                   aria-label="新建分支…"
                   disabled={!ready}
-                  onClick={() => branchPrompt(prompt, write)}
+                  onClick={() => branchPrompt(prompt, write, localNames)}
                 >
                   <GitBranchPlus />
                 </button>
@@ -633,21 +689,21 @@ function App() {
           </nav>
         )}
         {status && prefs ? (
-          <Ui.Provider value={ui}>
           <Workspace
             key={id}
             id={id}
             status={status}
             busy={!!busy}
             write={write}
+            manage={manage}
             middle={prefs.middle}
             resize={(middle) => save({ middle: Math.round(middle) })}
             view={view}
             setView={switchView}
             prompt={prompt}
             notify={notify}
+            problem={problem}
           />
-          </Ui.Provider>
         ) : (
           <Welcome
             state={state}
@@ -661,63 +717,12 @@ function App() {
           />
         )}
       </div>
-      <footer className="statusbar">
-        <span className="branch">
-          <GitBranch />
-          {status ? `${status.detached ? '分离 HEAD · ' : ''}${status.branch || '未提交'}` : '未打开仓库'}
-        </span>
-        {status && (
-          <span title={status.upstream ? `上游 ${status.upstream}` : '当前分支没有上游'}>
-            {status.upstream
-              ? `${status.upstream} · ${status.ahead || status.behind ? `↑${status.ahead} ↓${status.behind}` : '已同步'}`
-              : '无上游'}
-          </span>
-        )}
-        <div className="spacer" />
-        {status && (
-          <button
-            className="summary"
-            data-dirty={!!status.changes.length}
-            aria-label="查看工作区更改"
-            title={status.changes.length ? `${status.changes.length} 个文件有改动，单击查看` : '工作区没有改动'}
-            onClick={() => switchView('changes')}
-          >
-            {status.changes.length ? <span className="dot" aria-hidden="true" /> : <CircleCheck />}
-            {status.changes.length ? `${status.changes.length} 个改动` : '干净'}
-          </button>
-        )}
-        {status && !!status.remotes.length && (
-          <span title="本次运行中最近一次 Fetch 或 Pull 的时间">
-            {fetched[id] ? `上次获取 ${relativeTime(new Date(fetched[id]).toISOString())}` : '本次未获取'}
-          </span>
-        )}
-        <span className={'outcome' + (busy ? ' busy' : error ? ' failed' : '')} aria-live="polite">
-          {busy ? (
-            <>
-              <span className="spinner" aria-hidden="true" />
-              {`${busy} ${progress}`}
-            </>
-          ) : loading ? (
-            '刷新中…'
-          ) : error ? (
-            <>
-              <CircleAlert />
-              操作失败
-            </>
-          ) : (
-            logs[0]?.split('\n')[0].replace(/^.*? {2}/, '') || ''
-          )}
-        </span>
-        {busy && (
-          <button onClick={() => api.cancel(lock.current === 'clone' ? '' : id).catch(problem)}>
-            取消任务
-          </button>
-        )}
-        <button title="操作日志" onClick={() => show('操作日志')}>
-          <Terminal />
-          日志
-        </button>
-      </footer>
+      <StatusBar
+        {...{ status, id, busy, loading, error, fetched }}
+        openChanges={() => switchView('changes')}
+        cancel={() => api.cancel(lock.current === 'clone' ? '' : id).catch(problem)}
+        openLogs={() => show('操作日志')}
+      />
       {switcher && state && (
         <RepoSwitcher
           anchor={switcher}
@@ -735,126 +740,32 @@ function App() {
       )}
       {popup && <Menu popup={popup} close={close} />}
       {form && <Prompt form={form} close={() => prompt(undefined)} />}
-      {notice && <Toast notice={notice} close={dismiss} />}
+      <Toasts items={notices} close={dismiss} />
+      {palette && <Palette commands={paletteCommands} close={() => setPalette(false)} />}
       {modal && (
         <Dialog title={modal} close={() => show('')}>
           {modal === '操作日志' ? (
-            <pre className="logs selectable">{logs.join('\n\n') || '本次会话暂无操作'}</pre>
+            <LogPanel copy={(t) => void copy(t)} />
           ) : modal === '快捷键' ? (
-            <ShortcutList />
+            <ShortcutList
+              replay={() => {
+                writeStored('onboarding', true)
+                show('')
+                notify({ message: '新手引导会在工作区重新显示，请切换仓库或刷新后查看' })
+                dispatchEvent(new Event('nova:onboarding'))
+              }}
+            />
           ) : (
-            prefs && (
-              <div className="pad settings">
-                <section>
-                  <h3>外观</h3>
-                  <div className="settings-card">
-                    <div className="settings-row">
-                      <div className="settings-text">
-                        <strong>主题</strong>
-                        <small>跟随系统时随 Windows 深浅色自动切换</small>
-                      </div>
-                      <Segmented
-                        label="外观"
-                        value={prefs.theme}
-                        onChange={switchTheme}
-                        options={[
-                          ['system', '跟随系统'],
-                          ['light', '浅色'],
-                          ['dark', '深色'],
-                        ]}
-                      />
-                    </div>
-                    <div className="settings-row">
-                      <div className="settings-text">
-                        <strong>界面字号</strong>
-                        <small>调整整个界面的文字大小</small>
-                      </div>
-                      <Select
-                        label="界面字号"
-                        value={prefs.font}
-                        onChange={(font) => save({ font })}
-                        onPreview={(font) => {
-                          document.documentElement.style.fontSize = (font ?? prefs.font) + 'px'
-                        }}
-                        options={fontSizes}
-                      />
-                    </div>
-                    <div className="settings-row">
-                      <div className="settings-text">
-                        <strong>强调色</strong>
-                        <small>按钮、选中项和焦点的颜色</small>
-                      </div>
-                      <div className="swatches" role="radiogroup" aria-label="强调色">
-                        {accents.map(([value, label, color]) => (
-                          <button
-                            key={value}
-                            role="radio"
-                            aria-checked={prefs.accent === value}
-                            aria-label={label}
-                            title={label}
-                            style={{ '--swatch': color } as React.CSSProperties}
-                            onClick={() => save({ accent: value })}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div className="settings-row">
-                      <div className="settings-text">
-                        <strong>界面密度</strong>
-                        <small>紧凑模式下列表行和差异行更矮，可同时看到更多内容</small>
-                      </div>
-                      <Segmented
-                        label="界面密度"
-                        value={prefs.density}
-                        onChange={(density) => save({ density })}
-                        options={[
-                          ['comfortable', '舒适'],
-                          ['compact', '紧凑'],
-                        ]}
-                      />
-                    </div>
-                  </div>
-                </section>
-                <section>
-                  <h3>Git</h3>
-                  <div className="settings-card">
-                    <div className="settings-row settings-git">
-                      <div className="settings-text">
-                        <strong>Git 可执行文件</strong>
-                        {state.git ? (
-                          <code className="selectable" title={state.git}>
-                            {state.git}
-                          </code>
-                        ) : (
-                          <small>使用系统 PATH 中的 git</small>
-                        )}
-                        <small className={state.version ? undefined : 'settings-warn'}>
-                          {state.version || state.warning}
-                        </small>
-                      </div>
-                      <div className="settings-actions">
-                        <button
-                          className="secondary"
-                          disabled={!state.git}
-                          title={state.git ? '改回系统 PATH 中的 git' : '当前已在使用系统 Git'}
-                          onClick={() => manage({ op: 'resetGit' })}
-                        >
-                          使用系统 Git
-                        </button>
-                        <button className="secondary" onClick={() => manage({ op: 'chooseGit' })}>
-                          选择程序…
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  {error && <div className="settings-error selectable" role="alert">{error}</div>}
-                </section>
-              </div>
+            prefs &&
+            state && (
+              <Settings
+                {...{ state, prefs, error, save, switchTheme, switchAccent, manage }}
+              />
             )
           )}
         </Dialog>
       )}
-    </>
+    </Ui.Provider>
   )
 }
 window.addEventListener('dragstart', (e) => {
@@ -863,10 +774,40 @@ window.addEventListener('dragstart', (e) => {
 window.addEventListener(
   'wheel',
   (e) => {
-    if (e.ctrlKey || e.metaKey) e.preventDefault()
+    if (!(e.ctrlKey || e.metaKey)) return
+    e.preventDefault()
+    if (e.deltaY) dispatchEvent(new CustomEvent('nova:zoom', { detail: e.deltaY < 0 ? 1 : -1 }))
   },
   { passive: false },
 )
+// Dropping a folder from Explorer: show a hint while dragging, then hand the path to the app.
+const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
+window.addEventListener('dragenter', (e) => {
+  if (hasFiles(e)) document.body.dataset.dropping = ''
+})
+window.addEventListener('dragover', (e) => {
+  if (hasFiles(e)) e.preventDefault()
+})
+window.addEventListener('dragleave', (e) => {
+  if (!e.relatedTarget) delete document.body.dataset.dropping
+})
+window.addEventListener('drop', (e) => {
+  delete document.body.dataset.dropping
+  const file = e.dataTransfer?.files[0]
+  if (!file) return
+  e.preventDefault()
+  const path = api.pathFor(file)
+  if (path) dispatchEvent(new CustomEvent('nova:drop', { detail: path }))
+})
+// Uncaught errors go to the local log file only; the first one is also shown in the session log.
+window.addEventListener('error', (e) => {
+  api.logError(`${e.message} (${e.filename}:${e.lineno})`)
+  addLog(e.message, 'error')
+})
+window.addEventListener('unhandledrejection', (e) => {
+  api.logError('unhandled rejection: ' + errorText(e.reason))
+  addLog(errorText(e.reason), 'error')
+})
 window.addEventListener('contextmenu', (e) => {
   if (!(e.target as Element).closest('input,textarea,.selectable,[contenteditable=true]')) e.preventDefault()
 })
@@ -897,4 +838,9 @@ window.addEventListener('keydown', (e) => {
     buttons[(i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus()
   }
 })
+// An unfocused window dims its toolbar, like native Windows apps.
+const blur = () => (document.documentElement.dataset.blur = '')
+const focus = () => delete document.documentElement.dataset.blur
+window.addEventListener('blur', blur)
+window.addEventListener('focus', focus)
 createRoot(document.getElementById('root')!).render(<App />)

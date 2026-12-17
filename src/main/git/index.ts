@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
@@ -9,12 +10,32 @@ import {
   type DetailFile,
   type Blob,
 } from '../../shared/ipc'
+import { buildPatch } from '../../shared/patch'
 import { run, redact, type Options } from './runner'
 export { redact }
 
 const lines = (s: string) => s.split('\n').filter(Boolean)
 const records = (s: string) => s.split('\0').slice(0, -1)
 const network = { progress: true }
+const COMMIT_FORMAT = '--format=%H%x00%P%x00%an%x00%aI%x00%cn%x00%cI%x00%s%x00%D'
+
+function parseCommits(fields: string[]): Commit[] {
+  const commits: Commit[] = []
+  for (let i = 0; i + 8 <= fields.length; i += 8) {
+    const [hash, parents, author, date, committer, committerDate, subject, refs] = fields.slice(i, i + 8)
+    commits.push({
+      hash,
+      parents: parents.split(' ').filter(Boolean),
+      author,
+      date,
+      committer,
+      committerDate,
+      subject,
+      refs,
+    })
+  }
+  return commits
+}
 /** Largest file shown as an image preview. */
 const previewLimit = 8 * 1024 * 1024
 
@@ -60,6 +81,8 @@ function parseStatus(raw: string): Status {
     tags: [],
     outgoing: [],
     incoming: [],
+    operation: '',
+    identity: true,
   }
   const entries = records(raw)
   let oid = ''
@@ -152,7 +175,7 @@ export class Git {
     await this.run(emptyDir, ['clone', '--progress', '--', url, '.'], network)
   }
 
-  async execute(cwd: string, c: Command): Promise<Status | Commit[] | Detail | Blob | string> {
+  async execute(cwd: string, c: Command): Promise<Status | Commit | Commit[] | Detail | Blob | string> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -186,74 +209,97 @@ export class Git {
       ...diff,
       hash,
     ]
-    if ('name' in c) checkName(c.name)
-    if ('url' in c) checkUrl(c.url)
-    if ('remote' in c) checkName(c.remote)
-    switch (c.op) {
-      case 'status': {
-        const s = await state()
-        const refs = await git([
-          'for-each-ref',
-          '--format=%(refname)%00%(upstream:short)%00%(symref)%00%(upstream:track,nobracket)',
-          'refs/heads',
-          'refs/remotes',
-        ])
-        for (const line of lines(refs)) {
-          const [ref, upstream, symbolic, track = ''] = line.split('\0')
-          if (!symbolic)
-            s.branches.push({
-              name: ref.replace(/^refs\/(heads|remotes)\//, ''),
-              remote: ref.startsWith('refs/remotes/'),
-              upstream,
-              ...parseTrack(track),
-            })
-        }
-        if (s.upstream && s.head) {
-          const range = async (spec: string) => {
-            try {
-              return lines(await git(['rev-list', '--max-count=500', spec, '--']))
-            } catch {
-              return [] // The upstream may be gone.
-            }
+    const fullStatus = async (): Promise<Status> => {
+          // Independent reads run side by side; Git handles concurrent readers.
+          const [s, refs, remoteList, tags, stashes, merged, paths, identity] = await Promise.all([
+            state(),
+            git([
+              'for-each-ref',
+              '--format=%(refname)%00%(upstream:short)%00%(symref)%00%(upstream:track,nobracket)%00%(committerdate:iso-strict)',
+              'refs/heads',
+              'refs/remotes',
+            ]),
+            git(['remote', '-v']),
+            git([
+              'for-each-ref',
+              '--sort=-creatordate',
+              '--format=%(refname)%00%(objectname)%00%(*objectname)',
+              'refs/tags',
+            ]),
+            git(['stash', 'list', '-z', '--format=%gd%x00%H%x00%s%x00%cI']),
+            git(['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads']).catch(() => ''),
+            git(['rev-parse', '--git-path', 'MERGE_HEAD', '--git-path', 'CHERRY_PICK_HEAD', '--git-path', 'REVERT_HEAD']),
+            git(['config', '--get-regexp', '^user\\.(name|email)$'], { allowOne: true }),
+          ])
+          const mergedRefs = new Set(lines(merged))
+          for (const line of lines(refs)) {
+            const [ref, upstream, symbolic, track = '', date = ''] = line.split('\0')
+            if (!symbolic)
+              s.branches.push({
+                name: ref.replace(/^refs\/(heads|remotes)\//, ''),
+                remote: ref.startsWith('refs/remotes/'),
+                upstream,
+                ...parseTrack(track),
+                date,
+                merged: mergedRefs.has(ref),
+              })
           }
-          s.outgoing = await range('@{upstream}..HEAD')
-          s.incoming = await range('HEAD..@{upstream}')
-        }
-        for (const name of lines(await git(['remote']))) {
-          checkName(name)
-          s.remotes.push({ name, url: redact((await git(['remote', 'get-url', name])).trim()) })
-        }
-        const tags = await git([
-          'for-each-ref',
-          '--sort=-creatordate',
-          '--format=%(refname)%00%(objectname)%00%(*objectname)',
-          'refs/tags',
-        ])
-        for (const line of lines(tags)) {
-          const [ref, object, peeled] = line.split('\0')
-          s.tags.push({ name: ref.replace(/^refs\/tags\//, ''), hash: peeled || object })
-        }
-        if (await git(['rev-parse', '--verify', '--quiet', 'refs/stash'], { allowOne: true })) {
-          const fields = records(await git(['stash', 'list', '-z', '--format=%gd%x00%H%x00%s%x00%cI']))
+          const [mergeHead, pickHead, revertHead] = lines(paths).map((path) => existsSync(resolve(cwd, path)))
+          s.operation = mergeHead ? 'merge' : pickHead ? 'cherry-pick' : revertHead ? 'revert' : ''
+          const set = new Set(lines(identity).filter((l) => /^user\.\w+ \S/.test(l)).map((l) => l.split(' ')[0]))
+          s.identity = set.has('user.name') && set.has('user.email')
+          if (s.upstream && s.head) {
+            const range = async (spec: string) => {
+              try {
+                return lines(await git(['rev-list', '--max-count=500', spec, '--']))
+              } catch {
+                return [] // The upstream may be gone.
+              }
+            }
+            ;[s.outgoing, s.incoming] = await Promise.all([range('@{upstream}..HEAD'), range('HEAD..@{upstream}')])
+          }
+          // A remote whose name Git accepts but this app does not is left out instead of failing everything.
+          const seen = new Set<string>()
+          for (const line of lines(remoteList)) {
+            const match = /^(\S+)\t(.*) \(fetch\)$/.exec(line)
+            if (!match || seen.has(match[1])) continue
+            try {
+              checkName(match[1])
+            } catch {
+              continue
+            }
+            seen.add(match[1])
+            s.remotes.push({ name: match[1], url: redact(match[2]) })
+          }
+          for (const line of lines(tags)) {
+            const [ref, object, peeled] = line.split('\0')
+            s.tags.push({ name: ref.replace(/^refs\/tags\//, ''), hash: peeled || object })
+          }
+          const fields = records(stashes)
           for (let i = 0; i + 4 <= fields.length; i += 4) {
             const [ref, hash, message, date] = fields.slice(i, i + 4)
             const index = Number(/^stash@\{(\d+)\}$/.exec(ref)?.[1])
             if (Number.isInteger(index)) s.stashes.push({ index, hash, message: redact(message), date })
           }
-        }
-        return s
-      }
+          return s
+    }
+    if ('name' in c && c.op !== 'setIdentity') checkName(c.name)
+    if (c.op === 'create' && c.from) checkName(c.from)
+    if (c.op === 'pruneMerged') c.names.forEach(checkName)
+    if ('url' in c) checkUrl(c.url)
+    if ('remote' in c) checkName(c.remote)
+    switch (c.op) {
+      case 'status':
+        return fullStatus()
       case 'history': {
         if (!(await hasHead())) return []
         const args = [
           'log',
           '--topo-order',
-          '--branches',
-          '--remotes',
-          '--tags',
+          ...(c.current ? [] : ['--branches', '--remotes', '--tags']),
           '-z',
           '--decorate=short',
-          '--format=%H%x00%P%x00%an%x00%aI%x00%cn%x00%cI%x00%s%x00%D',
+          COMMIT_FORMAT,
           '-50',
           `--skip=${c.skip}`,
         ]
@@ -262,22 +308,27 @@ export class Git {
         if (c.author) args.push(`--author=${c.author}`)
         if (c.days) args.push(`--since=${c.days}.days.ago`)
         if (c.path) checkPath(c.path)
-        const fields = records(await git([...args, 'HEAD', '--', ...(c.path ? [c.path] : [])])).map(redact)
-        const commits: Commit[] = []
-        for (let i = 0; i < fields.length; i += 8) {
-          const [hash, parents, author, date, committer, committerDate, subject, refs] = fields.slice(i, i + 8)
-          commits.push({
-            hash,
-            parents: parents.split(' ').filter(Boolean),
-            author,
-            date,
-            committer,
-            committerDate,
-            subject,
-            refs,
-          })
-        }
-        return commits
+        return parseCommits(records(await git([...args, 'HEAD', '--', ...(c.path ? [c.path] : [])])).map(redact))
+      }
+      case 'commitInfo': {
+        const [commit] = parseCommits(
+          records(await git(['log', '-1', '-z', '--decorate=short', COMMIT_FORMAT, `${c.rev}^{commit}`, '--'])).map(redact),
+        )
+        if (!commit) throw new Error('找不到该提交')
+        return commit
+      }
+      case 'abort': {
+        const [merge, pick, revert] = lines(
+          await git(['rev-parse', '--git-path', 'MERGE_HEAD', '--git-path', 'CHERRY_PICK_HEAD', '--git-path', 'REVERT_HEAD']),
+        ).map((path) => existsSync(resolve(cwd, path)))
+        const operation = merge ? 'merge' : pick ? 'cherry-pick' : revert ? 'revert' : ''
+        if (!operation) throw new Error('当前没有可以中止的合并、拾取或还原')
+        return write([operation, '--abort'])
+      }
+      case 'setIdentity': {
+        if (/\p{Cc}|[<>]/u.test(c.name + c.email)) throw new Error('姓名或邮箱含有无效字符')
+        await git(['config', '--global', 'user.name', c.name])
+        return write(['config', '--global', 'user.email', c.email])
       }
       case 'detail':
         return {
@@ -293,7 +344,10 @@ export class Git {
           if (!c.hash) throw new Error('缺少提交哈希')
           return redact(await git([...show(c.hash), '--', c.path]))
         }
-        if (c.side === 'work' && (await state()).changes.some((f) => f.path === c.path && f.x === '?')) {
+        if (
+          c.side === 'work' &&
+          records(await git(['ls-files', '--others', '--exclude-standard', '-z', '--', c.path])).includes(c.path)
+        ) {
           return redact(
             await git(['diff', '--no-index', ...diff, '--', '/dev/null', c.path], { allowOne: true }),
           )
@@ -327,7 +381,7 @@ export class Git {
       }
     }
     const s = await state()
-    if (s.changes.some((f) => f.conflict) && c.op !== 'stage')
+    if (s.changes.some((f) => f.conflict) && !['stage', 'resolveOurs', 'resolveTheirs'].includes(c.op))
       throw new Error('存在未解决的冲突，请先解决冲突并暂存')
     if ('remote' in c && !lines(await git(['remote'])).includes(c.remote)) throw new Error('远程不存在')
     switch (c.op) {
@@ -359,6 +413,48 @@ export class Git {
         return write([...args, '--pathspec-from-file=-', '--pathspec-file-nul'], {
           input: [...paths].join('\0') + '\0',
         })
+      }
+      case 'patch': {
+        checkPath(c.path)
+        const file = s.changes.find((f) => f.path === c.path)
+        if (!file || file.x === '?' || file.conflict) throw new Error('文件状态已变化或不支持按行操作，请刷新')
+        const text = await git(['diff', ...(c.mode === 'unstage' ? ['--cached'] : []), ...diff, '--', c.path])
+        const patch = buildPatch(text, c.hunk, c.from, c.to, c.header, c.mode)
+        const target = c.mode === 'discard' ? ['-R'] : c.mode === 'unstage' ? ['--cached', '-R'] : ['--cached']
+        return write(['apply', ...target, '--recount', '--whitespace=nowarn', '-'], { input: patch })
+      }
+      case 'resolveOurs':
+      case 'resolveTheirs': {
+        const conflicted = new Set(s.changes.filter((f) => f.conflict).map((f) => f.path))
+        for (const file of c.files) {
+          checkPath(file)
+          if (!conflicted.has(file)) throw new Error('文件状态已变化，请刷新')
+        }
+        const input = c.files.join('\0') + '\0'
+        await git(['checkout', c.op === 'resolveOurs' ? '--ours' : '--theirs', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+          input,
+        })
+        return write(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { input })
+      }
+      case 'cherryPick':
+      case 'revert': {
+        if (s.changes.length) throw new Error('请先提交或储藏本地更改')
+        if (!(await hasHead())) throw new Error('还没有提交')
+        const [, ...parents] = (await git(['rev-list', '--parents', '-n', '1', c.hash])).trim().split(' ')
+        if (parents.length > 1) throw new Error('合并提交需要指定主线，暂不支持')
+        return write([c.op === 'cherryPick' ? 'cherry-pick' : 'revert', '--no-edit', c.hash])
+      }
+      case 'stashBranch': {
+        const ref = `stash@{${c.index}}`
+        const actual = (await git(['rev-parse', '--verify', '--quiet', ref], { allowOne: true })).trim()
+        if (actual !== c.hash) throw new Error('储藏列表已变化，请刷新')
+        return write(['stash', 'branch', c.name, ref])
+      }
+      case 'pruneMerged': {
+        const safe = new Set((await fullStatus()).branches.filter((b) => !b.remote && b.merged && b.name !== s.branch).map((b) => b.name))
+        const names = c.names.filter((n) => safe.has(n))
+        if (!names.length) throw new Error('没有可清理的已合并分支，请刷新')
+        return write(['branch', '-d', '--', ...names])
       }
       case 'commit':
         if (!c.message.trim()) throw new Error('提交信息不能为空')
@@ -414,7 +510,7 @@ export class Git {
           network,
         )
       case 'create':
-        return write(['switch', '-c', c.name])
+        return write(['switch', '-c', c.name, ...(c.from ? [c.from] : [])])
       case 'switch':
         return write(['switch', '--no-overwrite-ignore', '--no-guess', '--', c.name])
       case 'rename':
@@ -425,7 +521,7 @@ export class Git {
       case 'track':
         return write(['switch', '--no-overwrite-ignore', '--track', '--', `refs/remotes/${c.name}`])
       case 'merge': {
-        if (s.changes.length) throw Error('合并前请先处理本地更改')
+        if (s.changes.some((f) => f.x !== '?')) throw Error('合并前请先提交或储藏已跟踪文件的更改')
         const candidates = [`refs/heads/${c.name}`, `refs/remotes/${c.name}`]
         const refs = lines(await git(['for-each-ref', '--format=%(refname)', ...candidates])).filter(
           (ref) => candidates.includes(ref),
@@ -450,7 +546,7 @@ export class Git {
         checkName(target)
         const ref = `refs/heads/${target}`
         if (c.op === 'pull') {
-          if (s.changes.length) throw Error('请先提交或移走本地更改，再拉取')
+          if (s.changes.some((f) => f.x !== '?')) throw Error('请先提交或储藏已跟踪文件的更改，再拉取')
           const output = await write(['fetch', '--progress', '--', c.remote, ref], network)
           return [
             output,

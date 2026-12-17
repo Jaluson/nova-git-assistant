@@ -16,8 +16,12 @@ export const command = z.discriminatedUnion('op', [
     path: z.string().max(4096).optional(),
     /** Days back from now; 0 or absent means no limit. */
     days: z.int().min(0).max(36500).optional(),
+    /** Only commits reachable from HEAD, instead of every branch, remote and tag. */
+    current: z.boolean().optional(),
   }),
   z.object({ op: z.literal('detail'), hash }),
+  /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page. */
+  z.object({ op: z.literal('commitInfo'), rev: z.string().regex(/^[0-9a-fA-F]{4,64}$/) }),
   z.object({
     op: z.literal('diff'),
     path: text,
@@ -35,6 +39,23 @@ export const command = z.discriminatedUnion('op', [
     hash: hash.optional(),
   }),
   z.object({ op: z.enum(['stage', 'unstage', 'discard']), files }),
+  /** Line-level stage, unstage or discard inside one hunk of the default (3 line) diff. */
+  z.object({
+    op: z.literal('patch'),
+    path: text,
+    mode: z.enum(['stage', 'unstage', 'discard']),
+    hunk: z.int().min(0).max(100000),
+    from: z.int().min(0).max(1000000),
+    to: z.int().min(0).max(1000000),
+    header: z.string().max(512),
+  }),
+  z.object({ op: z.enum(['resolveOurs', 'resolveTheirs']), files }),
+  /** Aborts the merge, cherry-pick or revert in progress. */
+  z.object({ op: z.literal('abort') }),
+  z.object({ op: z.literal('setIdentity'), name: text, email: text }),
+  z.object({ op: z.enum(['cherryPick', 'revert']), hash }),
+  z.object({ op: z.literal('stashBranch'), name: text, index: z.int().min(0).max(100000), hash }),
+  z.object({ op: z.literal('pruneMerged'), names: z.array(text).nonempty().max(500) }),
   z.object({ op: z.literal('commit'), message: text, amend: z.boolean().optional() }),
   z.object({ op: z.literal('undoCommit'), hash }),
   z.object({
@@ -50,7 +71,8 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('tagCreate'), name: text, hash, message: z.string().max(4096).optional() }),
   z.object({ op: z.literal('tagDelete'), name: text }),
   z.object({ op: z.literal('pushTag'), remote: text, name: text }),
-  z.object({ op: z.enum(['create', 'switch', 'delete', 'merge', 'track']), name: text }),
+  z.object({ op: z.enum(['switch', 'delete', 'merge', 'track']), name: text }),
+  z.object({ op: z.literal('create'), name: text, from: text.optional() }),
   z.object({ op: z.literal('rename'), name: text, next: text }),
   z.object({ op: z.enum(['addRemote', 'editRemote']), name: text, url: text }),
   z.object({ op: z.literal('removeRemote'), name: text }),
@@ -66,7 +88,21 @@ export type Status = {
   ahead: number
   behind: number
   changes: Change[]
-  branches: { name: string; remote: boolean; upstream: string; ahead: number; behind: number }[]
+  branches: {
+    name: string
+    remote: boolean
+    upstream: string
+    ahead: number
+    behind: number
+    /** ISO date of the branch tip. */
+    date: string
+    /** Fully merged into HEAD (local branches only). */
+    merged: boolean
+  }[]
+  /** A merge, cherry-pick or revert waiting for conflicts to be resolved. */
+  operation: '' | 'merge' | 'cherry-pick' | 'revert'
+  /** user.name and user.email are both set. */
+  identity: boolean
   /** Commits on HEAD the upstream lacks, and upstream commits HEAD lacks (at most 500 each). */
   outgoing: string[]
   incoming: string[]
@@ -96,17 +132,32 @@ export type DetailFile = {
 export type Detail = { message: string; files: DetailFile[] }
 /** Base64 file contents before and after a change; absent when that side has no file or is too big. */
 export type Blob = { before?: string; after?: string }
-export type Output = { status: Status; history: Commit[]; detail: Detail; diff: string; blob: Blob }
+export type Output = {
+  status: Status
+  history: Commit[]
+  commitInfo: Commit
+  detail: Detail
+  diff: string
+  blob: Blob
+}
 export type Result<C extends Command> = C['op'] extends keyof Output ? Output[C['op']] : string
 const preferenceFields = {
   theme: z.enum(['system', 'light', 'dark']),
   font: z.int().min(12).max(18),
   left: z.int().min(0).max(500),
   middle: z.int().min(0).max(900),
-  accent: z.enum(['violet', 'blue', 'green', 'orange']),
+  accent: z.enum(['violet', 'blue', 'green', 'orange', 'custom']),
+  /** Hex color used when accent is "custom". */
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   density: z.enum(['comfortable', 'compact']),
   wrap: z.boolean(),
   split: z.boolean(),
+  /** Minutes between background fetches; 0 is off. */
+  autoFetch: z.int().min(0).max(240),
+  /** System notification when a long task ends while the window is in the background. */
+  notify: z.boolean(),
+  /** Windows 11 Mica backdrop. */
+  mica: z.boolean(),
 }
 /** Stored preferences. Fields added after the first release default, so older config files still load. */
 export const preferences = z.strictObject({
@@ -115,6 +166,10 @@ export const preferences = z.strictObject({
   density: preferenceFields.density.default('comfortable'),
   wrap: preferenceFields.wrap.default(false),
   split: preferenceFields.split.default(false),
+  accentColor: preferenceFields.accentColor.default('#6d5dfc'),
+  autoFetch: preferenceFields.autoFetch.default(0),
+  notify: preferenceFields.notify.default(true),
+  mica: preferenceFields.mica.default(false),
 })
 /** A preference update: only the fields sent. (A partial of `preferences` would fill in its defaults.) */
 export const preferenceUpdate = z.strictObject(preferenceFields).partial()
@@ -124,12 +179,18 @@ export const config = z.object({
   repos: z.array(z.object({ id: text, path: text, name: text, star: z.boolean() })),
   width: z.int(),
   height: z.int(),
+  x: z.int().optional(),
+  y: z.int().optional(),
+  maximized: z.boolean().optional(),
 })
 export type Settings = z.infer<typeof config>
 export type Prefs = Settings['prefs']
 export type Repo = Settings['repos'][number]
 export const action = z.discriminatedUnion('op', [
-  z.object({ op: z.enum(['load', 'chooseGit', 'resetGit', 'add', 'init']) }),
+  z.object({ op: z.enum(['load', 'chooseGit', 'resetGit', 'add', 'init', 'openLogs']) }),
+  /** A folder dropped on the window; must be the root of a repository. */
+  z.object({ op: z.literal('addPath'), path: text }),
+  z.object({ op: z.literal('trash'), id: text, path: text }),
   z.object({ op: z.literal('clone'), url: text }),
   z.object({ op: z.enum(['visit', 'star', 'forget', 'locate', 'open']), id: text }),
   z.object({ op: z.literal('prefs'), prefs: preferenceUpdate }),
@@ -145,7 +206,17 @@ export interface API {
   run: <C extends Command>(id: string, c: C) => Promise<Result<C>>
   cancel: (id: string) => Promise<void>
   progress: (fn: (id: string, line: string) => void) => () => void
-  onShortcut: (fn: (name: 'refresh') => void) => () => void
+  onShortcut: (fn: (name: 'refresh' | 'reload') => void) => () => void
+  /** The working tree or the repository's refs changed on disk (debounced). */
+  onChanged: (fn: (id: string) => void) => () => void
+  /** Absolute path of a dropped file; empty when unavailable. */
+  pathFor: (file: File) => string
+  /** Number shown as the taskbar overlay badge; 0 clears it. */
+  setBadge: (count: number) => Promise<void>
+  /** Records a renderer error in the local log file. */
+  logError: (message: string) => void
+  /** The window is about to close: write pending preferences, then call `done`. */
+  onBeforeClose: (fn: (done: () => void) => void) => () => void
 }
 declare global {
   interface Window {

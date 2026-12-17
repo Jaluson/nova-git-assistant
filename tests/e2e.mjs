@@ -54,6 +54,11 @@ async function launch() {
 // Theme switches play a view transition that takes pointer input for a moment; wait it out.
 const settle = () =>
   page.waitForFunction(() => !document.activeViewTransition && !document.getAnimations().length)
+// Dialogs play a short exit animation before they leave the page; wait for it, or clicks hit the backdrop.
+const escape = async () => {
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
+}
 const button = (name) => page.getByRole('button', { name, exact: true }).first()
 async function choose(dir) {
   await app.evaluate(({ dialog }, path) => {
@@ -83,7 +88,7 @@ try {
   // Ctrl+/ opens the shortcut list; dialogs swallow other shortcuts.
   await page.keyboard.press('Control+/')
   await page.getByRole('dialog', { name: '快捷键' }).getByText('暂存全部未暂存文件').waitFor()
-  await page.keyboard.press('Escape')
+  await escape()
   await choose(repo)
   await page.keyboard.press('Control+O')
   await page.getByText('index.ts', { exact: true }).first().click()
@@ -131,7 +136,7 @@ try {
   await button('浅色').click()
   await page.locator('html[data-theme=light]').waitFor()
   await settle()
-  await page.keyboard.press('Escape')
+  await escape()
   await page.screenshot({ path: '.test-output/light.png' })
   // Grabbing a divider off-center must not add the surrounding gutters to the drag distance.
   for (const name of ['调整侧栏', '列表宽度']) {
@@ -154,7 +159,7 @@ try {
   const resize = (size) =>
     app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), size)
   await button('设置').click()
-  const font = page.locator('.select-trigger')
+  const font = page.getByRole('button', { name: /界面字号/ })
   const originalFont = await font.getAttribute('data-value')
   // The size list opens above the dialog; Escape closes only the list.
   // Hovering a size previews it live; Escape restores the saved size.
@@ -175,7 +180,7 @@ try {
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')
   await page.locator('html[style*="18px"]').waitFor()
-  await page.keyboard.press('Escape')
+  await escape()
   await resize([760, 510])
   await page.waitForFunction(() => innerWidth <= 760)
   const separator = page.getByRole('separator', { name: '列表宽度' })
@@ -219,7 +224,7 @@ try {
   await font.click()
   await page.getByRole('option', { name: originalFont + 'px' }).click()
   await page.locator(`html[style*="${originalFont}px"]`).waitFor()
-  await page.keyboard.press('Escape')
+  await escape()
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 0 })
   })
@@ -238,7 +243,7 @@ try {
   const summary = page.getByLabel('提交摘要')
   await summary.fill('启用工作区')
   await page.keyboard.press('Control+Enter')
-  await page.getByText('工作区干净').waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   assert.equal(git('log', '-1', '--format=%s'), '启用工作区')
   // Undo from the toast keeps the changes staged.
   await app.evaluate(({ dialog }) => {
@@ -249,7 +254,7 @@ try {
   assert.equal(git('log', '-1', '--format=%s'), '初始化工作区')
   await summary.fill('启用工作区')
   await page.getByRole('button', { name: '提交', exact: true }).click()
-  await page.getByText('工作区干净').waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   // Amend prefills the last message and replaces the commit.
   await page.getByLabel('修改上次提交').check()
   await page.waitForFunction(() => document.querySelector('[aria-label="提交摘要"]').value === '启用工作区')
@@ -264,14 +269,19 @@ try {
   await page.keyboard.press('Control+Shift+S')
   await page.getByLabel('说明').fill('半成品')
   await button('储藏').click()
-  await page.getByText('工作区干净').waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  // Clicking a stash shows what it holds before anything is restored.
   await page.locator('.tree').getByText('半成品').click()
-  await page.getByRole('menuitem', { name: '弹出（恢复并删除）' }).click()
+  const stash = page.getByRole('dialog', { name: /储藏/ })
+  await stash.getByText('index.ts').first().waitFor()
+  await stash.getByText(/stashed/).first().waitFor()
+  await stash.getByRole('button', { name: '弹出（恢复并删除）' }).click()
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
   await page.getByText('index.ts', { exact: true }).first().waitFor()
   assert.equal(git('stash', 'list'), '')
   assert.match(git('diff'), /stashed/)
   await button('丢弃全部已跟踪更改（1）').click()
-  await page.getByText('工作区干净').waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   await page.keyboard.press('Control+2')
   await page.locator('.ws-commit').first().click()
   await page.locator('.ws-commit').first().click({ button: 'right' })
@@ -296,19 +306,19 @@ try {
   await button('深色').click()
   await page.locator('html[data-theme=dark]').waitFor()
   await settle()
-  await page.keyboard.press('Escape')
+  await escape()
   await page.locator('.ws-file').first().click()
   await page.locator('.ws-code').waitFor()
   await page.screenshot({ path: '.test-output/history.png' })
   await button('设置').click()
   await button('浅色').click()
   await settle()
-  await page.keyboard.press('Escape')
+  await escape()
   await page.screenshot({ path: '.test-output/history-light.png' })
   await button('设置').click()
   await button('深色').click()
   await settle()
-  await page.keyboard.press('Escape')
+  await escape()
   const toggle = page.getByTitle('切换侧栏')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await toggle.hover()
@@ -357,7 +367,7 @@ try {
   await switcher.waitFor({ state: 'detached' })
   await trigger.click()
   await switcher.waitFor()
-  await page.keyboard.press('Escape')
+  await escape()
   await switcher.waitFor({ state: 'detached' })
   assert.equal(await trigger.evaluate((el) => document.activeElement === el), true)
   await trigger.click()
@@ -371,7 +381,7 @@ try {
   await trigger.click()
   await switcher.getByRole('menuitem', { name: /demo 工作台 更多操作/ }).click()
   await page.getByRole('menuitem', { name: '复制路径' }).waitFor()
-  await page.keyboard.press('Escape')
+  await escape()
   // Six repositories bring a search box; a folder that vanished is marked and can be relocated or removed.
   const extras = [1, 2, 3, 4].map((n) => join(base, 'extra' + n))
   for (const dir of extras) {
@@ -399,7 +409,24 @@ try {
   await switcher.getByRole('menuitemradio', { name: /demo 工作台/ }).click()
   await page.locator('.repo').getByText('demo 工作台').waitFor()
   await button('工作区').click()
-  await page.getByText('工作区干净').waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  // The command palette filters commands and runs the highlighted one.
+  await page.keyboard.press('Control+K')
+  const palette = page.getByRole('dialog', { name: '命令面板' })
+  await palette.getByRole('combobox').fill('历史')
+  await palette.getByRole('option').first().waitFor()
+  await escape()
+  // A hunk can be staged on its own from the diff.
+  const before = git('rev-parse', 'HEAD')
+  writeFileSync(join(repo, 'index.ts'), 'export const ready = "hunk"\n')
+  await page.getByText('index.ts', { exact: true }).first().click()
+  await page.getByRole('button', { name: '暂存此块' }).click()
+  await page.locator('.ws-group', { hasText: '已暂存' }).getByText('index.ts').waitFor()
+  assert.match(git('diff', '--cached'), /hunk/)
+  assert.equal(git('diff'), '')
+  assert.equal(git('rev-parse', 'HEAD'), before)
+  git('reset', '-q', '--hard')
+  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   await page.getByRole('separator', { name: '调整侧栏' }).press('ArrowRight')
   await page.locator('.nav[style*="250px"]').waitFor()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(840, 610))
@@ -408,7 +435,7 @@ try {
   app = null
   await launch()
   await page.locator('html[data-theme=dark] .nav[style*="250px"]').waitFor()
-  await page.getByText('工作区干净').waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   assert.deepEqual(errors, [])
   console.log('Electron UI OK:', exe || 'development binary')
 } catch (e) {

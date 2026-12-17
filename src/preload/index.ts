@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { API } from '../shared/ipc'
 const api: API = {
   windowControl: (op) => ipcRenderer.invoke('window', op),
@@ -21,11 +21,34 @@ const api: API = {
     }
   },
   onShortcut(fn) {
-    const listener = (_: unknown, name: 'refresh') => fn(name)
+    const listener = (_: unknown, name: 'refresh' | 'reload') => fn(name)
     ipcRenderer.on('shortcut', listener)
     return () => {
       ipcRenderer.removeListener('shortcut', listener)
     }
   },
+  onChanged(fn) {
+    const listener = (_: unknown, id: string) => fn(id)
+    ipcRenderer.on('changed', listener)
+    return () => {
+      ipcRenderer.removeListener('changed', listener)
+    }
+  },
+  pathFor: (file) => {
+    try {
+      return webUtils.getPathForFile(file)
+    } catch {
+      return ''
+    }
+  },
+  setBadge: (count) => ipcRenderer.invoke('badge', count),
+  onBeforeClose(fn) {
+    const listener = () => fn(() => ipcRenderer.send('close-ready'))
+    ipcRenderer.on('before-close', listener)
+    return () => {
+      ipcRenderer.removeListener('before-close', listener)
+    }
+  },
+  logError: (message) => ipcRenderer.send('log-error', String(message).slice(0, 4000)),
 }
 contextBridge.exposeInMainWorld('nova', api)

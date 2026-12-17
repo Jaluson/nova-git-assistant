@@ -138,7 +138,7 @@ test('local bare remote, first push, clone, tracking, fetch, pull and rejected d
   await commit('two')
   await run({ op: 'push', remote })
   await run({ op: 'fetch', remote }, copy)
-  expect((await status(copy)).branches).toContainEqual({ name: 'origin/dev', remote: true, upstream: '', ahead: 0, behind: 0 })
+  expect((await status(copy)).branches).toContainEqual(expect.objectContaining({ name: 'origin/dev', remote: true, upstream: '', ahead: 0, behind: 0 }))
   await run({ op: 'merge', name: 'origin/dev' }, copy)
   expect(readFileSync(join(copy, 'file'), 'utf8')).toBe('two')
   await run({ op: 'track', name: 'origin/dev' }, copy)

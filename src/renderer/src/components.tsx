@@ -1,5 +1,6 @@
 import {
   createContext,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -9,10 +10,11 @@ import {
   type ReactNode,
   type MouseEvent,
 } from 'react'
-import { Check, CircleCheck, ChevronDown, X } from 'lucide-react'
+import { Check, CircleAlert, CircleCheck, ChevronDown, Cloud, Tag, Trash2, X } from 'lucide-react'
 import type { Prefs } from '../../shared/ipc'
 import { avatarHue, initials, splitMiddle, type Ref } from './format'
-import { SPRING } from './motion'
+import { SPRING, duration } from './motion'
+import { usePersisted } from './persist'
 
 /** Menu entry: label, action, and an optional 'danger' flag (drawn in red after a separator). */
 export type Option = [string, () => void] | [string, () => void, 'danger']
@@ -27,6 +29,19 @@ export function menuAt(e: MouseEvent, items: Options): Popup {
 }
 export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  const typed = useRef({ text: '', at: 0 })
+  // Placement is measured from the rendered menu, so large fonts, compact density and long
+  // labels cannot push it off screen. It opens away from the nearest edge.
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const r = el.getBoundingClientRect()
+    const left = Math.max(4, Math.min(innerWidth - r.width - 4, popup.x))
+    const top = Math.max(4, Math.min(innerHeight - r.height - 4, popup.y))
+    el.style.left = left + 'px'
+    el.style.top = top + 'px'
+    el.style.transformOrigin = `${left < popup.x ? 'right' : 'left'} ${top < popup.y ? 'bottom' : 'top'}`
+    el.style.visibility = ''
+  }, [popup])
   useEffect(() => {
     const el = ref.current!
     const prev = document.activeElement
@@ -45,29 +60,38 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     // Keyed by position: a menu whose labels fill in after opening (repo switcher) keeps its focus.
   }, [popup.x, popup.y, close])
   const firstDanger = popup.items.findIndex((item) => item[2] === 'danger')
-  const height = 32 * popup.items.length + (firstDanger > 0 ? 9 : 0) + 10
   return (
     <div
       data-list
       className="popup"
       role="menu"
       ref={ref}
-      style={{
-        left: Math.max(4, Math.min(innerWidth - 266, popup.x)),
-        top: Math.max(4, Math.min(innerHeight - height - 4, popup.y)),
-      }}
+      style={{ left: popup.x, top: popup.y, visibility: 'hidden' }}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === 'Escape') close()
+        const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button'))
         if (e.target === e.currentTarget && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
           e.preventDefault()
-          const items = e.currentTarget.querySelectorAll('button')
-          items[e.key === 'ArrowDown' ? 0 : items.length - 1]?.focus()
+          buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
+        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+          // Type-ahead: letters typed in quick succession jump to the next label that starts with them.
+          const now = Date.now()
+          const t = typed.current
+          t.text = (now - t.at < 700 ? t.text : '') + e.key.toLowerCase()
+          t.at = now
+          const from = buttons.indexOf(document.activeElement as HTMLElement)
+          const order = [...buttons.slice(from + 1), ...buttons.slice(0, from + 1)]
+          const hit = order.find((b) => b.textContent?.trim().toLowerCase().startsWith(t.text))
+          if (hit) {
+            e.preventDefault()
+            hit.focus()
+          }
         }
       }}
     >
       {popup.items.map(([label, fn, tone], i) => (
-        <div key={i} role="none">
+        <div key={i} role="none" style={{ '--i': Math.min(i, 8) } as CSSProperties}>
           {i === firstDanger && i > 0 && <hr />}
           <button
             role="menuitem"
@@ -78,6 +102,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
               fn()
             }}
           >
+            {tone === 'danger' && <Trash2 aria-hidden="true" />}
             <span>{label}</span>
           </button>
         </div>
@@ -90,25 +115,40 @@ export function Group({
   children,
   extra,
   count,
+  id,
 }: {
   name: string
   children: ReactNode
   extra?: ReactNode
   count?: number
+  /** Key under which the folded state is remembered; defaults to the name. */
+  id?: string
 }) {
+  const [open, setOpen] = usePersisted('fold:' + (id ?? name), true)
   return (
-    <details open className="group">
-      <summary>
-        <ChevronDown />
-        {name}
-        {!!count && <span className="badge">{count}</span>}
-        {extra}
-      </summary>
-      <div data-list>{children}</div>
-    </details>
+    <div className="group-wrap">
+      <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>
+          <ChevronDown />
+          {name}
+          {!!count && <span className="badge">{count}</span>}
+        </summary>
+        <div data-list>{children}</div>
+      </details>
+      {extra && <div className="group-extra">{extra}</div>}
+    </div>
   )
 }
-export type Field = string | { label: string; optional?: boolean; multiline?: boolean; hint?: string }
+export type Field =
+  | string
+  | {
+      label: string
+      optional?: boolean
+      multiline?: boolean
+      hint?: string
+      /** Returns an explanation while the value is not acceptable, or '' when it is. */
+      validate?: (value: string) => string
+    }
 export type Form = {
   title: string
   fields: Field[]
@@ -311,6 +351,8 @@ export function Select<T extends string | number>({
   )
 }
 
+/** Lets content inside a dialog close it with the exit animation: leave(() => ...). */
+const Leave = createContext<(then: () => void) => void>((then) => then())
 export function Dialog({
   title,
   close,
@@ -321,38 +363,70 @@ export function Dialog({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const leaving = useRef(false)
   useEffect(() => {
     const el = ref.current!
     el.showModal()
     el.querySelector<HTMLElement>('input, textarea, select, .primary')?.focus()
     return () => el.close()
   }, [])
+  const leave = (then: () => void) => {
+    const ms = duration(140)
+    if (leaving.current) return
+    if (!ms) return then()
+    leaving.current = true
+    ref.current!.dataset.leaving = ''
+    setTimeout(then, ms)
+  }
   return (
-    <dialog aria-label={title} ref={ref} onCancel={close}>
-      <header className="strip">
-        <strong>{title}</strong>
-        <button title="关闭" aria-label="关闭" onClick={close}>
-          <X />
-        </button>
-      </header>
-      {children}
-    </dialog>
+    <Leave.Provider value={leave}>
+      <dialog
+        aria-label={title}
+        ref={ref}
+        onCancel={(e) => {
+          e.preventDefault()
+          leave(close)
+        }}
+      >
+        <header className="strip">
+          <strong>{title}</strong>
+          <button title="关闭" aria-label="关闭" onClick={() => leave(close)}>
+            <X />
+          </button>
+        </header>
+        {children}
+      </dialog>
+    </Leave.Provider>
   )
 }
 export function Prompt({ form, close }: { form: Form; close: () => void }) {
   const fields = form.fields.map((f) => (typeof f === 'string' ? { label: f } : f))
+  const [values, setValues] = useState(() => fields.map((_, i) => form.initial?.[i] ?? ''))
+  const [touched, touch] = useState(false)
+  const leave = useContext(Leave)
+  const errors = fields.map((f, i) => {
+    const v = values[i].trim()
+    if (!v) return !f.optional && touched ? '请填写此项' : ''
+    return f.validate?.(v) ?? ''
+  })
+  const bad = errors.some(Boolean) || fields.some((f, i) => !f.optional && !values[i].trim())
   return (
     <Dialog title={form.title} close={close}>
       <form
         className="pad"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          const values = fields.map((f) =>
-            String(new FormData(e.currentTarget).get(f.label) ?? '').trim(),
-          )
-          if (values.some((v, i) => !v && !fields[i].optional)) return
-          close()
-          form.submit(values)
+          touch(true)
+          if (bad) {
+            e.currentTarget.querySelector<HTMLElement>('[aria-invalid=true], input:placeholder-shown')?.focus()
+            return
+          }
+          const trimmed = values.map((v) => v.trim())
+          leave(() => {
+            close()
+            form.submit(trimmed)
+          })
         }}
       >
         {form.hint && <p>{form.hint}</p>}
@@ -361,8 +435,12 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
             name: f.label,
             required: !f.optional,
             autoComplete: 'off',
-            defaultValue: form.initial?.[i],
+            value: values[i],
+            onChange: (e: { target: { value: string } }) =>
+              setValues((prev) => prev.map((v, j) => (j === i ? e.target.value : v))),
             maxLength: 4096,
+            'aria-invalid': !!errors[i] || undefined,
+            'aria-describedby': errors[i] ? 'err-' + i : undefined,
           }
           return (
             <label key={f.label}>
@@ -370,29 +448,65 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
                 {f.label} {f.optional && <small>（可选）</small>}
               </span>
               {f.multiline ? <textarea rows={3} {...props} /> : <input {...props} />}
-              {f.hint && <small>{f.hint}</small>}
+              {errors[i] ? (
+                <small id={'err-' + i} className="field-error" role="alert">
+                  {errors[i]}
+                </small>
+              ) : (
+                f.hint && <small>{f.hint}</small>
+              )}
             </label>
           )
         })}
         <footer>
-          <button type="button" className="secondary" onClick={close}>
+          <button type="button" className="secondary" onClick={() => leave(close)}>
             取消
           </button>
-          <button className="primary">{form.confirm ?? '确认'}</button>
+          <button className="primary" disabled={touched && bad}>
+            {form.confirm ?? '确认'}
+          </button>
         </footer>
       </form>
     </Dialog>
   )
 }
-export type Notice = { message: string; action?: [string, () => void] }
-export function Toast({ notice, close }: { notice: Notice; close: () => void }) {
-  useEffect(() => {
-    const timer = setTimeout(close, notice.action ? 8000 : 3000)
-    return () => clearTimeout(timer)
-  }, [notice, close])
+export type Notice = {
+  message: string
+  action?: [string, () => void]
+  /** Errors stay longer and are announced assertively. */
+  tone?: 'error'
+}
+export type Toasted = Notice & { key: number }
+/** Up to three notices stacked; each pauses its timer while hovered or focused. */
+export function Toasts({ items, close }: { items: Toasted[]; close: (key: number) => void }) {
   return (
-    <div className="toast" role="status">
-      <CircleCheck aria-hidden="true" />
+    <div className="toasts" role="region" aria-label="通知">
+      {items.map((n) => (
+        <Toast key={n.key} notice={n} close={() => close(n.key)} />
+      ))}
+    </div>
+  )
+}
+function Toast({ notice, close }: { notice: Notice; close: () => void }) {
+  const [paused, pause] = useState(false)
+  const closer = useRef(close)
+  closer.current = close
+  useEffect(() => {
+    if (paused) return
+    const timer = setTimeout(() => closer.current(), notice.tone ? 9000 : notice.action ? 8000 : 3200)
+    return () => clearTimeout(timer)
+  }, [notice, paused])
+  return (
+    <div
+      className="toast"
+      role={notice.tone ? 'alert' : 'status'}
+      data-tone={notice.tone}
+      onPointerEnter={() => pause(true)}
+      onPointerLeave={() => pause(false)}
+      onFocus={() => pause(true)}
+      onBlur={() => pause(false)}
+    >
+      {notice.tone ? <CircleAlert aria-hidden="true" /> : <CircleCheck aria-hidden="true" className="check" />}
       <span>{notice.message}</span>
       {notice.action && (
         <button
@@ -474,6 +588,8 @@ export function RefChips({ refs, limit }: { refs: Ref[]; limit?: number }) {
       {shown.map((c) => (
         <span key={c.kind + c.name} className="chip" data-kind={c.kind} title={c.title}>
           {c.kind === 'head' && c.name !== 'HEAD' && <b className="chip-head">HEAD</b>}
+          {c.kind === 'remote' && <Cloud className="chip-icon" aria-hidden="true" />}
+          {c.kind === 'tag' && <Tag className="chip-icon" aria-hidden="true" />}
           <MiddleText text={c.name} />
         </span>
       ))}

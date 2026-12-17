@@ -24,3 +24,11 @@ export function spring({ stiffness = 600, damping = 30, mass = 1 } = {}) {
 
 /** Moderate preset: ~8% overshoot, one visible rebound, ~450ms. */
 export const SPRING = spring()
+
+/** Durations (ms) shared by script-driven animation; CSS reads the same values from --dur-* in tokens.css. */
+export const MOTION = { fast: 120, base: 180, slow: 320, reveal: 420 } as const
+/** Whether the user asked the system for less motion. Script animation must check this before playing. */
+export const reducedMotion = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/** A duration that collapses to 0 when motion is reduced, for setTimeout-style sequencing. */
+export const duration = (ms: number) => (reducedMotion() ? 0 : ms)

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   Archive,
+  Brush,
   Check,
   ChevronDown,
   Ellipsis,
@@ -14,7 +15,10 @@ import {
   Tag,
 } from 'lucide-react'
 import { Group, MiddleText, menuAt, type Options, type Form, type Popup } from './components'
-import { branchFolders, fullTime, relativeTime } from './format'
+import { branchFolders, fullTime } from './format'
+import { Ago } from './Ago'
+import { StashView, type Stash } from './StashView'
+import { nameError } from '../../shared/names'
 import { keyLabel } from './shortcuts'
 import type { Action, Command, Repo, State, Status } from '../../shared/ipc'
 export const urlHint = '使用 HTTPS、SSH 或本地路径，不要在地址中填写密码或 Token。'
@@ -28,10 +32,16 @@ type Props = {
   add: Options
   copy: (text: string) => void
 }
-export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => void) {
+export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => void, existing: string[] = []) {
   prompt({
     title: '新建并切换分支',
-    fields: [{ label: '分支名称', hint: '从当前提交创建，并立即切换过去。' }],
+    fields: [
+      {
+        label: '分支名称',
+        hint: '从当前提交创建，并立即切换过去。',
+        validate: (v) => nameError(v) || (existing.includes(v) ? '已有同名分支' : ''),
+      },
+    ],
     confirm: '创建',
     submit: ([name]) => write({ op: 'create', name }),
   })
@@ -40,7 +50,7 @@ export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => v
   prompt({
     title: '添加远程仓库',
     hint: urlHint,
-    fields: ['名称', '地址'],
+    fields: [{ label: '名称', validate: nameError }, '地址'],
     initial: ['origin'],
     confirm: '添加',
     submit: ([name, url]) => write({ op: 'addRemote', name, url }),
@@ -49,6 +59,7 @@ export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => v
 export default function Sidebar({ state, status, manage, write, popup, prompt, add, copy }: Props) {
   const [query, search] = useState('')
   const [picked, pick] = useState('')
+  const [stash, viewStash] = useState<Stash>()
   const current = state.repos[0]?.id
   const repoItems = (r: Repo): Options => [
     ['切换到此仓库', () => manage({ op: 'visit', id: r.id })],
@@ -64,7 +75,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
   const remotes = status?.remotes ?? []
   function branches(remote: boolean) {
     const list = status?.branches.filter((b) => b.remote === remote) ?? []
-    const row = ({ name, upstream, ahead, behind }: (typeof list)[number], nested: boolean) => {
+    const row = ({ name, upstream, ahead, behind, date, merged }: (typeof list)[number], nested: boolean) => {
         if (!status) return null
         const active = !remote && !status.detached && status.branch === name
         const key = (remote ? 'r' : 'l') + name
@@ -92,7 +103,14 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
             () =>
               prompt({
                 title: '重命名分支',
-                fields: ['新名称'],
+                fields: [
+                  {
+                    label: '新名称',
+                    validate: (v) =>
+                      nameError(v) ||
+                      (v !== name && status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
+                  },
+                ],
                 initial: [name],
                 confirm: '重命名',
                 submit: ([next]) => write({ op: 'rename', name, next }),
@@ -106,12 +124,15 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           <div
             key={key}
             className={'tree ' + (picked === key ? 'chosen' : '') + (nested ? ' in-folder' : '')}
+            data-merged={(!remote && !active && merged) || undefined}
             onContextMenu={(e) => popup(menuAt(e, items))}
           >
             <button
               className={active ? 'active' : ''}
               title={
                 name +
+                (date ? `\n最近提交 ${fullTime(date)}` : '') +
+                (!remote && !active && merged ? '\n已合并到当前分支，可以清理' : '') +
                 (upstream ? `\n上游 ${upstream}${ahead || behind ? `（领先 ${ahead}，落后 ${behind}）` : '（已同步）'}` : '') +
                 (active ? '\n当前分支' : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
               }
@@ -175,6 +196,8 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     </button>
   )
   const local = status?.branches.filter((b) => !b.remote).length ?? 0
+  const mergedNames =
+    status?.branches.filter((b) => !b.remote && b.merged && !(!status.detached && b.name === status.branch)).map((b) => b.name) ?? []
   return (
     <aside className="sidebar" aria-label="仓库导航">
       <div className="search">
@@ -232,7 +255,35 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           <Group
             name="本地分支"
             count={local}
-            extra={plus('新建分支', () => branchPrompt(prompt, write))}
+            extra={
+              <>
+                {!!mergedNames.length && (
+                  <button
+                    title={`清理已合并的分支（${mergedNames.length}）`}
+                    aria-label="清理已合并的分支"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      prompt({
+                        title: '清理已合并的分支',
+                        hint: `以下分支已合并到 ${status.branch}，将用安全的 -d 删除（未合并的不会被删）：\n${mergedNames.join('、')}`,
+                        fields: [],
+                        confirm: `删除 ${mergedNames.length} 个分支`,
+                        submit: () => write({ op: 'pruneMerged', names: mergedNames }),
+                      })
+                    }}
+                  >
+                    <Brush />
+                  </button>
+                )}
+                {plus('新建分支', () =>
+                  branchPrompt(
+                    prompt,
+                    write,
+                    status.branches.filter((b) => !b.remote).map((b) => b.name),
+                  ),
+                )}
+              </>
+            }
           >
             {branches(false)}
             {!local && <div className="hint">首次提交后显示分支</div>}
@@ -316,6 +367,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           <Group name="储藏" count={status.stashes.length}>
             {status.stashes.map(({ index, hash, message, date }) => {
               const items: Options = [
+                ['查看内容…', () => viewStash({ index, hash, message, date })],
                 ['弹出（恢复并删除）', () => write({ op: 'stashPop', index, hash })],
                 ['应用（保留储藏）', () => write({ op: 'stashApply', index, hash })],
                 ['删除储藏…', () => write({ op: 'stashDrop', index, hash }), 'danger'],
@@ -323,12 +375,17 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
               return (
                 <div key={hash} className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
                   <button
-                    title={`stash@{${index}} · ${message}\n${fullTime(date)}`}
-                    onClick={(e) => popup(menuAt(e, items))}
+                    title={`stash@{${index}} · ${message}\n${fullTime(date)}\n单击查看内容`}
+                    onClick={() => viewStash({ index, hash, message, date })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) popup(menuAt(e as never, items))
+                    }}
                   >
                     <Archive />
                     <span>{message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: /, '进行中: ')}</span>
-                    <small>{relativeTime(date)}</small>
+                    <small>
+                      <Ago date={date} />
+                    </small>
                   </button>
                   <button title="储藏操作" aria-label={`stash@{${index}} 储藏操作`} onClick={(e) => popup(menuAt(e, items))}>
                     <Ellipsis />
@@ -343,6 +400,16 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
             )}
           </Group>
         </>
+      )}
+      {stash && status && (
+        <StashView
+          id={state.repos[0].id}
+          status={status}
+          stash={stash}
+          write={write}
+          prompt={prompt}
+          close={() => viewStash(undefined)}
+        />
       )}
     </aside>
   )

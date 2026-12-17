@@ -16,6 +16,9 @@ import {
   Copy,
   Ellipsis,
   FileArchive,
+  Minus,
+  Plus,
+  Undo2,
   FileCode2,
   FileCog,
   FileImage,
@@ -33,18 +36,43 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Command, Output, Result, Status } from '../../shared/ipc'
-import { parseDiff, splitRows, type DiffLine, type Hunk, type ParsedDiff } from './diffParse'
+import { changeMarks, parseDiff, splitRows, type DiffLine, type Hunk, type Mark, type ParsedDiff } from './diffParse'
 import { fileKind, splitPath, type FileKind } from './format'
 import { highlight, langOf, type State as LexState, type Token } from './highlight'
 import { changedRanges, pairLines, whitespaceOnly, type Range } from './wordDiff'
 import { Skeleton, Ui, type Option } from './components'
+import { reducedMotion } from './motion'
+import type { PatchMode } from '../../shared/patch'
 
 type ReadCommand = Extract<Command, { op: keyof Output }>
 export type Menu = (event: MouseEvent<HTMLElement>, actions: Option[]) => void
 
+/** What can change how the history looks: HEAD, refs and remotes. A rewritten status object with the same values is not a change. */
+export function refsKey(status: Status) {
+  return JSON.stringify([
+    status.head,
+    status.branch,
+    status.upstream,
+    status.branches.map((b) => [b.name, b.upstream, b.ahead, b.behind]),
+    status.tags,
+    status.remotes,
+  ])
+}
+
+/** Reads of commits never change, so they are kept (most recent 80) and shown again without a request. */
+const memory = new Map<string, unknown>()
+const immutable = (c: ReadCommand) =>
+  c.op === 'detail' || c.op === 'commitInfo' || ((c.op === 'diff' || c.op === 'blob') && c.side === 'commit')
+function remember(key: string, data: unknown) {
+  memory.delete(key)
+  memory.set(key, data)
+  if (memory.size > 80) memory.delete(memory.keys().next().value!)
+}
+
 /**
  * Loads a read-only Git command for the current status. A result is only shown for the
  * request that produced it, so a slow older answer never replaces a newer selection.
+ * Commit reads do not depend on the status at all; history depends only on refs.
  */
 export function useRead<C extends ReadCommand>(
   id: string,
@@ -53,19 +81,25 @@ export function useRead<C extends ReadCommand>(
   skeleton: 'text' | 'rows' | 'code' = 'text',
 ) {
   const key = JSON.stringify(command)
+  const fixed = immutable(command)
+  const refs = useMemo(() => (command.op === 'history' ? refsKey(status) : ''), [command.op, status])
+  const dep: unknown = fixed ? '' : command.op === 'history' ? refs : status
+  const memoryKey = fixed ? id + '\0' + key : ''
   const [attempt, retry] = useState(0)
   const [result, set] = useState<{
     key: string
-    status: Status
+    dep: unknown
     attempt: number
     data?: Result<C>
     error?: string
   }>()
   useEffect(() => {
+    if (fixed && memory.has(memoryKey) && attempt === 0) return
     let active = true
-    const request = { key, status, attempt }
+    const request = { key, dep, attempt }
     window.nova.run(id, JSON.parse(key) as C).then(
       (data) => {
+        if (fixed) remember(memoryKey, data)
         if (active) set({ ...request, data })
       },
       (error) => {
@@ -75,9 +109,15 @@ export function useRead<C extends ReadCommand>(
     return () => {
       active = false
     }
-  }, [id, key, status, attempt])
+  }, [id, key, dep, attempt])
+  const remembered = fixed && attempt === 0 ? (memory.get(memoryKey) as Result<C> | undefined) : undefined
   const current =
-    result?.key === key && result.status === status && result.attempt === attempt ? result : undefined
+    remembered !== undefined
+      ? { key, dep, attempt, data: remembered, error: undefined }
+      : // The old answer stays up while a newer read for the same request is under way.
+        result?.key === key && result.attempt === attempt
+        ? result
+        : undefined
   const message = !current ? (
     <Skeleton kind={skeleton} lines={skeleton === 'text' ? 3 : 8} />
   ) : current.error ? (
@@ -111,13 +151,13 @@ export function FileIcon({ path }: { path: string }) {
 }
 
 /** File name in bold followed by its directory in a muted tone. */
-export function PathLabel({ path, oldPath }: { path: string; oldPath?: string }) {
+export function PathLabel({ path, oldPath, bare }: { path: string; oldPath?: string; bare?: boolean }) {
   const [dir, name] = splitPath(path)
   return (
     <span className="ws-path" title={oldPath ? `${oldPath} → ${path}` : path}>
       <span className="ws-name">{name}</span>
       {oldPath && <span className="ws-dir">← {oldPath}</span>}
-      {dir && <span className="ws-dir">{dir.slice(0, -1)}</span>}
+      {dir && !bare && <span className="ws-dir">{dir.slice(0, -1)}</span>}
     </span>
   )
 }
@@ -150,7 +190,12 @@ export function StatBar({ added, removed }: { added: number; removed: number }) 
 /** Per-line render data: syntax tokens and the ranges that changed against its partner line. */
 type Decorated = { tokens: Token[]; ranges?: Range[]; spaceOnly?: boolean }
 
+/** Past this many diff lines, syntax colors and in-line word marks are skipped to keep the page responsive. */
+export const BIG_DIFF = 4000
+const countLines = (hunks: Hunk[]) => hunks.reduce((n, h) => n + h.lines.length, 0)
+
 function decorate(hunks: Hunk[], path: string): Decorated[][] {
+  if (countLines(hunks) > BIG_DIFF) return hunks.map((h) => h.lines.map((l) => ({ tokens: [{ text: l.text }] })))
   const lang = langOf(path)
   return hunks.map((hunk) => {
     let before: LexState = ''
@@ -215,6 +260,14 @@ function lineClass(line: DiffLine, d: Decorated | undefined, selected: boolean) 
     (selected ? ' ws-picked' : '')
   )
 }
+const changeOf = (line: DiffLine) => (line.kind === 'add' || line.kind === 'del' ? line.kind : undefined)
+
+/** What a line-level operation needs from the diff on screen. */
+export type Patcher = {
+  side: 'work' | 'index'
+  busy: boolean
+  run: (mode: PatchMode, hunk: number, from: number, to: number, header: string) => void
+}
 
 function DiffBody({
   parsed,
@@ -225,6 +278,8 @@ function DiffBody({
   flow,
   select,
   selection,
+  patcher,
+  root,
 }: {
   parsed: ParsedDiff
   path: string
@@ -234,9 +289,13 @@ function DiffBody({
   flow: boolean
   selection?: Selection
   select: (s: Selection | undefined) => void
+  patcher?: Patcher
+  root: HTMLElement | null
 }) {
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set())
   const decorated = useMemo(() => decorate(parsed.hunks, path), [parsed, path])
+  const big = useMemo(() => countLines(parsed.hunks) > BIG_DIFF, [parsed])
+  const marks = useMemo(() => changeMarks(parsed, split, folded), [parsed, split, folded])
   const frame = useRef<HTMLDivElement>(null)
   const code = useRef<HTMLDivElement>(null)
   // Edge fades show that a long line continues past the visible area.
@@ -268,7 +327,7 @@ function DiffBody({
       const positions = heads.map((h) => h.getBoundingClientRect().top - top)
       const target =
         step > 0 ? heads[positions.findIndex((p) => p > 4)] : heads[positions.findLastIndex((p) => p < -4)]
-      target?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      target?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
       target?.focus({ preventScroll: true })
     }
     addEventListener('nova:nav', onNav)
@@ -316,6 +375,7 @@ function DiffBody({
         className="ws-code selectable"
         data-wrap={wrap || split || undefined}
         data-split={split || undefined}
+        data-big={big || undefined}
         tabIndex={0}
         aria-label="文件差异"
         onKeyDown={(e) => {
@@ -344,59 +404,98 @@ function DiffBody({
                   )}
                 </div>
               )}
-              <button
-                className="ws-hunk-head"
-                aria-expanded={!fold}
-                title={`${hunk.header}\n${fold ? '展开此块' : '折叠此块'}`}
-                onClick={() =>
-                  setFolded((prev) => {
-                    const next = new Set(prev)
-                    if (fold) next.delete(h)
-                    else next.add(h)
-                    return next
-                  })
-                }
-              >
-                <ChevronDown aria-hidden="true" />
-                {hunk.section ? (
-                  <span className="ws-clip ws-section">{hunk.section}</span>
-                ) : (
-                  <span className="ws-section-none">第 {hunk.newStart} 行</span>
+              <div className="ws-hunk-bar">
+                <button
+                  className="ws-hunk-head"
+                  aria-expanded={!fold}
+                  title={`${hunk.header}\n${fold ? '展开此块' : '折叠此块'}`}
+                  onClick={() =>
+                    setFolded((prev) => {
+                      const next = new Set(prev)
+                      if (fold) next.delete(h)
+                      else next.add(h)
+                      return next
+                    })
+                  }
+                >
+                  <ChevronDown aria-hidden="true" />
+                  {hunk.section ? (
+                    <span className="ws-clip ws-section">{hunk.section}</span>
+                  ) : (
+                    <span className="ws-section-none">第 {hunk.newStart} 行</span>
+                  )}
+                  <code>{hunk.header}</code>
+                </button>
+                {patcher && !split && (
+                  <span className="ws-hunk-actions">
+                    <button
+                      disabled={patcher.busy}
+                      title={patcher.side === 'work' ? '暂存此块' : '取消暂存此块'}
+                      onClick={() =>
+                        patcher.run(patcher.side === 'work' ? 'stage' : 'unstage', h, 0, hunk.lines.length - 1, hunk.header)
+                      }
+                    >
+                      {patcher.side === 'work' ? <Plus aria-hidden="true" /> : <Minus aria-hidden="true" />}
+                      {patcher.side === 'work' ? '暂存此块' : '取消暂存此块'}
+                    </button>
+                    {patcher.side === 'work' && (
+                      <button
+                        className="danger"
+                        disabled={patcher.busy}
+                        title="丢弃此块的未暂存修改"
+                        onClick={() => patcher.run('discard', h, 0, hunk.lines.length - 1, hunk.header)}
+                      >
+                        <Undo2 aria-hidden="true" />
+                        丢弃此块
+                      </button>
+                    )}
+                  </span>
                 )}
-                <code>{hunk.header}</code>
-              </button>
-              {!fold &&
-                (split
-                  ? splitRows(hunk.lines).map(({ left, right }, r) => (
-                      <div className="ws-srow" key={r}>
-                        {[left, right].map((i, side) => {
-                          if (i === undefined) return <div className="ws-half ws-blank" key={side} />
-                          const line = hunk.lines[i]
-                          const n = side ? line.new : line.old
-                          return (
-                            <div className={lineClass(line, lines[i], picked(h, i)) + ' ws-half'} key={side}>
-                              {gutter(h, i, n, side ? '新' : '旧')}
-                              {sign(line)}
-                              <Code text={line.text} d={lines[i]} />
-                            </div>
-                          )
-                        })}
-                      </div>
-                    ))
-                  : hunk.lines.map((line, i) => (
-                      <div className={lineClass(line, lines[i], picked(h, i))} key={i}>
-                        {gutter(h, i, line.old, '旧')}
-                        {gutter(h, i, line.new, '新')}
-                        {sign(line)}
-                        <Code text={line.text} d={lines[i]} />
-                      </div>
-                    )))}
+              </div>
+              <div className="ws-hunk-fold" data-folded={fold || undefined}>
+                <div className="ws-hunk-lines">
+                  {split
+                    ? splitRows(hunk.lines).map(({ left, right }, r) => (
+                        <div
+                          className="ws-srow"
+                          key={r}
+                          data-change={
+                            [left, right].some((i) => i !== undefined && changeOf(hunk.lines[i]))
+                              ? 'yes'
+                              : undefined
+                          }
+                        >
+                          {[left, right].map((i, side) => {
+                            if (i === undefined) return <div className="ws-half ws-blank" key={side} />
+                            const line = hunk.lines[i]
+                            const n = side ? line.new : line.old
+                            return (
+                              <div className={lineClass(line, lines[i], picked(h, i)) + ' ws-half'} key={side}>
+                                {gutter(h, i, n, side ? '新' : '旧')}
+                                {sign(line)}
+                                <Code text={line.text} d={lines[i]} />
+                              </div>
+                            )
+                          })}
+                        </div>
+                      ))
+                    : hunk.lines.map((line, i) => (
+                        <div className={lineClass(line, lines[i], picked(h, i))} key={i} data-change={changeOf(line)}>
+                          {gutter(h, i, line.old, '旧')}
+                          {gutter(h, i, line.new, '新')}
+                          {sign(line)}
+                          <Code text={line.text} d={lines[i]} />
+                        </div>
+                      ))}
+                </div>
+              </div>
             </div>
           )
         })}
       </div>
       <span className="ws-fade" data-side="left" aria-hidden="true" />
       <span className="ws-fade" data-side="right" aria-hidden="true" />
+      <Overview root={root} flow={flow} marks={marks} layout={`${wrap}${split}${folded.size}`} />
     </div>
   )
 }
@@ -405,9 +504,8 @@ function DiffBody({
  * Change map along the right edge of the scrolling area: one tick per run of added or removed
  * lines and a thumb for the visible part. Clicking jumps there.
  */
-function Overview({ root, flow, parsed, layout }: { root: HTMLElement | null; flow: boolean; parsed: ParsedDiff; layout: string }) {
+function Overview({ root, flow, marks, layout }: { root: HTMLElement | null; flow: boolean; marks: Mark[]; layout: string }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const [marks, setMarks] = useState<{ top: number; height: number; kind: string }[]>([])
   const [view, setView] = useState<{ top: number; height: number }>()
   const scrollerOf = (el: HTMLElement) =>
     (flow ? el.closest<HTMLElement>('.ws-flow') : el.querySelector<HTMLElement>('.ws-code')) ?? null
@@ -418,49 +516,25 @@ function Overview({ root, flow, parsed, layout }: { root: HTMLElement | null; fl
       ? root.closest('.ws-detail')?.querySelector<HTMLElement>(':scope > .ws-overview-slot')
       : root.querySelector<HTMLElement>('.ws-overview-slot')
     setSlot(target ?? null)
-    if (!scroller) return setMarks([])
-    const measure = () => {
-      const total = scroller.scrollHeight
-      const base = scroller.getBoundingClientRect().top - scroller.scrollTop
-      const runs: { top: number; height: number; kind: string }[] = []
-      const rows = scroller.querySelectorAll<HTMLElement>(
-        '.ws-line:not(.ws-half):is(.ws-add, .ws-del), .ws-srow:has(> .ws-add, > .ws-del)',
-      )
-      for (const el of rows) {
-        const r = el.getBoundingClientRect()
-        const top = (r.top - base) / total
-        const height = r.height / total
-        const add = el.matches('.ws-add, :has(> .ws-add)')
-        const del = el.matches('.ws-del, :has(> .ws-del)')
-        const kind = add && del ? 'mod' : add ? 'add' : 'del'
-        const last = runs.at(-1)
-        if (last && last.kind === kind && Math.abs(last.top + last.height - top) < 0.002) last.height = top + height - last.top
-        else runs.push({ top, height, kind })
-      }
-      setMarks(runs.slice(0, 600))
-      setView(
-        scroller.scrollHeight > scroller.clientHeight
-          ? { top: scroller.scrollTop / total, height: scroller.clientHeight / total }
-          : undefined,
-      )
-    }
-    measure()
-    // Folding a hunk or collapsing the commit text moves everything below it.
-    const observer = new ResizeObserver(measure)
-    for (const el of [scroller, root, ...scroller.children]) observer.observe(el)
-    const onScroll = () =>
+    if (!scroller) return setView(undefined)
+    const measure = () =>
       setView(
         scroller.scrollHeight > scroller.clientHeight
           ? { top: scroller.scrollTop / scroller.scrollHeight, height: scroller.clientHeight / scroller.scrollHeight }
           : undefined,
       )
-    scroller.addEventListener('scroll', onScroll, { passive: true })
+    measure()
+    // Folding a hunk or collapsing the commit text changes the scroll height.
+    const observer = new ResizeObserver(measure)
+    for (const el of [scroller, root, ...scroller.children]) observer.observe(el)
+    scroller.addEventListener('scroll', measure, { passive: true })
     return () => {
       observer.disconnect()
-      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('scroll', measure)
     }
-  }, [root, flow, parsed, layout])
+  }, [root, flow, marks, layout])
   if (!slot || !view || !marks.length) return null
+  const shown = marks.length > 600 ? marks.filter((_, i) => i % Math.ceil(marks.length / 600) === 0) : marks
   return createPortal(
     <div
       className="ws-overview"
@@ -474,7 +548,7 @@ function Overview({ root, flow, parsed, layout }: { root: HTMLElement | null; fl
         scroller.scrollTo({ top: fraction * scroller.scrollHeight - scroller.clientHeight / 2 })
       }}
     >
-      {marks.map((m, i) => (
+      {shown.map((m, i) => (
         <i key={i} data-kind={m.kind} style={{ top: `${m.top * 100}%`, height: `max(2px, ${m.height * 100}%)` }} />
       ))}
       <b style={{ top: `${view.top * 100}%`, height: `${view.height * 100}%` }} />
@@ -495,39 +569,74 @@ const mimes: Record<string, string> = {
   svg: 'image/svg+xml',
 }
 
-/** Before/after preview for images, which have no useful text diff. */
+/** Before/after preview for images, which have no useful text diff: side by side, a swipe slider or an onion skin. */
 function ImagePreview(props: { id: string; status: Status; path: string; oldPath?: string; side: Side; hash?: string }) {
   const { id, status, path, oldPath, side, hash } = props
   const { data, message } = useRead(id, status, { op: 'blob', path, oldPath, side, hash })
   const mime = mimes[path.slice(path.lastIndexOf('.') + 1).toLowerCase()]
   const [sizes, setSizes] = useState<Record<string, string>>({})
+  const [mode, setMode] = useState<'side' | 'swipe' | 'onion'>('side')
+  const [amount, setAmount] = useState(50)
   if (message || !data || !mime) return message
+  const src = (base64: string) => `data:${mime};base64,${base64}`
+  const both = !!data.before && !!data.after
   const panes = [
     ['before', '之前', data.before],
     ['after', '之后', data.after],
   ] as const
+  const size = (key: string) => (e: { currentTarget: HTMLImageElement }) => {
+    const img = e.currentTarget
+    setSizes((s) => ({ ...s, [key]: `${img.naturalWidth}×${img.naturalHeight}` }))
+  }
   return (
-    <div className="ws-preview">
-      {panes.map(([key, label, base64]) => (
-        <figure key={key} data-side={key}>
-          <figcaption>
-            {label}
-            {sizes[key] && <small>{sizes[key]}</small>}
-          </figcaption>
-          {base64 ? (
-            <img
-              alt={`${label}：${path}`}
-              src={`data:${mime};base64,${base64}`}
-              onLoad={(e) => {
-                const img = e.currentTarget
-                setSizes((s) => ({ ...s, [key]: `${img.naturalWidth}×${img.naturalHeight}` }))
-              }}
+    <div className="ws-preview-wrap">
+      {both && (
+        <div className="ws-preview-modes" role="group" aria-label="对比方式">
+          {(
+            [
+              ['side', '并排'],
+              ['swipe', '滑动'],
+              ['onion', '叠加'],
+            ] as const
+          ).map(([value, label]) => (
+            <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>
+              {label}
+            </button>
+          ))}
+          {mode !== 'side' && (
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={amount}
+              aria-label={mode === 'swipe' ? '滑动位置' : '叠加透明度'}
+              onChange={(e) => setAmount(Number(e.target.value))}
             />
-          ) : (
-            <span className="ws-preview-none">{key === 'before' ? '新文件' : '已删除或过大'}</span>
           )}
-        </figure>
-      ))}
+        </div>
+      )}
+      {both && mode !== 'side' ? (
+        <div className="ws-preview-stack" data-mode={mode} style={{ '--amount': amount + '%' } as React.CSSProperties}>
+          <img className="back" alt={`之前：${path}`} src={src(data.before!)} />
+          <img className="front" alt={`之后：${path}`} src={src(data.after!)} />
+        </div>
+      ) : (
+        <div className="ws-preview">
+          {panes.map(([key, label, base64]) => (
+            <figure key={key} data-side={key}>
+              <figcaption>
+                {label}
+                {sizes[key] && <small>{sizes[key]}</small>}
+              </figcaption>
+              {base64 ? (
+                <img alt={`${label}：${path}`} src={src(base64)} onLoad={size(key)} />
+              ) : (
+                <span className="ws-preview-none">{key === 'before' ? '新文件' : '已删除或过大'}</span>
+              )}
+            </figure>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -544,6 +653,8 @@ export function WorkspaceDiff({
   hash,
   menu,
   flow = false,
+  write,
+  busy = false,
 }: {
   id: string
   status: Status
@@ -554,6 +665,9 @@ export function WorkspaceDiff({
   menu: Menu
   /** Inside a page that scrolls as a whole (commit detail) rather than in its own pane. */
   flow?: boolean
+  /** Runs a Git write; given only where line-level staging makes sense. */
+  write?: (c: Command) => Promise<string | null>
+  busy?: boolean
 }) {
   const ui = useContext(Ui)!
   const { wrap, split } = ui.prefs
@@ -577,6 +691,28 @@ export function WorkspaceDiff({
     setExtra({ path, context: more === Infinity ? FULL : Math.min(FULL, context + more) })
   const current = selection?.path === path ? selection : undefined
   const picked = current && parsed?.hunks[current.hunk]?.lines.slice(current.from, current.to + 1)
+  // Line and hunk operations need the plain 3-line diff the main process regenerates, and a file that exists on both sides.
+  const patchable =
+    !!write &&
+    side !== 'commit' &&
+    context === 3 &&
+    !space &&
+    !!parsed &&
+    !parsed.binary &&
+    !parsed.notes.some((n) => /^(新文件|已删除|重命名|复制)/.test(n)) &&
+    !oldPath &&
+    !status.changes.find((c) => c.path === path)?.conflict
+  const patcher: Patcher | undefined = patchable
+    ? {
+        side: side as 'work' | 'index',
+        busy,
+        run: (mode, hunk, from, to, header) => {
+          select(undefined)
+          void write!({ op: 'patch', path, mode, hunk, from, to, header })
+        },
+      }
+    : undefined
+  const pickedChange = current && picked?.some((l) => l.kind === 'add' || l.kind === 'del')
   const actions: Option[] = [
     [`${split ? '统一视图' : '并排视图'}`, () => ui.save({ split: !split })],
     [`${wrap ? '关闭' : '开启'}自动换行`, () => ui.save({ wrap: !wrap })],
@@ -596,6 +732,37 @@ export function WorkspaceDiff({
         <span className="chip" data-side={side}>
           {side === 'index' ? '已暂存' : side === 'work' ? '未暂存' : hash?.slice(0, 8)}
         </span>
+        {pickedChange && patcher && !split && (
+          <span className="ws-line-actions">
+            <button
+              disabled={busy}
+              onClick={() =>
+                patcher.run(
+                  side === 'work' ? 'stage' : 'unstage',
+                  current.hunk,
+                  current.from,
+                  current.to,
+                  parsed!.hunks[current.hunk].header,
+                )
+              }
+            >
+              {side === 'work' ? <Plus aria-hidden="true" /> : <Minus aria-hidden="true" />}
+              {side === 'work' ? '暂存选中行' : '取消暂存选中行'}
+            </button>
+            {side === 'work' && (
+              <button
+                className="danger"
+                disabled={busy}
+                onClick={() =>
+                  patcher.run('discard', current.hunk, current.from, current.to, parsed!.hunks[current.hunk].header)
+                }
+              >
+                <Undo2 aria-hidden="true" />
+                丢弃选中行
+              </button>
+            )}
+          </span>
+        )}
         {picked && (
           <button
             className="ws-tool ws-copy-lines"
@@ -652,8 +819,13 @@ export function WorkspaceDiff({
               <ImagePreview id={id} status={status} path={path} oldPath={oldPath} side={side} hash={hash} />
             ) : (
               <Fragment key={JSON.stringify([side, path, hash])}>
-                {!!parsed.notes.length && (
+                {(!!parsed.notes.length || parsed.hunks.reduce((n, h) => n + h.lines.length, 0) > BIG_DIFF) && (
                   <div className="ws-notes">
+                    {parsed.hunks.reduce((n, h) => n + h.lines.length, 0) > BIG_DIFF && (
+                      <span className="chip" title="差异超过 4000 行，为保持流畅已关闭语法高亮和行内差异">
+                        大文件：已简化显示
+                      </span>
+                    )}
                     {parsed.notes.map((n) => (
                       <span key={n} className="chip">
                         {n}
@@ -670,12 +842,13 @@ export function WorkspaceDiff({
                   expand={context < FULL ? expand : undefined}
                   selection={current}
                   select={(s) => select(s && { ...s, path })}
+                  patcher={patcher}
+                  root={root}
                 />
               </Fragment>
             )
           ) : null)}
         {!flow && <div className="ws-overview-slot" />}
-        {parsed && !image && <Overview root={root} flow={flow} parsed={parsed} layout={`${wrap}${split}`} />}
       </div>
     </section>
   )

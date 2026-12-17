@@ -1,26 +1,37 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
   Archive,
+  Check,
   ChevronDown,
   ChevronRight,
   CircleCheck,
   Copy,
   FileDiff,
+  FileX,
   Files,
   GitCommitHorizontal,
   History,
+  ListTree,
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Rows3,
+  Search,
+  TriangleAlert,
   Undo2,
+  X,
 } from 'lucide-react'
-import type { Change, Command, Status } from '../../shared/ipc'
+import type { Action as ManageAction, Change, Command, Status } from '../../shared/ipc'
 import { PathLabel, WorkspaceDiff } from './WorkspaceDiff'
 import { createPortal } from 'react-dom'
-import { Menu, Segmented, menuAt, type Form, type Notice, type Option, type Popup } from './components'
+import { Menu, MiddleText, Segmented, menuAt, type Form, type Notice, type Option, type Popup } from './components'
 import { ActionButton, HistoryView, type Action, type Context } from './History'
 import { keyLabel } from './shortcuts'
+import { Onboarding } from './Onboarding'
+import { readStored, usePersisted, writeStored } from './persist'
+import { duration } from './motion'
+import { splitPath } from './format'
 import './workspace.css'
 
 export type View = 'changes' | 'history'
@@ -29,12 +40,14 @@ type Props = {
   status: Status
   busy: boolean
   write: (c: Command) => Promise<string | null>
+  manage: (a: ManageAction) => void
   middle: number
   resize: (width: number) => void
   view: View
   setView: (view: View) => void
   prompt: (f: Form) => void
   notify: (n: Notice) => void
+  problem: (e: unknown) => void
 }
 type ActiveMenu = Popup & { status: Status; busy: boolean }
 const labels: Record<string, string> = {
@@ -47,6 +60,10 @@ const labels: Record<string, string> = {
   '?': '未跟踪',
   U: '冲突',
 }
+/** Above this many changed files bulk actions are disabled and long lists are cut short. */
+const MANY = 5000
+const PAGE = 400
+const operations: Record<string, string> = { merge: '合并', 'cherry-pick': '拣选', revert: '还原' }
 
 /** Prompts for an optional stash message, then stashes. Shared with the keyboard shortcut. */
 export function stashPrompt(prompt: (f: Form) => void, write: Props['write'], untracked: boolean) {
@@ -59,35 +76,56 @@ export function stashPrompt(prompt: (f: Form) => void, write: Props['write'], un
   })
 }
 
+type Marks = { group: string; paths: string[] }
+type Drag = 'work' | 'index'
+const dragType = (from: Drag) => 'application/x-nova-' + from
+
 function ChangeGroup({
   title,
   items,
   index = false,
+  conflict = false,
   busy,
   write,
+  manage,
+  id,
   selected,
   select,
   context,
   copy,
   hasConflict,
+  tree,
+  marks,
+  mark,
 }: {
   hasConflict: boolean
   title: string
   items: Change[]
   index?: boolean
+  conflict?: boolean
+  id: string
   selected: string
   select: (path: string) => void
   context: Context
   copy: (text: string, label: string) => Action
-} & Pick<Props, 'busy' | 'write'>) {
-  const [fold, setFold] = useState(false)
+  tree: boolean
+  marks: string[]
+  mark: (paths: string[]) => void
+} & Pick<Props, 'busy' | 'write' | 'manage'>) {
+  const [fold, setFold] = usePersisted('ws-fold:' + title, false)
+  const [limit, setLimit] = useState(PAGE)
+  const [over, setOver] = useState(false)
+  const anchor = useRef('')
+  const dropFrom: Drag = index ? 'work' : 'index'
+  /** The rows an action applies to: the marked rows when the clicked one is among them, else just it. */
+  const targets = (c: Change) => (marks.includes(c.path) && marks.length > 1 ? items.filter((i) => marks.includes(i.path)) : [c])
   const actions = (changes: Change[], all = false): Action[] => {
     const files = changes.map((c) => c.path)
-    const disabled = busy || !files.length || files.length > 5000 || (index && hasConflict)
-    const prefix = all ? '全部' : ''
+    const disabled = busy || !files.length || files.length > MANY || (index && hasConflict)
+    const prefix = all ? '全部' : changes.length > 1 ? '所选' : ''
     const list: Action[] = [
       {
-        label: prefix + (index ? '取消暂存' : '暂存'),
+        label: conflict ? prefix + '标记为已解决' : prefix + (index ? '取消暂存' : '暂存'),
         icon: index ? <Minus /> : <Plus />,
         disabled,
         run: () => void write({ op: index ? 'unstage' : 'stage', files }),
@@ -96,16 +134,133 @@ function ChangeGroup({
     const tracked = changes.filter((c) => c.y !== '?' && !c.conflict).map((c) => c.path)
     if (!index && tracked.length)
       list.push({
-        label: all ? `丢弃全部已跟踪更改（${tracked.length}）` : '丢弃更改',
+        label: all ? `丢弃全部已跟踪更改（${tracked.length}）` : changes.length > 1 ? `丢弃所选（${tracked.length}）` : '丢弃更改',
         icon: <Undo2 />,
         danger: true,
-        disabled: busy || hasConflict || tracked.length > 5000,
+        disabled: busy || hasConflict || tracked.length > MANY,
         run: () => void write({ op: 'discard', files: tracked }),
       })
     return list
   }
+  /** Context-menu-only actions: conflict sides and moving untracked files to the Recycle Bin. */
+  const more = (c: Change): (Action | Option)[] => {
+    const list: (Action | Option)[] = []
+    const rows = targets(c)
+    if (conflict) {
+      const files = rows.map((r) => r.path)
+      list.push(
+        { label: '使用我方版本（当前分支）', icon: null, disabled: busy, run: () => void write({ op: 'resolveOurs', files }) },
+        { label: '使用他方版本（被合并的分支）', icon: null, disabled: busy, run: () => void write({ op: 'resolveTheirs', files }) },
+      )
+    }
+    if (!index && !conflict && c.y === '?' && rows.length === 1)
+      list.push(['移到回收站…', () => manage({ op: 'trash', id, path: c.path }), 'danger'])
+    return list
+  }
+  const click = (e: React.MouseEvent, c: Change) => {
+    if (e.ctrlKey || e.metaKey) {
+      mark(marks.includes(c.path) ? marks.filter((p) => p !== c.path) : [...marks, c.path])
+      anchor.current = c.path
+    } else if (e.shiftKey && anchor.current) {
+      const from = items.findIndex((i) => i.path === anchor.current)
+      const to = items.findIndex((i) => i.path === c.path)
+      if (from >= 0 && to >= 0)
+        mark(items.slice(Math.min(from, to), Math.max(from, to) + 1).map((i) => i.path))
+    } else {
+      mark([])
+      anchor.current = c.path
+      select(c.path)
+    }
+  }
+  const key = (e: React.KeyboardEvent, c: Change) => {
+    if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+    const list = actions(targets(c))
+    if (e.key === ' ') {
+      e.preventDefault()
+      if (!list[0].disabled) list[0].run()
+    } else if (e.key === 'Delete' && list[1] && !list[1].disabled) {
+      e.preventDefault()
+      list[1].run()
+    }
+  }
+  const dragStart = (e: DragEvent, c: Change) => {
+    if (conflict) return e.preventDefault()
+    const files = targets(c).map((t) => t.path)
+    e.dataTransfer.setData(dragType(index ? 'index' : 'work'), JSON.stringify(files))
+    e.dataTransfer.effectAllowed = 'move'
+  }
+  const accepts = (e: DragEvent) => !conflict && !busy && e.dataTransfer.types.includes(dragType(dropFrom))
+  const row = (c: Change) => {
+    const code = c.conflict ? 'U' : index ? c.x : c.y
+    const buttons = actions([c])
+    const marked = marks.includes(c.path)
+    return (
+      <div
+        className="ws-row ws-change"
+        key={c.path}
+        data-current={selected === c.path}
+        data-marked={marked || undefined}
+        draggable={!conflict}
+        onDragStart={(e) => dragStart(e, c)}
+      >
+        <button
+          className="ws-main"
+          title={`${labels[code] || code} · ${c.oldPath ? `${c.oldPath} → ` : ''}${c.path}\n单击查看差异 · 双击${index ? '取消暂存' : '暂存'} · Ctrl/Shift 多选 · 空格暂存或取消 · 可拖到另一组`}
+          aria-pressed={selected === c.path}
+          onClick={(e) => click(e, c)}
+          onKeyDown={(e) => key(e, c)}
+          onDoubleClick={() => {
+            const action = actions(targets(c))[0]
+            if (!action.disabled) action.run()
+          }}
+          onContextMenu={(e) => context(e, [...actions(targets(c)), ...more(c), copy(c.path, '复制路径')])}
+        >
+          <b className="st" data-code={code} aria-label={labels[code] || code}>
+            {code}
+          </b>
+          <PathLabel path={c.path} oldPath={index ? c.oldPath : undefined} bare={tree} />
+        </button>
+        {buttons.map((a) => (
+          <ActionButton key={a.label} action={a} />
+        ))}
+      </div>
+    )
+  }
+  const shown = items.slice(0, limit)
+  const folders = useMemo(() => {
+    if (!tree) return undefined
+    const map = new Map<string, Change[]>()
+    for (const c of shown) {
+      const dir = splitPath(c.path)[0].replace(/\/$/, '')
+      map.set(dir, [...(map.get(dir) ?? []), c])
+    }
+    return [...map]
+  }, [tree, shown])
   return (
-    <div className="ws-group">
+    <div
+      className="ws-group"
+      data-over={over || undefined}
+      onDragOver={(e) => {
+        if (!accepts(e)) return
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false)
+      }}
+      onDrop={(e) => {
+        setOver(false)
+        if (!accepts(e)) return
+        e.preventDefault()
+        try {
+          const files = JSON.parse(e.dataTransfer.getData(dragType(dropFrom))) as string[]
+          if (Array.isArray(files) && files.every((f) => typeof f === 'string') && files.length)
+            void write({ op: index ? 'stage' : 'unstage', files })
+        } catch {
+          // Not something this app dragged.
+        }
+      }}
+    >
       <div className="ws-row ws-groupbar">
         <button
           className="ws-main"
@@ -115,39 +270,30 @@ function ChangeGroup({
         >
           {fold ? <ChevronRight /> : <ChevronDown />}
           {title}
-          <span className="badge">{items.length}</span>
+          <span className="badge" key={items.length} data-pop>
+            {items.length}
+          </span>
         </button>
-        {items.length > 0 && actions(items, true).map((a) => <ActionButton key={a.label} action={a} />)}
+        {items.length > 0 && actions(marks.length > 1 ? items.filter((i) => marks.includes(i.path)) : items, marks.length < 2).map((a) => <ActionButton key={a.label} action={a} />)}
       </div>
       {!fold && (
         <div data-list>
-          {items.map((c) => {
-            const code = c.conflict ? 'U' : index ? c.x : c.y
-            const buttons = actions([c])
-            return (
-              <div className="ws-row ws-change" key={c.path} data-current={selected === c.path}>
-                <button
-                  className="ws-main"
-                  title={`${labels[code] || code} · ${c.oldPath ? `${c.oldPath} → ` : ''}${c.path}\n双击${index ? '取消暂存' : '暂存'}`}
-                  aria-pressed={selected === c.path}
-                  onClick={() => select(c.path)}
-                  onDoubleClick={() => {
-                    const action = actions([c])[0]
-                    if (!action.disabled) action.run()
-                  }}
-                  onContextMenu={(e) => context(e, [...buttons, copy(c.path, '复制路径')])}
-                >
-                  <b className="st" data-code={code} aria-label={labels[code] || code}>
-                    {code}
-                  </b>
-                  <PathLabel path={c.path} oldPath={index ? c.oldPath : undefined} />
-                </button>
-                {buttons.map((a) => (
-                  <ActionButton key={a.label} action={a} />
-                ))}
-              </div>
-            )
-          })}
+          {folders
+            ? folders.map(([dir, rows]) => (
+                <div key={dir} className="ws-dirgroup">
+                  <div className="ws-dirhead" title={dir || '仓库根目录'}>
+                    <MiddleText text={dir || '（根目录）'} />
+                    <span className="badge">{rows.length}</span>
+                  </div>
+                  {rows.map(row)}
+                </div>
+              ))
+            : shown.map(row)}
+          {items.length > limit && (
+            <button className="ws-more" onClick={() => setLimit(limit + PAGE)}>
+              显示更多（还有 {items.length - limit} 个）
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -155,6 +301,8 @@ function ChangeGroup({
 }
 
 const commitHash = (output: string) => /^\[[^\]]*? ([0-9a-f]{7,})\]/m.exec(output)?.[1]
+const types = ['feat', 'fix', 'docs', 'refactor', 'perf', 'test', 'chore']
+const typePrefix = /^[a-z]+(\([^)]*\))?!?:\s*/
 
 function CommitForm({
   id,
@@ -171,15 +319,24 @@ function CommitForm({
   conflict: boolean
   committed: (hash: string | undefined, subject: string, amended: boolean) => void
 } & Pick<Props, 'busy' | 'write'>) {
-  const [summary, setSummary] = useState('')
-  const [body, setBody] = useState('')
+  const draftKey = 'draft:' + id
+  const [summary, setSummary] = useState(() => readStored(draftKey, { summary: '', body: '' }).summary ?? '')
+  const [body, setBody] = useState(() => readStored(draftKey, { summary: '', body: '' }).body ?? '')
   const [amend, setAmend] = useState(false)
   const [prefill, setPrefill] = useState<string>()
+  const [done, setDone] = useState(false)
+  const [menu, showMenu] = useState<Popup>()
+  const [who, setWho] = useState({ name: '', email: '' })
   const pushed = !!status.upstream && status.ahead === 0
   const canAmend = !!status.head && !pushed
   const message = summary.trim() + (body.trim() ? '\n\n' + body.trim() : '')
-  const disabled = busy || conflict || !summary.trim() || (!amend && !count) || (amend && !canAmend)
+  const disabled = busy || conflict || !status.identity || !summary.trim() || (!amend && !count) || (amend && !canAmend)
   const length = [...summary.trim()].length
+  const remote = status.upstream?.split('/')[0] || status.remotes[0]?.name
+  // The draft survives switching repositories and restarting; it is not written while an amend text is being edited.
+  useEffect(() => {
+    if (!amend) writeStored(draftKey, { summary, body })
+  }, [draftKey, summary, body, amend])
   async function toggleAmend(next: boolean) {
     setAmend(next)
     if (!next) {
@@ -201,16 +358,22 @@ function CommitForm({
       // Prefill is a convenience; the user can still type the message.
     }
   }
-  async function submit() {
+  async function submit(push = false) {
     if (disabled) return
     const sent = message
+    const subject = summary.trim()
     const output = await write({ op: 'commit', message: sent, amend })
     if (output === null) return
-    committed(commitHash(output), summary.trim(), amend)
+    committed(commitHash(output), subject, amend)
+    writeStored('recent-messages', [subject, ...readStored<string[]>('recent-messages', []).filter((m) => m !== subject)].slice(0, 8))
     setSummary((s) => (s.trim() + (body.trim() ? '\n\n' + body.trim() : '') === sent ? '' : s))
     setBody('')
     setAmend(false)
     setPrefill(undefined)
+    writeStored(draftKey, { summary: '', body: '' })
+    setDone(true)
+    setTimeout(() => setDone(false), duration(1400))
+    if (push && remote) await write({ op: 'push', remote })
   }
   const keys = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
@@ -218,6 +381,7 @@ function CommitForm({
       void submit()
     }
   }
+  const recent = readStored<string[]>('recent-messages', [])
   return (
     <form
       className="ws-form"
@@ -226,6 +390,35 @@ function CommitForm({
         void submit()
       }}
     >
+      {!status.identity && (
+        <div className="ws-identity" role="group" aria-label="设置提交者">
+          <strong>先告诉 Git 你是谁</strong>
+          <small>提交需要姓名和邮箱，将写入全局 Git 配置（仅保存在本机）。</small>
+          <input
+            aria-label="姓名"
+            placeholder="姓名"
+            value={who.name}
+            maxLength={200}
+            onChange={(e) => setWho({ ...who, name: e.target.value })}
+          />
+          <input
+            aria-label="邮箱"
+            type="email"
+            placeholder="邮箱"
+            value={who.email}
+            maxLength={200}
+            onChange={(e) => setWho({ ...who, email: e.target.value })}
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || !who.name.trim() || !/^\S+@\S+$/.test(who.email.trim())}
+            onClick={() => void write({ op: 'setIdentity', name: who.name.trim(), email: who.email.trim() })}
+          >
+            保存
+          </button>
+        </div>
+      )}
       <div className="ws-summary-field">
         <input
           value={summary}
@@ -242,7 +435,39 @@ function CommitForm({
         >
           {length}
         </span>
+        {!!recent.length && (
+          <button
+            type="button"
+            className="ws-tool"
+            title="最近的提交信息"
+            aria-label="最近的提交信息"
+            onClick={(e) =>
+              showMenu(
+                menuAt(
+                  e,
+                  recent.map((m): Option => [m, () => setSummary(m)]),
+                ),
+              )
+            }
+          >
+            <History />
+          </button>
+        )}
       </div>
+      {!amend && (
+        <div className="ws-chips" role="group" aria-label="提交类型">
+          {types.map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={summary.startsWith(t + ':') || summary.startsWith(t + '(')}
+              onClick={() => setSummary(`${t}: ${summary.replace(typePrefix, '')}`)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      )}
       <textarea
         value={body}
         aria-label="详细描述"
@@ -272,19 +497,47 @@ function CommitForm({
           修改上次提交
         </label>
         <small>
-          {conflict ? '请先解决冲突' : count ? `已暂存 ${count} 个文件` : amend ? '仅修改提交信息' : '请先暂存文件'}
+          {conflict
+            ? '请先解决冲突'
+            : !status.identity
+              ? '请先设置提交者'
+              : count
+                ? `已暂存 ${count} 个文件`
+                : amend
+                  ? '仅修改提交信息'
+                  : '请先暂存文件'}
         </small>
-        <button className="primary" disabled={disabled} title={`${amend ? '修改提交' : '提交'} (${keyLabel('commit')})`}>
-          <GitCommitHorizontal />
-          {amend ? '修改提交' : '提交'}
-        </button>
+        <span className="ws-split">
+          <button
+            className="primary"
+            data-done={done || undefined}
+            disabled={disabled && !done}
+            title={`${amend ? '修改提交' : '提交'} (${keyLabel('commit')})`}
+          >
+            {done ? <Check className="tick" /> : <GitCommitHorizontal />}
+            {done ? '已提交' : amend ? '修改提交' : '提交'}
+          </button>
+          {!amend && !!remote && (
+            <button
+              type="button"
+              className="primary ws-split-more"
+              disabled={disabled}
+              title="更多提交方式"
+              aria-label="更多提交方式"
+              onClick={(e) => showMenu(menuAt(e, [['提交并推送', () => void submit(true)]]))}
+            >
+              <ChevronDown />
+            </button>
+          )}
+        </span>
       </div>
+      {menu && createPortal(<Menu popup={menu} close={() => showMenu(undefined)} />, document.body)}
     </form>
   )
 }
 
 export default function Workspace(props: Props) {
-  const { id, status, busy, write, middle, resize, view, setView, prompt, notify } = props
+  const { id, status, busy, write, manage, middle, resize, view, setView, prompt, notify } = props
   const history = view === 'history'
   const [selected, select] = useState<{ path: string; index: boolean }>()
   const [menu, show] = useState<ActiveMenu>()
@@ -314,7 +567,7 @@ export default function Workspace(props: Props) {
           await navigator.clipboard.writeText(text)
           notify({ message: '已复制到剪贴板' })
         } catch (error) {
-          notify({ message: `复制失败 ${error}` })
+          notify({ message: `复制失败 ${error}`, tone: 'error' })
         }
       },
     }
@@ -329,7 +582,7 @@ export default function Workspace(props: Props) {
               () => {
                 const head = latest.current.head
                 if (head?.startsWith(hash)) void write({ op: 'undoCommit', hash: head })
-                else notify({ message: '最新提交已变化，无法撤销' })
+                else notify({ message: '最新提交已变化，无法撤销', tone: 'error' })
               },
             ]
           : undefined,
@@ -353,7 +606,11 @@ export default function Workspace(props: Props) {
                     <>
                       <Files />
                       工作区
-                      {!!status.changes.length && <span className="badge accent">{status.changes.length}</span>}
+                      {!!status.changes.length && (
+                        <span className="badge accent" key={status.changes.length} data-pop>
+                          {status.changes.length}
+                        </span>
+                      )}
                     </>,
                     `工作区 (${keyLabel('changes')})`,
                   ],
@@ -441,6 +698,11 @@ export default function Workspace(props: Props) {
       </>
     )
   }
+  const [filter, setFilter] = useState('')
+  const [tree, setTree] = usePersisted('ws-tree', false)
+  const [marks, setMarks] = useState<Marks>({ group: '', paths: [] })
+  const needle = filter.trim().toLowerCase()
+  const visible = (c: Change) => !needle || c.path.toLowerCase().includes(needle)
   const conflicts = status.changes.filter((c) => c.conflict)
   const staged = status.changes.filter((c) => !c.conflict && c.x !== '.' && c.x !== '?')
   const work = status.changes.filter((c) => !c.conflict && c.y !== '.')
@@ -451,16 +713,36 @@ export default function Workspace(props: Props) {
     ...[...conflicts, ...work].map((c) => ({ path: c.path, index: false })),
     ...staged.map((c) => ({ path: c.path, index: true })),
   ]
+  // The selection follows its file: staging moves it to the other group, and when the file is gone
+  // (committed, discarded) the neighbour in the old list takes over instead of an empty pane.
+  const orderKey = order.map((o) => (o.index ? 'i:' : 'w:') + o.path).join('\0')
+  const [seen, setSeen] = useState({ key: orderKey, order })
+  if (seen.key !== orderKey) {
+    setSeen({ key: orderKey, order })
+    if (selected && !current) {
+      const moved = order.find((o) => o.path === selected.path)
+      if (moved) select(moved)
+      else {
+        const at = seen.order.findIndex((o) => o.path === selected.path && o.index === selected.index)
+        select(at >= 0 ? order[Math.min(at, order.length - 1)] : undefined)
+      }
+    }
+    if (marks.paths.length) setMarks({ group: marks.group, paths: marks.paths.filter((m) => order.some((o) => o.path === m)) })
+  }
+  const scrollTo = useRef(false)
   const step = useRef<(by: number) => void>(undefined)
   step.current = (by) => {
     if (history || !order.length) return
     const i = order.findIndex((o) => o.path === selected?.path && o.index === selected.index)
     const next = order[i < 0 ? (by > 0 ? 0 : order.length - 1) : (i + by + order.length) % order.length]
+    scrollTo.current = true
     select(next)
-    requestAnimationFrame(() =>
-      root.current?.querySelector('.ws-file[aria-pressed="true"], .ws-file[data-current="true"]')?.scrollIntoView({ block: 'nearest' }),
-    )
   }
+  useLayoutEffect(() => {
+    if (!scrollTo.current) return
+    scrollTo.current = false
+    root.current?.querySelector('.ws-change[data-current="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [selected])
   useEffect(() => {
     const onNav = (e: Event) => {
       const { kind, step: by } = (e as CustomEvent<{ kind: string; step: number }>).detail
@@ -469,25 +751,87 @@ export default function Workspace(props: Props) {
     addEventListener('nova:nav', onNav)
     return () => removeEventListener('nova:nav', onNav)
   }, [])
-  const group = (title: string, items: Change[], index = false) => (
-    <ChangeGroup
-      hasConflict={!!conflicts.length}
-      {...{ title, items, index, busy, write, copy, context }}
-      selected={selected?.index === index ? selected.path : ''}
-      select={(path) => select({ path, index })}
-    />
-  )
+  const group = (title: string, all: Change[], index = false, conflict = false) => {
+    const items = all.filter(visible)
+    return (
+      <ChangeGroup
+        hasConflict={!!conflicts.length}
+        {...{ title, items, index, conflict, busy, write, manage, id, copy, context, tree }}
+        selected={selected?.index === index ? selected.path : ''}
+        select={(path) => select({ path, index })}
+        marks={marks.group === title ? marks.paths : []}
+        mark={(paths) => setMarks({ group: title, paths })}
+      />
+    )
+  }
+  const operation = operations[status.operation]
   return (
     <div className="ws-root" ref={root}>
       <div className="ws-view" hidden={history}>
         {layout(
           <>
             <div className="ws-scroll">
+              <Onboarding status={status} staged={staged.length} />
+              {status.changes.length > MANY && (
+                <div className="ws-banner" role="status">
+                  <TriangleAlert aria-hidden="true" />
+                  <span>
+                    改动文件多达 {status.changes.length} 个：为保持流畅，批量暂存和丢弃已停用，列表分页显示。
+                    请检查 .gitignore 是否漏掉了生成目录。
+                  </span>
+                </div>
+              )}
+              {(operation || !!conflicts.length) && (
+                <div className="ws-conflict" role="alert">
+                  <TriangleAlert aria-hidden="true" />
+                  <div>
+                    <strong>{operation ? `正在${operation}` : '存在冲突'}</strong>
+                    <small>
+                      {conflicts.length
+                        ? `还有 ${conflicts.length} 个文件存在冲突：右键选择“使用我方/他方”，或手动编辑后标记为已解决。`
+                        : '冲突已全部解决，提交即可完成。'}
+                    </small>
+                  </div>
+                  {operation && (
+                    <button className="secondary" disabled={busy} onClick={() => void write({ op: 'abort' })}>
+                      <X />
+                      中止{operation}
+                    </button>
+                  )}
+                </div>
+              )}
+              {status.changes.length > 6 && (
+                <div className="ws-filterbar">
+                  <Search aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label="筛选改动文件"
+                    placeholder="筛选改动文件"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  />
+                  <button
+                    className="ws-tool"
+                    aria-pressed={tree}
+                    title={tree ? '切换为平铺列表' : '按文件夹分组'}
+                    aria-label={tree ? '切换为平铺列表' : '按文件夹分组'}
+                    onClick={() => setTree(!tree)}
+                  >
+                    {tree ? <Rows3 /> : <ListTree />}
+                  </button>
+                </div>
+              )}
               {status.changes.length ? (
                 <>
-                  {!!conflicts.length && group('冲突', conflicts)}
+                  {!!conflicts.length && group('冲突', conflicts, false, true)}
                   {group('未暂存', work)}
                   {group('已暂存', staged, true)}
+                  {!!needle && ![...conflicts, ...work, ...staged].some(visible) && (
+                    <div className="ws-empty">
+                      <FileX aria-hidden="true" />
+                      <strong>没有匹配的文件</strong>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="ws-empty">
@@ -518,6 +862,8 @@ export default function Workspace(props: Props) {
               oldPath={selected.index ? current.oldPath : undefined}
               side={selected.index ? 'index' : 'work'}
               menu={context}
+              write={write}
+              busy={busy}
             />
           ) : (
             <div className="ws-empty">
