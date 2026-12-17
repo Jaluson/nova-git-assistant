@@ -38,7 +38,7 @@ export function Compare({
   const [tab, setTab] = useState<'files' | 'commits'>('files')
   const [chosen, choose] = useState<string>()
   const same = base === head
-  const { data, message } = useRead(id, status, { op: 'compare', base: same ? 'HEAD' : base, head }, 'rows')
+  const { data, message, failed } = useRead(id, status, { op: 'compare', base: same ? 'HEAD' : base, head }, 'rows')
   const targets = compareTargets(status)
   const known = (name: string) => targets.some((t) => t.value === name)
   const files = same ? [] : (data?.files ?? [])
@@ -77,7 +77,11 @@ export function Compare({
               ? '选择两个不同的分支'
               : data
                 ? `${head} 领先 ${data.ahead.length}${data.more ? '+' : ''} · 落后 ${data.behind.length} · ${files.length} 个文件`
-                : '正在读取…'}
+                : failed && !(known(base) && known(head))
+                  ? '有分支已不存在，请重新选择'
+                  : failed
+                    ? '读取失败'
+                    : '正在读取…'}
           </small>
         </div>
         <div className="cmp-pick">

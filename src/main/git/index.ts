@@ -708,7 +708,11 @@ export class Git {
         return write(['stash', 'branch', c.name, ref])
       }
       case 'pruneMerged': {
-        const safe = new Set((await fullStatus()).branches.filter((b) => !b.remote && b.merged && b.name !== s.branch).map((b) => b.name))
+        const now = await fullStatus()
+        const busy = new Set(now.worktrees.map((w) => w.branch))
+        const safe = new Set(
+          now.branches.filter((b) => !b.remote && b.merged && b.name !== s.branch && !busy.has(b.name)).map((b) => b.name),
+        )
         const names = c.names.filter((n) => safe.has(n))
         if (!names.length) throw new Error('没有可清理的已合并分支，请刷新')
         return write(['branch', '-d', '--', ...names])
@@ -780,12 +784,16 @@ export class Git {
           })
           local = trackingBranch(branches, c.name, lines(await git(['remote'])))
         }
-        if (local === false) throw new Error(`本地已有同名分支，但它没有跟踪 ${c.name}，请先切换到本地分支或重命名它`)
-        const target = local ?? c.name
+        if (local === false && !c.as)
+          throw new Error(`本地已有同名分支，但它没有跟踪 ${c.name}。可以换一个名称检出它，或先切换到本地分支。`)
+        if (c.as) checkName(c.as)
+        const target = c.as ?? (local || c.name)
         const args =
-          c.op === 'switch' || local
+          c.op === 'switch' || (local && !c.as)
             ? ['switch', '--no-overwrite-ignore', '--no-guess', '--', target]
-            : ['switch', '--no-overwrite-ignore', '--track', '--', `refs/remotes/${c.name}`]
+            : c.as
+              ? ['switch', '--no-overwrite-ignore', '--track', '-c', c.as, `refs/remotes/${c.name}`]
+              : ['switch', '--no-overwrite-ignore', '--track', '--', `refs/remotes/${c.name}`]
         if (!c.stash || !s.changes.length) return write(args)
         if (s.changes.some((f) => f.conflict)) throw new Error('有未解决的冲突，不能储藏')
         const from = s.detached ? s.head?.slice(0, 7) : s.branch
@@ -904,7 +912,14 @@ export class Git {
           if (s.changes.some((f) => f.x !== '?')) throw Error('请先提交或储藏已跟踪文件的更改，再拉取')
           if (await operation()) throw Error('请先完成或中止进行中的合并、变基、拣选或还原')
           const mode = c.mode ?? 'ff'
-          const output = await write(['fetch', '--progress', '--', c.remote, ref], network)
+          const output = await write(['fetch', '--progress', '--', c.remote, ref], network).catch((e: unknown) => {
+            if (!/couldn't find remote ref/i.test(String(e))) throw e
+            throw new Error(
+              s.upstream
+                ? `远程 ${c.remote} 上已经没有 ${target} 分支，可能已被删除。可以重新推送这个分支，或在分支菜单里改为跟踪其他分支。`
+                : `${s.branch} 还没有上游分支，远程 ${c.remote} 上也没有同名分支。先推送这个分支（会同时设置上游），之后就能拉取。`,
+            )
+          })
           const step =
             mode === 'rebase'
               ? ['rebase', '--no-autostash', 'FETCH_HEAD']

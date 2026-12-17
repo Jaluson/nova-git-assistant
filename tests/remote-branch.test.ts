@@ -76,6 +76,18 @@ test('a same-named local branch that tracks something else is a clear error, not
   cli(repo, 'branch', '--no-track', 'other', 'main')
   await expect(run({ op: 'track', name: 'origin/other' })).rejects.toThrow('本地已有同名分支，但它没有跟踪 origin/other')
   expect(cli(repo, 'branch', '--show-current')).toBe('main')
+  // Given another name, it is checked out under that name and tracks the remote branch.
+  await expect(run({ op: 'track', name: 'origin/other', as: '-x' })).rejects.toThrow('无效的分支或远程名称')
+  await run({ op: 'track', name: 'origin/other', as: 'origin-other' })
+  expect(cli(repo, 'branch', '--show-current')).toBe('origin-other')
+  expect(cli(repo, 'rev-parse', '--abbrev-ref', 'origin-other@{upstream}')).toBe('origin/other')
+})
+
+test('the commonest refusals get a Chinese explanation', async () => {
+  const { explain } = await import('../src/main/git/errors')
+  expect(explain("remote: error: By default, deleting the current branch is denied")).toContain('远程不允许删除它的默认分支')
+  expect(explain("fatal: 'main' is already used by worktree at '/x'")).toContain('已经在另一个工作树中检出')
+  expect(explain("fatal: a branch named 'x' already exists")).toContain('同名对象已存在')
 })
 
 test('within tells whether a folder holds another', () => {
@@ -96,4 +108,23 @@ test('the error boundary shows the error and a way back instead of a blank windo
   expect(html).toContain('boom')
   expect(html).toContain('重新加载界面')
   expect(html).toContain('aria-label="关闭"')
+})
+
+test('pulling a branch the remote does not have says what to do instead of a raw Git error', async () => {
+  cli(repo, 'switch', '-qc', 'lonely')
+  await expect(run({ op: 'pull', remote: 'origin' })).rejects.toThrow('lonely 还没有上游分支，远程 origin 上也没有同名分支')
+  // An upstream deleted on the remote after it was tracked.
+  await run({ op: 'track', name: 'origin/other' })
+  cli(repo, 'push', '-q', 'origin', '--delete', 'other')
+  await expect(run({ op: 'pull', remote: 'origin' })).rejects.toThrow('远程 origin 上已经没有 other 分支')
+})
+
+test('cleaning merged branches leaves branches checked out in another worktree', async () => {
+  cli(repo, 'branch', 'busy')
+  cli(repo, 'branch', 'idle')
+  cli(repo, 'worktree', 'add', '-q', join(base, 'wt'), 'busy')
+  await run({ op: 'pruneMerged', names: ['busy', 'idle'] })
+  expect(cli(repo, 'branch', '--list', 'busy')).toContain('busy')
+  expect(cli(repo, 'branch', '--list', 'idle')).toBe('')
+  await expect(run({ op: 'pruneMerged', names: ['busy'] })).rejects.toThrow('没有可清理')
 })

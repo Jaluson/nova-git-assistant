@@ -11,6 +11,8 @@ const rules: [RegExp, string][] = [
   [/CONFLICT|Automatic merge failed|could not apply/i, '出现合并冲突。请在编辑器中解决，暂存后提交；也可以中止本次操作。'],
   [/Please tell me who you are|unable to auto-detect email address|empty ident name/i, '尚未配置提交者姓名和邮箱。请在提交框中补全，或运行 git config。'],
   [/not a git repository/i, '该目录不是 Git 仓库，可能已被移动或删除。请重新定位。'],
+  [/deleting the current branch is denied|refusing to delete the current branch|cannot delete .*default branch/i, '远程不允许删除它的默认分支。需要先在远程（如 GitHub 的仓库设置）把默认分支改成别的分支。'],
+  [/is already (?:used|checked out) by worktree at/i, '这个分支已经在另一个工作树中检出，同一个分支不能同时在两处检出。可以直接打开那个工作树。'],
   [/already exists/i, '同名对象已存在，请换一个名称。'],
   [/index\.lock|Unable to create .*\.lock/i, '另一个 Git 进程正在使用该仓库，或上次异常退出留下了 index.lock。确认没有其他 Git 程序后再删除该文件。'],
   [/nothing to commit|no changes added to commit/i, '没有已暂存的更改可提交。'],

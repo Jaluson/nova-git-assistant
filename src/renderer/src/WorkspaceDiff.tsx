@@ -130,7 +130,7 @@ export function useRead<C extends ReadCommand>(
       </button>
     </div>
   ) : null
-  return { data: current?.data, message }
+  return { data: current?.data, message, failed: !!current?.error }
 }
 
 export const fileIcons: Record<FileKind, LucideIcon> = {

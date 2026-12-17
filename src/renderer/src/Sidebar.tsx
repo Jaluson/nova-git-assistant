@@ -128,10 +128,11 @@ export function switchBranch(
   status: Status,
   name: string,
   remote = false,
+  as?: string,
 ) {
   const op = remote ? 'track' : 'switch'
   const changed = status.changes.filter((c) => c.x !== '?' || c.y !== '?')
-  if (!changed.length) return write({ op, name })
+  if (!changed.length) return write({ op, name, ...(as && { as }) })
   prompt({
     title: remote ? `检出 ${name}` : `切换到 ${name}`,
     hint:
@@ -139,17 +140,18 @@ export function switchBranch(
       '带着改动切换时，不冲突的改动会跟到新分支上；如果会覆盖文件，Git 会拒绝切换。' +
       '储藏后切换会把所有改动（包括未跟踪文件）存进储藏列表，之后可以随时恢复。',
     fields: [],
-    alternative: { label: '储藏后切换', submit: () => write({ op, name, stash: true }) },
+    alternative: { label: '储藏后切换', submit: () => write({ op, name, stash: true, ...(as && { as }) }) },
     confirm: '带着改动切换',
-    submit: () => write({ op, name }),
+    submit: () => write({ op, name, ...(as && { as }) }),
   })
 }
-export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => void) {
+export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => void, existing: string[] = []) {
   prompt({
     title: '添加远程仓库',
     hint: urlHint,
-    fields: [{ label: '名称', validate: nameError }, '地址'],
-    initial: ['origin'],
+    fields: [{ label: '名称', validate: (v) => nameError(v) || (existing.includes(v) ? '已有同名远程' : '') }, '地址'],
+    // The first remote is usually origin; with origin taken, upstream is the usual second.
+    initial: [['origin', 'upstream'].find((n) => !existing.includes(n)) ?? ''],
     confirm: '添加',
     submit: ([name, url]) => write({ op: 'addRemote', name, url }),
   })
@@ -259,13 +261,37 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         // A remote branch that a local branch already tracks switches to that local branch.
         const local = remote ? status.branches.find((b) => !b.remote && b.upstream === name) : undefined
         const here = !!local && !status.detached && status.branch === local.name
+        // Its short name is taken by a local branch that tracks something else: ask for another name.
+        const owner = remote ? remotes.find((r) => name.startsWith(r.name + '/'))?.name : undefined
+        const short = owner ? name.slice(owner.length + 1) : name
+        const taken = remote && !local && status.branches.some((b) => !b.remote && b.name === short)
         const change = () =>
-          elsewhere ? openWorktree(elsewhere.path) : switchBranch(prompt, write, status, name, remote)
+          elsewhere
+            ? openWorktree(elsewhere.path)
+            : taken
+              ? prompt({
+                  title: `检出 ${name}`,
+                  hint: `本地已有分支 ${short}，但它没有跟踪 ${name}。为新的本地分支换一个名称：`,
+                  fields: [
+                    {
+                      label: '本地分支名',
+                      validate: (v) =>
+                        nameError(v) || (status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
+                    },
+                  ],
+                  initial: [`${owner}-${short}`],
+                  confirm: '检出',
+                  submit: ([as]) => switchBranch(prompt, write, status, name, true, as),
+                })
+              : switchBranch(prompt, write, status, name, remote)
         const items: Options = []
         if (elsewhere) items.push([`打开工作树 ${leaf(elsewhere.path)}`, change])
         else if (!active) {
           if (!here)
-            items.push([local ? `切换到本地分支 ${local.name}` : remote ? '创建跟踪分支并切换' : '切换到此分支', change])
+            items.push([
+              local ? `切换到本地分支 ${local.name}` : taken ? '换个名称检出…' : remote ? '创建跟踪分支并切换' : '切换到此分支',
+              change,
+            ])
           items.push(
             [
               `合并到 ${status.branch}…`,
@@ -427,7 +453,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
       <Plus />
     </button>
   )
-  const mergedNames = allLocal.filter((b) => b.merged && (status?.detached || b.name !== status?.branch)).map((b) => b.name)
+  // Branches checked out in any worktree can't be deleted, so they are never offered.
+  const checkedOut = new Set(worktrees.map((w) => w.branch).filter(Boolean))
+  const mergedNames = allLocal
+    .filter((b) => b.merged && (status?.detached || b.name !== status?.branch) && !checkedOut.has(b.name))
+    .map((b) => b.name)
   return (
     <aside className="sidebar" aria-label="仓库导航">
       <div className="search">
@@ -615,7 +645,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           <Group
             name="远程"
             count={remotes.length}
-            extra={plus('添加远程仓库', () => remotePrompt(prompt, write))}
+            extra={plus('添加远程仓库', () => remotePrompt(prompt, write, remotes.map((r) => r.name)))}
           >
             {remotes.map(({ name, url }) => {
               const items: Options = [
@@ -655,7 +685,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
             {!remotes.length && (
               <div className="hint hint-action">
                 <span>尚未配置远程，无法 Fetch、Pull 或 Push。</span>
-                <button className="secondary" onClick={() => remotePrompt(prompt, write)}>
+                <button className="secondary" onClick={() => remotePrompt(prompt, write, remotes.map((r) => r.name))}>
                   <Plus />
                   添加远程
                 </button>

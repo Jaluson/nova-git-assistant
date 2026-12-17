@@ -37,7 +37,7 @@ import {
   type Popup,
   type Toasted,
 } from './components'
-import Sidebar, { branchPrompt, remotePrompt, urlHint } from './Sidebar'
+import Sidebar, { branchPrompt, remotePrompt, switchBranch, urlHint } from './Sidebar'
 import Workspace, { stashPrompt, type View } from './Workspace'
 import { Logo, Welcome } from './Welcome'
 import RepoSwitcher, { type SwitcherAction, type SwitcherAnchor } from './RepoSwitcher'
@@ -637,8 +637,19 @@ function App() {
               ]
             : []),
           ...status.branches
-            .filter((b) => !b.remote && b.name !== status.branch)
-            .map((b) => ({ label: '切换分支 ' + b.name, hint: '分支', run: () => void write({ op: 'switch', name: b.name }) })),
+            .filter((b) => !b.remote && (status.detached || b.name !== status.branch))
+            .map((b) => {
+              // Same as the sidebar: a branch checked out in another worktree opens that worktree,
+              // and uncommitted changes ask whether to carry or stash them.
+              const elsewhere = status.worktrees.find((w) => !w.current && w.branch === b.name)
+              return elsewhere
+                ? {
+                    label: '打开工作树 ' + b.name,
+                    hint: elsewhere.path,
+                    run: () => void manage({ op: 'openWorktree', id, path: elsewhere.path }),
+                  }
+                : { label: '切换分支 ' + b.name, hint: '分支', run: () => switchBranch(prompt, write, status, b.name) }
+            }),
         ] satisfies PaletteCommand[])
       : []),
     ...byRecent(state?.repos ?? [])
@@ -698,7 +709,7 @@ function App() {
             className="sync add-remote"
             disabled={!!busy}
             title="尚未配置远程仓库：添加后即可 Fetch、Pull、Push"
-            onClick={() => remotePrompt(prompt, write)}
+            onClick={() => remotePrompt(prompt, write, status?.remotes.map((r) => r.name))}
           >
             <Globe />
             <span className="remote-label">添加远程</span>

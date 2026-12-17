@@ -82,7 +82,8 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('tagDelete'), name: text }),
   z.object({ op: z.literal('pushTag'), remote: text, name: text }),
   /** Switches branch; `stash` first stashes every change (untracked files too) and leaves it in the stash list. */
-  z.object({ op: z.enum(['switch', 'track']), name: text, stash: z.boolean().optional() }),
+  /** `as` names the new local branch for a remote branch whose own name is taken locally. */
+  z.object({ op: z.enum(['switch', 'track']), name: text, stash: z.boolean().optional(), as: text.optional() }),
   z.object({ op: z.enum(['delete', 'merge']), name: text }),
   /**
    * Pushes a local branch to a remote: to its upstream there, else to the same name (which then
