@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Git, trackingBranch } from '../src/main/git'
 import { within } from '../src/main/platform'
 import { ErrorBoundary } from '../src/renderer/src/ErrorBoundary'
+import { remoteTarget } from '../src/renderer/src/branchTarget'
 import type { Command, Result } from '../src/shared/ipc'
 
 vi.mock('electron', () => ({ dialog: {}, shell: {} }))
@@ -127,4 +128,19 @@ test('cleaning merged branches leaves branches checked out in another worktree',
   expect(cli(repo, 'branch', '--list', 'busy')).toContain('busy')
   expect(cli(repo, 'branch', '--list', 'idle')).toBe('')
   await expect(run({ op: 'pruneMerged', names: ['busy'] })).rejects.toThrow('没有可清理')
+})
+
+test('a remote branch whose local branch is checked out in another worktree opens that worktree', async () => {
+  cli(repo, 'branch', '--track', 'other', 'origin/other')
+  const wt = join(base, 'wt-other')
+  cli(repo, 'worktree', 'add', '-q', wt, 'other')
+  const s = await run({ op: 'status' })
+  const target = remoteTarget(s, 'origin/other')
+  expect(target.local?.name).toBe('other')
+  expect(target.here).toBe(false)
+  expect(target.away?.branch).toBe('other')
+  // main is current here, so its remote switches nowhere and opens nothing.
+  expect(remoteTarget(s, 'origin/main')).toMatchObject({ here: true, away: undefined })
+  // A remote nobody tracks is checked out fresh.
+  expect(remoteTarget(s, 'origin/feature/x')).toMatchObject({ local: undefined, away: undefined })
 })

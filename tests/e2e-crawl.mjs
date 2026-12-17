@@ -98,6 +98,26 @@ mkdirSync(other)
 git(other, 'init', '-q')
 commit(other, 'a.txt', 'a\n')
 
+// A third repository stopped in the middle of a conflicting merge.
+const merging = join(base, 'merging')
+mkdirSync(merging)
+git(merging, 'init', '-q')
+commit(merging, 'c.txt', 'base\n')
+commit(merging, 'keep.txt', 'keep\n')
+git(merging, 'switch', '-qc', 'side')
+commit(merging, 'c.txt', 'side\n')
+commit(merging, 'gone.txt', 'side only\n')
+git(merging, 'switch', '-q', 'main')
+commit(merging, 'c.txt', 'main\n')
+writeFileSync(join(merging, 'gone.txt'), 'main only\n')
+git(merging, 'add', 'gone.txt')
+git(merging, 'commit', '-qm', 'main gone')
+try {
+  git(merging, 'merge', '-q', 'side')
+} catch {
+  // Expected: both files conflict.
+}
+
 let app, page
 const pageErrors = []
 const gitErrors = []
@@ -197,6 +217,7 @@ async function contextTargets(scope) {
 }
 async function crawlMenus(scope, danger = false) {
   const done = new Set()
+  const opened = new Map()
   for (let pass = 0; pass < 3; pass++) {
     const targets = await contextTargets(scope)
     for (const target of targets) {
@@ -204,9 +225,13 @@ async function crawlMenus(scope, danger = false) {
       if (!(await el.count())) continue
       const kind = shape(((await el.innerText().catch(() => '')) || '').split('\n')[0]) || target
       const cls = (await el.getAttribute('class').catch(() => '')) || ''
+      // Rows that look alike can still offer different commands (a merge commit has no cherry-pick),
+      // so open each one's menu, up to a dozen per kind of row, and run only labels not seen yet.
       const key = `${cls}|${kind}`
-      if (done.has(key)) continue
-      done.add(key)
+      const seen = (opened.get(key) ?? 0) + 1
+      if (seen > 12 || done.has(target)) continue
+      opened.set(key, seen)
+      done.add(target)
       await el.scrollIntoViewIfNeeded().catch(() => {})
       await el.click({ button: 'right' }).catch(() => {})
       const menu = page.getByRole('menu')
@@ -268,6 +293,12 @@ async function home() {
     await page.keyboard.press('Escape')
     await idle()
   }
+  // Panels and toggles an earlier step left behind: the comparison and a hidden sidebar.
+  for (const name of ['关闭比较', '展开侧栏']) {
+    const b = page.getByRole('button', { name, exact: true })
+    if (await b.isVisible().catch(() => false)) await b.click().catch(() => {})
+  }
+  await idle()
   if (await page.locator('.repo strong', { hasText: /^repo$/ }).count()) return
   await page.keyboard.press('Control+K')
   const palette = page.getByRole('dialog', { name: '命令面板' })
@@ -365,8 +396,17 @@ try {
     await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: /^仓库总览/ }).click()
   }
   await page.locator('section.overview').waitFor()
+  // Wait for the first read of every repository; batch buttons stay disabled until then.
+  await page.locator('section.overview button[title="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 30000 })
   await crawlMenus('section.overview')
   await crawlButtons('section.overview', /移除|关闭|Push/, true)
+  // Batch operations on a selection: tick every row, run each, then clear the selection.
+  // The filter chips just clicked may have left an empty list; show every repository again.
+  await page.locator('section.overview .ov-chip').first().click()
+  await step('总览 全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).check(), true)
+  await crawlButtons('section.overview [aria-label="批量操作"]')
+  await page.locator('section.overview button[title="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 60000 })
+  await step('总览 取消全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).uncheck(), true)
   await page.keyboard.press('Escape')
   await idle()
   await home()
@@ -412,6 +452,23 @@ try {
     })
     await home()
   }
+  // A merge with conflicts: each side, mark resolved, abort.
+  await app.evaluate(({ dialog }, p) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] })
+  }, merging)
+  await page.keyboard.press('Control+O')
+  await page.locator('.repo strong', { hasText: /^merging$/ }).waitFor()
+  await app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
+  })
+  await idle()
+  // The workspace view shows the conflicts; the palette may have left the history view open.
+  await page.keyboard.press('Control+1')
+  await idle()
+  await page.getByRole('alert').filter({ hasText: '冲突' }).first().waitFor()
+  await crawlMenus('.ws-root')
+  await crawlButtons('.ws-root', /^$/)
+  await crawlMenus('.ws-root', true)
   await page.screenshot({ path: '.test-output/crawl-end.png' })
   writeFileSync('.test-output/crawl-visited.txt', visited.join('\n'))
   const asked = await app.evaluate(() => globalThis.asked)

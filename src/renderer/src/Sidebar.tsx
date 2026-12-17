@@ -27,6 +27,7 @@ import { groupSections } from './repoList'
 import { groupPrompt } from './Overview'
 import { readStored, writeStored } from './persist'
 import type { Action, Command, Repo, State, Status } from '../../shared/ipc'
+import { remoteTarget } from './branchTarget'
 /** Same folder, ignoring the separator, a trailing separator and (on Windows paths) case. */
 function samePath(a: string, b: string) {
   const norm = (p: string) => {
@@ -259,15 +260,17 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         // A branch checked out in another worktree can't be switched to here; open that worktree instead.
         const elsewhere = remote ? undefined : worktrees.find((w) => !w.current && w.branch === name)
         // A remote branch that a local branch already tracks switches to that local branch.
-        const local = remote ? status.branches.find((b) => !b.remote && b.upstream === name) : undefined
-        const here = !!local && !status.detached && status.branch === local.name
+        // That local branch may be checked out in another worktree: open that worktree instead.
+        const { local, here, away } = remote
+          ? remoteTarget(status, name)
+          : { local: undefined, here: false, away: undefined }
         // Its short name is taken by a local branch that tracks something else: ask for another name.
         const owner = remote ? remotes.find((r) => name.startsWith(r.name + '/'))?.name : undefined
         const short = owner ? name.slice(owner.length + 1) : name
         const taken = remote && !local && status.branches.some((b) => !b.remote && b.name === short)
         const change = () =>
-          elsewhere
-            ? openWorktree(elsewhere.path)
+          elsewhere || away
+            ? openWorktree((elsewhere ?? away)!.path)
             : taken
               ? prompt({
                   title: `检出 ${name}`,
@@ -289,7 +292,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         else if (!active) {
           if (!here)
             items.push([
-              local ? `切换到本地分支 ${local.name}` : taken ? '换个名称检出…' : remote ? '创建跟踪分支并切换' : '切换到此分支',
+              away
+                ? `打开工作树 ${leaf(away.path)}（${local!.name}）`
+                : local
+                  ? `切换到本地分支 ${local.name}`
+                  : taken ? '换个名称检出…' : remote ? '创建跟踪分支并切换' : '切换到此分支',
               change,
             ])
           items.push(
@@ -385,7 +392,9 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                     ? `\n已在工作树 ${elsewhere.path} 中检出，双击打开`
                     : here
                       ? `\n本地分支 ${local!.name} 正在跟踪它`
-                      : local
+                      : away
+                        ? `\n跟踪它的本地分支 ${local!.name} 已在工作树 ${away.path} 中检出，双击打开`
+                        : local
                         ? `\n双击切换到跟踪它的本地分支 ${local.name}`
                         : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
               }

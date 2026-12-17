@@ -124,7 +124,8 @@ function commitActions(shared: Shared, c: Commit): Option[] {
         }),
     ])
   }
-  if (c.hash === status.head && c.parents.length === 1)
+  // A commit the upstream already has can't be undone (the main process checks every remote too).
+  if (c.hash === status.head && c.parents.length === 1 && (!status.upstream || status.outgoing.includes(c.hash)))
     items.push(['撤销此提交（保留更改）', () => void write({ op: 'undoCommit', hash: c.hash }), 'danger'])
   return items
 }
