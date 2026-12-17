@@ -8,7 +8,9 @@ export type LogEntry = { time: string; text: string; level: 'info' | 'error' }
 type Progress = { text: string; percent: number }
 
 let logs: LogEntry[] = []
-let progress: Progress = { text: '', percent: -1 }
+const idle: Progress = { text: '', percent: -1 }
+/** Live progress per repository id ('' for tasks such as clone that belong to none). */
+let progress = new Map<string, Progress>()
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 const subscribe = (fn: () => void) => {
@@ -24,22 +26,29 @@ export function addLog(text: string, level: LogEntry['level'] = 'info') {
   logs = [entry, ...logs.slice(0, 199)]
   emit()
 }
-/** Shows a progress line and, unless it is only a percentage tick, records it. */
-export function reportProgress(line: string) {
-  if (!isProgressLine(line) && line) addLog(line)
+/**
+ * Shows a progress line for one repository and, unless it is only a percentage tick, records it.
+ * `label` (the repository name) prefixes the log entry when the line comes from a repository in the background.
+ */
+export function reportProgress(line: string, key = '', label = '') {
+  if (!isProgressLine(line) && line) addLog(label ? `${label} · ${line}` : line)
+  const before = progress.get(key) ?? idle
   const percent = /(\d{1,3})%/.exec(line)?.[1]
-  setProgress({ text: line, percent: percent ? Math.min(100, Number(percent)) : progress.percent })
+  setProgress(key, { text: line, percent: percent ? Math.min(100, Number(percent)) : before.percent })
 }
-export function clearProgress() {
-  setProgress({ text: '', percent: -1 })
+export function clearProgress(key = '') {
+  setProgress(key, idle)
 }
-function setProgress(next: Progress) {
-  if (next.text === progress.text && next.percent === progress.percent) return
-  progress = next
+function setProgress(key: string, next: Progress) {
+  const before = progress.get(key) ?? idle
+  if (next.text === before.text && next.percent === before.percent) return
+  progress = new Map(progress)
+  if (next === idle) progress.delete(key)
+  else progress.set(key, next)
   emit()
 }
 export const useLogs = () => useSyncExternalStore(subscribe, () => logs)
-export const useProgress = () => useSyncExternalStore(subscribe, () => progress)
+export const useProgress = (key = '') => useSyncExternalStore(subscribe, () => progress.get(key) ?? idle)
 
 /** The message of an IPC error without Electron's "Error invoking remote method" wrapper. */
 export function errorText(e: unknown) {

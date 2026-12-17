@@ -1,0 +1,36 @@
+import type { Command } from '../../shared/ipc'
+
+/** Chinese names of Git commands and repository actions, for progress, logs and the task list. */
+export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath' | 'init' | 'locate' | 'trust', string>> = {
+  stage: '暂存',
+  unstage: '取消暂存',
+  discard: '丢弃',
+  commit: '提交',
+  undoCommit: '撤销提交',
+  create: '新建分支',
+  switch: '切换分支',
+  delete: '删除分支',
+  merge: '合并',
+  track: '跟踪分支',
+  rename: '重命名',
+  addRemote: '添加远程',
+  editRemote: '修改远程',
+  removeRemote: '移除远程',
+  fetch: 'Fetch',
+  pull: 'Pull',
+  push: 'Push',
+  stashPush: '储藏',
+  stashApply: '应用储藏',
+  stashPop: '弹出储藏',
+  stashDrop: '删除储藏',
+  tagCreate: '创建标签',
+  tagDelete: '删除标签',
+  pushTag: '推送标签',
+  clone: '克隆',
+  add: '添加仓库',
+  addPath: '添加仓库',
+  init: '初始化仓库',
+  locate: '重新定位',
+  trust: '信任目录',
+}
+export const opName = (op: string) => opNames[op as keyof typeof opNames] ?? op

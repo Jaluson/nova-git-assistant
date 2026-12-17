@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent } from 'react'
 import { CircleAlert, Ellipsis, FolderGit2, GitBranch, Search, Star, TriangleAlert, Check } from 'lucide-react'
-import type { Repo, Status } from '../../shared/ipc'
+import type { Repo, Status, Summary } from '../../shared/ipc'
 import { MiddleText } from './components'
 import {
   arrange,
@@ -27,7 +27,9 @@ type Props = {
   /** The open repository and its live status, which needs no extra request. */
   current?: { id: string; status?: Status }
   actions: SwitcherAction[]
-  load: (id: string) => Promise<Status>
+  load: (id: string) => Promise<Summary>
+  /** Ids of repositories whose folder is gone; they are not read. */
+  missing?: string[]
   close: () => void
   onSwitch: (repo: Repo) => void
   onStar: (repo: Repo) => void
@@ -157,6 +159,7 @@ export default function RepoSwitcher(p: Props) {
           const id = (e.target as HTMLElement).dataset.id
           if (!e.isIntersecting || !id || asked.current.has(id) || id === props.current.current?.id) continue
           asked.current.add(id)
+          if (props.current.missing?.includes(id)) continue
           queue.current.push(id)
         }
         pump()
@@ -177,7 +180,9 @@ export default function RepoSwitcher(p: Props) {
       ? p.current.status
         ? summarize(p.current.status)
         : undefined
-      : (infos[r.id] ?? known(r.id))
+      : p.missing?.includes(r.id)
+        ? { error: '目录已移动或删除' }
+        : (infos[r.id] ?? known(r.id))
 
   function nav() {
     return Array.from(root.current!.querySelectorAll<HTMLElement>('[data-nav]'))

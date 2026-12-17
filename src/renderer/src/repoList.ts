@@ -1,4 +1,4 @@
-import type { Repo, Status } from '../../shared/ipc'
+import type { Repo, Status, Summary } from '../../shared/ipc'
 
 /** What the switcher shows about one repository besides its name. */
 export type RepoInfo = {
@@ -12,12 +12,14 @@ export type RepoInfo = {
 /** `undefined` while loading, a summary when read, or `{ error }` when the folder cannot be read. */
 export type RepoInfoState = RepoInfo | { error: string } | undefined
 
-export function summarize(s: Status): RepoInfo {
+/** A full status (the open repository) or a summary (any other) as what the switcher shows. */
+export function summarize(s: Status | Summary): RepoInfo {
+  const changes = s.changes
   return {
     branch: s.branch,
     detached: s.detached,
-    changes: s.changes.length,
-    conflicts: s.changes.filter((c) => c.conflict).length,
+    changes: typeof changes === 'number' ? changes : changes.length,
+    conflicts: 'conflicts' in s ? s.conflicts : (s as Status).changes.filter((c) => c.conflict).length,
     ahead: s.ahead,
     behind: s.behind,
   }

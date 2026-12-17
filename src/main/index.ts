@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, realpath, readdir, stat } from 'node:fs/promises'
 import { action, command, type Action, type State } from '../shared/ipc'
 import { cloneName } from '../shared/names'
+import { activeRepo, byRecent, forgetRepo, visitRepo } from '../shared/repos'
 import { Git, redact } from './git'
 import { Store } from './store'
 import { Tasks, verifySource } from './guard'
@@ -26,6 +27,10 @@ import { RepoWatcher } from './watch'
 import { choose, confirm, reveal, revealItem, samePath } from './platform'
 
 const tasks = new Tasks()
+/** Git commands that only read; everything else takes the repository's write lock. */
+const reads = new Set(['status', 'summary', 'diff', 'history', 'detail', 'blob', 'commitInfo'])
+/** Commands that talk to a remote and wait their turn in the network queue. */
+const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag'])
 let win: BrowserWindow,
   store: Store,
   version = '',
@@ -87,6 +92,22 @@ async function detect(binary: string) {
       '找不到可用的 Git。请安装 Git for Windows（git-scm.com）或在设置中选择 git.exe。' + redact(String(e))
   }
 }
+/** Registered repositories whose folder is gone or is not a repository root any more. */
+async function missingRepos() {
+  const checks = await Promise.all(
+    store.value.repos.map(async (r) => {
+      try {
+        if (!(await stat(r.path)).isDirectory()) return r.id
+        // A worktree has a .git file instead of a folder; either is fine.
+        await lstat(join(r.path, '.git'))
+        return ''
+      } catch {
+        return r.id
+      }
+    }),
+  )
+  return checks.filter(Boolean)
+}
 async function manage(a: Action): Promise<State> {
   if (a.op === 'load') await detect(store.value.git)
   if (a.op === 'prefs') {
@@ -109,7 +130,7 @@ async function manage(a: Action): Promise<State> {
       throw Error('无效的文件路径')
     await tasks.run(a.id, true, async (signal) => {
       const state = await service(a.id, signal).execute(root, { op: 'status' })
-      if (typeof state !== 'object' || !('changes' in state) || !state.changes.some((c) => c.path === a.path && c.x === '?'))
+      if (typeof state !== 'object' || !('branches' in state) || !state.changes.some((c) => c.path === a.path && c.x === '?'))
         throw Error('只有未跟踪的文件可以移到回收站')
       await confirm(win, '把此文件移到回收站？可从回收站恢复。', join(root, a.path))
       await shell.trashItem(file)
@@ -146,15 +167,24 @@ async function manage(a: Action): Promise<State> {
   }
   if (a.op === 'visit' || a.op === 'star' || a.op === 'forget') {
     repository(a.id)
+    const now = Date.now()
     await store.update((v) => {
       const i = v.repos.findIndex((r) => r.id === a.id)
       if (i < 0) throw Error('仓库已移除')
       if (a.op === 'star') v.repos[i].star = !v.repos[i].star
-      else {
-        const [r] = v.repos.splice(i, 1)
-        if (a.op === 'visit') v.repos.unshift(r)
-      }
+      else if (a.op === 'visit') visitRepo(v, a.id, now)
+      else forgetRepo(v, a.id)
     })
+  }
+  if (a.op === 'trust') {
+    const { path } = repository(a.id)
+    if (!(await stat(path)).isDirectory()) throw Error('目录不可用')
+    await confirm(
+      win,
+      '信任此目录？',
+      `${path}\n\n这会在 Git 的全局配置中加入 safe.directory。只在确认仓库来源可信时这样做：Git 会执行仓库里的钩子和过滤器。`,
+    )
+    await tasks.run(a.id, true, (signal) => service(a.id, signal).trust(path), { op: 'trust' })
   }
   if (a.op === 'add' || a.op === 'addPath' || a.op === 'init' || a.op === 'clone' || a.op === 'locate') {
     const chosen =
@@ -177,50 +207,66 @@ async function manage(a: Action): Promise<State> {
       await confirm(win, '把此目录添加为仓库？Git 可能执行其中的钩子和过滤器，请只添加可信的仓库。', chosen)
     }
     if (chosen)
-      await tasks.run('', true, async (signal) => {
-        let path: string = chosen
-        const git = service('', signal)
-        if (a.op === 'clone') {
-          if ((await readdir(path)).length) {
-            // A non-empty folder gets a new subfolder named after the repository.
-            const name = cloneName(a.url)
-            const child = join(path, name)
-            await mkdir(child)
-            path = await realpath(child)
+      await tasks.run(
+        '',
+        true,
+        async (signal) => {
+          let path: string = chosen
+          const git = service('', signal)
+          if (a.op === 'clone') {
+            if ((await readdir(path)).length) {
+              // A non-empty folder gets a new subfolder named after the repository.
+              const name = cloneName(a.url)
+              const child = join(path, name)
+              await mkdir(child)
+              path = await realpath(child)
+            }
+            await git.clone(a.url, path)
           }
-          await git.clone(a.url, path)
-        }
-        if (a.op === 'init') {
-          if ((await readdir(path)).includes('.git')) throw Error('该目录已包含 .git，请直接添加')
-          await confirm(win, '在此目录初始化 Git 仓库？', path)
-          await git.init(path)
-        }
-        const root = await realpath(await git.root(path))
-        if (!samePath(root, path)) throw Error(`请选择仓库根目录：${root}`)
-        await store.update((v) => {
-          const existing = v.repos.find((r) => samePath(r.path, root))
-          const prior = a.op === 'locate' ? repository(a.id) : existing
-          if (existing && existing.id !== prior?.id) throw Error('此仓库已存在')
-          const id = prior?.id ?? randomUUID()
-          v.repos = v.repos.filter((r) => r.id !== id)
-          v.repos.unshift({ id, name: basename(root) || root, path: root, star: prior?.star ?? false })
-        })
-      })
+          if (a.op === 'init') {
+            if ((await readdir(path)).includes('.git')) throw Error('该目录已包含 .git，请直接添加')
+            await confirm(win, '在此目录初始化 Git 仓库？', path)
+            await git.init(path)
+          }
+          const root = await realpath(await git.root(path))
+          if (!samePath(root, path)) throw Error(`请选择仓库根目录：${root}`)
+          const now = Date.now()
+          await store.update((v) => {
+            const existing = v.repos.find((r) => samePath(r.path, root))
+            const prior = a.op === 'locate' ? repository(a.id) : existing
+            if (existing && existing.id !== prior?.id) throw Error('此仓库已存在')
+            const id = prior?.id ?? randomUUID()
+            const entry = { id, name: basename(root) || root, path: root, star: prior?.star ?? false }
+            // A relocated repository keeps its place in the list; a new one goes on top.
+            const at = v.repos.findIndex((r) => r.id === id)
+            if (at >= 0) v.repos[at] = { ...v.repos[at], ...entry }
+            else v.repos.unshift(entry)
+            visitRepo(v, id, now)
+          })
+        },
+        { op: a.op, network: a.op === 'clone' },
+      )
   }
   syncShell()
-  return { ...store.value, version, warning: [warning, store.warning].filter(Boolean).join('\n') }
+  return {
+    ...store.value,
+    active: activeRepo(store.value)?.id ?? '',
+    missing: await missingRepos(),
+    version,
+    warning: [warning, store.warning].filter(Boolean).join('\n'),
+  }
 }
 /** Things that follow the repository list: the file watcher and the taskbar jump list. */
 function syncShell() {
-  const first = store.value.repos[0]
-  if (first && win && !win.isDestroyed()) watcher.start(first.id, first.path)
+  const open = activeRepo(store.value)
+  if (open && win && !win.isDestroyed()) watcher.start(open.id, open.path)
   else watcher.stop()
   if (app.isPackaged && process.platform === 'win32')
     try {
       app.setJumpList([
         {
           type: 'tasks',
-          items: store.value.repos.slice(0, 8).map((r) => ({
+          items: byRecent(store.value.repos).slice(0, 8).map((r) => ({
             type: 'task' as const,
             title: r.name,
             description: r.path,
@@ -298,12 +344,17 @@ function register() {
     if (id) repository(id)
     tasks.cancel(id)
   })
+  handle('cancelTask', async (task) => {
+    if (typeof task !== 'number' || !Number.isInteger(task)) throw Error('无效任务')
+    tasks.cancelTask(task)
+  })
+  handle('tasks', async () => tasks.list())
   handle('git', async (id, raw) => {
     const parsed = command.safeParse(raw)
     if (typeof id !== 'string' || !parsed.success) throw Error('无效 Git 请求')
     const c = parsed.data
     const { path } = repository(id)
-    const write = !['status', 'diff', 'history', 'detail', 'blob', 'commitInfo'].includes(c.op)
+    const write = !reads.has(c.op)
     const started = Date.now()
     if (write && !win.isDestroyed()) win.setProgressBar(2, { mode: 'indeterminate' })
     return tasks
@@ -374,7 +425,7 @@ function register() {
       )
         throw Error('差异超过 2 百万字符或 10000 行，请在本地编辑器查看')
       return result
-    })
+    }, write ? { op: c.op, network: networkOps.has(c.op) } : undefined)
       .then(
         (result) => {
           if (write) finished(id, c.op, started, undefined)
@@ -559,10 +610,7 @@ else {
       const wanted = visitArg(argv)
       if (wanted && store.value.repos.some((r) => r.id === wanted))
         void store
-          .update((v) => {
-            const i = v.repos.findIndex((r) => r.id === wanted)
-            if (i > 0) v.repos.unshift(...v.repos.splice(i, 1))
-          })
+          .update((v) => visitRepo(v, wanted, Date.now()))
           .then(() => {
             syncShell()
             win.webContents.send('shortcut', 'reload')
@@ -587,10 +635,10 @@ else {
       await store.load()
       const wanted = visitArg(process.argv)
       if (wanted && store.value.repos.some((r) => r.id === wanted))
-        await store.update((v) => {
-          const i = v.repos.findIndex((r) => r.id === wanted)
-          if (i > 0) v.repos.unshift(...v.repos.splice(i, 1))
-        })
+        await store.update((v) => visitRepo(v, wanted, Date.now()))
+      tasks.subscribe((list) => {
+        if (win && !win.isDestroyed()) win.webContents.send('tasks', list)
+      })
       register()
       create()
       syncShell()

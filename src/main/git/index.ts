@@ -5,6 +5,7 @@ import {
   command,
   type Command,
   type Status,
+  type Summary,
   type Commit,
   type Detail,
   type DetailFile,
@@ -175,7 +176,18 @@ export class Git {
     await this.run(emptyDir, ['clone', '--progress', '--', url, '.'], network)
   }
 
-  async execute(cwd: string, c: Command): Promise<Status | Commit | Commit[] | Detail | Blob | string> {
+  /** Lets Git read a repository whose folder another account owns (Git's safe.directory check). */
+  async trust(path: string): Promise<void> {
+    // Git compares the configured value with forward slashes on every platform.
+    const value = path.replace(/\\/g, '/')
+    const known = lines(
+      await this.run(undefined, ['config', '--global', '--get-all', 'safe.directory'], { allowOne: true }),
+    )
+    if (!known.includes(value) && !known.includes('*'))
+      await this.run(undefined, ['config', '--global', '--add', 'safe.directory', value])
+  }
+
+  async execute(cwd: string, c: Command): Promise<Status | Summary | Commit | Commit[] | Detail | Blob | string> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -291,6 +303,20 @@ export class Git {
     switch (c.op) {
       case 'status':
         return fullStatus()
+      case 'summary': {
+        // Untracked folders count once (-unormal), which keeps this cheap in large trees.
+        const s = parseStatus(await git(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=normal']))
+        return {
+          head: s.head,
+          branch: s.branch,
+          detached: s.detached,
+          upstream: s.upstream,
+          ahead: s.ahead,
+          behind: s.behind,
+          changes: s.changes.length,
+          conflicts: s.changes.filter((f) => f.conflict).length,
+        }
+      }
       case 'history': {
         if (!(await hasHead())) return []
         const args = [

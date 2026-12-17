@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { API } from '../shared/ipc'
+import type { API, TaskInfo } from '../shared/ipc'
 const api: API = {
   windowControl: (op) => ipcRenderer.invoke('window', op),
   isMaximized: () => ipcRenderer.invoke('window', 'isMaximized'),
@@ -13,6 +13,16 @@ const api: API = {
   manage: (a) => ipcRenderer.invoke('manage', a),
   run: (id, c) => ipcRenderer.invoke('git', id, c),
   cancel: (id) => ipcRenderer.invoke('cancel', id),
+  cancelTask: (task) => ipcRenderer.invoke('cancelTask', task),
+  onTasks(fn) {
+    const listener = (_: unknown, tasks: TaskInfo[]) => fn(tasks)
+    ipcRenderer.on('tasks', listener)
+    // Tasks that started before the window subscribed.
+    void ipcRenderer.invoke('tasks').then(fn, () => {})
+    return () => {
+      ipcRenderer.removeListener('tasks', listener)
+    }
+  },
   progress(fn) {
     const listener = (_: unknown, id: string, line: string) => fn(id, line)
     ipcRenderer.on('progress', listener)

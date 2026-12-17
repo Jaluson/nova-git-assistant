@@ -45,6 +45,9 @@ import { Settings } from './Settings'
 import { LogPanel, ProgressLine, ShortcutList, StatusBar, WindowControls } from './Chrome'
 import { keyLabel, useShortcuts } from './shortcuts'
 import { addLog, clearProgress, errorText, reportProgress } from './session'
+import { opName } from './ops'
+import { TaskCenter, useTasks } from './TaskCenter'
+import { byRecent } from '../../shared/repos'
 import { readStored, writeStored } from './persist'
 import { applyAccent } from './accent'
 import { duration, MOTION } from './motion'
@@ -53,37 +56,14 @@ const api = window.nova
 /** Asks the open diff or file list to move; see WorkspaceDiff and History. */
 const nav = (kind: 'file' | 'hunk', step: number) =>
   dispatchEvent(new CustomEvent('nova:nav', { detail: { kind, step } }))
-const opNames: Partial<Record<Command['op'], string>> = {
-  stage: '暂存',
-  unstage: '取消暂存',
-  discard: '丢弃',
-  commit: '提交',
-  undoCommit: '撤销提交',
-  create: '新建分支',
-  switch: '切换分支',
-  delete: '删除分支',
-  merge: '合并',
-  track: '跟踪分支',
-  rename: '重命名',
-  addRemote: '添加远程',
-  editRemote: '修改远程',
-  removeRemote: '移除远程',
-  fetch: 'Fetch',
-  pull: 'Pull',
-  push: 'Push',
-  stashPush: '储藏',
-  stashApply: '应用储藏',
-  stashPop: '弹出储藏',
-  stashDrop: '删除储藏',
-  tagCreate: '创建标签',
-  tagDelete: '删除标签',
-  pushTag: '推送标签',
-}
 function App() {
   const [state, set] = useState<State>(),
     [snap, snapshot] = useState<{ id: string; status: Status }>(),
     [error, fail] = useState(''),
-    [busy, task] = useState(''),
+    /** Label of the repository action (add, clone, switch…) in progress; these run one at a time. */
+    [managing, setManaging] = useState(''),
+    /** Label of the Git task running in each repository, by repository id. */
+    [running, setRunning] = useState<Record<string, string>>({}),
     [loading, load] = useState(false)
   const [popup, menu] = useState<Popup>(),
     [form, prompt] = useState<Form>(),
@@ -104,16 +84,24 @@ function App() {
     ])
   }, [])
   const dismiss = useCallback((key: number) => setNotices((prev) => prev.filter((n) => n.key !== key)), [])
-  const active = state?.repos[0],
+  const active = state?.repos.find((r) => r.id === state.active),
     id = active?.id ?? '',
     prefs = state?.prefs,
-    status = snap?.id === id ? snap.status : undefined
+    status = snap?.id === id ? snap.status : undefined,
+    busy = managing || running[id] || '',
+    tasks = useTasks()
   const sidebarDragOrigin = useRef(0)
   const serial = useRef(0),
-    lock = useRef(''),
+    /** The repository action in progress (one at a time, app-wide). */
+    manageLock = useRef(''),
+    /** The Git command in progress per repository id; different repositories work side by side. */
+    locks = useRef<Record<string, string>>({}),
     pending = useRef(false),
-    current = useRef(id)
+    current = useRef(id),
+    repoList = useRef(state?.repos ?? [])
   current.current = id
+  repoList.current = state?.repos ?? []
+  const nameOf = (rid: string) => repoList.current.find((r) => r.id === rid)?.name ?? rid
   const log = addLog
   const problem = useCallback((e: unknown) => {
     const msg = errorText(e)
@@ -122,7 +110,7 @@ function App() {
   }, [])
   const refresh = useCallback(
     async (force = true) => {
-      if (!id || !state?.version || lock.current || (!force && pending.current)) return
+      if (!id || !state?.version || locks.current[id] || manageLock.current || (!force && pending.current)) return
       const token = ++serial.current
       pending.current = true
       if (force) load(true)
@@ -173,33 +161,39 @@ function App() {
   useEffect(
     () =>
       api.progress((key, line) => {
-        if (key === current.current || !key) reportProgress(line)
+        // Lines from a repository in the background are logged under its name.
+        reportProgress(line, key, key && key !== current.current ? nameOf(key) : '')
       }),
     [],
   )
   async function manage(a: Action) {
-    if (lock.current) return
+    if (manageLock.current) return
+    if ((a.op === 'forget' || a.op === 'locate') && locks.current[a.id]) {
+      notify({ message: `${nameOf(a.id)} 正在${opName(locks.current[a.id])}，请等它完成后再试` })
+      return
+    }
     const quiet =
       a.op === 'prefs' || a.op === 'star' || a.op === 'open' || a.op === 'revealFile' || a.op === 'openLogs'
     if (!quiet) {
-      lock.current = a.op
-      task(a.op === 'clone' ? '克隆中' : '处理中')
-      clearProgress()
+      manageLock.current = a.op
+      setManaging(a.op === 'clone' ? '克隆中' : '处理中')
+      clearProgress('')
       fail('')
     }
     try {
       const result = await api.manage(a)
       set(result)
-      if (!quiet && result.repos[0]?.id === id && result.version === state?.version) {
-        lock.current = ''
+      if (!quiet && result.active === id && result.version === state?.version) {
+        manageLock.current = ''
         void refresh()
       }
     } catch (e) {
       problem(e)
     } finally {
       if (!quiet) {
-        lock.current = ''
-        task('')
+        manageLock.current = ''
+        setManaging('')
+        clearProgress('')
       }
     }
   }
@@ -217,36 +211,57 @@ function App() {
       applyAccent(root, prefs.accent, prefs.accentColor)
     }
   }, [prefs])
-  /** Runs a Git command; resolves to Git's output, or null when it failed. */
-  async function write(c: Command): Promise<string | null> {
-    if (lock.current || !id) return null
-    lock.current = c.op
-    serial.current++
-    pending.current = false
-    load(false)
-    task(opNames[c.op] ?? c.op)
-    clearProgress()
-    fail('')
-    log(`${active?.name} · ${c.op}`)
+  /**
+   * Runs a Git command in a repository (the open one unless `rid` says otherwise); resolves to
+   * Git's output, or null when it failed or could not start. Each repository runs one command
+   * at a time; other repositories are not held up.
+   */
+  async function write(c: Command, rid = id): Promise<string | null> {
+    if (!rid || manageLock.current) return null
+    const repo = nameOf(rid),
+      label = opName(c.op)
+    if (locks.current[rid]) {
+      notify({ message: `${repo} 正在${opName(locks.current[rid])}，请等它完成后再试` })
+      return null
+    }
+    locks.current[rid] = c.op
+    setRunning((r) => ({ ...r, [rid]: label }))
+    if (rid === current.current) {
+      serial.current++
+      pending.current = false
+      load(false)
+      fail('')
+    }
+    clearProgress(rid)
+    log(`${repo} · ${label}`)
     try {
-      const result = await api.run(id, c)
+      const result = await api.run(rid, c)
       const output = typeof result === 'string' ? result : ''
-      log(`${opNames[c.op] ?? c.op} 完成 ${output}`)
+      log(`${repo} · ${label} 完成 ${output}`)
       if (c.op === 'fetch' || c.op === 'pull')
         setFetched((f) => {
-          const next = { ...f, [id]: Date.now() }
+          const next = { ...f, [rid]: Date.now() }
           writeStored('fetched', next)
           return next
         })
       return output
     } catch (e) {
-      problem(e)
+      if (rid === current.current) problem(e)
+      else {
+        // A repository in the background: a notice, not the banner that belongs to the open one.
+        addLog(`${repo} · ${label} 失败\n${errorText(e)}`, 'error')
+        notify({ message: `${repo} · ${label} 失败`, tone: 'error', action: ['查看日志', () => show('操作日志')] })
+      }
       return null
     } finally {
-      lock.current = ''
-      task('')
-      clearProgress()
-      void refresh(false)
+      delete locks.current[rid]
+      setRunning((r) => {
+        const next = { ...r }
+        delete next[rid]
+        return next
+      })
+      clearProgress(rid)
+      if (rid === current.current) void refresh(false)
     }
   }
   // Preference changes show at once and are written together shortly after, so holding an arrow key
@@ -371,7 +386,7 @@ function App() {
   useEffect(() => {
     if (!autoFetch || !autoRemote) return
     const timer = setInterval(() => {
-      if (!lock.current && current.current === id) void write({ op: 'fetch', remote: autoRemote })
+      if (!locks.current[id] && current.current === id) void write({ op: 'fetch', remote: autoRemote })
     }, autoFetch * 60000)
     return () => clearInterval(timer)
   }, [autoFetch, autoRemote, id])
@@ -470,7 +485,7 @@ function App() {
             .map((b) => ({ label: '切换分支 ' + b.name, hint: '分支', run: () => void write({ op: 'switch', name: b.name }) })),
         ] satisfies PaletteCommand[])
       : []),
-    ...(state?.repos ?? [])
+    ...byRecent(state?.repos ?? [])
       .filter((r) => r.id !== id)
       .map((r) => ({ label: '切换仓库 ' + r.name, hint: r.path, run: () => void manage({ op: 'visit', id: r.id }) })),
   ]
@@ -568,7 +583,7 @@ function App() {
         </button>
         <WindowControls onError={fail} />
       </header>
-      <ProgressLine busy={!!busy} />
+      <ProgressLine busy={!!busy} id={managing ? '' : id} />
       {(error || state?.warning) && (
         <div className="alert" role="alert" data-shake={error ? error : undefined}>
           <AlertCircle />
@@ -576,6 +591,11 @@ function App() {
           {error && (
             <button className="secondary" onClick={() => show('操作日志')}>
               查看日志
+            </button>
+          )}
+          {id && !status && /safe\.directory|dubious ownership/i.test(error) && (
+            <button className="secondary" onClick={() => manage({ op: 'trust', id })}>
+              信任此目录
             </button>
           )}
           {id && !status && (
@@ -720,16 +740,19 @@ function App() {
       <StatusBar
         {...{ status, id, busy, loading, error, fetched }}
         openChanges={() => switchView('changes')}
-        cancel={() => api.cancel(lock.current === 'clone' ? '' : id).catch(problem)}
+        cancel={() => api.cancel(manageLock.current === 'clone' ? '' : id).catch(problem)}
         openLogs={() => show('操作日志')}
+        progressKey={managing ? '' : id}
+        tasks={<TaskCenter tasks={tasks} repos={state?.repos ?? []} current={id} onError={fail} />}
       />
       {switcher && state && (
         <RepoSwitcher
           anchor={switcher}
-          repos={state.repos}
+          repos={byRecent(state.repos)}
+          missing={state.missing}
           current={{ id, status }}
           actions={addActions}
-          load={(rid) => api.run(rid, { op: 'status' })}
+          load={(rid) => api.run(rid, { op: 'summary' })}
           close={() => openSwitcher(undefined)}
           onSwitch={(r) => manage({ op: 'visit', id: r.id })}
           onStar={(r) => manage({ op: 'star', id: r.id })}

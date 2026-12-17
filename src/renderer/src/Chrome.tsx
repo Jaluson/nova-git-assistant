@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Copy, GitBranch, Terminal } from 'lucide-react'
 import type { Status } from '../../shared/ipc'
 import { shortcuts } from './shortcuts'
@@ -78,8 +78,8 @@ export function ShortcutList({ replay }: { replay: () => void }) {
 }
 
 /** The status line's right end: progress while busy, otherwise the latest log line. Subscribes on its own. */
-function Outcome({ busy, loading, error }: { busy: string; loading: boolean; error: string }) {
-  const progress = useProgress()
+function Outcome({ busy, loading, error, id }: { busy: string; loading: boolean; error: string; id: string }) {
+  const progress = useProgress(id)
   const logs = useLogs()
   return (
     <span className={'outcome' + (busy ? ' busy' : error ? ' failed' : '')} aria-live="polite">
@@ -101,9 +101,9 @@ function Outcome({ busy, loading, error }: { busy: string; loading: boolean; err
     </span>
   )
 }
-/** Thin bar under the title bar while a Git task reports a percentage. */
-export function ProgressLine({ busy }: { busy: boolean }) {
-  const { percent } = useProgress()
+/** Thin bar under the title bar while a Git task of the open repository (`id`) reports a percentage. */
+export function ProgressLine({ busy, id }: { busy: boolean; id: string }) {
+  const { percent } = useProgress(id)
   if (!busy) return null
   return (
     <div
@@ -130,6 +130,8 @@ export function StatusBar({
   openChanges,
   cancel,
   openLogs,
+  tasks,
+  progressKey = id,
 }: {
   status?: Status
   id: string
@@ -140,6 +142,10 @@ export function StatusBar({
   openChanges: () => void
   cancel: () => void
   openLogs: () => void
+  /** The background task list button. */
+  tasks?: ReactNode
+  /** Whose progress the end of the bar shows: the open repository, or '' while cloning. */
+  progressKey?: string
 }) {
   const count = status?.changes.length ?? 0
   const branch = status ? `${status.detached ? '分离 HEAD · ' : ''}${status.branch || '未提交'}` : '未打开仓库'
@@ -183,7 +189,8 @@ export function StatusBar({
           )}
         </span>
       )}
-      <Outcome busy={busy} loading={loading} error={error} />
+      {tasks}
+      <Outcome busy={busy} loading={loading} error={error} id={progressKey} />
       {busy && <button onClick={cancel}>取消任务</button>}
       <button title="操作日志" onClick={openLogs}>
         <Terminal />

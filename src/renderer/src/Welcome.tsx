@@ -1,4 +1,5 @@
 import { FolderGit2, FolderOpen, FolderPlus, GitFork, Keyboard, Settings, Star, TriangleAlert } from 'lucide-react'
+import { byRecent } from '../../shared/repos'
 import type { Action, State } from '../../shared/ipc'
 import type { Options } from './components'
 import { keyLabel } from './shortcuts'
@@ -40,7 +41,7 @@ export function Welcome({
   settings: () => void
   shortcuts: () => void
 }) {
-  const active = state?.repos[0]
+  const active = state?.repos.find((r) => r.id === state.active)
   if (loading && !failed)
     return (
       <div className="start">
@@ -50,7 +51,7 @@ export function Welcome({
         </div>
       </div>
     )
-  const recent = state?.repos.slice(0, 6) ?? []
+  const recent = byRecent(state?.repos ?? []).slice(0, 6)
   const noGit = !!state && !state.version
   return (
     <div className="start">

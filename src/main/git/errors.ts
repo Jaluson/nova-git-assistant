@@ -1,5 +1,6 @@
 /** Chinese explanations for the Git failures users meet most. The original output is always kept. */
 const rules: [RegExp, string][] = [
+  [/detected dubious ownership|safe\.directory/i, '这个目录属于另一个系统账户（常见于其他磁盘、网络共享或从旧电脑拷来的文件夹），Git 出于安全拒绝读取。确认是你信任的仓库后，可以选择“信任此目录”。'],
   [/non-fast-forward|\(fetch first\)|tip of your current branch is behind|Updates were rejected/i, '远程有本地没有的提交。请先 Fetch/Pull，处理后再推送。'],
   [/not fully merged/i, '该分支还有未合并的提交，安全删除已拒绝。请先合并，或在确认无用后用其他工具强制删除。'],
   [/Authentication failed|could not read Username|terminal prompts disabled|Permission denied \(publickey/i, '认证失败。请先在 Git 凭据管理器或 SSH agent 中完成登录；应用不会询问密码。'],

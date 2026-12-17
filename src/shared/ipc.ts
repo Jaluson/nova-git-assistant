@@ -8,6 +8,8 @@ const hash = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 const files = z.array(text).nonempty().max(5000)
 export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('status') }),
+  /** One cheap status read for lists of many repositories: branch, tracking and change counts. */
+  z.object({ op: z.literal('summary') }),
   z.object({
     op: z.literal('history'),
     skip: z.int().min(0),
@@ -110,6 +112,18 @@ export type Status = {
   stashes: { index: number; hash: string; message: string; date: string }[]
   tags: { name: string; hash: string }[]
 }
+/** What a list of many repositories shows about each one; one `git status` call. */
+export type Summary = {
+  head?: string
+  branch: string
+  detached: boolean
+  upstream: string
+  ahead: number
+  behind: number
+  /** Changed paths; an untracked folder counts once. */
+  changes: number
+  conflicts: number
+}
 export type Commit = {
   hash: string
   parents: string[]
@@ -134,6 +148,7 @@ export type Detail = { message: string; files: DetailFile[] }
 export type Blob = { before?: string; after?: string }
 export type Output = {
   status: Status
+  summary: Summary
   history: Commit[]
   commitInfo: Commit
   detail: Detail
@@ -176,7 +191,18 @@ export const preferenceUpdate = z.strictObject(preferenceFields).partial()
 export const config = z.object({
   prefs: preferences,
   git: z.string(),
-  repos: z.array(z.object({ id: text, path: text, name: text, star: z.boolean() })),
+  repos: z.array(
+    z.object({
+      id: text,
+      path: text,
+      name: text,
+      star: z.boolean(),
+      /** When the repository was last opened (ms since epoch); absent in configs written before it existed. */
+      opened: z.int().min(0).optional(),
+    }),
+  ),
+  /** The open repository. Older configs have none: the first repository is then the open one. */
+  active: z.string().optional(),
   width: z.int(),
   height: z.int(),
   x: z.int().optional(),
@@ -192,12 +218,29 @@ export const action = z.discriminatedUnion('op', [
   z.object({ op: z.literal('addPath'), path: text }),
   z.object({ op: z.literal('trash'), id: text, path: text }),
   z.object({ op: z.literal('clone'), url: text }),
-  z.object({ op: z.enum(['visit', 'star', 'forget', 'locate', 'open']), id: text }),
+  z.object({ op: z.enum(['visit', 'star', 'forget', 'locate', 'open', 'trust']), id: text }),
   z.object({ op: z.literal('prefs'), prefs: preferenceUpdate }),
   z.object({ op: z.literal('revealFile'), id: text, path: text }),
 ])
 export type Action = z.infer<typeof action>
-export type State = Settings & { version: string; warning: string }
+export type State = Settings & {
+  version: string
+  warning: string
+  /** Id of the open repository, or '' when there is none. */
+  active: string
+  /** Repositories whose folder is gone or no longer a repository root. */
+  missing: string[]
+}
+/** A write or network Git task, for the list of tasks running across repositories. */
+export type TaskInfo = {
+  id: number
+  /** Repository id; '' for clone and other tasks not tied to a registered repository. */
+  repo: string
+  op: string
+  state: 'queued' | 'running'
+  /** ms since epoch when the task was created. */
+  started: number
+}
 export interface API {
   windowControl: (op: 'minimize' | 'toggleMaximize' | 'close') => Promise<void>
   isMaximized: () => Promise<boolean>
@@ -205,6 +248,10 @@ export interface API {
   manage: (a: Action) => Promise<State>
   run: <C extends Command>(id: string, c: C) => Promise<Result<C>>
   cancel: (id: string) => Promise<void>
+  /** Cancels one task from the task list. */
+  cancelTask: (task: number) => Promise<void>
+  /** The current write and network tasks, then every change to them. */
+  onTasks: (fn: (tasks: TaskInfo[]) => void) => () => void
   progress: (fn: (id: string, line: string) => void) => () => void
   onShortcut: (fn: (name: 'refresh' | 'reload') => void) => () => void
   /** The working tree or the repository's refs changed on disk (debounced). */

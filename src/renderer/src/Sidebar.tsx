@@ -13,6 +13,7 @@ import {
   Search,
   Star,
   Tag,
+  TriangleAlert,
 } from 'lucide-react'
 import { Group, MiddleText, menuAt, type Options, type Form, type Popup } from './components'
 import { branchFolders, fullTime, groupRemoteBranches } from './format'
@@ -60,7 +61,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
   const [query, search] = useState('')
   const [picked, pick] = useState('')
   const [stash, viewStash] = useState<Stash>()
-  const current = state.repos[0]?.id
+  const current = state.active
   const repoItems = (r: Repo): Options => [
     ['切换到此仓库', () => manage({ op: 'visit', id: r.id })],
     [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
@@ -240,7 +241,9 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           >
             <button
               aria-current={current === r.id || undefined}
-              title={r.path + '\n双击打开所在目录'}
+              title={
+                r.path + (state.missing.includes(r.id) ? '\n目录已移动或删除，可在菜单中重新定位' : '\n双击打开所在目录')
+              }
               onClick={() => {
                 if (current !== r.id) manage({ op: 'visit', id: r.id })
               }}
@@ -248,6 +251,9 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
             >
               {r.star ? <Star className="star" fill="currentColor" /> : <FolderGit2 />}
               <span>{r.name}</span>
+              {state.missing.includes(r.id) && (
+                <TriangleAlert className="repo-missing" aria-label="目录已移动或删除" />
+              )}
             </button>
             <button title="仓库操作" aria-label={`${r.name} 仓库操作`} onClick={(e) => popup(menuAt(e, repoItems(r)))}>
               <Ellipsis />
@@ -410,7 +416,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
       )}
       {stash && status && (
         <StashView
-          id={state.repos[0].id}
+          id={state.active}
           status={status}
           stash={stash}
           write={write}
