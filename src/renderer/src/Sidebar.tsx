@@ -35,6 +35,8 @@ type Props = {
   prompt: (f: Form) => void
   add: Options
   copy: (text: string) => void
+  /** Opens the branch comparison with this branch as the head. */
+  compare?: (head: string) => void
 }
 export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => void, existing: string[] = []) {
   prompt({
@@ -50,6 +52,33 @@ export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => v
     submit: ([name]) => write({ op: 'create', name }),
   })
 }
+/**
+ * Switches branch (or creates a tracking branch for a remote one). With uncommitted changes to
+ * tracked files it asks first: carry them along (Git refuses if a file would be overwritten),
+ * or stash everything and switch with a clean tree.
+ */
+export function switchBranch(
+  prompt: (f: Form) => void,
+  write: (c: Command) => void,
+  status: Status,
+  name: string,
+  remote = false,
+) {
+  const op = remote ? 'track' : 'switch'
+  const changed = status.changes.filter((c) => c.x !== '?' || c.y !== '?')
+  if (!changed.length) return write({ op, name })
+  prompt({
+    title: remote ? `检出 ${name}` : `切换到 ${name}`,
+    hint:
+      `当前有 ${changed.length} 个文件的改动还没提交。` +
+      '带着改动切换时，不冲突的改动会跟到新分支上；如果会覆盖文件，Git 会拒绝切换。' +
+      '储藏后切换会把所有改动（包括未跟踪文件）存进储藏列表，之后可以随时恢复。',
+    fields: [],
+    alternative: { label: '储藏后切换', submit: () => write({ op, name, stash: true }) },
+    confirm: '带着改动切换',
+    submit: () => write({ op, name }),
+  })
+}
 export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => void) {
   prompt({
     title: '添加远程仓库',
@@ -60,8 +89,9 @@ export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => v
     submit: ([name, url]) => write({ op: 'addRemote', name, url }),
   })
 }
-export default function Sidebar({ state, status, manage, write, popup, prompt, add, copy }: Props) {
+export default function Sidebar({ state, status, manage, write, popup, prompt, add, copy, compare }: Props) {
   const [query, search] = useState('')
+  const needle = query.trim().toLowerCase()
   const [picked, pick] = useState('')
   const [stash, viewStash] = useState<Stash>()
   const [folded, setFolded] = useState<string[]>(() => readStored('repo-groups-folded', [] as string[]))
@@ -74,7 +104,6 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     ['重新定位…', () => manage({ op: 'locate', id: r.id })],
     ['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger'],
   ]
-  const needle = query.trim().toLowerCase()
   const repos = state.repos.filter(
     (r) => r.path.toLowerCase().includes(needle) || !!r.group?.toLowerCase().includes(needle),
   )
@@ -109,17 +138,23 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     </div>
   )
   const remotes = status?.remotes ?? []
-  const local = status?.branches.filter((b) => !b.remote) ?? []
+  const allLocal = status?.branches.filter((b) => !b.remote) ?? []
+  // The search box filters branches by name too, so one box finds a repository or a branch.
+  const shown = (b: Status['branches'][number]) => !needle || b.name.toLowerCase().includes(needle)
+  const local = allLocal.filter(shown)
   const { byRemote, unmatched } = groupRemoteBranches(
     remotes.map((r) => r.name),
-    status?.branches.filter((b) => b.remote) ?? [],
+    status?.branches.filter((b) => b.remote && shown(b)) ?? [],
   )
   function branches(list: Status['branches'], prefix = '') {
-    const row = ({ name, remote, upstream, ahead, behind, date, merged }: (typeof list)[number], nested: boolean) => {
+    const row = (
+      { name, remote, upstream, ahead, behind, date, merged, gone, subject, author }: (typeof list)[number],
+      nested: boolean,
+    ) => {
         if (!status) return null
         const active = !remote && !status.detached && status.branch === name
         const key = (remote ? 'r' : 'l') + name
-        const change = () => write({ op: remote ? 'track' : 'switch', name })
+        const change = () => switchBranch(prompt, write, status, name, remote)
         const items: Options = []
         if (!active)
           items.push(
@@ -136,8 +171,32 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 }),
             ],
           )
+        if (compare && !active) items.push([`与 ${status.detached ? '当前提交' : status.branch} 比较`, () => compare(name)])
         items.push(['复制分支名', () => copy(name)])
         if (!remote) {
+          const own = remotes.find((r) => upstream.startsWith(r.name + '/'))?.name
+          // Push to the upstream's remote, or to each remote when there is no upstream yet.
+          for (const r of own ? [own] : remotes.slice(0, 3).map((x) => x.name))
+            items.push([
+              upstream ? `推送到 ${upstream}` : `推送到 ${r}（设置上游）`,
+              () => write({ op: 'pushBranch', name, remote: r }),
+            ])
+          if (own && ahead && behind)
+            items.push([
+              `强制推送到 ${upstream}…`,
+              () =>
+                prompt({
+                  title: '强制推送',
+                  hint:
+                    `${name} 与 ${upstream} 已经分叉（领先 ${ahead}，落后 ${behind}）。` +
+                    `强制推送会用本地的 ${name} 覆盖远程，远程那 ${behind} 个提交会从分支上消失。` +
+                    '如果有人在你上次 Fetch 之后又推送过，Git 会拒绝，不会丢失他们的提交。',
+                  fields: [],
+                  confirm: '强制推送',
+                  submit: () => write({ op: 'pushBranch', name, remote: own, force: true }),
+                }),
+              'danger',
+            ])
           items.push([
             '重命名…',
             () =>
@@ -157,7 +216,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
               }),
           ])
           if (!active) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
-        }
+        } else items.push(['删除远程分支…', () => write({ op: 'deleteRemoteBranch', name }), 'danger'])
         const label = name.slice(prefix.length)
         const shown = nested ? label.slice(label.indexOf('/') + 1) : label
         return (
@@ -172,7 +231,9 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
               aria-current={active || undefined}
               title={
                 name +
+                (subject ? `\n${subject}${author ? ` · ${author}` : ''}` : '') +
                 (date ? `\n最近提交 ${fullTime(date)}` : '') +
+                (gone ? '\n上游分支已在远程删除' : '') +
                 (!remote && !active && merged ? '\n已合并到当前分支，可以清理' : '') +
                 (upstream ? `\n上游 ${upstream}${ahead || behind ? `（领先 ${ahead}，落后 ${behind}）` : '（已同步）'}` : '') +
                 (active ? '\n当前分支' : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
@@ -196,6 +257,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
               {!!behind && (
                 <small className="track" data-dir="in" aria-label={`落后 ${behind}`}>
                   ↓{behind}
+                </small>
+              )}
+              {gone && (
+                <small className="track" data-dir="gone" aria-label="上游已删除">
+                  已删除
                 </small>
               )}
             </button>
@@ -236,15 +302,15 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
       <Plus />
     </button>
   )
-  const mergedNames = local.filter((b) => b.merged && (status?.detached || b.name !== status?.branch)).map((b) => b.name)
+  const mergedNames = allLocal.filter((b) => b.merged && (status?.detached || b.name !== status?.branch)).map((b) => b.name)
   return (
     <aside className="sidebar" aria-label="仓库导航">
       <div className="search">
         <Search />
         <input
           type="search"
-          aria-label="搜索仓库"
-          placeholder="搜索仓库"
+          aria-label="搜索仓库和分支"
+          placeholder="搜索仓库和分支"
           value={query}
           onChange={(e) => {
             search(e.target.value)
@@ -300,7 +366,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         <>
           <Group
             name="本地分支"
-            count={local.length}
+            count={allLocal.length}
             extra={
               <>
                 {!!mergedNames.length && (
@@ -325,14 +391,14 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                   branchPrompt(
                     prompt,
                     write,
-                    local.map((b) => b.name),
+                    allLocal.map((b) => b.name),
                   ),
                 )}
               </>
             }
           >
             {branches(local)}
-            {!local.length && <div className="hint">首次提交后显示分支</div>}
+            {!local.length && <div className="hint">{needle && allLocal.length ? '未匹配到分支' : '首次提交后显示分支'}</div>}
           </Group>
           <Group
             name="远程"

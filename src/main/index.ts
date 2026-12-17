@@ -38,9 +38,9 @@ const pushList = z.array(z.object({ id: z.string().min(1).max(4096), remote: z.s
 /** Folders the last scan found; `addMany` adds only these, never a path the window made up. */
 let scanned = new Set<string>()
 /** Git commands that only read; everything else takes the repository's write lock. */
-const reads = new Set(['status', 'summary', 'diff', 'history', 'detail', 'blob', 'commitInfo'])
+const reads = new Set(['status', 'summary', 'diff', 'history', 'detail', 'blob', 'commitInfo', 'compare', 'compareDiff'])
 /** Commands that talk to a remote and wait their turn in the network queue. */
-const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag'])
+const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag', 'pushBranch', 'deleteRemoteBranch'])
 let win: BrowserWindow,
   store: Store,
   version = '',
@@ -489,6 +489,26 @@ function register() {
         )
       if (c.op === 'pushTag')
         await confirm(win, '推送标签到远程？', `${path}\n${c.name} → ${c.remote}`)
+      if (c.op === 'pushBranch')
+        await confirm(
+          win,
+          c.force ? '强制推送分支？' : '推送分支？',
+          [
+            path,
+            `${c.name} → ${c.remote}`,
+            c.force
+              ? '远程分支上本地没有的提交会被覆盖。若有人在你上次 Fetch 之后推送过，Git 会拒绝，不会丢失他们的提交。'
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        )
+      if (c.op === 'deleteRemoteBranch')
+        await confirm(
+          win,
+          '删除远程分支？',
+          `${path}\n${c.name}\n其他人将无法再从远程获取这个分支。若它在你上次 Fetch 之后有新提交，Git 会拒绝删除。`,
+        )
       if (c.op === 'push') {
         const before = await git.execute(path, { op: 'status' })
         if (typeof before !== 'object' || !('branch' in before) || before.detached)

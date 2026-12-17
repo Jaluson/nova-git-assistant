@@ -655,12 +655,15 @@ export function WorkspaceDiff({
   flow = false,
   write,
   busy = false,
+  range,
 }: {
   id: string
   status: Status
   path: string
   oldPath?: string
   side: Side
+  /** Shows the change of this file between two branches (from where they split) instead. */
+  range?: { base: string; head: string }
   hash?: string
   menu: Menu
   /** Inside a page that scrolls as a whole (commit detail) rather than in its own pane. */
@@ -675,18 +678,14 @@ export function WorkspaceDiff({
   const [extra, setExtra] = useState({ path: '', context: 3 })
   const context = extra.path === path ? extra.context : 3
   const [selection, select] = useState<Selection & { path: string }>()
-  const command = {
-    op: 'diff' as const,
-    path,
-    side,
-    hash,
-    ...(context !== 3 && { context }),
-    ...(space && { ignoreSpace: true }),
-  }
-  const { data, message } = useRead(id, status, command, 'code')
+  const options = { ...(context !== 3 && { context }), ...(space && { ignoreSpace: true }) }
+  const command = range
+    ? { op: 'compareDiff' as const, ...range, path, ...options }
+    : { op: 'diff' as const, path, side, hash, ...options }
+  const { data, message } = useRead(id, status, command as Extract<Command, { op: 'diff' }>, 'code')
   const parsed = useMemo(() => (data ? parseDiff(data) : undefined), [data])
   const [root, setRoot] = useState<HTMLElement | null>(null)
-  const image = fileKind(path) === 'image' && !!parsed?.binary
+  const image = !range && fileKind(path) === 'image' && !!parsed?.binary
   const expand = (more: number) =>
     setExtra({ path, context: more === Infinity ? FULL : Math.min(FULL, context + more) })
   const current = selection?.path === path ? selection : undefined
@@ -730,7 +729,7 @@ export function WorkspaceDiff({
         <PathLabel path={path} oldPath={oldPath} />
         {parsed && !parsed.binary && <Stat added={parsed.added} removed={parsed.removed} />}
         <span className="chip" data-side={side}>
-          {side === 'index' ? '已暂存' : side === 'work' ? '未暂存' : hash?.slice(0, 8)}
+          {range ? `${range.base}...${range.head}` : side === 'index' ? '已暂存' : side === 'work' ? '未暂存' : hash?.slice(0, 8)}
         </span>
         {pickedChange && patcher && !split && (
           <span className="ws-line-actions">

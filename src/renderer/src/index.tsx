@@ -51,6 +51,7 @@ import { TaskCenter, useTasks } from './TaskCenter'
 import { byRecent } from '../../shared/repos'
 import { planBatch, type BatchOp, type Step } from '../../shared/batch'
 import { Overview, ScanDialog, groupPrompt, type BatchResult } from './Overview'
+import { Compare } from './Compare'
 import { useSummaries } from './summaries'
 import { readStored, writeStored } from './persist'
 import { applyAccent } from './accent'
@@ -80,6 +81,7 @@ function App() {
     [switcher, openSwitcher] = useState<SwitcherAnchor>(),
     [fetched, setFetched] = useState<Record<string, number>>(() => readStored('fetched', {})),
     [overview, setOverview] = useState(false),
+    [comparing, setComparing] = useState<{ id: string; base: string; head: string }>(),
     /** Outcome of the last batch Fetch, Pull or Push in each repository. */
     [results, setResults] = useState<Record<string, BatchResult>>({}),
     [scanned, setScanned] = useState<ScanResult>()
@@ -296,9 +298,20 @@ function App() {
       if (summaryIds.current.has(rid)) void sums.reload([rid])
     }
   }
+  const pullHint = { ff: '快进拉取上游提交', merge: '拉取上游提交，分叉时合并', rebase: '拉取上游提交，分叉时变基' }[
+    prefs?.pullMode ?? 'ff'
+  ]
+  const prefsRef = useRef(prefs)
+  prefsRef.current = prefs
+  /** Applies the Fetch prune and Pull mode preferences to commands that leave them unset. */
+  function withPrefs(c: Command): Command {
+    if (c.op === 'fetch' && c.prune === undefined) return { ...c, prune: !!prefsRef.current?.prune }
+    if (c.op === 'pull' && !c.mode) return { ...c, mode: prefsRef.current?.pullMode ?? 'ff' }
+    return c
+  }
   /** Runs a Git command; resolves to Git's output, or null when it failed or could not start. */
   async function write(c: Command, rid = id): Promise<string | null> {
-    const r = await exec(c, rid)
+    const r = await exec(withPrefs(c), rid)
     return r.error === undefined ? (r.output ?? '') : null
   }
   /**
@@ -320,7 +333,9 @@ function App() {
     }
     const outcomes = await Promise.all(
       go.map(async (s) => {
-        const r = await exec(s.command!, s.repo.id, true)
+        const c = s.command!
+        // Batch Pull always stays fast-forward only; the Fetch prune preference still applies.
+        const r = await exec(c.op === 'fetch' ? withPrefs(c) : c, s.repo.id, true)
         setResults((prev) => ({
           ...prev,
           [s.repo.id]: r.error === undefined ? { op, state: 'ok' } : { op, state: 'failed', message: r.error },
@@ -342,6 +357,16 @@ function App() {
   }
   const summaryIds = useRef(new Set<string>())
   summaryIds.current = new Set(Object.keys(sums.summaries))
+  /** Opens the branch comparison in place of the workspace; head defaults to the current branch's upstream. */
+  function compare(head?: string) {
+    if (!status) return
+    const base = status.detached || !status.branch ? 'HEAD' : status.branch
+    const other =
+      head ??
+      (status.upstream || status.branches.find((b) => !b.remote && b.name !== status.branch)?.name || base)
+    setOverview(false)
+    setComparing({ id, base, head: other })
+  }
   function openRepo(rid: string) {
     setOverview(false)
     if (rid !== id) void manage({ op: 'visit', id: rid })
@@ -455,6 +480,7 @@ function App() {
   const localNames = status?.branches.filter((b) => !b.remote).map((b) => b.name) ?? []
   function switchView(next: View) {
     setView(next)
+    setComparing(undefined)
     if (prefs?.middle === 0) save({ middle: 360 })
   }
   const refreshKey = useRef(doRefresh)
@@ -576,6 +602,7 @@ function App() {
     { label: '查看操作日志', run: () => show('操作日志') },
     { label: '仓库总览', hint: '所有仓库的状态和批量操作', keys: keyLabel('overview'), run: () => setOverview(true) },
     { label: '扫描文件夹添加仓库…', run: () => manage({ op: 'scan' }) },
+    ...(status?.branches.length ? [{ label: '比较分支…', hint: '查看两个分支各自独有的提交和文件差异', run: () => compare() }] : []),
     { label: '打开本地仓库…', keys: keyLabel('open'), run: () => manage({ op: 'add' }) },
     { label: '初始化新仓库…', run: () => manage({ op: 'init' }) },
     ...(status
@@ -589,7 +616,7 @@ function App() {
           ...(status.remotes.length
             ? [
                 { label: 'Fetch', hint: '获取远程更新', run: () => void write({ op: 'fetch', remote: autoRemote! }) },
-                { label: 'Pull', hint: '快进拉取上游提交', run: () => void write({ op: 'pull', remote: autoRemote! }) },
+                { label: 'Pull', hint: pullHint, run: () => void write({ op: 'pull', remote: autoRemote! }) },
                 { label: 'Push', hint: '推送当前分支', run: () => void write({ op: 'push', remote: autoRemote! }) },
               ]
             : []),
@@ -604,7 +631,7 @@ function App() {
   ]
   const remoteOps = [
     { op: 'fetch', label: 'Fetch', icon: CloudDownload, count: 0, hint: '获取远程更新，不修改工作区' },
-    { op: 'pull', label: 'Pull', icon: ArrowDownToLine, count: status?.behind ?? 0, hint: '快进拉取上游提交' },
+    { op: 'pull', label: 'Pull', icon: ArrowDownToLine, count: status?.behind ?? 0, hint: pullHint },
     { op: 'push', label: 'Push', icon: ArrowUpFromLine, count: status?.ahead ?? 0, hint: '推送当前分支' },
   ] as const
   return (
@@ -754,6 +781,7 @@ function App() {
                 prompt={prompt}
                 add={add}
                 copy={copy}
+                compare={compare}
               />
             </nav>
             <div
@@ -848,6 +876,16 @@ function App() {
             prompt={prompt}
             open={openRepo}
             close={() => setOverview(false)}
+          />
+        ) : comparing?.id === id && status ? (
+          <Compare
+            id={id}
+            status={status}
+            base={comparing.base}
+            head={comparing.head}
+            pick={(base, head) => setComparing({ id, base, head })}
+            close={() => setComparing(undefined)}
+            menu={(e, actions) => menu(menuAt(e, actions))}
           />
         ) : status && prefs ? (
           <Workspace

@@ -517,3 +517,137 @@ dialog:has(.ov-confirm) {
     display: none;
   }
 }
+
+/* Branch comparison: pickers in the header, a file or commit list beside the diff. */
+.cmp-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cmp-pick > button svg {
+  width: 15px;
+  height: 15px;
+}
+.cmp-pick .select {
+  max-width: 220px;
+}
+.cmp-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+.cmp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 8px;
+  border-right: 1px solid var(--line);
+}
+.cmp-side > .segmented {
+  align-self: flex-start;
+  margin-left: 4px;
+}
+.cmp-files,
+.cmp-commits ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cmp-files,
+.cmp-lists {
+  overflow: auto;
+  min-height: 0;
+}
+.cmp-files button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: var(--row-radius);
+  text-align: left;
+  transition: background var(--dur-fast) var(--ease);
+}
+.cmp-files button > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.cmp-files button:hover {
+  background: var(--hover);
+}
+.cmp-files button[aria-current] {
+  background: var(--accent-soft);
+}
+.cmp-commits h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 6px 8px 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.cmp-commits h3 small {
+  font-weight: 400;
+}
+.cmp-commits li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: var(--row-radius);
+}
+.cmp-commits li:hover {
+  background: var(--hover);
+}
+.cmp-commits li svg {
+  grid-row: span 2;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.cmp-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-commits li small {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.cmp-commits li code {
+  grid-row: 1;
+  grid-column: 3;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.compare .ws-diff {
+  min-width: 0;
+  min-height: 0;
+}
+.tree .track[data-dir='gone'] {
+  color: var(--st-del);
+  background: color-mix(in srgb, var(--st-del) 12%, transparent);
+  font-weight: 500;
+}
+@media (max-width: 900px) {
+  .cmp-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(120px, 35%) minmax(0, 1fr);
+  }
+  .cmp-side {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .compare .ov-head {
+    flex-wrap: wrap;
+  }
+}

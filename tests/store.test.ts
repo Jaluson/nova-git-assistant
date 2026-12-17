@@ -36,6 +36,8 @@ test('a preference update carries only the fields sent; old configs gain the new
     accentColor: '#6d5dfc',
     autoFetch: 0,
     fetchScope: 'current',
+    pullMode: 'ff',
+    prune: false,
     notify: true,
     mica: false,
   })

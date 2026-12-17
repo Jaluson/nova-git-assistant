@@ -170,6 +170,40 @@ export function Settings({
           )}
           <div className="settings-row">
             <div className="settings-text">
+              <strong>Pull 方式</strong>
+              <small>
+                {prefs.pullMode === 'ff'
+                  ? '只在能快进时更新，分叉时停下让你决定，最安全'
+                  : prefs.pullMode === 'merge'
+                    ? '分叉时生成一个合并提交'
+                    : '分叉时把本地提交变基到远程之上，有冲突会停在变基中'}
+              </small>
+            </div>
+            <Segmented
+              label="Pull 方式"
+              value={prefs.pullMode}
+              onChange={(pullMode) => save({ pullMode })}
+              options={[
+                ['ff', '仅快进'],
+                ['merge', '合并'],
+                ['rebase', '变基'],
+              ]}
+            />
+          </div>
+          <div className="settings-row">
+            <div className="settings-text">
+              <strong>Fetch 时清理远程分支</strong>
+              <small>移除远程已删除分支的本地引用（--prune），不会删除你的本地分支</small>
+            </div>
+            <Segmented
+              label="Fetch 时清理"
+              value={prefs.prune ? 'on' : 'off'}
+              onChange={(v) => save({ prune: v === 'on' })}
+              options={onOff}
+            />
+          </div>
+          <div className="settings-row">
+            <div className="settings-text">
               <strong>长任务完成提醒</strong>
               <small>窗口不在前台时，耗时超过 3 秒的任务完成后闪烁任务栏并弹出系统通知</small>
             </div>

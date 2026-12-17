@@ -52,8 +52,10 @@ export const command = z.discriminatedUnion('op', [
     header: z.string().max(512),
   }),
   z.object({ op: z.enum(['resolveOurs', 'resolveTheirs']), files }),
-  /** Aborts the merge, cherry-pick or revert in progress. */
+  /** Aborts the merge, rebase, cherry-pick or revert in progress. */
   z.object({ op: z.literal('abort') }),
+  /** Carries on with the rebase, merge, cherry-pick or revert in progress once conflicts are resolved. */
+  z.object({ op: z.literal('continue') }),
   z.object({ op: z.literal('setIdentity'), name: text, email: text }),
   z.object({ op: z.enum(['cherryPick', 'revert']), hash }),
   z.object({ op: z.literal('stashBranch'), name: text, index: z.int().min(0).max(100000), hash }),
@@ -73,12 +75,37 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('tagCreate'), name: text, hash, message: z.string().max(4096).optional() }),
   z.object({ op: z.literal('tagDelete'), name: text }),
   z.object({ op: z.literal('pushTag'), remote: text, name: text }),
-  z.object({ op: z.enum(['switch', 'delete', 'merge', 'track']), name: text }),
+  /** Switches branch; `stash` first stashes every change (untracked files too) and leaves it in the stash list. */
+  z.object({ op: z.enum(['switch', 'track']), name: text, stash: z.boolean().optional() }),
+  z.object({ op: z.enum(['delete', 'merge']), name: text }),
+  /**
+   * Pushes a local branch to a remote: to its upstream there, else to the same name (which then
+   * becomes its upstream). `force` overwrites the remote branch only if it is still where this
+   * repository last saw it (--force-with-lease), so commits pushed by others are never lost unseen.
+   */
+  z.object({ op: z.literal('pushBranch'), name: text, remote: text, force: z.boolean().optional() }),
+  /** Deletes a branch on its remote, named as in the remote branch list ("origin/feature"). */
+  z.object({ op: z.literal('deleteRemoteBranch'), name: text }),
+  /** Commits on each side of two branches since they split, and the files changed on `head` since then. */
+  z.object({ op: z.literal('compare'), base: text, head: text }),
+  /** Diff of one file between where two branches split and `head` (git diff base...head). */
+  z.object({
+    op: z.literal('compareDiff'),
+    base: text,
+    head: text,
+    path: text,
+    context: z.int().min(0).max(100000).optional(),
+    ignoreSpace: z.boolean().optional(),
+  }),
   z.object({ op: z.literal('create'), name: text, from: text.optional() }),
   z.object({ op: z.literal('rename'), name: text, next: text }),
   z.object({ op: z.enum(['addRemote', 'editRemote']), name: text, url: text }),
   z.object({ op: z.literal('removeRemote'), name: text }),
-  z.object({ op: z.enum(['push', 'pull', 'fetch']), remote: text }),
+  z.object({ op: z.literal('push'), remote: text }),
+  /** ff only fast-forwards; merge may create a merge commit; rebase replays local commits on the upstream. */
+  z.object({ op: z.literal('pull'), remote: text, mode: z.enum(['ff', 'merge', 'rebase']).optional() }),
+  /** `prune` also removes remote branches deleted on the remote. */
+  z.object({ op: z.literal('fetch'), remote: text, prune: z.boolean().optional() }),
 ])
 export type Command = z.infer<typeof command>
 export type Change = { path: string; oldPath?: string; x: string; y: string; conflict: boolean }
@@ -100,9 +127,14 @@ export type Status = {
     date: string
     /** Fully merged into HEAD (local branches only). */
     merged: boolean
+    /** Its upstream was deleted on the remote (seen after a pruning fetch). */
+    gone?: boolean
+    /** Subject and author of the tip commit. */
+    subject?: string
+    author?: string
   }[]
-  /** A merge, cherry-pick or revert waiting for conflicts to be resolved. */
-  operation: '' | 'merge' | 'cherry-pick' | 'revert'
+  /** A merge, rebase, cherry-pick or revert waiting for conflicts to be resolved. */
+  operation: '' | 'merge' | 'rebase' | 'cherry-pick' | 'revert'
   /** user.name and user.email are both set. */
   identity: boolean
   /** Commits on HEAD the upstream lacks, and upstream commits HEAD lacks (at most 500 each). */
@@ -150,6 +182,17 @@ export type DetailFile = {
   removed: number
 }
 export type Detail = { message: string; files: DetailFile[] }
+/** Two branches compared from where they split. */
+export type Compare = {
+  /** Commits on head that base lacks, newest first (at most 300). */
+  ahead: Commit[]
+  /** Commits on base that head lacks, newest first (at most 300). */
+  behind: Commit[]
+  /** Files changed on head since the split (git diff base...head). */
+  files: DetailFile[]
+  /** More commits than listed on either side. */
+  more: boolean
+}
 /** Base64 file contents before and after a change; absent when that side has no file or is too big. */
 export type Blob = { before?: string; after?: string }
 export type Output = {
@@ -158,6 +201,8 @@ export type Output = {
   history: Commit[]
   commitInfo: Commit
   detail: Detail
+  compare: Compare
+  compareDiff: string
   diff: string
   blob: Blob
 }
@@ -177,6 +222,10 @@ const preferenceFields = {
   autoFetch: z.int().min(0).max(240),
   /** Which repositories the timed Fetch covers. */
   fetchScope: z.enum(['current', 'all']),
+  /** How Pull brings in upstream commits: ff (fast-forward only), merge or rebase. */
+  pullMode: z.enum(['ff', 'merge', 'rebase']),
+  /** Fetch also removes remote branches that were deleted on the remote. */
+  prune: z.boolean(),
   /** System notification when a long task ends while the window is in the background. */
   notify: z.boolean(),
   /** Windows 11 Mica backdrop. */
@@ -192,6 +241,8 @@ export const preferences = z.strictObject({
   accentColor: preferenceFields.accentColor.default('#6d5dfc'),
   autoFetch: preferenceFields.autoFetch.default(0),
   fetchScope: preferenceFields.fetchScope.default('current'),
+  pullMode: preferenceFields.pullMode.default('ff'),
+  prune: preferenceFields.prune.default(false),
   notify: preferenceFields.notify.default(true),
   mica: preferenceFields.mica.default(false),
 })

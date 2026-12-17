@@ -10,6 +10,7 @@ import {
   type Detail,
   type DetailFile,
   type Blob,
+  type Compare,
 } from '../../shared/ipc'
 import { buildPatch } from '../../shared/patch'
 import { run, redact, type Options } from './runner'
@@ -196,7 +197,10 @@ export class Git {
       await this.run(undefined, ['config', '--global', '--add', 'safe.directory', value])
   }
 
-  async execute(cwd: string, c: Command): Promise<Status | Summary | Commit | Commit[] | Detail | Blob | string> {
+  async execute(
+    cwd: string,
+    c: Command,
+  ): Promise<Status | Summary | Commit | Commit[] | Detail | Blob | Compare | string> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -210,8 +214,8 @@ export class Git {
       '--no-ext-diff',
       '--no-textconv',
       '--no-color',
-      ...(c.op === 'diff' && c.context !== undefined ? [`-U${c.context}`] : []),
-      ...(c.op === 'diff' && c.ignoreSpace ? ['--ignore-all-space'] : []),
+      ...((c.op === 'diff' || c.op === 'compareDiff') && c.context !== undefined ? [`-U${c.context}`] : []),
+      ...((c.op === 'diff' || c.op === 'compareDiff') && c.ignoreSpace ? ['--ignore-all-space'] : []),
     ]
     /** Base64 contents of a blob revision such as `HEAD:path`, or undefined if missing or too big. */
     const blob = async (rev: string) => {
@@ -230,13 +234,44 @@ export class Git {
       ...diff,
       hash,
     ]
+    /** The merge, rebase, cherry-pick or revert in progress, from the files Git keeps while one runs. */
+    const operation = async (): Promise<Status['operation']> => {
+      const [merge, pick, revert, rebaseMerge, rebaseApply] = lines(
+        await git([
+          'rev-parse',
+          '--git-path',
+          'MERGE_HEAD',
+          '--git-path',
+          'CHERRY_PICK_HEAD',
+          '--git-path',
+          'REVERT_HEAD',
+          '--git-path',
+          'rebase-merge',
+          '--git-path',
+          'rebase-apply',
+        ]),
+      ).map((path) => existsSync(resolve(cwd, path)))
+      // A rebase stopped on a conflicting pick also leaves CHERRY_PICK_HEAD; the rebase is what to continue.
+      return rebaseMerge || rebaseApply ? 'rebase' : merge ? 'merge' : pick ? 'cherry-pick' : revert ? 'revert' : ''
+    }
+    /** The one branch or tag a name means, as a full ref; HEAD stays HEAD. */
+    const ref = async (name: string) => {
+      if (name === 'HEAD') return name
+      checkName(name)
+      const candidates = [`refs/heads/${name}`, `refs/remotes/${name}`, `refs/tags/${name}`]
+      const found = lines(await git(['for-each-ref', '--format=%(refname)', ...candidates])).filter((r) =>
+        candidates.includes(r),
+      )
+      if (found.length !== 1) throw new Error(found.length ? `${name} 同时是分支和标签，无法确定` : `找不到 ${name}`)
+      return found[0]
+    }
     const fullStatus = async (): Promise<Status> => {
           // Independent reads run side by side; Git handles concurrent readers.
           const [s, refs, remoteList, tags, stashes, merged, paths, identity] = await Promise.all([
             state(),
             git([
               'for-each-ref',
-              '--format=%(refname)%00%(upstream:short)%00%(symref)%00%(upstream:track,nobracket)%00%(committerdate:iso-strict)',
+              '--format=%(refname)%00%(upstream:short)%00%(symref)%00%(upstream:track,nobracket)%00%(committerdate:iso-strict)%00%(authorname)%00%(contents:subject)',
               'refs/heads',
               'refs/remotes',
             ]),
@@ -249,12 +284,12 @@ export class Git {
             ]),
             git(['stash', 'list', '-z', '--format=%gd%x00%H%x00%s%x00%cI']),
             git(['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads']).catch(() => ''),
-            git(['rev-parse', '--git-path', 'MERGE_HEAD', '--git-path', 'CHERRY_PICK_HEAD', '--git-path', 'REVERT_HEAD']),
+            operation(),
             git(['config', '--get-regexp', '^user\\.(name|email)$'], { allowOne: true }),
           ])
           const mergedRefs = new Set(lines(merged))
           for (const line of lines(refs)) {
-            const [ref, upstream, symbolic, track = '', date = ''] = line.split('\0')
+            const [ref, upstream, symbolic, track = '', date = '', author = '', subject = ''] = line.split('\0')
             if (!symbolic)
               s.branches.push({
                 name: ref.replace(/^refs\/(heads|remotes)\//, ''),
@@ -263,10 +298,12 @@ export class Git {
                 ...parseTrack(track),
                 date,
                 merged: mergedRefs.has(ref),
+                ...(track === 'gone' && { gone: true }),
+                author: redact(author),
+                subject: redact(subject),
               })
           }
-          const [mergeHead, pickHead, revertHead] = lines(paths).map((path) => existsSync(resolve(cwd, path)))
-          s.operation = mergeHead ? 'merge' : pickHead ? 'cherry-pick' : revertHead ? 'revert' : ''
+          s.operation = paths
           const set = new Set(lines(identity).filter((l) => /^user\.\w+ \S/.test(l)).map((l) => l.split(' ')[0]))
           s.identity = set.has('user.name') && set.has('user.email')
           if (s.upstream && s.head) {
@@ -365,12 +402,44 @@ export class Git {
         return commit
       }
       case 'abort': {
-        const [merge, pick, revert] = lines(
-          await git(['rev-parse', '--git-path', 'MERGE_HEAD', '--git-path', 'CHERRY_PICK_HEAD', '--git-path', 'REVERT_HEAD']),
-        ).map((path) => existsSync(resolve(cwd, path)))
-        const operation = merge ? 'merge' : pick ? 'cherry-pick' : revert ? 'revert' : ''
-        if (!operation) throw new Error('当前没有可以中止的合并、拾取或还原')
-        return write([operation, '--abort'])
+        const op = await operation()
+        if (!op) throw new Error('当前没有可以中止的合并、变基、拣选或还原')
+        return write([op, '--abort'])
+      }
+      case 'continue': {
+        const op = await operation()
+        if (!op) throw new Error('当前没有进行中的合并、变基、拣选或还原')
+        if ((await state()).changes.some((f) => f.conflict)) throw new Error('还有冲突文件，请先解决并暂存')
+        // The default messages are kept; no editor opens.
+        if (op === 'merge') return write(['commit', '--no-edit'])
+        return write(['-c', 'core.editor=true', op, '--continue'])
+      }
+      case 'compare': {
+        const [base, head] = await Promise.all([ref(c.base), ref(c.head)])
+        const LIMIT = 300
+        const side = async (from: string, to: string) =>
+          parseCommits(
+            records(await git(['log', '-z', '--decorate=short', COMMIT_FORMAT, `-${LIMIT + 1}`, `${from}..${to}`, '--'])).map(
+              redact,
+            ),
+          )
+        const [ahead, behind, nameStatus, numstat] = await Promise.all([
+          side(base, head),
+          side(head, base),
+          git(['diff', '--no-ext-diff', '--no-textconv', '-M', '--name-status', '-z', `${base}...${head}`, '--']),
+          git(['diff', '--no-ext-diff', '--no-textconv', '-M', '--numstat', '-z', `${base}...${head}`, '--']),
+        ])
+        return {
+          ahead: ahead.slice(0, LIMIT),
+          behind: behind.slice(0, LIMIT),
+          files: parseDetailFiles(nameStatus, numstat),
+          more: ahead.length > LIMIT || behind.length > LIMIT,
+        }
+      }
+      case 'compareDiff': {
+        checkPath(c.path)
+        const [base, head] = await Promise.all([ref(c.base), ref(c.head)])
+        return redact(await git(['diff', ...diff, '-M', `${base}...${head}`, '--', c.path]))
       }
       case 'setIdentity': {
         if (/\p{Cc}|[<>]/u.test(c.name + c.email)) throw new Error('姓名或邮箱含有无效字符')
@@ -559,14 +628,29 @@ export class Git {
       case 'create':
         return write(['switch', '-c', c.name, ...(c.from ? [c.from] : [])])
       case 'switch':
-        return write(['switch', '--no-overwrite-ignore', '--no-guess', '--', c.name])
+      case 'track': {
+        const args =
+          c.op === 'switch'
+            ? ['switch', '--no-overwrite-ignore', '--no-guess', '--', c.name]
+            : ['switch', '--no-overwrite-ignore', '--track', '--', `refs/remotes/${c.name}`]
+        if (!c.stash || !s.changes.length) return write(args)
+        if (s.changes.some((f) => f.conflict)) throw new Error('有未解决的冲突，不能储藏')
+        const from = s.detached ? s.head?.slice(0, 7) : s.branch
+        // The pathspec matters: GIT_LITERAL_PATHSPECS otherwise leaves untracked files behind.
+        await write(['stash', 'push', '--include-untracked', '-m', `切换到 ${c.name} 前自动储藏（来自 ${from}）`, '--', '.'])
+        try {
+          return await write(args)
+        } catch (e) {
+          // Put the changes back so a failed switch leaves the work as it was.
+          await write(['stash', 'pop', '--index']).catch(() => {})
+          throw e
+        }
+      }
       case 'rename':
         checkName(c.next)
         return write(['branch', '-m', '--', c.name, c.next])
       case 'delete':
         return write(['branch', '-d', '--', c.name])
-      case 'track':
-        return write(['switch', '--no-overwrite-ignore', '--track', '--', `refs/remotes/${c.name}`])
       case 'merge': {
         if (s.changes.some((f) => f.x !== '?')) throw Error('合并前请先提交或储藏已跟踪文件的更改')
         const candidates = [`refs/heads/${c.name}`, `refs/remotes/${c.name}`]
@@ -583,7 +667,40 @@ export class Git {
       case 'removeRemote':
         return write(['remote', 'remove', c.name])
       case 'fetch':
-        return write(['fetch', '--no-prune', '--progress', '--', c.remote], network)
+        return write(['fetch', c.prune ? '--prune' : '--no-prune', '--progress', '--', c.remote], network)
+      case 'pushBranch': {
+        const branches = lines(
+          await git(['for-each-ref', '--format=%(refname:short)%00%(upstream:short)%00%(objectname)', `refs/heads/${c.name}`]),
+        ).map((l) => l.split('\0'))
+        const [, upstream = ''] = branches.find(([name]) => name === c.name) ?? []
+        if (!branches.some(([name]) => name === c.name)) throw new Error('本地分支不存在')
+        const target = upstream.startsWith(`${c.remote}/`) ? upstream.slice(c.remote.length + 1) : c.name
+        checkName(target)
+        const args = ['push', '--progress']
+        if (!upstream) args.push('--set-upstream')
+        if (c.force) {
+          // Only overwrite what this repository last saw there; someone else's newer push is kept.
+          const seen = (
+            await git(['rev-parse', '--verify', '--quiet', `refs/remotes/${c.remote}/${target}`], { allowOne: true })
+          ).trim()
+          if (!seen) throw new Error('远程没有这个分支，不需要强制推送')
+          args.push(`--force-with-lease=refs/heads/${target}:${seen}`, '--force-if-includes')
+        }
+        return write([...args, '--', c.remote, `refs/heads/${c.name}:refs/heads/${target}`], network)
+      }
+      case 'deleteRemoteBranch': {
+        const remotes = lines(await git(['remote']))
+        const remote = remotes.filter((r) => c.name.startsWith(r + '/')).sort((a, b) => b.length - a.length)[0]
+        if (!remote) throw new Error('找不到这个远程分支所属的远程')
+        const branch = c.name.slice(remote.length + 1)
+        checkName(branch)
+        const seen = (
+          await git(['rev-parse', '--verify', '--quiet', `refs/remotes/${c.name}`], { allowOne: true })
+        ).trim()
+        if (!seen) throw new Error('远程分支不存在，请先 Fetch')
+        // Deleted only if it still points where this repository last saw it.
+        return write(['push', '--progress', `--force-with-lease=refs/heads/${branch}:${seen}`, '--delete', '--', remote, `refs/heads/${branch}`], network)
+      }
       case 'pull':
       case 'push': {
         if (s.detached) throw new Error('请先切换到本地分支')
@@ -594,11 +711,14 @@ export class Git {
         const ref = `refs/heads/${target}`
         if (c.op === 'pull') {
           if (s.changes.some((f) => f.x !== '?')) throw Error('请先提交或储藏已跟踪文件的更改，再拉取')
+          if (await operation()) throw Error('请先完成或中止进行中的合并、变基、拣选或还原')
+          const mode = c.mode ?? 'ff'
           const output = await write(['fetch', '--progress', '--', c.remote, ref], network)
-          return [
-            output,
-            await write(['merge', '--no-overwrite-ignore', '--ff-only', '--', 'FETCH_HEAD']),
-          ].join('\n')
+          const step =
+            mode === 'rebase'
+              ? ['rebase', '--no-autostash', 'FETCH_HEAD']
+              : ['merge', '--no-overwrite-ignore', mode === 'ff' ? '--ff-only' : '--no-edit', '--', 'FETCH_HEAD']
+          return [output, await write(step)].join('\n')
         }
         return write(
           [

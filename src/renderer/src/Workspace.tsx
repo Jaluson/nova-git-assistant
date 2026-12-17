@@ -63,7 +63,7 @@ const labels: Record<string, string> = {
 /** Above this many changed files bulk actions are disabled and long lists are cut short. */
 const MANY = 5000
 const PAGE = 400
-const operations: Record<string, string> = { merge: '合并', 'cherry-pick': '拣选', revert: '还原' }
+const operations: Record<string, string> = { merge: '合并', 'cherry-pick': '拣选', revert: '还原', rebase: '变基' }
 
 /** Prompts for an optional stash message, then stashes. Shared with the keyboard shortcut. */
 export function stashPrompt(prompt: (f: Form) => void, write: Props['write'], untracked: boolean) {
@@ -789,9 +789,15 @@ export default function Workspace(props: Props) {
                     <small>
                       {conflicts.length
                         ? `还有 ${conflicts.length} 个文件存在冲突：右键选择“使用我方/他方”，或手动编辑后标记为已解决。`
-                        : '冲突已全部解决，提交即可完成。'}
+                        : `冲突已全部解决，点“继续${operation || ''}”完成。`}
                     </small>
                   </div>
+                  {operation && !conflicts.length && (
+                    <button disabled={busy} onClick={() => void write({ op: 'continue' })}>
+                      <Check />
+                      继续{operation}
+                    </button>
+                  )}
                   {operation && (
                     <button className="secondary" disabled={busy} onClick={() => void write({ op: 'abort' })}>
                       <X />

@@ -156,6 +156,8 @@ export type Form = {
   submit: (values: string[]) => void
   hint?: string
   confirm?: string
+  /** A second way to go ahead, shown between Cancel and the confirm button. */
+  alternative?: { label: string; submit: () => void }
 }
 /** One segment: value, content, and an optional tooltip. */
 export type Segment<T> = readonly [T, ReactNode, string?]
@@ -462,6 +464,20 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
           <button type="button" className="secondary" onClick={() => leave(close)}>
             取消
           </button>
+          {form.alternative && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() =>
+                leave(() => {
+                  close()
+                  form.alternative!.submit()
+                })
+              }
+            >
+              {form.alternative.label}
+            </button>
+          )}
           <button className="primary" disabled={touched && bad}>
             {form.confirm ?? '确认'}
           </button>

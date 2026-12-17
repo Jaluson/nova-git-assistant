@@ -1,0 +1,181 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Git } from '../src/main/git'
+import type { Command, Result } from '../src/shared/ipc'
+
+let base: string, repo: string, hub: string, other: string, git: Git
+const cli = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+const run = <C extends Command>(c: C, cwd = repo) => git.execute(cwd, c) as Promise<Result<C>>
+function commit(cwd: string, name: string, text: string) {
+  writeFileSync(join(cwd, name), text)
+  cli(cwd, 'add', '--', name)
+  cli(cwd, 'commit', '-qm', `${name} ${text}`)
+}
+
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), 'nova-branches-'))
+  for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) vi.stubEnv(key, undefined)
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(base, 'config'))
+  vi.stubEnv('GIT_CEILING_DIRECTORIES', base)
+  writeFileSync(join(base, 'config'), '[init]\n defaultBranch = main\n[user]\n name = T\n email = t@example.invalid\n')
+  git = new Git('git', new AbortController().signal, () => {})
+  hub = join(base, 'hub.git')
+  repo = join(base, 'repo')
+  other = join(base, 'other')
+  cli(base, 'init', '-q', '--bare', hub)
+  mkdirSync(repo)
+  cli(repo, 'init', '-q')
+  commit(repo, 'a.txt', 'one')
+  cli(repo, 'remote', 'add', 'origin', hub)
+  cli(repo, 'push', '-q', '-u', 'origin', 'main')
+  cli(base, 'clone', '-q', hub, 'other')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(base, { recursive: true, force: true, maxRetries: 5 })
+})
+
+test('switching with stash leaves every change, untracked files too, in the stash; a failed switch puts them back', async () => {
+  cli(repo, 'switch', '-qc', 'topic')
+  commit(repo, 'a.txt', 'topic')
+  cli(repo, 'switch', '-q', 'main')
+  writeFileSync(join(repo, 'a.txt'), 'local edit')
+  writeFileSync(join(repo, 'new.txt'), 'untracked')
+  // A plain switch refuses: the edit would be overwritten.
+  await expect(run({ op: 'switch', name: 'topic' })).rejects.toThrow()
+  await run({ op: 'switch', name: 'topic', stash: true })
+  expect(cli(repo, 'branch', '--show-current')).toBe('topic')
+  expect(cli(repo, 'status', '--porcelain')).toBe('')
+  expect(cli(repo, 'stash', 'list', '--format=%s')).toMatch(/切换到 topic 前自动储藏（来自 main）/)
+  // Back on main the stash restores the work.
+  cli(repo, 'switch', '-q', 'main')
+  cli(repo, 'stash', 'pop', '-q')
+  expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('local edit')
+  writeFileSync(join(repo, 'a.txt'), 'edit again')
+  await expect(run({ op: 'switch', name: 'missing', stash: true })).rejects.toThrow()
+  expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('edit again')
+  expect(cli(repo, 'stash', 'list')).toBe('')
+})
+
+test('pull: fast-forward only refuses diverged history; merge and rebase bring it in', async () => {
+  commit(other, 'b.txt', 'remote')
+  cli(other, 'push', '-q')
+  commit(repo, 'c.txt', 'local')
+  await expect(run({ op: 'pull', remote: 'origin' })).rejects.toThrow()
+  await run({ op: 'pull', remote: 'origin', mode: 'rebase' })
+  expect(cli(repo, 'log', '--format=%s', '-3')).toBe('c.txt local\nb.txt remote\na.txt one')
+  expect(cli(repo, 'rev-list', '--merges', '--count', 'HEAD')).toBe('0')
+  commit(other, 'd.txt', 'remote2')
+  cli(other, 'push', '-q')
+  commit(repo, 'e.txt', 'local2')
+  await run({ op: 'pull', remote: 'origin', mode: 'merge' })
+  expect(cli(repo, 'rev-list', '--merges', '--count', 'HEAD')).toBe('1')
+})
+
+test('a rebase that stops on a conflict shows as a rebase and can be continued or aborted', async () => {
+  commit(other, 'a.txt', 'theirs')
+  cli(other, 'push', '-q')
+  commit(repo, 'a.txt', 'mine')
+  const before = cli(repo, 'rev-parse', 'HEAD')
+  await expect(run({ op: 'pull', remote: 'origin', mode: 'rebase' })).rejects.toThrow()
+  let s = await run({ op: 'status' })
+  expect(s.operation).toBe('rebase')
+  await expect(run({ op: 'continue' })).rejects.toThrow(/冲突/)
+  // A pull is refused while the rebase waits.
+  await expect(run({ op: 'pull', remote: 'origin' })).rejects.toThrow()
+  await run({ op: 'abort' })
+  expect(cli(repo, 'rev-parse', 'HEAD')).toBe(before)
+  await expect(run({ op: 'pull', remote: 'origin', mode: 'rebase' })).rejects.toThrow()
+  writeFileSync(join(repo, 'a.txt'), 'resolved')
+  await run({ op: 'stage', files: ['a.txt'] })
+  await run({ op: 'continue' })
+  s = await run({ op: 'status' })
+  expect(s.operation).toBe('')
+  expect(cli(repo, 'log', '--format=%s', '-2')).toBe('a.txt mine\na.txt theirs')
+})
+
+test('any local branch can be pushed; the first push sets its upstream', async () => {
+  cli(repo, 'switch', '-qc', 'feature')
+  commit(repo, 'f.txt', 'f')
+  cli(repo, 'switch', '-q', 'main')
+  await run({ op: 'pushBranch', name: 'feature', remote: 'origin' })
+  expect(cli(hub, 'rev-parse', 'feature')).toBe(cli(repo, 'rev-parse', 'feature'))
+  expect(cli(repo, 'rev-parse', '--abbrev-ref', 'feature@{upstream}')).toBe('origin/feature')
+  expect(cli(repo, 'branch', '--show-current')).toBe('main')
+})
+
+test('a force push keeps commits that others pushed since the last fetch', async () => {
+  cli(repo, 'switch', '-qc', 'feature')
+  commit(repo, 'f.txt', 'v1')
+  cli(repo, 'push', '-q', '-u', 'origin', 'feature')
+  cli(repo, 'commit', '-q', '--amend', '-m', 'rewritten')
+  await expect(run({ op: 'pushBranch', name: 'feature', remote: 'origin' })).rejects.toThrow()
+  // Someone else pushes to the branch; this repository has not fetched it.
+  cli(other, 'fetch', '-q')
+  cli(other, 'switch', '-q', 'feature')
+  commit(other, 'g.txt', 'theirs')
+  cli(other, 'push', '-q')
+  const theirs = cli(hub, 'rev-parse', 'feature')
+  await expect(run({ op: 'pushBranch', name: 'feature', remote: 'origin', force: true })).rejects.toThrow()
+  expect(cli(hub, 'rev-parse', 'feature')).toBe(theirs)
+  // Once fetched and still wanted, it goes through.
+  cli(repo, 'fetch', '-q')
+  await run({ op: 'pushBranch', name: 'feature', remote: 'origin', force: true })
+  expect(cli(hub, 'log', '-1', '--format=%s', 'feature')).toBe('rewritten')
+})
+
+test('deleting a remote branch is refused if it moved since the last fetch; a pruning fetch marks the local branch gone', async () => {
+  cli(repo, 'switch', '-qc', 'old')
+  cli(repo, 'push', '-q', '-u', 'origin', 'old')
+  cli(repo, 'switch', '-q', 'main')
+  cli(other, 'fetch', '-q')
+  cli(other, 'switch', '-q', 'old')
+  commit(other, 'h.txt', 'late')
+  cli(other, 'push', '-q')
+  await expect(run({ op: 'deleteRemoteBranch', name: 'origin/old' })).rejects.toThrow()
+  cli(repo, 'fetch', '-q')
+  await run({ op: 'deleteRemoteBranch', name: 'origin/old' })
+  expect(cli(hub, 'branch', '--list', 'old')).toBe('')
+  // Deleted from elsewhere: a plain fetch keeps the remote branch, a pruning one removes it.
+  cli(repo, 'push', '-q', '-u', 'origin', 'old')
+  cli(other, 'push', '-q', 'origin', '--delete', 'old')
+  await run({ op: 'fetch', remote: 'origin' })
+  let s = await run({ op: 'status' })
+  expect(s.branches.find((b) => b.name === 'old' && !b.remote)?.gone).toBeUndefined()
+  await run({ op: 'fetch', remote: 'origin', prune: true })
+  s = await run({ op: 'status' })
+  expect(s.branches.some((b) => b.remote && b.name === 'origin/old')).toBe(false)
+  expect(s.branches.find((b) => b.name === 'old' && !b.remote)?.gone).toBe(true)
+})
+
+test('branches carry the subject and author of their tip', async () => {
+  const s = await run({ op: 'status' })
+  expect(s.branches.find((b) => b.name === 'main' && !b.remote)).toMatchObject({ subject: 'a.txt one', author: 'T' })
+})
+
+test('compare lists commits on each side since the split and the files the head branch changed', async () => {
+  cli(repo, 'switch', '-qc', 'feature')
+  commit(repo, 'f.txt', 'one\n')
+  commit(repo, 'a.txt', 'changed')
+  cli(repo, 'switch', '-q', 'main')
+  commit(repo, 'm.txt', 'main side')
+  const c = await run({ op: 'compare', base: 'main', head: 'feature' })
+  expect(c.ahead.map((x) => x.subject)).toEqual(['a.txt changed', 'f.txt one\n'.trim()])
+  expect(c.behind.map((x) => x.subject)).toEqual(['m.txt main side'])
+  expect(c.files.map((f) => [f.path, f.status]).sort()).toEqual([
+    ['a.txt', 'M'],
+    ['f.txt', 'A'],
+  ])
+  expect(c.more).toBe(false)
+  expect(await run({ op: 'compareDiff', base: 'main', head: 'feature', path: 'f.txt' })).toMatch(/^\+one$/m)
+  // Remote branches and HEAD work too; unknown or ambiguous names are refused.
+  expect((await run({ op: 'compare', base: 'origin/main', head: 'HEAD' })).ahead).toHaveLength(1)
+  cli(repo, 'tag', 'feature')
+  await expect(run({ op: 'compare', base: 'main', head: 'feature' })).rejects.toThrow(/同时是分支和标签/)
+  await expect(run({ op: 'compare', base: 'main', head: 'nope' })).rejects.toThrow(/找不到/)
+  await expect(run({ op: 'compare', base: 'main', head: '--output=x' })).rejects.toThrow()
+})

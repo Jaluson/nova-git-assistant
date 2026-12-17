@@ -168,6 +168,39 @@ try {
   await page.locator('.repo').getByText('delta').waitFor()
   await page.getByText('readme.md', { exact: true }).first().waitFor()
 
+  // Switching branch with uncommitted changes asks first; "stash and switch" keeps them in the stash list.
+  git(at('delta'), 'branch', 'topic', 'origin/main')
+  await page.keyboard.press('F5')
+  const topic = page.locator('.sidebar .tree').getByText('topic', { exact: true })
+  await topic.dblclick()
+  const asking = page.locator('dialog[open]')
+  await asking.getByText(/当前有 1 个文件的改动还没提交/).waitFor()
+  await button('储藏后切换', asking).click()
+  await page.locator('.statusbar').getByText('topic', { exact: true }).waitFor()
+  assert.equal(git(at('delta'), 'branch', '--show-current'), 'topic')
+  assert.match(git(at('delta'), 'stash', 'list'), /切换到 topic 前自动储藏（来自 main）/)
+  assert.equal(git(at('delta'), 'status', '--porcelain'), '')
+  // The search box narrows branches as well as repositories.
+  const search = page.getByRole('searchbox', { name: '搜索仓库和分支' })
+  await search.fill('topi')
+  await page.locator('.sidebar .tree').getByText('main', { exact: true }).waitFor({ state: 'detached' })
+  await search.fill('')
+
+  // Comparing two branches: commits only one side has, then the files and their diff.
+  await page.locator('.sidebar .tree').getByText('main', { exact: true }).first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '与 topic 比较' }).click()
+  const compare = page.getByRole('region', { name: '比较分支' })
+  await compare.getByText('main 只是落后于 topic').waitFor()
+  await button('交换两边', compare).click()
+  await compare.getByText(/topic 领先 1 · 落后 0 · 1 个文件/).waitFor()
+  await compare.getByRole('list', { name: '改动的文件' }).getByText('readme.md').waitFor()
+  await compare.locator('.ws-diff').getByText('two', { exact: true }).waitFor()
+  await button('提交 1', compare).click()
+  await compare.getByText('readme.md two').waitFor()
+  await page.screenshot({ path: '.test-output/compare.png' })
+  await button('关闭比较', compare).click()
+  await compare.waitFor({ state: 'detached' })
+
   // Timed Fetch can cover every repository.
   await button('设置').click()
   await page.getByRole('button', { name: /^自动 Fetch/ }).click()
