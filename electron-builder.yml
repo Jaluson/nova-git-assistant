@@ -1,0 +1,16 @@
+appId: dev.novagit.assistant
+productName: Nova-Git 助手
+directories:
+  output: release
+files:
+  - out/**/*
+electronDist: node_modules/electron/dist
+win:
+  icon: build/icon.png
+  executableName: NovaGit
+  target: nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: Nova-Git-Assistant-${version}-${arch}-Setup.${ext}

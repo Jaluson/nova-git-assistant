@@ -1,0 +1,41 @@
+{
+  "name": "nova-git-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nova-Git 助手 · 本地 Git 工作台",
+  "author": "Nova-Git",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "test": "vitest run",
+    "test:e2e": "node tests/e2e.mjs",
+    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "postinstall": "install-electron"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "eslint": "^10.17.0",
+    "lucide-react": "^1.94.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

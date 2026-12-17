@@ -1,0 +1,128 @@
+import { spawn } from 'node:child_process'
+import { delimiter, isAbsolute, join } from 'node:path'
+import { existsSync } from 'node:fs'
+
+// Resolve before changing cwd: a repository may contain a file named git.exe.
+function executable(binary: string) {
+  if (isAbsolute(binary)) return binary
+  if (binary !== 'git') throw Error('Git 路径必须是绝对路径')
+  for (const folder of (process.env.PATH ?? '').split(delimiter)) {
+    if (!isAbsolute(folder)) continue
+    const path = join(folder, process.platform === 'win32' ? 'git.exe' : 'git')
+    if (existsSync(path)) return path
+  }
+  throw Error('系统 PATH 中找不到 Git')
+}
+
+export function redact(text: string): string {
+  return text
+    .replace(/([a-z][\w+.-]*:\/\/)[^\s/]+@/gi, '$1***@')
+    .replace(/(authorization:\s*(?:basic|bearer)\s+)\S+/gi, '$1***')
+    .replace(/((?:[\w-]*token|password|passwd|secret|api[_-]?key|signature)=)[^&\s]+/gi, '$1***')
+    .replace(/\b(?:gh[pousr]_|github_pat_|glpat-)[\w-]+/g, '***')
+}
+
+export type Options = { input?: string; progress?: boolean; allowOne?: boolean }
+
+function environment() {
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (
+      /^GIT_(?:DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|CONFIG|CONFIG_PARAMETERS|CONFIG_COUNT|SSH|SSH_COMMAND|ASKPASS|EXTERNAL_DIFF|GLOB_PATHSPECS|ICASE_PATHSPECS)$/i.test(
+        key,
+      )
+    )
+      delete env[key]
+  }
+  return {
+    ...env,
+    GIT_TERMINAL_PROMPT: '0',
+    GCM_INTERACTIVE: 'Never',
+    GIT_LITERAL_PATHSPECS: '1',
+    GIT_ALLOW_PROTOCOL: 'https:http:ssh:git:file',
+    GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
+    LC_ALL: 'C',
+  }
+}
+
+export function run(
+  binary: string,
+  signal: AbortSignal,
+  progress: (line: string) => void,
+  cwd: string | undefined,
+  args: string[],
+  options: Options = {},
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const child = spawn(
+      executable(binary),
+      ['--no-pager', '-c', 'color.ui=false', '-c', 'core.quotePath=false', ...args],
+      {
+        cwd,
+        env: environment(),
+        windowsHide: true,
+        shell: false,
+        detached: process.platform !== 'win32',
+      },
+    )
+    let stdout = '',
+      stderr = '',
+      pending = ''
+    let failure: Error | undefined
+    function stop(error: Error) {
+      if (failure) return
+      failure = error
+      if (!child.pid || child.exitCode !== null) return
+      if (process.platform === 'win32') {
+        const taskkill = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe')
+        spawn(taskkill, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+          .on('error', () => child.kill())
+          .on('exit', (code) => {
+            if (code) child.kill()
+          })
+      } else {
+        try {
+          process.kill(-child.pid, 'SIGKILL')
+        } catch {
+          child.kill()
+        }
+      }
+    }
+    const abort = () => stop(new Error('操作已取消'))
+    signal.addEventListener('abort', abort, { once: true })
+    child.on('error', (error) => {
+      failure ??= new Error(redact(error.message))
+    })
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      if (failure) return
+      stdout += chunk
+      if (stdout.length > 32 * 1024 * 1024) stop(new Error('Git 输出过大，请缩小范围'))
+    })
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      if (failure) return
+      stderr = (stderr + chunk).slice(-65536)
+      if (!options.progress) return
+      const lines = (pending + chunk).split(/[\r\n]/)
+      pending = lines.pop() || ''
+      if (pending.length > 65536) return stop(new Error('Git 进度行过长'))
+      for (const line of lines) if (line) progress(redact(line))
+    })
+    child.stdin.on('error', (error) => {
+      failure ??= error
+    })
+    child.stdin.end(options.input)
+    child.once('close', (code) => {
+      signal.removeEventListener('abort', abort)
+      if (pending && !failure) progress(redact(pending))
+      if (failure) reject(failure)
+      else if (code === 0 || (options.allowOne && code === 1)) resolve(stdout)
+      else
+        reject(
+          new Error(
+            redact([stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `Git 退出码 ${code}`),
+          ),
+        )
+    })
+  })
+}
