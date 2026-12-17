@@ -16,7 +16,8 @@ import { basename, isAbsolute, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, realpath, readdir, stat } from 'node:fs/promises'
-import { action, command, type Action, type State } from '../shared/ipc'
+import { z } from 'zod'
+import { action, command, type Action, type ScanResult, type State } from '../shared/ipc'
 import { cloneName } from '../shared/names'
 import { activeRepo, byRecent, forgetRepo, visitRepo } from '../shared/repos'
 import { Git, redact } from './git'
@@ -25,8 +26,17 @@ import { Tasks, verifySource } from './guard'
 import { createLogger } from './logging'
 import { RepoWatcher } from './watch'
 import { choose, confirm, reveal, revealItem, samePath } from './platform'
+import { scanRepos } from './scan'
 
 const tasks = new Tasks()
+/**
+ * Pushes the user approved together in one dialog, by repository id. Each covers one push of
+ * the branch, tip and upstream that the dialog showed, for two minutes.
+ */
+const pushApprovals = new Map<string, { remote: string; head?: string; branch: string; upstream: string; until: number }>()
+const pushList = z.array(z.object({ id: z.string().min(1).max(4096), remote: z.string().min(1).max(4096) })).min(1).max(500)
+/** Folders the last scan found; `addMany` adds only these, never a path the window made up. */
+let scanned = new Set<string>()
 /** Git commands that only read; everything else takes the repository's write lock. */
 const reads = new Set(['status', 'summary', 'diff', 'history', 'detail', 'blob', 'commitInfo'])
 /** Commands that talk to a remote and wait their turn in the network queue. */
@@ -247,8 +257,74 @@ async function manage(a: Action): Promise<State> {
         { op: a.op, network: a.op === 'clone' },
       )
   }
+  let scan: ScanResult | undefined
+  let added: State['added']
+  if (a.op === 'group') {
+    await store.update((v) => {
+      for (const r of v.repos)
+        if (a.ids.includes(r.id)) {
+          if (a.group) r.group = a.group
+          else delete r.group
+        }
+    })
+  }
+  if (a.op === 'scan') {
+    const root = await choose(win, '选择要扫描的父目录（例如存放所有项目的文件夹）')
+    if (root)
+      await tasks.run(
+        '',
+        true,
+        async (signal) => {
+          const { found, partial } = await scanRepos(root, { signal })
+          scanned = new Set(found.map((f) => f.path))
+          scan = {
+            root,
+            partial,
+            found: found.map((f) => ({ ...f, known: store.value.repos.some((r) => samePath(r.path, f.path)) })),
+          }
+        },
+        { op: 'scan' },
+      )
+  }
+  if (a.op === 'addMany') {
+    const paths = a.paths.filter((p) => scanned.has(p))
+    if (paths.length !== a.paths.length) throw Error('只能添加扫描找到的目录，请重新扫描')
+    const group = a.group || undefined
+    added = []
+    await tasks.run(
+      '',
+      true,
+      async (signal) => {
+        const git = service('', signal)
+        const roots: string[] = []
+        for (const path of paths) {
+          signal.throwIfAborted()
+          try {
+            const real = await realpath(path)
+            const root = await realpath(await git.root(real))
+            if (!samePath(root, real)) throw Error(`不是仓库根目录（根目录是 ${root}）`)
+            if (store.value.repos.some((r) => samePath(r.path, root)) || roots.some((r) => samePath(r, root)))
+              throw Error('已在列表中')
+            roots.push(root)
+            added!.push({ path })
+          } catch (e) {
+            added!.push({ path, error: redact(e instanceof Error ? e.message : String(e)) })
+          }
+        }
+        if (roots.length)
+          await store.update((v) => {
+            // Appended in folder order, after the repositories already listed.
+            for (const root of roots)
+              v.repos.push({ id: randomUUID(), name: basename(root) || root, path: root, star: false, ...(group && { group }) })
+          })
+      },
+      { op: 'addMany' },
+    )
+  }
   syncShell()
   return {
+    ...(scan && { scan }),
+    ...(added && { added }),
     ...store.value,
     active: activeRepo(store.value)?.id ?? '',
     missing: await missingRepos(),
@@ -349,6 +425,29 @@ function register() {
     tasks.cancelTask(task)
   })
   handle('tasks', async () => tasks.list())
+  handle('approvePush', async (raw) => {
+    const parsed = pushList.safeParse(raw)
+    if (!parsed.success) throw Error('无效推送请求')
+    const plans = await Promise.all(
+      parsed.data.map(async ({ id, remote }) => {
+        const { path, name } = repository(id)
+        const s = await tasks.run(id, false, (signal) => service(id, signal).execute(path, { op: 'status' }))
+        if (typeof s !== 'object' || !('branches' in s) || s.detached || !s.upstream || !s.ahead) return undefined
+        return { id, remote, name, head: s.head, branch: s.branch, upstream: s.upstream, ahead: s.ahead }
+      }),
+    )
+    const go = plans.filter((p) => !!p)
+    if (!go.length) return []
+    await confirm(
+      win,
+      `推送 ${go.length} 个仓库的当前分支？`,
+      go.map((p) => `${p.name}：${p.branch} → ${p.upstream}（${p.ahead} 个提交）`).join('\n'),
+    )
+    const until = Date.now() + 120000
+    for (const p of go)
+      pushApprovals.set(p.id, { remote: p.remote, head: p.head, branch: p.branch, upstream: p.upstream, until })
+    return go.map((p) => p.id)
+  })
   handle('git', async (id, raw) => {
     const parsed = command.safeParse(raw)
     if (typeof id !== 'string' || !parsed.success) throw Error('无效 Git 请求')
@@ -397,11 +496,22 @@ function register() {
         const target = before.upstream.startsWith(c.remote + '/')
           ? before.upstream
           : c.remote + '/' + before.branch
-        await confirm(
-          win,
-          '推送当前分支？',
-          [path, before.branch + ' → ' + target, before.upstream ? '' : '首次推送将设置上游。'].join('\n'),
+        // A push approved in a batch dialog goes ahead once, if nothing about it changed since.
+        const approved = pushApprovals.get(id)
+        pushApprovals.delete(id)
+        if (
+          !approved ||
+          approved.until < Date.now() ||
+          approved.remote !== c.remote ||
+          approved.head !== before.head ||
+          approved.branch !== before.branch ||
+          approved.upstream !== before.upstream
         )
+          await confirm(
+            win,
+            '推送当前分支？',
+            [path, before.branch + ' → ' + target, before.upstream ? '' : '首次推送将设置上游。'].join('\n'),
+          )
         const now = await git.execute(path, { op: 'status' })
         if (
           typeof now !== 'object' ||

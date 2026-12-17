@@ -122,7 +122,13 @@ export type Summary = {
   behind: number
   /** Changed paths; an untracked folder counts once. */
   changes: number
+  /** Changed paths Git already tracks (untracked files left out); a pull needs this to be 0. */
+  tracked: number
   conflicts: number
+  /** Remote of the upstream branch, else "origin", else the first remote; '' when there is none. */
+  remote: string
+  /** When this repository last fetched (FETCH_HEAD written), ms since epoch; absent if never. */
+  fetched?: number
 }
 export type Commit = {
   hash: string
@@ -169,6 +175,8 @@ const preferenceFields = {
   split: z.boolean(),
   /** Minutes between background fetches; 0 is off. */
   autoFetch: z.int().min(0).max(240),
+  /** Which repositories the timed Fetch covers. */
+  fetchScope: z.enum(['current', 'all']),
   /** System notification when a long task ends while the window is in the background. */
   notify: z.boolean(),
   /** Windows 11 Mica backdrop. */
@@ -183,11 +191,19 @@ export const preferences = z.strictObject({
   split: preferenceFields.split.default(false),
   accentColor: preferenceFields.accentColor.default('#6d5dfc'),
   autoFetch: preferenceFields.autoFetch.default(0),
+  fetchScope: preferenceFields.fetchScope.default('current'),
   notify: preferenceFields.notify.default(true),
   mica: preferenceFields.mica.default(false),
 })
 /** A preference update: only the fields sent. (A partial of `preferences` would fill in its defaults.) */
 export const preferenceUpdate = z.strictObject(preferenceFields).partial()
+/** A repository group's name: shown in lists, so short and on one line. */
+export const groupName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .refine((v) => ![...v].some((ch) => ch.charCodeAt(0) < 32))
 export const config = z.object({
   prefs: preferences,
   git: z.string(),
@@ -199,6 +215,8 @@ export const config = z.object({
       star: z.boolean(),
       /** When the repository was last opened (ms since epoch); absent in configs written before it existed. */
       opened: z.int().min(0).optional(),
+      /** Group name, for sorting lists of many repositories; absent when ungrouped. */
+      group: groupName.optional(),
     }),
   ),
   /** The open repository. Older configs have none: the first repository is then the open one. */
@@ -221,6 +239,16 @@ export const action = z.discriminatedUnion('op', [
   z.object({ op: z.enum(['visit', 'star', 'forget', 'locate', 'open', 'trust']), id: text }),
   z.object({ op: z.literal('prefs'), prefs: preferenceUpdate }),
   z.object({ op: z.literal('revealFile'), id: text, path: text }),
+  /** Puts repositories in a group; an empty name takes them out of their group. */
+  z.object({ op: z.literal('group'), ids: z.array(text).nonempty().max(1000), group: z.union([groupName, z.literal('')]) }),
+  /** Picks a parent folder and lists the repositories inside it, for `addMany`. */
+  z.object({ op: z.literal('scan') }),
+  /** Adds repositories found by the last `scan`; any other path is refused. */
+  z.object({
+    op: z.literal('addMany'),
+    paths: z.array(text).nonempty().max(500),
+    group: z.union([groupName, z.literal('')]).optional(),
+  }),
 ])
 export type Action = z.infer<typeof action>
 export type State = Settings & {
@@ -230,6 +258,17 @@ export type State = Settings & {
   active: string
   /** Repositories whose folder is gone or no longer a repository root. */
   missing: string[]
+  /** Result of a `scan`, only in the answer to it. */
+  scan?: ScanResult
+  /** Result of an `addMany`, only in the answer to it. */
+  added?: { path: string; error?: string }[]
+}
+/** Repositories found below a folder the user picked. */
+export type ScanResult = {
+  root: string
+  found: { path: string; name: string; known: boolean }[]
+  /** The scan stopped early (too many folders or repositories); the list is partial. */
+  partial: boolean
 }
 /** A write or network Git task, for the list of tasks running across repositories. */
 export type TaskInfo = {
@@ -248,6 +287,11 @@ export interface API {
   manage: (a: Action) => Promise<State>
   run: <C extends Command>(id: string, c: C) => Promise<Result<C>>
   cancel: (id: string) => Promise<void>
+  /**
+   * Asks the user once, in a system dialog, to push the current branch of several repositories.
+   * Resolves to the ids approved; each approval covers one push of that branch, as it was shown.
+   */
+  approvePush: (pushes: { id: string; remote: string }[]) => Promise<string[]>
   /** Cancels one task from the task list. */
   cancelTask: (task: number) => Promise<void>
   /** The current write and network tasks, then every change to them. */

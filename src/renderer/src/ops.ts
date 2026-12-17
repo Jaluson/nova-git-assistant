@@ -1,7 +1,7 @@
 import type { Command } from '../../shared/ipc'
 
 /** Chinese names of Git commands and repository actions, for progress, logs and the task list. */
-export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath' | 'init' | 'locate' | 'trust', string>> = {
+export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath' | 'init' | 'locate' | 'trust' | 'scan' | 'addMany', string>> = {
   stage: '暂存',
   unstage: '取消暂存',
   discard: '丢弃',
@@ -32,5 +32,7 @@ export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath'
   init: '初始化仓库',
   locate: '重新定位',
   trust: '信任目录',
+  scan: '扫描仓库',
+  addMany: '批量添加仓库',
 }
 export const opName = (op: string) => opNames[op as keyof typeof opNames] ?? op

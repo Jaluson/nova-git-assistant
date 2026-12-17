@@ -16,6 +16,7 @@ export class Store {
       wrap: false,
       split: false,
       autoFetch: 0,
+    fetchScope: 'current',
       notify: true,
       mica: false,
     },

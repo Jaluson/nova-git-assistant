@@ -1,0 +1,190 @@
+// End-to-end check of working with many repositories: folder scan, overview, groups and safe batch operations.
+import { _electron as electron } from 'playwright'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import assert from 'node:assert/strict'
+
+const base = mkdtempSync(join(tmpdir(), 'nova-multi-ui-')),
+  profile = join(base, 'profile'),
+  hub = join(base, 'hub.git'),
+  seed = join(base, 'seed'),
+  projects = join(base, 'projects')
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !/^GIT_|^ELECTRON_RUN_AS_NODE/i.test(key)),
+)
+Object.assign(env, {
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: join(base, 'config'),
+  GIT_CEILING_DIRECTORIES: base,
+})
+writeFileSync(env.GIT_CONFIG_GLOBAL, '[init]\n defaultBranch=main\n[user]\n name=Developer\n email=test@example.invalid\n')
+mkdirSync(profile)
+mkdirSync(projects)
+mkdirSync('.test-output', { recursive: true })
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
+const commit = (cwd, file, text) => {
+  writeFileSync(join(cwd, file), text)
+  git(cwd, 'add', '.')
+  git(cwd, 'commit', '-qm', `${file} ${text}`)
+}
+git(base, 'init', '-q', '--bare', hub)
+mkdirSync(seed)
+git(seed, 'init', '-q')
+commit(seed, 'readme.md', 'one')
+git(seed, 'remote', 'add', 'origin', hub)
+git(seed, 'push', '-q', '-u', 'origin', 'main')
+const at = (name) => join(projects, name)
+for (const name of ['beta', 'delta']) git(projects, 'clone', '-q', hub, name)
+mkdirSync(at('gamma'))
+git(at('gamma'), 'init', '-q')
+// Not offered by the scan: dependencies are skipped and nested repositories are left alone.
+mkdirSync(join(projects, 'node_modules', 'lib'), { recursive: true })
+git(join(projects, 'node_modules', 'lib'), 'init', '-q')
+// The hub moves on, so beta and delta fall behind; delta also has an uncommitted tracked change.
+commit(seed, 'readme.md', 'two')
+git(seed, 'push', '-q')
+writeFileSync(join(at('delta'), 'readme.md'), 'dirty\n')
+// alpha starts from the new tip and is one commit ahead.
+git(projects, 'clone', '-q', hub, 'alpha')
+commit(at('alpha'), 'alpha.txt', 'a1')
+mkdirSync(join(at('alpha'), 'vendor-copy'))
+git(join(at('alpha'), 'vendor-copy'), 'init', '-q')
+writeFileSync(join(at('alpha'), '.git', 'info', 'exclude'), 'vendor-copy/\n')
+
+let app, page
+const errors = []
+const button = (name, scope = page) => scope.getByRole('button', { name, exact: true }).first()
+const escape = async () => {
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
+}
+try {
+  app = await electron.launch({ args: [`--user-data-dir=${profile}`, '.'], env, timeout: 18000 })
+  page = await app.firstWindow()
+  page.setDefaultTimeout(9000)
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.error(m.text())
+  })
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, projects)
+  // The overview opens from the keyboard even before there is a repository.
+  await page.getByRole('button', { name: '仓库总览' }).and(page.locator(':enabled')).waitFor()
+  await page.keyboard.press('Control+Shift+O')
+  const overview = page.getByRole('region', { name: '仓库总览' })
+  await overview.getByText('还没有仓库').waitFor()
+  await button('扫描添加', overview.locator('.ov-empty')).click()
+  const scan = page.getByRole('dialog', { name: '扫描添加仓库' })
+  await scan.getByText('找到 4 个仓库').waitFor()
+  assert.deepEqual(await scan.locator('.ov-found strong').allTextContents(), ['alpha', 'beta', 'delta', 'gamma'])
+  await scan.getByLabel('放入分组').fill('工作')
+  await button('添加 4 个仓库', scan).click()
+  await page.getByText('已添加 4 个仓库').waitFor()
+  // A path the scan did not find is refused, whatever the window sends.
+  const refused = await page.evaluate(() =>
+    window.nova.manage({ op: 'addMany', paths: ['/somewhere/else'] }).then(
+      () => '',
+      (e) => String(e),
+    ),
+  )
+  assert.match(refused, /只能添加扫描找到的目录/)
+  const rows = overview.locator('tbody tr')
+  const row = (name) => rows.filter({ has: page.locator('strong', { hasText: new RegExp(`^${name}$`) }) })
+  await page.waitForFunction(() => document.querySelectorAll('.overview tbody tr .chip').length === 4)
+  assert.equal(await rows.count(), 4)
+  assert.equal(await row('alpha').locator('.ov-tag').textContent(), '工作')
+  await row('alpha').getByText('↑1').waitFor()
+  await row('delta').locator('.ov-num').first().getByText('1').waitFor()
+  await page.screenshot({ path: '.test-output/overview.png' })
+
+  // Fetch everything: the repository without a remote is skipped and says why; beta now shows it is behind.
+  await button('Fetch', overview.locator('.ov-actions')).click()
+  await page.getByText('批量 Fetch：成功 3 个，跳过 1 个').waitFor()
+  await row('gamma').getByText('跳过 Fetch：没有远程仓库').waitFor()
+  await row('beta').getByText('↓1').waitFor()
+  await overview.getByRole('button', { name: /^落后/ }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.overview tbody tr').length === 2)
+  await overview.getByRole('button', { name: /^全部/ }).click()
+
+  // Pull lists its plan first and leaves out the repository with uncommitted changes.
+  await button('Pull', overview.locator('.ov-actions')).click()
+  const pull = page.getByRole('dialog', { name: '批量 Pull' })
+  assert.deepEqual(await pull.locator('.ov-plan').first().locator('strong').allTextContents(), ['alpha', 'beta'])
+  await pull.getByText('跳过 2 个仓库').click()
+  await pull.getByText('有未提交的已跟踪更改').waitFor()
+  await button('Pull 2 个仓库', pull).click()
+  await page.getByText('批量 Pull：成功 2 个，跳过 2 个').waitFor()
+  assert.equal(git(at('beta'), 'rev-parse', 'HEAD'), git(hub, 'rev-parse', 'main'))
+  assert.equal(git(at('delta'), 'status', '--porcelain'), 'M readme.md')
+
+  // A push refused in one repository (here by its hook) fails only there; the other one goes through.
+  commit(at('beta'), 'beta.txt', 'b1')
+  writeFileSync(join(at('beta'), '.git', 'hooks', 'pre-push'), '#!/bin/sh\necho rejected >&2\nexit 1\n', { mode: 0o755 })
+  await button('刷新', overview).click()
+  await row('beta').getByText('↑1').waitFor()
+  await row('alpha').getByLabel('选择 alpha').check()
+  await row('beta').getByLabel('选择 beta').check()
+  await overview.getByText('已选 2 个').waitFor()
+  // The main process asks once, in a system dialog that lists each branch and target.
+  await app.evaluate(({ dialog }) => {
+    globalThis.asked = []
+    dialog.showMessageBox = async (_win, options) => {
+      globalThis.asked.push(options)
+      return { response: 1 }
+    }
+  })
+  await button('Push', overview.locator('.ov-actions')).click()
+  await page.getByText('批量 Push：成功 1 个，失败 1 个').waitFor()
+  await row('alpha').getByText('Push 完成').waitFor()
+  await row('beta').getByText(/Push 失败/).waitFor()
+  await button('重试', row('beta')).waitFor()
+  const asked = await app.evaluate(() => globalThis.asked.map((o) => [o.message, o.detail]))
+  assert.deepEqual(asked, [['推送 2 个仓库的当前分支？', 'alpha：main → origin/main（1 个提交）\nbeta：main → origin/main（1 个提交）']])
+  assert.match(git(hub, 'log', '--format=%s', 'main'), /alpha\.txt a1/)
+  await page.screenshot({ path: '.test-output/overview-results.png' })
+
+  // Groups: the sidebar folds repositories by group; moving one out of the group is one prompt away.
+  await row('gamma').getByLabel('选择 gamma').check()
+  await row('alpha').getByLabel('选择 alpha').uncheck()
+  await row('beta').getByLabel('选择 beta').uncheck()
+  await button('分组…', overview).click()
+  await page.getByLabel('分组名称').fill('')
+  await button('保存').click()
+  await row('gamma').locator('.ov-tag').waitFor({ state: 'detached' })
+  const sidebar = page.locator('.sidebar')
+  await sidebar.locator('.repo-group > summary', { hasText: '工作' }).waitFor()
+  await sidebar.locator('.repo-group > summary', { hasText: '未分组' }).waitFor()
+  await overview.getByLabel('按分组筛选').selectOption('工作')
+  await page.waitForFunction(() => document.querySelectorAll('.overview tbody tr').length === 3)
+  await overview.getByLabel('按分组筛选').selectOption('')
+
+  // Opening a repository from the overview closes it and shows that repository's workspace.
+  await row('delta').hover()
+  await button('打开 delta', row('delta')).click()
+  await overview.waitFor({ state: 'detached' })
+  await page.locator('.repo').getByText('delta').waitFor()
+  await page.getByText('readme.md', { exact: true }).first().waitFor()
+
+  // Timed Fetch can cover every repository.
+  await button('设置').click()
+  await page.getByRole('button', { name: /^自动 Fetch/ }).click()
+  await page.getByRole('option', { name: '每 5 分钟' }).click()
+  await button('所有仓库').click()
+  await escape()
+  // Preferences are written shortly after they change.
+  await page.waitForFunction(() => window.nova.manage({ op: 'load' }).then((s) => s.prefs.fetchScope === 'all'))
+  assert.deepEqual(errors, [])
+  console.log('Multi-repository UI OK')
+} catch (e) {
+  if (page && !page.isClosed()) {
+    await page.screenshot({ path: '.test-output/multi-failure.png' }).catch(() => {})
+    console.error((await page.locator('body').innerText()).slice(0, 1200))
+  }
+  throw e
+} finally {
+  if (app) await Promise.race([app.close(), new Promise((r) => setTimeout(r, 5000))])
+  rmSync(base, { recursive: true, force: true, maxRetries: 4 })
+}

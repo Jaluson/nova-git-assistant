@@ -47,7 +47,29 @@ test('a summary counts changes, conflicts and tracking in one read; an untracked
   writeFileSync(join(repo, 'a.txt'), 'dirty')
   const s = await run({ op: 'summary' })
   expect(s).toMatchObject({ branch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, changes: 2, conflicts: 0 })
+  expect(s).toMatchObject({ tracked: 1, remote: 'origin' })
   expect(s.head).toMatch(/^[0-9a-f]{40}$/)
+})
+
+test('a summary says which remote to use and when the repository last fetched', async () => {
+  let s = await run({ op: 'summary' })
+  expect(s.remote).toBe('')
+  expect(s.fetched).toBeUndefined()
+  await commit('a.txt', 'one')
+  const remote = join(base, 'remote.git')
+  cli(base, 'init', '--bare', remote)
+  // Without an upstream, "origin" wins over a remote listed before it.
+  await run({ op: 'addRemote', name: 'backup', url: remote })
+  await run({ op: 'addRemote', name: 'origin', url: remote })
+  expect((await run({ op: 'summary' })).remote).toBe('origin')
+  // With an upstream, its own remote wins, even when another remote's name is a prefix of it.
+  await run({ op: 'addRemote', name: 'team/a', url: remote })
+  cli(repo, 'push', '-u', 'team/a', 'main')
+  const before = Date.now() - 2000
+  await run({ op: 'fetch', remote: 'team/a' })
+  s = await run({ op: 'summary' })
+  expect(s.remote).toBe('team/a')
+  expect(s.fetched).toBeGreaterThan(before)
 })
 
 test('trusting a folder adds it to safe.directory once, with forward slashes', async () => {

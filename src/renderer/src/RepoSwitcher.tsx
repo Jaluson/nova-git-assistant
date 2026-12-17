@@ -284,7 +284,7 @@ export default function RepoSwitcher(p: Props) {
         {!p.repos.length && <div className="sw-empty">还没有仓库。打开、初始化或克隆一个，即可开始使用。</div>}
         {!!p.repos.length && !sections.length && <div className="sw-empty">未匹配到仓库</div>}
         {sections.map((s) => (
-          <div key={s.title} role="group" aria-label={s.title}>
+          <div key={s.key} role="group" aria-label={s.title}>
             <div className="sw-title" aria-hidden="true">
               {s.title}
               <span className="badge">{s.repos.length}</span>

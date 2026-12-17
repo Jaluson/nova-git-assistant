@@ -47,11 +47,29 @@ export function match(query: string, name: string, path: string): number {
   return scattered(n) ? 3 : scattered(p) ? 4 : -1
 }
 
-export type Section = { title: string; repos: Repo[] }
+export type Section = { key: string; title: string; repos: Repo[] }
 
 /**
- * Splits repositories into starred and recent sections. The caller's order is the recency order
- * (the current repository is first); a search sorts by match quality and keeps recency within it.
+ * Splits an ordered list into sections: starred, then one per group (by name), then the rest.
+ * Order within each section is kept. Without groups the rest is titled `rest`.
+ */
+export function groupSections(repos: readonly Repo[], rest = '最近仓库'): Section[] {
+  const starred = repos.filter((r) => r.star)
+  const others = repos.filter((r) => !r.star)
+  const groups = [...new Set(others.map((r) => r.group).filter((g): g is string => !!g))].sort((a, b) =>
+    a.localeCompare(b, 'zh-CN'),
+  )
+  const sections: Section[] = []
+  if (starred.length) sections.push({ key: 'star', title: '收藏', repos: starred })
+  for (const g of groups) sections.push({ key: 'g:' + g, title: g, repos: others.filter((r) => r.group === g) })
+  const loose = others.filter((r) => !r.group)
+  if (loose.length) sections.push({ key: 'rest', title: groups.length ? '未分组' : rest, repos: loose })
+  return sections
+}
+
+/**
+ * Splits repositories into starred, group and recent sections. The caller's order is the recency
+ * order (the current repository is first); a search sorts by match quality and keeps recency within it.
  */
 export function arrange(repos: Repo[], query: string, current?: string): Section[] {
   const scored = repos
@@ -59,12 +77,7 @@ export function arrange(repos: Repo[], query: string, current?: string): Section
     .filter((x) => x.score >= 0)
   const key = (x: (typeof scored)[number]) => (x.r.id === current ? -1 : x.order)
   scored.sort((a, b) => a.score - b.score || key(a) - key(b))
-  const starred = scored.filter((x) => x.r.star).map((x) => x.r)
-  const rest = scored.filter((x) => !x.r.star).map((x) => x.r)
-  const sections: Section[] = []
-  if (starred.length) sections.push({ title: '收藏', repos: starred })
-  if (rest.length) sections.push({ title: '最近仓库', repos: rest })
-  return sections
+  return groupSections(scored.map((x) => x.r))
 }
 
 /** Names that appear more than once, so those rows also show their folder. */

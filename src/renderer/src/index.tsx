@@ -21,8 +21,9 @@ import {
   FolderOpen,
   FolderPlus,
   Search,
+  LayoutGrid,
 } from 'lucide-react'
-import type { Action, Command, Prefs, Repo, State, Status } from '../../shared/ipc'
+import type { Action, Command, Prefs, Repo, ScanResult, State, Status } from '../../shared/ipc'
 import {
   Menu,
   Dialog,
@@ -48,6 +49,9 @@ import { addLog, clearProgress, errorText, reportProgress } from './session'
 import { opName } from './ops'
 import { TaskCenter, useTasks } from './TaskCenter'
 import { byRecent } from '../../shared/repos'
+import { planBatch, type BatchOp, type Step } from '../../shared/batch'
+import { Overview, ScanDialog, groupPrompt, type BatchResult } from './Overview'
+import { useSummaries } from './summaries'
 import { readStored, writeStored } from './persist'
 import { applyAccent } from './accent'
 import { duration, MOTION } from './motion'
@@ -56,6 +60,7 @@ const api = window.nova
 /** Asks the open diff or file list to move; see WorkspaceDiff and History. */
 const nav = (kind: 'file' | 'hunk', step: number) =>
   dispatchEvent(new CustomEvent('nova:nav', { detail: { kind, step } }))
+const none: never[] = []
 function App() {
   const [state, set] = useState<State>(),
     [snap, snapshot] = useState<{ id: string; status: Status }>(),
@@ -73,7 +78,11 @@ function App() {
     [view, setView] = useState<View>('changes'),
     [notices, setNotices] = useState<Toasted[]>([]),
     [switcher, openSwitcher] = useState<SwitcherAnchor>(),
-    [fetched, setFetched] = useState<Record<string, number>>(() => readStored('fetched', {}))
+    [fetched, setFetched] = useState<Record<string, number>>(() => readStored('fetched', {})),
+    [overview, setOverview] = useState(false),
+    /** Outcome of the last batch Fetch, Pull or Push in each repository. */
+    [results, setResults] = useState<Record<string, BatchResult>>({}),
+    [scanned, setScanned] = useState<ScanResult>()
   const close = useCallback(() => menu(undefined), [])
   const noticeKey = useRef(0)
   /** Shows a notice. A repeat of the same message replaces it; the newest three stay, so an Undo is not pushed out by a copy confirmation. */
@@ -89,7 +98,8 @@ function App() {
     prefs = state?.prefs,
     status = snap?.id === id ? snap.status : undefined,
     busy = managing || running[id] || '',
-    tasks = useTasks()
+    tasks = useTasks(),
+    sums = useSummaries(state?.repos ?? none, state?.missing ?? none)
   const sidebarDragOrigin = useRef(0)
   const serial = useRef(0),
     /** The repository action in progress (one at a time, app-wide). */
@@ -166,14 +176,19 @@ function App() {
       }),
     [],
   )
-  async function manage(a: Action) {
+  async function manage(a: Action): Promise<State | undefined> {
     if (manageLock.current) return
     if ((a.op === 'forget' || a.op === 'locate') && locks.current[a.id]) {
       notify({ message: `${nameOf(a.id)} 正在${opName(locks.current[a.id])}，请等它完成后再试` })
       return
     }
     const quiet =
-      a.op === 'prefs' || a.op === 'star' || a.op === 'open' || a.op === 'revealFile' || a.op === 'openLogs'
+      a.op === 'prefs' ||
+      a.op === 'star' ||
+      a.op === 'open' ||
+      a.op === 'revealFile' ||
+      a.op === 'openLogs' ||
+      a.op === 'group'
     if (!quiet) {
       manageLock.current = a.op
       setManaging(a.op === 'clone' ? '克隆中' : '处理中')
@@ -182,11 +197,24 @@ function App() {
     }
     try {
       const result = await api.manage(a)
-      set(result)
+      const { scan, added, ...next } = result
+      set(next)
+      if (scan) setScanned(scan)
+      if (added) {
+        const bad = added.filter((x) => x.error)
+        for (const x of bad) addLog(`添加 ${x.path} 失败\n${x.error}`, 'error')
+        notify({
+          message: `已添加 ${added.length - bad.length} 个仓库` + (bad.length ? `，${bad.length} 个未添加` : ''),
+          tone: bad.length ? 'error' : undefined,
+          action: bad.length ? ['查看日志', () => show('操作日志')] : undefined,
+        })
+        void sums.reload()
+      }
       if (!quiet && result.active === id && result.version === state?.version) {
         manageLock.current = ''
         void refresh()
       }
+      return result
     } catch (e) {
       problem(e)
     } finally {
@@ -212,17 +240,18 @@ function App() {
     }
   }, [prefs])
   /**
-   * Runs a Git command in a repository (the open one unless `rid` says otherwise); resolves to
-   * Git's output, or null when it failed or could not start. Each repository runs one command
-   * at a time; other repositories are not held up.
+   * Runs a Git command in a repository (the open one unless `rid` says otherwise). Each repository
+   * runs one command at a time; other repositories are not held up. A quiet run (batch operations)
+   * reports failure only in its result and the log, since the overview shows it in the row.
    */
-  async function write(c: Command, rid = id): Promise<string | null> {
-    if (!rid || manageLock.current) return null
+  async function exec(c: Command, rid: string, quiet = false): Promise<{ output?: string; error?: string }> {
+    if (!rid || manageLock.current) return { error: '正在处理仓库列表，请稍后再试' }
     const repo = nameOf(rid),
       label = opName(c.op)
     if (locks.current[rid]) {
-      notify({ message: `${repo} 正在${opName(locks.current[rid])}，请等它完成后再试` })
-      return null
+      const message = `正在${opName(locks.current[rid])}，请等它完成后再试`
+      if (!quiet) notify({ message: `${repo} ${message}` })
+      return { error: message }
     }
     locks.current[rid] = c.op
     setRunning((r) => ({ ...r, [rid]: label }))
@@ -230,7 +259,7 @@ function App() {
       serial.current++
       pending.current = false
       load(false)
-      fail('')
+      if (!quiet) fail('')
     }
     clearProgress(rid)
     log(`${repo} · ${label}`)
@@ -244,15 +273,17 @@ function App() {
           writeStored('fetched', next)
           return next
         })
-      return output
+      return { output }
     } catch (e) {
-      if (rid === current.current) problem(e)
+      const error = errorText(e)
+      if (quiet) addLog(`${repo} · ${label} 失败\n${error}`, 'error')
+      else if (rid === current.current) problem(e)
       else {
         // A repository in the background: a notice, not the banner that belongs to the open one.
-        addLog(`${repo} · ${label} 失败\n${errorText(e)}`, 'error')
+        addLog(`${repo} · ${label} 失败\n${error}`, 'error')
         notify({ message: `${repo} · ${label} 失败`, tone: 'error', action: ['查看日志', () => show('操作日志')] })
       }
-      return null
+      return { error }
     } finally {
       delete locks.current[rid]
       setRunning((r) => {
@@ -262,8 +293,69 @@ function App() {
       })
       clearProgress(rid)
       if (rid === current.current) void refresh(false)
+      if (summaryIds.current.has(rid)) void sums.reload([rid])
     }
   }
+  /** Runs a Git command; resolves to Git's output, or null when it failed or could not start. */
+  async function write(c: Command, rid = id): Promise<string | null> {
+    const r = await exec(c, rid)
+    return r.error === undefined ? (r.output ?? '') : null
+  }
+  /**
+   * Runs a planned batch: every repository at once, with the main process keeping at most four
+   * on the network. A failure stays in its row; the rest carry on.
+   */
+  async function runBatch(op: BatchOp, steps: Step[], auto = false) {
+    const go = steps.filter((s) => s.command)
+    setResults((prev) => {
+      const next = { ...prev }
+      for (const s of steps)
+        if (s.command) next[s.repo.id] = { op, state: 'running' }
+        else if (!auto) next[s.repo.id] = { op, state: 'skipped', message: s.skip }
+      return next
+    })
+    if (!go.length) {
+      if (!auto) notify({ message: `没有可以 ${opName(op)} 的仓库` })
+      return
+    }
+    const outcomes = await Promise.all(
+      go.map(async (s) => {
+        const r = await exec(s.command!, s.repo.id, true)
+        setResults((prev) => ({
+          ...prev,
+          [s.repo.id]: r.error === undefined ? { op, state: 'ok' } : { op, state: 'failed', message: r.error },
+        }))
+        return r.error === undefined
+      }),
+    )
+    const bad = outcomes.filter((ok) => !ok).length
+    const skipped = steps.length - go.length
+    if (!auto || bad)
+      notify({
+        message:
+          `${auto ? '自动 ' : '批量 '}${opName(op)}：成功 ${go.length - bad} 个` +
+          (bad ? `，失败 ${bad} 个` : '') +
+          (skipped && !auto ? `，跳过 ${skipped} 个` : ''),
+        tone: bad ? 'error' : undefined,
+        action: bad ? ['查看总览', () => setOverview(true)] : undefined,
+      })
+  }
+  const summaryIds = useRef(new Set<string>())
+  summaryIds.current = new Set(Object.keys(sums.summaries))
+  function openRepo(rid: string) {
+    setOverview(false)
+    if (rid !== id) void manage({ op: 'visit', id: rid })
+  }
+  // The overview reads every repository when it opens, then again each minute while the window has focus.
+  const reloadAll = sums.reload
+  useEffect(() => {
+    if (!overview || !state?.version) return
+    void reloadAll()
+    const timer = setInterval(() => {
+      if (document.hasFocus()) void reloadAll()
+    }, 60000)
+    return () => clearInterval(timer)
+  }, [overview, state?.version, state?.repos.length, reloadAll])
   // Preference changes show at once and are written together shortly after, so holding an arrow key
   // or dragging a divider does not rewrite the config file on every step. A failed write reloads the saved values.
   const queued = useRef<Partial<Prefs>>({})
@@ -381,15 +473,32 @@ function App() {
     void api.setBadge(pendingWork).catch(() => {})
   }, [pendingWork])
   // Optional timed Fetch. It runs like a manual one, so progress, logs and errors look the same.
+  // With "all repositories" it plans a batch Fetch from fresh summaries; the main process queues it.
   const autoFetch = prefs?.autoFetch ?? 0
+  const fetchAll = prefs?.fetchScope === 'all'
   const autoRemote = status?.upstream?.split('/')[0] || status?.remotes[0]?.name
+  const batchRef = useRef(runBatch)
+  batchRef.current = runBatch
+  const stateRef = useRef(state)
+  stateRef.current = state
   useEffect(() => {
-    if (!autoFetch || !autoRemote) return
-    const timer = setInterval(() => {
-      if (!locks.current[id] && current.current === id) void write({ op: 'fetch', remote: autoRemote })
+    if (!autoFetch || (!fetchAll && !autoRemote)) return
+    const timer = setInterval(async () => {
+      if (!fetchAll) {
+        if (!locks.current[id] && current.current === id) void write({ op: 'fetch', remote: autoRemote! })
+        return
+      }
+      const s = stateRef.current
+      if (!s || manageLock.current) return
+      const fresh = await reloadAll()
+      void batchRef.current(
+        'fetch',
+        planBatch('fetch', s.repos, fresh, s.missing, locks.current).filter((step) => step.command),
+        true,
+      )
     }, autoFetch * 60000)
     return () => clearInterval(timer)
-  }, [autoFetch, autoRemote, id])
+  }, [autoFetch, autoRemote, fetchAll, id, reloadAll])
   // A folder dropped on the window is offered as a repository; the main process asks the user to confirm.
   useEffect(() => {
     const onDrop = (e: Event) => void manage({ op: 'addPath', path: (e as CustomEvent<string>).detail })
@@ -425,6 +534,7 @@ function App() {
     newBranch: () => ready && branchPrompt(prompt, write, localNames),
     sidebar: () => save({ left: width ? 0 : 240 }),
     open: () => !busy && state?.version && manage({ op: 'add' }),
+    overview: () => state?.version && setOverview((o) => !o),
     palette: () => setPalette(true),
     settings: () => show('设置'),
     help: () => show('快捷键'),
@@ -438,6 +548,7 @@ function App() {
     const items: Options = [
       ...(r.id === id ? [] : ([['切换到此仓库', () => manage({ op: 'visit', id: r.id })]] as Options)),
       [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
+      ['设置分组…', () => groupPrompt(prompt, manage, [r], state?.repos ?? [])],
       ['在资源管理器中显示', () => manage({ op: 'open', id: r.id })],
       ['复制路径', () => copy(r.path)],
       ['重新定位…', () => manage({ op: 'locate', id: r.id })],
@@ -463,6 +574,8 @@ function App() {
     { label: '打开设置', keys: keyLabel('settings'), run: () => show('设置') },
     { label: '查看快捷键', keys: keyLabel('help'), run: () => show('快捷键') },
     { label: '查看操作日志', run: () => show('操作日志') },
+    { label: '仓库总览', hint: '所有仓库的状态和批量操作', keys: keyLabel('overview'), run: () => setOverview(true) },
+    { label: '扫描文件夹添加仓库…', run: () => manage({ op: 'scan' }) },
     { label: '打开本地仓库…', keys: keyLabel('open'), run: () => manage({ op: 'add' }) },
     { label: '初始化新仓库…', run: () => manage({ op: 'init' }) },
     ...(status
@@ -526,6 +639,15 @@ function App() {
         </button>
         <button title="添加或克隆仓库" aria-label="添加或克隆仓库" onClick={(e) => menu(menuAt(e, add))}>
           <Plus />
+        </button>
+        <button
+          title={`仓库总览 (${keyLabel('overview')})`}
+          aria-label="仓库总览"
+          aria-pressed={overview}
+          disabled={!state?.version}
+          onClick={() => setOverview((o) => !o)}
+        >
+          <LayoutGrid />
         </button>
         <span className="separator" aria-hidden="true" />
         {status && !status.remotes.length ? (
@@ -708,7 +830,26 @@ function App() {
             )}
           </nav>
         )}
-        {status && prefs ? (
+        {overview && state ? (
+          <Overview
+            state={state}
+            current={id}
+            summaries={sums.summaries}
+            errors={sums.errors}
+            loading={sums.loading}
+            reload={() => void sums.reload()}
+            results={results}
+            running={running}
+            fetched={fetched}
+            runBatch={(op, steps) => void runBatch(op, steps)}
+            onError={(message) => notify({ message, tone: 'error' })}
+            cancel={(ids) => ids.forEach((rid) => api.cancel(rid).catch(problem))}
+            manage={(a) => void manage(a)}
+            prompt={prompt}
+            open={openRepo}
+            close={() => setOverview(false)}
+          />
+        ) : status && prefs ? (
           <Workspace
             key={id}
             id={id}
@@ -759,6 +900,17 @@ function App() {
           onLocate={(r) => manage({ op: 'locate', id: r.id })}
           onForget={(r) => manage({ op: 'forget', id: r.id })}
           onMore={repoActions}
+        />
+      )}
+      {scanned && (
+        <ScanDialog
+          scan={scanned}
+          groups={state?.repos ?? []}
+          close={() => setScanned(undefined)}
+          add={(paths, group) => {
+            setScanned(undefined)
+            void manage({ op: 'addMany', paths, group })
+          }}
         />
       )}
       {popup && <Menu popup={popup} close={close} />}

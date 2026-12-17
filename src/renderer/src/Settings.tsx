@@ -147,10 +147,27 @@ export function Settings({
           <div className="settings-row">
             <div className="settings-text">
               <strong>自动 Fetch</strong>
-              <small>定时获取当前仓库的远程更新，不修改工作区</small>
+              <small>定时获取远程更新，不修改工作区</small>
             </div>
             <Select label="自动 Fetch" value={prefs.autoFetch} onChange={(autoFetch) => save({ autoFetch })} options={fetchEvery} />
           </div>
+          {!!prefs.autoFetch && (
+            <div className="settings-row">
+              <div className="settings-text">
+                <strong>自动 Fetch 范围</strong>
+                <small>所有仓库时按队列进行，同时最多 4 个仓库访问网络；失败会记在日志和仓库总览里</small>
+              </div>
+              <Segmented
+                label="自动 Fetch 范围"
+                value={prefs.fetchScope}
+                onChange={(fetchScope) => save({ fetchScope })}
+                options={[
+                  ['current', '当前仓库'],
+                  ['all', '所有仓库'],
+                ]}
+              />
+            </div>
+          )}
           <div className="settings-row">
             <div className="settings-text">
               <strong>长任务完成提醒</strong>

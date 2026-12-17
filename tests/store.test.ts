@@ -35,6 +35,7 @@ test('a preference update carries only the fields sent; old configs gain the new
     split: false,
     accentColor: '#6d5dfc',
     autoFetch: 0,
+    fetchScope: 'current',
     notify: true,
     mica: false,
   })

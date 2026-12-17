@@ -21,6 +21,9 @@ import { Ago } from './Ago'
 import { StashView, type Stash } from './StashView'
 import { nameError } from '../../shared/names'
 import { keyLabel } from './shortcuts'
+import { groupSections } from './repoList'
+import { groupPrompt } from './Overview'
+import { readStored, writeStored } from './persist'
 import type { Action, Command, Repo, State, Status } from '../../shared/ipc'
 export const urlHint = '使用 HTTPS、SSH 或本地路径，不要在地址中填写密码或 Token。'
 type Props = {
@@ -61,18 +64,50 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
   const [query, search] = useState('')
   const [picked, pick] = useState('')
   const [stash, viewStash] = useState<Stash>()
+  const [folded, setFolded] = useState<string[]>(() => readStored('repo-groups-folded', [] as string[]))
   const current = state.active
   const repoItems = (r: Repo): Options => [
     ['切换到此仓库', () => manage({ op: 'visit', id: r.id })],
     [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
     ['打开所在目录', () => manage({ op: 'open', id: r.id })],
+    ['设置分组…', () => groupPrompt(prompt, manage, [r], state.repos)],
     ['重新定位…', () => manage({ op: 'locate', id: r.id })],
     ['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger'],
   ]
   const needle = query.trim().toLowerCase()
-  const repos = state.repos
-    .filter((r) => r.path.toLowerCase().includes(needle))
-    .sort((a, b) => Number(b.star) - Number(a.star))
+  const repos = state.repos.filter(
+    (r) => r.path.toLowerCase().includes(needle) || !!r.group?.toLowerCase().includes(needle),
+  )
+  // With groups, starred and grouped repositories get foldable sections; otherwise one flat list.
+  const sections = groupSections(repos, '')
+  const grouped = sections.some((x) => x.key.startsWith('g:'))
+  const repoRow = (r: Repo, nested: boolean) => (
+    <div
+      key={r.id}
+      className={'tree ' + (current === r.id ? 'chosen' : '') + (nested ? ' in-folder' : '')}
+      onContextMenu={(e) => popup(menuAt(e, repoItems(r)))}
+    >
+      <button
+        aria-current={current === r.id || undefined}
+        title={
+          r.path + (state.missing.includes(r.id) ? '\n目录已移动或删除，可在菜单中重新定位' : '\n双击打开所在目录')
+        }
+        onClick={() => {
+          if (current !== r.id) manage({ op: 'visit', id: r.id })
+        }}
+        onDoubleClick={() => manage({ op: 'open', id: r.id })}
+      >
+        {r.star ? <Star className="star" fill="currentColor" /> : <FolderGit2 />}
+        <span>{r.name}</span>
+        {state.missing.includes(r.id) && (
+          <TriangleAlert className="repo-missing" aria-label="目录已移动或删除" />
+        )}
+      </button>
+      <button title="仓库操作" aria-label={`${r.name} 仓库操作`} onClick={(e) => popup(menuAt(e, repoItems(r)))}>
+        <Ellipsis />
+      </button>
+    </div>
+  )
   const remotes = status?.remotes ?? []
   const local = status?.branches.filter((b) => !b.remote) ?? []
   const { byRemote, unmatched } = groupRemoteBranches(
@@ -233,33 +268,32 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           </button>
         }
       >
-        {repos.map((r) => (
-          <div
-            key={r.id}
-            className={'tree ' + (current === r.id ? 'chosen' : '')}
-            onContextMenu={(e) => popup(menuAt(e, repoItems(r)))}
-          >
-            <button
-              aria-current={current === r.id || undefined}
-              title={
-                r.path + (state.missing.includes(r.id) ? '\n目录已移动或删除，可在菜单中重新定位' : '\n双击打开所在目录')
-              }
-              onClick={() => {
-                if (current !== r.id) manage({ op: 'visit', id: r.id })
-              }}
-              onDoubleClick={() => manage({ op: 'open', id: r.id })}
-            >
-              {r.star ? <Star className="star" fill="currentColor" /> : <FolderGit2 />}
-              <span>{r.name}</span>
-              {state.missing.includes(r.id) && (
-                <TriangleAlert className="repo-missing" aria-label="目录已移动或删除" />
-              )}
-            </button>
-            <button title="仓库操作" aria-label={`${r.name} 仓库操作`} onClick={(e) => popup(menuAt(e, repoItems(r)))}>
-              <Ellipsis />
-            </button>
-          </div>
-        ))}
+        {grouped
+          ? sections.map((sec) => (
+              <details
+                key={sec.key}
+                className="folder repo-group"
+                open={!!needle || !folded.includes(sec.key)}
+                onToggle={(e) => {
+                  if (needle) return
+                  const open = e.currentTarget.open
+                  setFolded((prev) => {
+                    const next = open ? prev.filter((k) => k !== sec.key) : [...new Set([...prev, sec.key])]
+                    writeStored('repo-groups-folded', next)
+                    return next
+                  })
+                }}
+              >
+                <summary>
+                  <ChevronDown aria-hidden="true" />
+                  {sec.key === 'star' ? <Star aria-hidden="true" /> : <Folder aria-hidden="true" />}
+                  <span>{sec.title}</span>
+                  <small>{sec.repos.length}</small>
+                </summary>
+                {sec.repos.map((r) => repoRow(r, true))}
+              </details>
+            ))
+          : sections.flatMap((sec) => sec.repos).map((r) => repoRow(r, false))}
         {!repos.length && <div className="hint">{query ? '未匹配到仓库' : '暂无仓库'}</div>}
       </Group>
       {status && (

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
+import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
   command,
@@ -18,6 +18,15 @@ export { redact }
 const lines = (s: string) => s.split('\n').filter(Boolean)
 const records = (s: string) => s.split('\0').slice(0, -1)
 const network = { progress: true }
+
+/**
+ * The remote an upstream such as "origin/main" belongs to. Remote names may contain "/", so the
+ * longest matching name wins. Without an upstream: "origin" if it exists, else the first remote.
+ */
+export function upstreamRemote(upstream: string, remotes: string[]): string {
+  const owner = remotes.filter((r) => upstream.startsWith(r + '/')).sort((a, b) => b.length - a.length)[0]
+  return owner ?? (remotes.includes('origin') ? 'origin' : (remotes[0] ?? ''))
+}
 const COMMIT_FORMAT = '--format=%H%x00%P%x00%an%x00%aI%x00%cn%x00%cI%x00%s%x00%D'
 
 function parseCommits(fields: string[]): Commit[] {
@@ -305,7 +314,16 @@ export class Git {
         return fullStatus()
       case 'summary': {
         // Untracked folders count once (-unormal), which keeps this cheap in large trees.
-        const s = parseStatus(await git(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=normal']))
+        const [raw, remoteList, fetchHead] = await Promise.all([
+          git(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=normal']),
+          git(['remote']),
+          git(['rev-parse', '--git-path', 'FETCH_HEAD']),
+        ])
+        const s = parseStatus(raw)
+        const fetched = await stat(resolve(cwd, fetchHead.trim())).then(
+          (f) => Math.round(f.mtimeMs),
+          () => undefined,
+        )
         return {
           head: s.head,
           branch: s.branch,
@@ -314,7 +332,10 @@ export class Git {
           ahead: s.ahead,
           behind: s.behind,
           changes: s.changes.length,
+          tracked: s.changes.filter((f) => f.x !== '?').length,
           conflicts: s.changes.filter((f) => f.conflict).length,
+          remote: upstreamRemote(s.upstream, lines(remoteList)),
+          ...(fetched === undefined ? {} : { fetched }),
         }
       }
       case 'history': {

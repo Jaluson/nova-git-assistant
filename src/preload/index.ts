@@ -14,6 +14,7 @@ const api: API = {
   run: (id, c) => ipcRenderer.invoke('git', id, c),
   cancel: (id) => ipcRenderer.invoke('cancel', id),
   cancelTask: (task) => ipcRenderer.invoke('cancelTask', task),
+  approvePush: (pushes) => ipcRenderer.invoke('approvePush', pushes),
   onTasks(fn) {
     const listener = (_: unknown, tasks: TaskInfo[]) => fn(tasks)
     ipcRenderer.on('tasks', listener)
