@@ -233,6 +233,17 @@ try {
     window.nova.manage({ op: 'load' }).then((s) => !s.repos.some((r) => r.name === 'delta-wt')),
   )
 
+  // Double-clicking a remote branch that a local branch already tracks switches to that branch.
+  git(at('delta'), 'switch', '-q', 'topic')
+  await page.keyboard.press('F5')
+  await page.locator('.statusbar').getByText('topic', { exact: true }).waitFor()
+  const originMain = page.getByRole('button', { name: 'origin/main 分支操作' }).locator('xpath=..')
+  assert.match(await originMain.locator('button').first().getAttribute('title'), /双击切换到跟踪它的本地分支 main/)
+  await originMain.locator('button').first().dblclick()
+  await page.locator('.statusbar').getByText('main', { exact: true }).waitFor()
+  assert.equal(git(at('delta'), 'branch', '--show-current'), 'main')
+  assert.equal(await page.getByText(/already exists/).count(), 0)
+
   // A repository with hundreds of branches lists the first 300 until asked for all.
   const head = git(at('delta'), 'rev-parse', 'HEAD')
   execFileSync('git', ['update-ref', '--stdin'], {

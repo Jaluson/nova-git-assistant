@@ -25,7 +25,7 @@ import { Store } from './store'
 import { Tasks, verifySource } from './guard'
 import { createLogger } from './logging'
 import { RepoWatcher } from './watch'
-import { choose, confirm, reveal, revealItem, samePath } from './platform'
+import { choose, confirm, reveal, revealItem, samePath, within } from './platform'
 import { scanRepos } from './scan'
 
 const tasks = new Tasks()
@@ -38,6 +38,10 @@ const pushList = z.array(z.object({ id: z.string().min(1).max(4096), remote: z.s
 /** Folders the last scan found; `addMany` adds only these, never a path the window made up. */
 let scanned = new Set<string>()
 /** Git commands that only read; everything else takes the repository's write lock. */
+/** Writes that rewrite files in the working tree, which a development build may be running from. */
+const rewrites = new Set(['switch', 'track', 'merge', 'pull', 'cherryPick', 'revert', 'stashApply', 'stashPop', 'stashPush', 'undoCommit'])
+/** Repositories whose development-build warning was confirmed this session. */
+const devWarned = new Set<string>()
 const reads = new Set(['status', 'summary', 'diff', 'history', 'detail', 'blob', 'commitInfo', 'compare', 'compareDiff'])
 /** Commands that talk to a remote and wait their turn in the network queue. */
 const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag', 'pushBranch', 'deleteRemoteBranch'])
@@ -552,6 +556,21 @@ function register() {
       const git = service(id, signal)
       await checkRoot(git, path)
       let run = c
+      // `npm run dev` serves the window straight from its source folder; rewriting that folder
+      // hot-reloads the running app with another version of itself, which can leave it blank.
+      if (!app.isPackaged && rewrites.has(c.op) && !devWarned.has(id) && within(path, app.getAppPath())) {
+        await confirm(
+          win,
+          '这个仓库是正在以开发模式运行的 Nova 自身的源码',
+          [
+            path,
+            '切换分支、合并、拉取或恢复储藏会改动正在运行的界面代码，开发服务器会立即热更新，界面可能白屏。',
+            '操作完成后需要重新运行 npm run dev。想安心管理这个仓库，可以用打包好的版本（npm run dist:win）或另一份克隆。',
+            '本次运行中不再提醒这个仓库。',
+          ].join('\n'),
+        )
+        devWarned.add(id)
+      }
       if (c.op === 'speedup' && c.enable)
         await confirm(
           win,
@@ -760,6 +779,15 @@ function create() {
       nodeIntegration: false,
       webSecurity: true,
     },
+  })
+  // A crashed renderer leaves a blank window; reload it, but stop after three crashes a minute.
+  let crashes: number[] = []
+  win.webContents.on('render-process-gone', (_e, details) => {
+    void logger.write('main', `renderer gone: ${details.reason} (exit code ${details.exitCode})`)
+    if (details.reason === 'clean-exit' || win.isDestroyed()) return
+    const now = Date.now()
+    crashes = [...crashes.filter((t) => now - t < 60000), now]
+    if (crashes.length <= 3) win.webContents.reload()
   })
   win.on('maximize', () => win.webContents.send('maximized', true))
   win.on('unmaximize', () => win.webContents.send('maximized', false))

@@ -1,8 +1,13 @@
 import { dialog, shell, type BrowserWindow } from 'electron'
 import { realpath } from 'node:fs/promises'
-import { basename, relative } from 'node:path'
+import { basename, isAbsolute, relative } from 'node:path'
 export function samePath(a: string, b: string) {
   return relative(a, b) === ''
+}
+/** Whether `child` is `parent` or somewhere inside it. */
+export function within(parent: string, child: string) {
+  const r = relative(parent, child)
+  return r === '' || (!r.startsWith('..') && !isAbsolute(r))
 }
 export async function choose(win: BrowserWindow, title: string, exe = false) {
   const result = await dialog.showOpenDialog(win, {

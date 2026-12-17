@@ -53,6 +53,7 @@ import { planBatch, type BatchOp, type Step } from '../../shared/batch'
 import { Overview, ScanDialog, groupPrompt, type BatchResult } from './Overview'
 import { Compare } from './Compare'
 import { useSummaries } from './summaries'
+import { ErrorBoundary } from './ErrorBoundary'
 import { readStored, writeStored } from './persist'
 import { applyAccent } from './accent'
 import { duration, MOTION } from './motion'
@@ -1072,4 +1073,8 @@ const blur = () => (document.documentElement.dataset.blur = '')
 const focus = () => delete document.documentElement.dataset.blur
 window.addEventListener('blur', blur)
 window.addEventListener('focus', focus)
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
+)

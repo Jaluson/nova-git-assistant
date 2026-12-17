@@ -51,6 +51,23 @@ function parseCommits(fields: string[]): Commit[] {
 /** Largest file shown as an image preview. */
 const previewLimit = 8 * 1024 * 1024
 
+/**
+ * The local branch to use for a remote branch such as "origin/feature/x": the local branch that
+ * tracks it, `undefined` when there is none and the name is free, or `false` when a local branch
+ * of the same name tracks something else (Git would refuse to create it).
+ */
+export function trackingBranch(
+  branches: readonly { name: string; remote: boolean; upstream: string }[],
+  remoteBranch: string,
+  remotes: string[],
+): string | false | undefined {
+  const locals = branches.filter((b) => !b.remote)
+  const tracking = locals.find((b) => b.upstream === remoteBranch)
+  if (tracking) return tracking.name
+  const owner = upstreamRemote(remoteBranch, remotes)
+  const short = remoteBranch.startsWith(owner + '/') ? remoteBranch.slice(owner.length + 1) : remoteBranch
+  return locals.some((b) => b.name === short) ? false : undefined
+}
 /** Parses `%(upstream:track,nobracket)` ("ahead 2, behind 1", "gone" or ""). */
 export function parseTrack(track: string) {
   return {
@@ -753,15 +770,27 @@ export class Git {
         return write(['switch', '-c', c.name, ...(c.from ? [c.from] : [])])
       case 'switch':
       case 'track': {
+        // Checking out a remote branch that already has a local branch: switch to that one.
+        let local: string | false | undefined
+        if (c.op === 'track') {
+          const heads = lines(await git(['for-each-ref', '--format=%(refname:short)%00%(upstream:short)', 'refs/heads']))
+          const branches = heads.map((l) => {
+            const [name, upstream = ''] = l.split('\0')
+            return { name, upstream, remote: false }
+          })
+          local = trackingBranch(branches, c.name, lines(await git(['remote'])))
+        }
+        if (local === false) throw new Error(`本地已有同名分支，但它没有跟踪 ${c.name}，请先切换到本地分支或重命名它`)
+        const target = local ?? c.name
         const args =
-          c.op === 'switch'
-            ? ['switch', '--no-overwrite-ignore', '--no-guess', '--', c.name]
+          c.op === 'switch' || local
+            ? ['switch', '--no-overwrite-ignore', '--no-guess', '--', target]
             : ['switch', '--no-overwrite-ignore', '--track', '--', `refs/remotes/${c.name}`]
         if (!c.stash || !s.changes.length) return write(args)
         if (s.changes.some((f) => f.conflict)) throw new Error('有未解决的冲突，不能储藏')
         const from = s.detached ? s.head?.slice(0, 7) : s.branch
         // The pathspec matters: GIT_LITERAL_PATHSPECS otherwise leaves untracked files behind.
-        await write(['stash', 'push', '--include-untracked', '-m', `切换到 ${c.name} 前自动储藏（来自 ${from}）`, '--', '.'])
+        await write(['stash', 'push', '--include-untracked', '-m', `切换到 ${target} 前自动储藏（来自 ${from}）`, '--', '.'])
         try {
           return await write(args)
         } catch (e) {

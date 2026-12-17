@@ -256,13 +256,17 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         const key = (remote ? 'r' : 'l') + name
         // A branch checked out in another worktree can't be switched to here; open that worktree instead.
         const elsewhere = remote ? undefined : worktrees.find((w) => !w.current && w.branch === name)
+        // A remote branch that a local branch already tracks switches to that local branch.
+        const local = remote ? status.branches.find((b) => !b.remote && b.upstream === name) : undefined
+        const here = !!local && !status.detached && status.branch === local.name
         const change = () =>
           elsewhere ? openWorktree(elsewhere.path) : switchBranch(prompt, write, status, name, remote)
         const items: Options = []
         if (elsewhere) items.push([`打开工作树 ${leaf(elsewhere.path)}`, change])
-        else if (!active)
+        else if (!active) {
+          if (!here)
+            items.push([local ? `切换到本地分支 ${local.name}` : remote ? '创建跟踪分支并切换' : '切换到此分支', change])
           items.push(
-            [remote ? '创建跟踪分支并切换' : '切换到此分支', change],
             [
               `合并到 ${status.branch}…`,
               () =>
@@ -275,6 +279,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 }),
             ],
           )
+        }
         if (!active && !elsewhere)
           items.push([
             '在新工作树中检出…',
@@ -352,12 +357,16 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                   ? '\n当前分支'
                   : elsewhere
                     ? `\n已在工作树 ${elsewhere.path} 中检出，双击打开`
-                    : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
+                    : here
+                      ? `\n本地分支 ${local!.name} 正在跟踪它`
+                      : local
+                        ? `\n双击切换到跟踪它的本地分支 ${local.name}`
+                        : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
               }
               onClick={() => pick(key)}
-              onDoubleClick={() => !active && change()}
+              onDoubleClick={() => !active && !here && change()}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !active) {
+                if (e.key === 'Enter' && !active && !here) {
                   e.preventDefault()
                   change()
                 }
