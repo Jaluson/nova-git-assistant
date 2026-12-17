@@ -1,13 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, type IpcMainInvokeEvent } from 'electron'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { realpath, readdir, stat } from 'node:fs/promises'
+import { lstat, realpath, readdir, stat } from 'node:fs/promises'
 import { action, command, type Action, type State } from '../shared/ipc'
 import { Git, redact } from './git'
 import { Store } from './store'
 import { Tasks, verifySource } from './guard'
-import { choose, confirm, reveal, samePath } from './platform'
+import { choose, confirm, reveal, revealItem, samePath } from './platform'
 
 const tasks = new Tasks()
 let win: BrowserWindow,
@@ -61,6 +61,18 @@ async function manage(a: Action): Promise<State> {
     const path = repository(a.id).path
     if (!(await stat(path)).isDirectory()) throw Error('目录不可用')
     await reveal(path)
+  }
+  if (a.op === 'revealFile') {
+    // Shows the file selected in Explorer; never opens or runs it.
+    const root = repository(a.id).path
+    if (/^[\\/]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(a.path)) throw Error('无效的文件路径')
+    const file = await realpath(join(root, a.path)).catch(() => {
+      throw Error('文件在工作区中不存在')
+    })
+    const inside = relative(await realpath(root), file)
+    if (!inside || inside.startsWith('..') || isAbsolute(inside) || (await lstat(file)).isDirectory())
+      throw Error('无效的文件路径')
+    revealItem(file)
   }
   if (a.op === 'visit' || a.op === 'star' || a.op === 'forget') {
     repository(a.id)
@@ -154,7 +166,7 @@ function register() {
     if (typeof id !== 'string' || !parsed.success) throw Error('无效 Git 请求')
     const c = parsed.data
     const { path } = repository(id)
-    const write = !['status', 'diff', 'history', 'detail'].includes(c.op)
+    const write = !['status', 'diff', 'history', 'detail', 'blob'].includes(c.op)
     return tasks.run(id, write, async (signal) => {
       const git = service(id, signal)
       await checkRoot(git, path)

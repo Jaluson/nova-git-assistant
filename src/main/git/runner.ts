@@ -22,7 +22,8 @@ export function redact(text: string): string {
     .replace(/\b(?:gh[pousr]_|github_pat_|glpat-)[\w-]+/g, '***')
 }
 
-export type Options = { input?: string; progress?: boolean; allowOne?: boolean }
+/** `binary` resolves to the raw stdout as base64 instead of UTF-8 text. */
+export type Options = { input?: string; progress?: boolean; allowOne?: boolean; binary?: boolean }
 
 function environment() {
   const env = { ...process.env }
@@ -67,6 +68,7 @@ export function run(
       },
     )
     let stdout = '',
+      size = 0,
       stderr = '',
       pending = ''
     let failure: Error | undefined
@@ -94,10 +96,14 @@ export function run(
     child.on('error', (error) => {
       failure ??= new Error(redact(error.message))
     })
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    const chunks: Buffer[] = []
+    if (!options.binary) child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string | Buffer) => {
       if (failure) return
-      stdout += chunk
-      if (stdout.length > 32 * 1024 * 1024) stop(new Error('Git 输出过大，请缩小范围'))
+      if (typeof chunk === 'string') stdout += chunk
+      else chunks.push(chunk)
+      size += chunk.length
+      if (size > 32 * 1024 * 1024) stop(new Error('Git 输出过大，请缩小范围'))
     })
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
       if (failure) return
@@ -116,7 +122,8 @@ export function run(
       signal.removeEventListener('abort', abort)
       if (pending && !failure) progress(redact(pending))
       if (failure) reject(failure)
-      else if (code === 0 || (options.allowOne && code === 1)) resolve(stdout)
+      else if (code === 0 || (options.allowOne && code === 1))
+        resolve(options.binary ? Buffer.concat(chunks).toString('base64') : stdout)
       else
         reject(
           new Error(

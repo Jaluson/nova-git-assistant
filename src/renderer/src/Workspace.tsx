@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Archive,
   ChevronDown,
@@ -446,6 +446,29 @@ export default function Workspace(props: Props) {
   const work = status.changes.filter((c) => !c.conflict && c.y !== '.')
   const current =
     selected && (selected.index ? staged : [...conflicts, ...work]).find((c) => c.path === selected.path)
+  // [ and ] step through the changed files in list order.
+  const order = [
+    ...[...conflicts, ...work].map((c) => ({ path: c.path, index: false })),
+    ...staged.map((c) => ({ path: c.path, index: true })),
+  ]
+  const step = useRef<(by: number) => void>(undefined)
+  step.current = (by) => {
+    if (history || !order.length) return
+    const i = order.findIndex((o) => o.path === selected?.path && o.index === selected.index)
+    const next = order[i < 0 ? (by > 0 ? 0 : order.length - 1) : (i + by + order.length) % order.length]
+    select(next)
+    requestAnimationFrame(() =>
+      root.current?.querySelector('.ws-file[aria-pressed="true"], .ws-file[data-current="true"]')?.scrollIntoView({ block: 'nearest' }),
+    )
+  }
+  useEffect(() => {
+    const onNav = (e: Event) => {
+      const { kind, step: by } = (e as CustomEvent<{ kind: string; step: number }>).detail
+      if (kind === 'file') step.current?.(by)
+    }
+    addEventListener('nova:nav', onNav)
+    return () => removeEventListener('nova:nav', onNav)
+  }, [])
   const group = (title: string, items: Change[], index = false) => (
     <ChangeGroup
       hasConflict={!!conflicts.length}
@@ -494,6 +517,7 @@ export default function Workspace(props: Props) {
               path={current.path}
               oldPath={selected.index ? current.oldPath : undefined}
               side={selected.index ? 'index' : 'work'}
+              menu={context}
             />
           ) : (
             <div className="ws-empty">

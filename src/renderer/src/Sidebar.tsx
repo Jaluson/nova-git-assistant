@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Archive,
   Check,
+  ChevronDown,
   Ellipsis,
+  Folder,
   FolderGit2,
   GitBranch,
   Globe,
@@ -11,8 +13,9 @@ import {
   Star,
   Tag,
 } from 'lucide-react'
-import { Group, menuAt, type Options, type Form, type Popup } from './components'
-import { fullTime, relativeTime } from './format'
+import { Group, MiddleText, menuAt, type Options, type Form, type Popup } from './components'
+import { branchFolders, fullTime, relativeTime } from './format'
+import { keyLabel } from './shortcuts'
 import type { Action, Command, Repo, State, Status } from '../../shared/ipc'
 export const urlHint = '使用 HTTPS、SSH 或本地路径，不要在地址中填写密码或 Token。'
 type Props = {
@@ -33,6 +36,16 @@ export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => v
     submit: ([name]) => write({ op: 'create', name }),
   })
 }
+export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => void) {
+  prompt({
+    title: '添加远程仓库',
+    hint: urlHint,
+    fields: ['名称', '地址'],
+    initial: ['origin'],
+    confirm: '添加',
+    submit: ([name, url]) => write({ op: 'addRemote', name, url }),
+  })
+}
 export default function Sidebar({ state, status, manage, write, popup, prompt, add, copy }: Props) {
   const [query, search] = useState('')
   const [picked, pick] = useState('')
@@ -50,9 +63,9 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     .sort((a, b) => Number(b.star) - Number(a.star))
   const remotes = status?.remotes ?? []
   function branches(remote: boolean) {
-    return status?.branches
-      .filter((b) => b.remote === remote)
-      .map(({ name, upstream }) => {
+    const list = status?.branches.filter((b) => b.remote === remote) ?? []
+    const row = ({ name, upstream, ahead, behind }: (typeof list)[number], nested: boolean) => {
+        if (!status) return null
         const active = !remote && !status.detached && status.branch === name
         const key = (remote ? 'r' : 'l') + name
         const change = () => write({ op: remote ? 'track' : 'switch', name })
@@ -87,23 +100,19 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           ])
           if (!active) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
         }
-        const sync =
-          active && status.upstream
-            ? [status.ahead && `↑${status.ahead}`, status.behind && `↓${status.behind}`]
-                .filter(Boolean)
-                .join(' ')
-            : ''
+        const label = remote ? name.slice(name.indexOf('/') + 1) : name
+        const shown = nested ? label.slice(label.indexOf('/') + 1) : label
         return (
           <div
             key={key}
-            className={'tree ' + (picked === key ? 'chosen' : '')}
+            className={'tree ' + (picked === key ? 'chosen' : '') + (nested ? ' in-folder' : '')}
             onContextMenu={(e) => popup(menuAt(e, items))}
           >
             <button
               className={active ? 'active' : ''}
               title={
                 name +
-                (upstream ? ' → ' + upstream : '') +
+                (upstream ? `\n上游 ${upstream}${ahead || behind ? `（领先 ${ahead}，落后 ${behind}）` : '（已同步）'}` : '') +
                 (active ? '\n当前分支' : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
               }
               onClick={() => pick(key)}
@@ -116,15 +125,42 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
               }}
             >
               {active ? <Check /> : <GitBranch />}
-              <span>{remote ? name.slice(name.indexOf('/') + 1) : name}</span>
-              {sync && <small className="sync-text">{sync}</small>}
+              <MiddleText text={shown} />
+              {!!ahead && (
+                <small className="track" data-dir="out" aria-label={`领先 ${ahead}`}>
+                  ↑{ahead}
+                </small>
+              )}
+              {!!behind && (
+                <small className="track" data-dir="in" aria-label={`落后 ${behind}`}>
+                  ↓{behind}
+                </small>
+              )}
             </button>
             <button title="分支操作" aria-label={`${name} 分支操作`} onClick={(e) => popup(menuAt(e, items))}>
               <Ellipsis />
             </button>
           </div>
         )
-      })
+    }
+    // Branches sharing a prefix such as feat/ fold into a folder; remote names skip the remote part.
+    const strip = (n: string) => (remote ? n.slice(n.indexOf('/') + 1) : n)
+    const groups = branchFolders(list.map((b) => ({ ...b, name: strip(b.name), full: b.name })))
+    return groups.map(({ folder, items }): ReactNode =>
+      folder ? (
+        <details key={'f' + folder} className="folder" open>
+          <summary>
+            <ChevronDown aria-hidden="true" />
+            <Folder aria-hidden="true" />
+            <span>{folder}</span>
+            <small>{items.length}</small>
+          </summary>
+          {items.map((b) => row({ ...b, name: b.full }, true))}
+        </details>
+      ) : (
+        items.map((b) => row({ ...b, name: b.full }, false))
+      ),
+    )
   }
   const plus = (title: string, run: () => void) => (
     <button
@@ -204,16 +240,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           <Group
             name="远程"
             count={remotes.length}
-            extra={plus('添加远程仓库', () =>
-              prompt({
-                title: '添加远程仓库',
-                hint: urlHint,
-                fields: ['名称', '地址'],
-                initial: ['origin'],
-                confirm: '添加',
-                submit: ([name, url]) => write({ op: 'addRemote', name, url }),
-              }),
-            )}
+            extra={plus('添加远程仓库', () => remotePrompt(prompt, write))}
           >
             {remotes.map(({ name, url }) => {
               const items: Options = [
@@ -248,7 +275,15 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 </div>
               )
             })}
-            {!remotes.length && <div className="hint">尚未配置远程</div>}
+            {!remotes.length && (
+              <div className="hint hint-action">
+                <span>尚未配置远程，无法 Fetch、Pull 或 Push。</span>
+                <button className="secondary" onClick={() => remotePrompt(prompt, write)}>
+                  <Plus />
+                  添加远程
+                </button>
+              </div>
+            )}
             <div className="nested">{branches(true)}</div>
           </Group>
           <Group name="标签" count={status.tags.length}>
@@ -301,7 +336,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 </div>
               )
             })}
-            {!status.stashes.length && <div className="hint">暂无储藏</div>}
+            {!status.stashes.length && (
+              <div className="hint">
+                暂无储藏。临时搁置当前更改可按 <kbd>{keyLabel('stash')}</kbd>
+              </div>
+            )}
           </Group>
         </>
       )}

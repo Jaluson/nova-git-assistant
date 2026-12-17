@@ -15,6 +15,12 @@ import {
   Keyboard,
   X,
   CircleAlert,
+  CircleCheck,
+  Files,
+  History,
+  Archive,
+  GitBranchPlus,
+  Globe,
 } from 'lucide-react'
 import type { Action, Command, Prefs, State, Status } from '../../shared/ipc'
 import {
@@ -25,15 +31,17 @@ import {
   Segmented,
   Select,
   menuAt,
+  Ui,
   type Options,
   type Form,
   type Notice,
   type Popup,
 } from './components'
-import Sidebar, { branchPrompt, urlHint } from './Sidebar'
+import Sidebar, { branchPrompt, remotePrompt, urlHint } from './Sidebar'
 import Workspace, { stashPrompt, type View } from './Workspace'
 import { Logo, Welcome } from './Welcome'
 import { keyLabel, shortcuts, useShortcuts } from './shortcuts'
+import { relativeTime } from './format'
 import './styles/tokens.css'
 const api = window.nova
 const fontSizes = [12, 13, 14, 15, 16, 17, 18].map((n) => ({
@@ -41,6 +49,15 @@ const fontSizes = [12, 13, 14, 15, 16, 17, 18].map((n) => ({
   label: n + 'px',
   tag: n === 13 ? '默认' : undefined,
 }))
+const accents: [Prefs['accent'], string, string][] = [
+  ['violet', '紫', '#6d5dfc'],
+  ['blue', '蓝', '#2563eb'],
+  ['green', '绿', '#16825d'],
+  ['orange', '橙', '#c2410c'],
+]
+/** Asks the open diff or file list to move; see WorkspaceDiff and History. */
+const nav = (kind: 'file' | 'hunk', step: number) =>
+  dispatchEvent(new CustomEvent('nova:nav', { detail: { kind, step } }))
 function errorText(e: unknown) {
   return String(e)
     .replace(/^.*?Error invoking remote method '[^']+': /, '')
@@ -151,8 +168,12 @@ function App() {
     [modal, show] = useState(''),
     [left, drag] = useState<number>(),
     [view, setView] = useState<View>('changes'),
-    [notice, notify] = useState<Notice>()
+    [notice, notify] = useState<Notice>(),
+    [fetched, setFetched] = useState<Record<string, number>>({}),
+    [, tick] = useState(0)
   const close = useCallback(() => menu(undefined), [])
+  const openMenu = useRef(popup)
+  openMenu.current = popup
   const dismiss = useCallback(() => notify(undefined), [])
   const active = state?.repos[0],
     id = active?.id ?? '',
@@ -230,7 +251,7 @@ function App() {
   )
   async function manage(a: Action) {
     if (lock.current) return
-    const quiet = a.op === 'prefs' || a.op === 'star' || a.op === 'open'
+    const quiet = a.op === 'prefs' || a.op === 'star' || a.op === 'open' || a.op === 'revealFile'
     if (!quiet) {
       lock.current = a.op
       task(a.op === 'clone' ? '克隆中' : '处理中')
@@ -259,6 +280,8 @@ function App() {
   useEffect(() => {
     if (prefs) {
       document.documentElement.dataset.theme = prefs.theme
+      document.documentElement.dataset.accent = prefs.accent
+      document.documentElement.dataset.density = prefs.density
       document.documentElement.style.fontSize = prefs.font + 'px'
     }
   }, [prefs])
@@ -277,6 +300,7 @@ function App() {
       const result = await api.run(id, c)
       const output = typeof result === 'string' ? result : ''
       log(`${opNames[c.op] ?? c.op} 完成 ${output}`)
+      if (c.op === 'fetch' || c.op === 'pull') setFetched((f) => ({ ...f, [id]: Date.now() }))
       return output
     } catch (e) {
       problem(e)
@@ -364,7 +388,52 @@ function App() {
     open: () => !busy && state?.version && manage({ op: 'add' }),
     settings: () => show('设置'),
     help: () => show('快捷键'),
+    nextFile: () => nav('file', 1),
+    prevFile: () => nav('file', -1),
+    nextHunk: () => nav('hunk', 1),
+    prevHunk: () => nav('hunk', -1),
   })
+  // Keeps relative times such as "上次获取 3 分钟前" current.
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 30000)
+    return () => clearInterval(timer)
+  }, [])
+  /** Repo switcher: opens at once, then fills in each repo's branch and change count. */
+  function repoMenu(e: React.MouseEvent<HTMLElement>) {
+    const repos = state?.repos ?? []
+    const items = (info: Record<string, string>): Options => [
+      ...repos.map(
+        (r): Options[number] => [
+          `${r.id === id ? '● ' : ''}${r.name}${info[r.id] ? '  ·  ' + info[r.id] : ''}`,
+          () => manage({ op: 'visit', id: r.id }),
+        ],
+      ),
+      ...add,
+    ]
+    const first = menuAt(e, items({}))
+    menu(first)
+    const info: Record<string, string> = {}
+    const ours = new Set([first])
+    for (const r of repos.slice(0, 12))
+      api
+        .run(r.id, { op: 'status' })
+        .then((s) => {
+          const n = s.changes.length
+          info[r.id] = `${s.detached ? '分离 HEAD' : s.branch || '未提交'}${n ? ` · ${n} 个改动` : ''}`
+          // Only refresh the menu while it is still this one; a closed or other menu stays as it is.
+          if (!ours.has(openMenu.current!)) return
+          const next = { ...first, items: items(info) }
+          ours.add(next)
+          menu(next)
+        })
+        .catch(() => {})
+  }
+  const ui = {
+    prefs: prefs!,
+    save,
+    copy: (text: string) => void copy(text),
+    reveal: (path: string) => void manage({ op: 'revealFile', id, path }),
+  }
   const remoteOps = [
     { op: 'fetch', label: 'Fetch', icon: CloudDownload, count: 0, hint: '获取远程更新，不修改工作区' },
     { op: 'pull', label: 'Pull', icon: ArrowDownToLine, count: status?.behind ?? 0, hint: '快进拉取上游提交' },
@@ -386,20 +455,7 @@ function App() {
           className="repo"
           title={active?.path ?? '选择仓库'}
           aria-label={`当前仓库 ${active?.name ?? '未选择'}，切换仓库`}
-          onClick={(e) =>
-            menu(
-              menuAt(e, [
-                ...(state?.repos ?? []).map(
-                  (r) =>
-                    [r.name + ' — ' + r.path, () => manage({ op: 'visit', id: r.id })] as [
-                      string,
-                      () => void,
-                    ],
-                ),
-                ...add,
-              ]),
-            )
-          }
+          onClick={repoMenu}
         >
           <strong>{active?.name ?? '选择仓库'}</strong>
           {status && (
@@ -414,10 +470,21 @@ function App() {
           <Plus />
         </button>
         <span className="separator" aria-hidden="true" />
-        {remoteOps.map(({ op, label, icon: Icon, count, hint }) => (
+        {status && !status.remotes.length ? (
+          <button
+            className="sync add-remote"
+            disabled={!!busy}
+            title="尚未配置远程仓库：添加后即可 Fetch、Pull、Push"
+            onClick={() => remotePrompt(prompt, write)}
+          >
+            <Globe />
+            <span className="remote-label">添加远程</span>
+          </button>
+        ) : (
+        remoteOps.map(({ op, label, icon: Icon, count, hint }) => (
           <button
             key={op}
-            className="sync"
+            className={'sync' + (op === 'push' && count ? ' ready' : '') + (busy === label ? ' running' : '')}
             disabled={!!busy || !status?.remotes.length}
             aria-label={label + (count ? `，${count} 个提交` : '')}
             title={`${label} · ${status?.remotes.length ? hint : '请先添加远程仓库'}`}
@@ -432,11 +499,12 @@ function App() {
                   )
             }
           >
-            <Icon />
+            {busy === label ? <RefreshCw className="spin" /> : <Icon />}
             <span className="remote-label">{label}</span>
             {!!count && <span className="badge accent">{count}</span>}
           </button>
-        ))}
+        ))
+        )}
         <div className="spacer" />
         <button
           title={`刷新 (${keyLabel('refresh')})`}
@@ -522,7 +590,54 @@ function App() {
             />
           </>
         )}
+        {state && width === 0 && (
+          <nav className="rail" aria-label="快捷导航">
+            <button title={`展开侧栏 (${keyLabel('sidebar')})`} aria-label="展开侧栏" onClick={() => save({ left: 240 })}>
+              <PanelLeft />
+            </button>
+            {status && (
+              <>
+                <span className="rail-line" aria-hidden="true" />
+                <button
+                  title={`工作区 (${keyLabel('changes')})`}
+                  aria-label="工作区视图"
+                  aria-pressed={view === 'changes'}
+                  onClick={() => switchView('changes')}
+                >
+                  <Files />
+                  {!!status.changes.length && <span className="dot" aria-hidden="true" />}
+                </button>
+                <button
+                  title={`历史 (${keyLabel('history')})`}
+                  aria-label="历史视图"
+                  aria-pressed={view === 'history'}
+                  onClick={() => switchView('history')}
+                >
+                  <History />
+                </button>
+                <span className="rail-line" aria-hidden="true" />
+                <button
+                  title={`新建分支 (${keyLabel('newBranch')})`}
+                  aria-label="新建分支…"
+                  disabled={!ready}
+                  onClick={() => branchPrompt(prompt, write)}
+                >
+                  <GitBranchPlus />
+                </button>
+                <button
+                  title={`储藏全部更改 (${keyLabel('stash')})`}
+                  aria-label="储藏全部更改…"
+                  disabled={!ready || !status.changes.length}
+                  onClick={() => stashPrompt(prompt, write, true)}
+                >
+                  <Archive />
+                </button>
+              </>
+            )}
+          </nav>
+        )}
         {status && prefs ? (
+          <Ui.Provider value={ui}>
           <Workspace
             key={id}
             id={id}
@@ -536,6 +651,7 @@ function App() {
             prompt={prompt}
             notify={notify}
           />
+          </Ui.Provider>
         ) : (
           <Welcome
             state={state}
@@ -562,6 +678,23 @@ function App() {
           </span>
         )}
         <div className="spacer" />
+        {status && (
+          <button
+            className="summary"
+            data-dirty={!!status.changes.length}
+            aria-label="查看工作区更改"
+            title={status.changes.length ? `${status.changes.length} 个文件有改动，单击查看` : '工作区没有改动'}
+            onClick={() => switchView('changes')}
+          >
+            {status.changes.length ? <span className="dot" aria-hidden="true" /> : <CircleCheck />}
+            {status.changes.length ? `${status.changes.length} 个改动` : '干净'}
+          </button>
+        )}
+        {status && !!status.remotes.length && (
+          <span title="本次运行中最近一次 Fetch 或 Pull 的时间">
+            {fetched[id] ? `上次获取 ${relativeTime(new Date(fetched[id]).toISOString())}` : '本次未获取'}
+          </span>
+        )}
         <span className={'outcome' + (busy ? ' busy' : error ? ' failed' : '')} aria-live="polite">
           {busy ? (
             <>
@@ -576,7 +709,7 @@ function App() {
               操作失败
             </>
           ) : (
-            logs[0]?.split('\n')[0] || state?.version
+            logs[0]?.split('\n')[0].replace(/^.*? {2}/, '') || ''
           )}
         </span>
         {busy && (
@@ -633,6 +766,40 @@ function App() {
                           document.documentElement.style.fontSize = (font ?? prefs.font) + 'px'
                         }}
                         options={fontSizes}
+                      />
+                    </div>
+                    <div className="settings-row">
+                      <div className="settings-text">
+                        <strong>强调色</strong>
+                        <small>按钮、选中项和焦点的颜色</small>
+                      </div>
+                      <div className="swatches" role="radiogroup" aria-label="强调色">
+                        {accents.map(([value, label, color]) => (
+                          <button
+                            key={value}
+                            role="radio"
+                            aria-checked={prefs.accent === value}
+                            aria-label={label}
+                            title={label}
+                            style={{ '--swatch': color } as React.CSSProperties}
+                            onClick={() => save({ accent: value })}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="settings-row">
+                      <div className="settings-text">
+                        <strong>界面密度</strong>
+                        <small>紧凑模式下列表行和差异行更矮，可同时看到更多内容</small>
+                      </div>
+                      <Segmented
+                        label="界面密度"
+                        value={prefs.density}
+                        onChange={(density) => save({ density })}
+                        options={[
+                          ['comfortable', '舒适'],
+                          ['compact', '紧凑'],
+                        ]}
                       />
                     </div>
                   </div>

@@ -13,6 +13,10 @@ export const shortcuts = {
   open: { keys: ['Ctrl+O'], label: '打开本地仓库' },
   settings: { keys: ['Ctrl+,'], label: '打开设置' },
   help: { keys: ['Ctrl+/'], label: '查看快捷键' },
+  nextFile: { keys: [']'], label: '下一个文件' },
+  prevFile: { keys: ['['], label: '上一个文件' },
+  nextHunk: { keys: ['N'], label: '下一个差异块' },
+  prevHunk: { keys: ['P'], label: '上一个差异块' },
 } as const
 export type ShortcutId = keyof typeof shortcuts
 
@@ -29,12 +33,19 @@ export function matches(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'met
   if (/^\d$/.test(key)) return e.code === 'Digit' + key
   if (key === '/') return e.code === 'Slash'
   if (key === ',') return e.code === 'Comma'
+  if (key === '[') return e.code === 'BracketLeft'
+  if (key === ']') return e.code === 'BracketRight'
   return e.key === key
+}
+
+/** True while focus is somewhere that takes typed text, where single-key shortcuts must not fire. */
+function typing(target: EventTarget | null) {
+  return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select'))
 }
 
 /**
  * Global shortcuts. Ignored while a modal dialog is open or an IME is composing;
- * Ctrl+Enter is left to the commit form.
+ * Ctrl+Enter is left to the commit form, and keys without a modifier are ignored while typing.
  */
 export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) {
   const ref = useRef(handlers)
@@ -45,7 +56,7 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) 
       for (const [id, { keys }] of Object.entries(shortcuts) as [ShortcutId, (typeof shortcuts)[ShortcutId]][]) {
         if (id === 'commit') continue
         const run = ref.current[id]
-        if (run && keys.some((k) => matches(e, k))) {
+        if (run && keys.some((k) => matches(e, k) && (k.includes('Ctrl') || /^F\d/.test(k) || !typing(e.target)))) {
           e.preventDefault()
           run()
           return

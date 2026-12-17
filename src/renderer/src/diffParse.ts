@@ -4,7 +4,15 @@ export type DiffLine = {
   old?: number
   new?: number
 }
-export type Hunk = { header: string; section: string; lines: DiffLine[] }
+export type Hunk = {
+  header: string
+  section: string
+  lines: DiffLine[]
+  oldStart: number
+  newStart: number
+  /** Unchanged lines hidden between the previous hunk (or the file start) and this one. */
+  hidden: number
+}
 export type ParsedDiff = {
   hunks: Hunk[]
   /** Human readable facts from the file header: new file, mode change, rename. */
@@ -29,7 +37,15 @@ export function parseDiff(text: string): ParsedDiff {
     if (match) {
       before = Number(match[1])
       after = Number(match[2])
-      hunk = { header: line.slice(0, line.indexOf('@@', 2) + 2), section: match[3], lines: [] }
+      const previous = result.hunks.at(-1)
+      hunk = {
+        header: line.slice(0, line.indexOf('@@', 2) + 2),
+        section: match[3],
+        lines: [],
+        oldStart: before,
+        newStart: after,
+        hidden: Math.max(0, previous ? before - previousEnd(previous) : before - 1),
+      }
       result.hunks.push(hunk)
       continue
     }
@@ -64,4 +80,34 @@ function headerNote(line: string): string | undefined {
   if ((m = /^copy from (.+)/.exec(line))) return `复制自 ${m[1]}`
   if ((m = /^similarity index (\d+%)/.exec(line))) return `相似度 ${m[1]}`
   return undefined
+}
+
+/** First old line number after a hunk. */
+function previousEnd(hunk: Hunk) {
+  // A hunk without old lines ("-5,0") inserts after line oldStart.
+  let end = hunk.oldStart + 1
+  for (const l of hunk.lines) if (l.old !== undefined) end = l.old + 1
+  return end
+}
+
+/** One row of the side-by-side view: indexes into the hunk's lines for each side. */
+export type SplitRow = { left?: number; right?: number }
+
+/** Lays a hunk out side by side: context on both sides, deletions facing their additions. */
+export function splitRows(lines: DiffLine[]): SplitRow[] {
+  const rows: SplitRow[] = []
+  for (let i = 0; i < lines.length; ) {
+    const kind = lines[i].kind
+    if (kind === 'same' || kind === 'note') {
+      rows.push(kind === 'same' ? { left: i, right: i } : lines[i - 1]?.kind === 'add' ? { right: i } : { left: i })
+      i++
+      continue
+    }
+    const dels: number[] = []
+    const adds: number[] = []
+    while (i < lines.length && lines[i].kind === 'del') dels.push(i++)
+    while (i < lines.length && lines[i].kind === 'add') adds.push(i++)
+    for (let k = 0; k < Math.max(dels.length, adds.length); k++) rows.push({ left: dels[k], right: adds[k] })
+  }
+  return rows
 }

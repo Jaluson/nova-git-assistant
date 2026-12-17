@@ -1,10 +1,26 @@
-import { useMemo, useState, type MouseEvent, type ReactNode } from 'react'
-import { Copy, GitCommitHorizontal, History as HistoryIcon, Search, SearchX } from 'lucide-react'
-import type { Command, Commit, Status } from '../../shared/ipc'
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Ellipsis,
+  Folder,
+  FolderTree,
+  GitCommitHorizontal,
+  History as HistoryIcon,
+  List,
+  Search,
+  SearchX,
+  SlidersHorizontal,
+  Tag,
+  X,
+} from 'lucide-react'
+import type { Command, Commit, DetailFile, Status } from '../../shared/ipc'
 import { commitGraph } from './commitGraph'
-import { useRead, WorkspaceDiff, PathLabel, Stat } from './WorkspaceDiff'
-import { Avatar, RefChips, type Form, type Option } from './components'
-import { fullTime, parseRefs, relativeTime } from './format'
+import { useRead, WorkspaceDiff, PathLabel, Stat, StatBar, FileIcon } from './WorkspaceDiff'
+import { Avatar, RefChips, Select, Ui, type Form, type Option } from './components'
+import { dayGroup, fullTime, parseRefs, relativeTime, splitMatches, splitPath } from './format'
+import { inlineCode, isPersonTrailer, parseMessage } from './commitMessage'
 
 export type Action = {
   label: string
@@ -41,28 +57,31 @@ export function ActionButton({ action }: { action: Action }) {
   )
 }
 
+function tagPrompt({ prompt, write }: Shared, c: Commit) {
+  prompt({
+    title: `为 ${short(c.hash)} 创建标签`,
+    fields: ['标签名称', { label: '标签说明', optional: true, multiline: true, hint: '填写说明会创建附注标签。' }],
+    confirm: '创建标签',
+    submit: ([name, message]) => void write({ op: 'tagCreate', name, hash: c.hash, message }),
+  })
+}
+
 /** Menu entries shared by a history row and the commit detail. */
-function commitActions({ status, copy, write, prompt }: Shared, c: Commit): Option[] {
+function commitActions(shared: Shared, c: Commit): Option[] {
+  const { status, copy, write } = shared
   const items: Option[] = [
     ['复制提交哈希', copy(c.hash, '复制提交哈希').run],
     ['复制标题', copy(c.subject, '复制标题').run],
-    [
-      '在此创建标签…',
-      () =>
-        prompt({
-          title: `为 ${short(c.hash)} 创建标签`,
-          fields: [
-            '标签名称',
-            { label: '标签说明', optional: true, multiline: true, hint: '填写说明会创建附注标签。' },
-          ],
-          confirm: '创建标签',
-          submit: ([name, message]) => void write({ op: 'tagCreate', name, hash: c.hash, message }),
-        }),
-    ],
+    ['在此创建标签…', () => tagPrompt(shared, c)],
   ]
   if (c.hash === status.head && c.parents.length === 1)
     items.push(['撤销此提交（保留更改）', () => void write({ op: 'undoCommit', hash: c.hash }), 'danger'])
   return items
+}
+
+/** Text with case-insensitive matches of the search wrapped in <mark>. */
+function Matched({ text, needle }: { text: string; needle: string }) {
+  return splitMatches(text, needle).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))
 }
 
 function HistoryRows({
@@ -70,64 +89,264 @@ function HistoryRows({
   selected,
   choose,
   shared,
+  needle,
 }: {
   list: Commit[]
   selected?: string
   choose: (hash: string) => void
   shared: Shared
+  needle: string
 }) {
   const graph = useMemo(() => commitGraph(list), [list])
-  const remotes = shared.status.remotes.map((r) => r.name)
+  const compact = useContext(Ui)!.prefs.density === 'compact'
+  const h = compact ? 38 : 44
+  const mid = h / 2
+  const { status } = shared
+  const remotes = status.remotes.map((r) => r.name)
+  const outgoing = useMemo(() => new Set(status.outgoing), [status.outgoing])
+  const incoming = useMemo(() => new Set(status.incoming), [status.incoming])
   const x = (l: number) => 12 + l * 14
+  const width = x(graph.width) + 2
   return (
-    <div data-list className="ws-history" style={{ minWidth: x(graph.width) + 160 }}>
+    <div data-list className="ws-history" style={{ minWidth: width + 160 }}>
       {list.map((c, i) => {
         const row = graph.rows[i]
         const cx = x(row.lane)
-        const head = c.hash === shared.status.head
+        const head = c.hash === status.head
+        const merge = c.parents.length > 1
         const parents = c.parents.map(short).join(', ') || '无'
+        const group = dayGroup(c.date)
+        const header = i === 0 || dayGroup(list[i - 1].date) !== group
+        const sync = outgoing.has(c.hash) ? 'out' : incoming.has(c.hash) ? 'in' : undefined
         return (
-          <button
-            key={c.hash}
-            className="ws-commit"
-            aria-pressed={selected === c.hash}
-            data-current={selected === c.hash}
-            data-merge={c.parents.length > 1 || undefined}
-            title={`${c.subject}\n${c.author} · ${fullTime(c.date)}\n${c.hash}\n父提交 ${parents}`}
-            onClick={() => choose(c.hash)}
-            onContextMenu={(e) => shared.context(e, commitActions(shared, c))}
-          >
-            <svg className="ws-graph" aria-hidden="true" style={{ width: x(graph.width) + 2 }} height="44">
-              {row.through.map((l) => (
-                <path key={l} d={`M${x(l)} 0v44`} stroke={lane(l)} />
-              ))}
-              {row.incoming && <path d={`M${cx} 0v22`} stroke={lane(row.lane)} />}
-              {row.targets.map((l) => (
-                <path key={'p' + l} d={`M${cx} 22C${cx} 36 ${x(l)} 30 ${x(l)} 44`} stroke={lane(l)} />
-              ))}
-              {row.external && <path d={`M${cx} 22v18`} strokeDasharray="3 3" stroke={lane(row.lane)} />}
-              <circle
-                cx={cx}
-                cy={22}
-                r={head ? 5.5 : 4.5}
-                fill={head ? 'var(--surface)' : lane(row.lane)}
-                stroke={lane(row.lane)}
-                strokeWidth={head ? 3 : 2}
-              />
-            </svg>
-            <Avatar name={c.author} small />
-            <span className="ws-commit-text">
-              <span className="ws-commit-title">
-                <RefChips refs={parseRefs(c.refs, remotes)} />
-                <span className="ws-clip">{c.subject || '（无标题）'}</span>
+          <div key={c.hash} role="none" style={{ display: 'contents' }}>
+            {header && (
+              <div className="ws-day" role="presentation">
+                <svg className="ws-graph" aria-hidden="true" style={{ width }} height="26">
+                  {[...row.through, ...(row.incoming ? [row.lane] : [])].map((l) => (
+                    <path key={l} d={`M${x(l)} 0v26`} stroke={lane(l)} />
+                  ))}
+                </svg>
+                <span>{group}</span>
+              </div>
+            )}
+            <button
+              className="ws-commit"
+              aria-pressed={selected === c.hash}
+              data-current={selected === c.hash}
+              data-merge={merge || undefined}
+              title={`${c.subject}\n${c.author} · ${fullTime(c.date)}\n${c.hash}\n父提交 ${parents}`}
+              onClick={() => choose(c.hash)}
+              onContextMenu={(e) => shared.context(e, commitActions(shared, c))}
+            >
+              <svg className="ws-graph" aria-hidden="true" style={{ width }} height={h}>
+                {row.through.map((l) => (
+                  <path key={l} d={`M${x(l)} 0v${h}`} stroke={lane(l)} />
+                ))}
+                {row.incoming && <path d={`M${cx} 0v${mid}`} stroke={lane(row.lane)} />}
+                {row.targets.map((l) => (
+                  <path
+                    key={'p' + l}
+                    d={l === row.lane ? `M${cx} ${mid}v${mid}` : `M${cx} ${mid}C${cx} ${h - 6} ${x(l)} ${mid + 6} ${x(l)} ${h}`}
+                    stroke={lane(l)}
+                  />
+                ))}
+                {row.external && <path d={`M${cx} ${mid}v${mid - 4}`} strokeDasharray="3 3" stroke={lane(row.lane)} />}
+                {head && <circle cx={cx} cy={mid} r={9} fill={lane(row.lane)} opacity={0.18} stroke="none" />}
+                {merge ? (
+                  <rect
+                    x={cx - 4.5}
+                    y={mid - 4.5}
+                    width={9}
+                    height={9}
+                    rx={1.5}
+                    transform={`rotate(45 ${cx} ${mid})`}
+                    fill="var(--surface)"
+                    stroke={lane(row.lane)}
+                    strokeWidth={2}
+                  />
+                ) : (
+                  <circle
+                    cx={cx}
+                    cy={mid}
+                    r={head ? 5.5 : 4.5}
+                    fill={head ? 'var(--surface)' : lane(row.lane)}
+                    stroke={head ? lane(row.lane) : 'var(--surface)'}
+                    strokeWidth={head ? 3 : 1.5}
+                  />
+                )}
+              </svg>
+              <Avatar name={c.author} small />
+              <span className="ws-commit-text">
+                <span className="ws-commit-title">
+                  <span className="ws-clip">
+                    {c.subject ? <Matched text={c.subject} needle={needle} /> : '（无标题）'}
+                  </span>
+                  <RefChips refs={parseRefs(c.refs, remotes)} limit={2} />
+                  {sync && (
+                    <span
+                      className="ws-sync-mark"
+                      data-dir={sync}
+                      title={sync === 'out' ? '尚未推送到上游' : '上游有此提交，尚未拉取'}
+                    >
+                      {sync === 'out' ? '↑' : '↓'}
+                    </span>
+                  )}
+                </span>
+                <small className="ws-commit-meta">
+                  <span className="ws-clip">
+                    <code>{short(c.hash)}</code> · {c.author}
+                  </span>
+                  <span className="ws-commit-time">{relativeTime(c.date)}</span>
+                </small>
               </span>
-              <small className="ws-clip">
-                <code>{short(c.hash)}</code> · {c.author} · {relativeTime(c.date)}
-              </small>
-            </span>
-          </button>
+            </button>
+          </div>
         )
       })}
+    </div>
+  )
+}
+
+/** Light Markdown for commit bodies: paragraphs, lists and `code`. */
+function Inline({ text }: { text: string }) {
+  return inlineCode(text).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))
+}
+
+function MessageBody({ body }: { body: string }) {
+  const { blocks, trailers } = useMemo(() => parseMessage(body), [body])
+  const [open, setOpen] = useState(false)
+  const lines = blocks.reduce((n, b) => n + (b.kind === 'p' ? b.text.split('\n').length : b.items.length), 0)
+  const long = lines > 6
+  const people = trailers.filter(isPersonTrailer)
+  const others = trailers.filter((t) => !isPersonTrailer(t))
+  return (
+    <>
+      {!!blocks.length && (
+        <div className="ws-body-text selectable" data-clamp={(long && !open) || undefined}>
+          {blocks.map((b, i) =>
+            b.kind === 'p' ? (
+              <p key={i}>
+                <Inline text={b.text} />
+              </p>
+            ) : b.ordered ? (
+              <ol key={i}>
+                {b.items.map((item, j) => (
+                  <li key={j}>
+                    <Inline text={item} />
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <ul key={i}>
+                {b.items.map((item, j) => (
+                  <li key={j}>
+                    <Inline text={item} />
+                  </li>
+                ))}
+              </ul>
+            ),
+          )}
+        </div>
+      )}
+      {long && (
+        <button className="ws-more-text" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <ChevronDown aria-hidden="true" />
+          {open ? '收起' : `展开全部（${lines} 行）`}
+        </button>
+      )}
+      {!!others.length && (
+        <dl className="ws-trailers selectable">
+          {others.map((t, i) => (
+            <div key={i}>
+              <dt>{t.key}</dt>
+              <dd>{t.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {!!people.length && (
+        <div className="ws-people">
+          <span className="ws-stack" aria-hidden="true">
+            {people.slice(0, 4).map((t, i) => (
+              <Avatar key={i} name={t.name!} small />
+            ))}
+          </span>
+          <span className="selectable">
+            {people.map((t, i) => (
+              <span key={i} title={`${t.key}: ${t.value}`}>
+                {i > 0 && '、'}
+                {t.name}
+                <small> {/co-authored/i.test(t.key) ? '协作' : t.key.replace(/-by$/i, '')}</small>
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Files of a commit, flat or grouped under their folders. */
+function FileList({
+  files,
+  path,
+  pick,
+  context,
+  copy,
+  tree,
+}: {
+  files: DetailFile[]
+  path: string
+  pick: (path: string) => void
+  context: Context
+  copy: Copy
+  tree: boolean
+}) {
+  const rows: ReactNode[] = []
+  let folder: string | undefined
+  const sorted = tree ? [...files].sort((a, b) => a.path.localeCompare(b.path)) : files
+  for (const f of sorted) {
+    const [dir, name] = splitPath(f.path)
+    if (tree && dir !== folder) {
+      folder = dir
+      rows.push(
+        <div key={'d' + dir} className="ws-folder" title={dir || '仓库根目录'}>
+          <Folder aria-hidden="true" />
+          <span className="ws-clip">{dir ? dir.slice(0, -1) : '（根目录）'}</span>
+        </div>,
+      )
+    }
+    rows.push(
+      <button
+        className="ws-file"
+        data-nested={tree || undefined}
+        key={f.path}
+        data-current={f.path === path}
+        aria-pressed={f.path === path}
+        onClick={() => pick(f.path)}
+        onContextMenu={(e) => context(e, [copy(f.path, '复制路径')])}
+      >
+        <b className="st" data-code={f.status}>
+          {f.status}
+        </b>
+        {tree ? (
+          <>
+            <FileIcon path={f.path} />
+            <span className="ws-path" title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
+              <span className="ws-name">{name}</span>
+            </span>
+          </>
+        ) : (
+          <PathLabel path={f.path} oldPath={f.oldPath} />
+        )}
+        <Stat added={f.added} removed={f.removed} />
+      </button>,
+    )
+  }
+  return (
+    <div data-list className="ws-files">
+      {rows}
     </div>
   )
 }
@@ -145,136 +364,251 @@ function CommitDetail({
 }) {
   const { id, status, copy, context } = shared
   const { data, message } = useRead(id, status, { op: 'detail', hash: commit.hash })
-  const [path, select] = useState('')
+  const [picked, select] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [filesOpen, setFilesOpen] = useState(true)
+  const [tree, setTree] = useState(false)
+  const flow = useRef<HTMLDivElement>(null)
   const [subject, ...rest] = (data?.message ?? commit.subject).split('\n')
   const body = rest.join('\n').trim()
-  const file = data?.files.find((f) => f.path === path)
-  const total = data?.files.reduce(
-    (sum, f) => ({
-      added: sum.added + Math.max(0, f.added),
-      removed: sum.removed + Math.max(0, f.removed),
-    }),
+  const files = data?.files ?? []
+  // The first file is shown right away; picking another scrolls its diff into view.
+  const path = files.some((f) => f.path === picked) ? picked : (files[0]?.path ?? '')
+  const file = files.find((f) => f.path === path)
+  const pick = (next: string) => {
+    select(next)
+    requestAnimationFrame(() => flow.current?.querySelector('.ws-diff')?.scrollIntoView({ block: 'start' }))
+  }
+  useEffect(() => {
+    const onNav = (e: Event) => {
+      const { kind, step } = (e as CustomEvent<{ kind: string; step: number }>).detail
+      if (kind !== 'file' || files.length < 2) return
+      const i = files.findIndex((f) => f.path === path)
+      pick(files[(i + step + files.length) % files.length].path)
+    }
+    addEventListener('nova:nav', onNav)
+    return () => removeEventListener('nova:nav', onNav)
+  })
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  const total = files.reduce(
+    (sum, f) => ({ added: sum.added + Math.max(0, f.added), removed: sum.removed + Math.max(0, f.removed) }),
     { added: 0, removed: 0 },
   )
+  const committerDiffers = commit.committer !== commit.author
+  // Rebases and amends give a later commit time; a few seconds' difference is just commit latency.
+  const recommitted = Math.abs(Date.parse(commit.committerDate) - Date.parse(commit.date)) > 60_000
   return (
     <>
-      <div className="ws-info" tabIndex={0} aria-label="提交详情">
-        <div className="ws-subject-row">
-          <h2 className="selectable">{subject || '（无标题）'}</h2>
-          <button
-            title="提交操作"
-            aria-label="提交操作"
-            onClick={(e) => context(e, commitActions(shared, commit))}
-          >
-            <GitCommitHorizontal />
-          </button>
-        </div>
-        {!!commit.refs && (
-          <div className="ws-refs">
-            <RefChips refs={parseRefs(commit.refs, status.remotes.map((r) => r.name))} />
+      <div className="ws-flow" ref={flow}>
+        <div className="ws-info" aria-label="提交详情">
+          <div className="ws-subject-row">
+            <h2 className="selectable">{subject || '（无标题）'}</h2>
+            <div className="ws-subject-tools">
+              <button
+                title={copied ? '已复制' : `复制提交哈希 ${commit.hash}`}
+                aria-label="复制提交哈希"
+                onClick={() => {
+                  copy(commit.hash, '复制提交哈希').run()
+                  setCopied(true)
+                }}
+              >
+                {copied ? <Check className="ok" /> : <Copy />}
+              </button>
+              <button title="在此创建标签…" aria-label="在此创建标签" onClick={() => tagPrompt(shared, commit)}>
+                <Tag />
+              </button>
+              <button title="更多提交操作" aria-label="提交操作" onClick={(e) => context(e, commitActions(shared, commit))}>
+                <Ellipsis />
+              </button>
+            </div>
           </div>
-        )}
-        {body && <div className="ws-body-text selectable">{body}</div>}
-        <div className="ws-meta">
-          <Avatar name={commit.author} />
-          <span className="selectable">
-            <strong>{commit.author}</strong>
-            <small title={commit.date}>
-              {relativeTime(commit.date)} · {fullTime(commit.date)}
-            </small>
-          </span>
-        </div>
-        <div className="ws-meta ws-hashes">
-          <button className="ws-hash" title={`复制 ${commit.hash}`} onClick={copy(commit.hash, '复制提交哈希').run}>
-            <code>{short(commit.hash)}</code>
-            <Copy />
-          </button>
-          {!!commit.parents.length && <small>父提交</small>}
-          {commit.parents.map((hash) => (
-            <button
-              key={hash}
-              className="ws-hash"
-              title={loaded.has(hash) ? `查看 ${hash}` : `复制 ${hash}`}
-              onClick={() => (loaded.has(hash) ? choose(hash) : copy(hash, '复制父提交哈希').run())}
-            >
-              <code>{short(hash)}</code>
-            </button>
-          ))}
-        </div>
-        {message ||
-          (data && (
-            <>
-              <div className="ws-files-head">
-                <span>更改的文件</span>
-                <span className="badge">{data.files.length}</span>
-                {total && <Stat {...total} />}
+          {!!commit.refs && (
+            <div className="ws-refs">
+              <RefChips refs={parseRefs(commit.refs, status.remotes.map((r) => r.name))} />
+            </div>
+          )}
+          {body && <MessageBody body={body} />}
+          <dl className="ws-facts">
+            <div>
+              <dt>作者</dt>
+              <dd className="selectable">
+                <Avatar name={commit.author} small />
+                <strong>{commit.author}</strong>
+                <small title={fullTime(commit.date)}>{relativeTime(commit.date)}</small>
+              </dd>
+            </div>
+            {(committerDiffers || recommitted) && (
+              <div>
+                <dt>提交者</dt>
+                <dd className="selectable">
+                  {committerDiffers && <Avatar name={commit.committer} small />}
+                  {committerDiffers && <strong>{commit.committer}</strong>}
+                  <small title={fullTime(commit.committerDate)}>{relativeTime(commit.committerDate)}</small>
+                </dd>
               </div>
-              <div data-list className="ws-files">
-                {data.files.map((f) => (
+            )}
+            <div>
+              <dt>时间</dt>
+              <dd className="selectable">{fullTime(commit.date)}</dd>
+            </div>
+            <div>
+              <dt>哈希</dt>
+              <dd>
+                <button
+                  className="ws-hash"
+                  title={`复制 ${commit.hash}`}
+                  onClick={() => {
+                    copy(commit.hash, '复制提交哈希').run()
+                    setCopied(true)
+                  }}
+                >
+                  <code>{short(commit.hash)}</code>
+                  {copied ? <Check className="ok" /> : <Copy />}
+                </button>
+              </dd>
+            </div>
+            {!!commit.parents.length && (
+              <div>
+                <dt>父提交</dt>
+                <dd>
+                  {commit.parents.map((hash) => (
+                    <button
+                      key={hash}
+                      className="ws-hash"
+                      title={loaded.has(hash) ? `查看 ${hash}` : `复制 ${hash}`}
+                      onClick={() => (loaded.has(hash) ? choose(hash) : copy(hash, '复制父提交哈希').run())}
+                    >
+                      <code>{short(hash)}</code>
+                    </button>
+                  ))}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {message ||
+            (data && !!files.length && (
+              <>
+                <div className="ws-files-head">
                   <button
-                    className="ws-file"
-                    key={f.path}
-                    data-current={f.path === path}
-                    aria-pressed={f.path === path}
-                    onClick={() => select(f.path)}
-                    onContextMenu={(e) => context(e, [copy(f.path, '复制路径')])}
+                    className="ws-files-toggle"
+                    aria-expanded={filesOpen}
+                    onClick={() => setFilesOpen(!filesOpen)}
                   >
-                    <b className="st" data-code={f.status}>
-                      {f.status}
-                    </b>
-                    <PathLabel path={f.path} oldPath={f.oldPath} />
-                    <Stat added={f.added} removed={f.removed} />
+                    <ChevronDown aria-hidden="true" />
+                    更改的文件
+                    <span className="badge">{files.length}</span>
                   </button>
-                ))}
-              </div>
-            </>
-          ))}
+                  <Stat {...total} />
+                  <StatBar {...total} />
+                  <span className="ws-view-toggle" role="group" aria-label="文件列表显示方式">
+                    <button aria-pressed={!tree} title="平铺列表" aria-label="平铺列表" onClick={() => setTree(false)}>
+                      <List />
+                    </button>
+                    <button aria-pressed={tree} title="按目录分组" aria-label="按目录分组" onClick={() => setTree(true)}>
+                      <FolderTree />
+                    </button>
+                  </span>
+                </div>
+                {filesOpen && (
+                  <FileList files={files} path={path} pick={pick} context={context} copy={copy} tree={tree} />
+                )}
+              </>
+            ))}
+        </div>
+        {file ? (
+          <WorkspaceDiff
+            id={id}
+            status={status}
+            path={file.path}
+            oldPath={file.oldPath}
+            hash={commit.hash}
+            side="commit"
+            menu={context}
+            flow
+          />
+        ) : (
+          data &&
+          !files.length && (
+            <div className="ws-empty">
+              <GitCommitHorizontal aria-hidden="true" />
+              <span>此提交没有文件变化</span>
+            </div>
+          )
+        )}
       </div>
-      {file ? (
-        <WorkspaceDiff
-          id={id}
-          status={status}
-          path={file.path}
-          oldPath={file.oldPath}
-          hash={commit.hash}
-          side="commit"
-        />
-      ) : (
-        !!data?.files.length && (
-          <div className="ws-empty">
-            <GitCommitHorizontal aria-hidden="true" />
-            <span>选择文件查看此提交中的差异</span>
-          </div>
-        )
-      )}
+      <div className="ws-overview-slot" />
     </>
   )
 }
+
+type Filters = { query: string; author: string; path: string; days: number }
+const blank: Filters = { query: '', author: '', path: '', days: 0 }
+const periods = [
+  { value: 0, label: '不限时间' },
+  { value: 1, label: '24 小时内' },
+  { value: 7, label: '7 天内' },
+  { value: 30, label: '30 天内' },
+  { value: 365, label: '一年内' },
+]
 
 export function HistoryView({
   layout,
   ...shared
 }: Shared & { layout: (list: ReactNode, detail: ReactNode) => ReactNode }) {
   const { id, status } = shared
-  const [input, setInput] = useState('')
-  const [page, update] = useState<{ query: string; status: Status; previous: Commit[] }>({
-    query: '',
+  const [input, setInput] = useState(blank)
+  const [panel, setPanel] = useState(false)
+  const [page, update] = useState<{ filters: Filters; status: Status; previous: Commit[] }>({
+    filters: blank,
     status,
     previous: [],
   })
   const [selected, choose] = useState('')
   if (page.status !== status) update({ ...page, status, previous: [] })
-  const { data, message } = useRead(id, status, {
-    op: 'history',
-    query: page.query,
-    skip: page.previous.length,
-  })
+  const { filters } = page
+  const { data, message } = useRead(
+    id,
+    status,
+    {
+      op: 'history',
+      query: filters.query,
+      skip: page.previous.length,
+      ...(filters.author && { author: filters.author }),
+      ...(filters.path && { path: filters.path }),
+      ...(filters.days && { days: filters.days }),
+    },
+    'rows',
+  )
   const list = useMemo(
     () => Array.from(new Map([...page.previous, ...(data ?? [])].map((c) => [c.hash, c])).values()),
     [page.previous, data],
   )
   const loaded = useMemo(() => new Set(list.map((c) => c.hash)), [list])
   const commit = list.find((c) => c.hash === selected) ?? list[0]
+  const apply = (next: Filters) => {
+    setPanel(false)
+    const clean = {
+      query: next.query.trim(),
+      author: next.author.trim(),
+      path: next.path.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''),
+      days: next.days,
+    }
+    setInput(clean)
+    update({ filters: clean, status, previous: [] })
+    choose('')
+  }
+  const active = (
+    [
+      ['author', '作者', filters.author],
+      ['path', '路径', filters.path],
+      ['days', '时间', periods.find((p) => p.value === filters.days && p.value)?.label ?? ''],
+    ] as const
+  ).filter(([, , value]) => value)
+  const filtered = !!(filters.query || active.length)
   return layout(
     <>
       <form
@@ -282,8 +616,13 @@ export function HistoryView({
         role="search"
         onSubmit={(e) => {
           e.preventDefault()
-          update({ query: input.trim(), status, previous: [] })
-          choose('')
+          apply(input)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && panel) {
+            e.stopPropagation()
+            setPanel(false)
+          }
         }}
       >
         <Search aria-hidden="true" />
@@ -291,29 +630,101 @@ export function HistoryView({
           type="search"
           aria-label="搜索提交信息"
           placeholder="搜索提交信息，回车确认"
-          value={input}
+          value={input.query}
           maxLength={256}
           onChange={(e) => {
-            setInput(e.target.value)
-            if (!e.target.value) update({ query: '', status, previous: [] })
+            setInput({ ...input, query: e.target.value })
+            if (!e.target.value && filters.query) apply({ ...input, query: '' })
           }}
         />
+        <button
+          type="button"
+          className="ws-tool"
+          aria-pressed={panel || !!active.length}
+          aria-expanded={panel}
+          title="筛选：作者、路径、时间"
+          aria-label="筛选"
+          onClick={() => setPanel(!panel)}
+        >
+          <SlidersHorizontal />
+          {!!active.length && <span className="badge accent">{active.length}</span>}
+        </button>
+        {panel && (
+          <div className="ws-filters">
+            <label>
+              <span>作者</span>
+              <input
+                value={input.author}
+                maxLength={256}
+                placeholder="姓名或邮箱的一部分"
+                onChange={(e) => setInput({ ...input, author: e.target.value })}
+              />
+            </label>
+            <label>
+              <span>路径</span>
+              <input
+                value={input.path}
+                maxLength={4096}
+                placeholder="如 src/main 或 README.md"
+                onChange={(e) => setInput({ ...input, path: e.target.value })}
+              />
+            </label>
+            <div className="ws-filters-row">
+              <Select label="时间范围" value={input.days} options={periods} onChange={(days) => apply({ ...input, days })} />
+              <button className="primary">应用</button>
+            </div>
+          </div>
+        )}
       </form>
-      <div className="ws-scroll" key={page.query}>
-        <HistoryRows list={list} selected={commit?.hash} choose={choose} shared={shared} />
+      {!!active.length && (
+        <div className="ws-active-filters">
+          {active.map(([key, label, value]) => (
+            <span key={key} className="chip" title={`${label}：${value}`}>
+              <span>
+                {label}：{value}
+              </span>
+              <button
+                aria-label={`清除${label}筛选`}
+                title={`清除${label}筛选`}
+                onClick={() => apply({ ...filters, [key]: key === 'days' ? 0 : '' })}
+              >
+                <X />
+              </button>
+            </span>
+          ))}
+          <button className="ws-clear" onClick={() => apply(blank)}>
+            全部清除
+          </button>
+        </div>
+      )}
+      <div className="ws-scroll" key={JSON.stringify(filters)}>
+        <HistoryRows list={list} selected={commit?.hash} choose={choose} shared={shared} needle={filters.query} />
         {message ||
           (!list.length ? (
             <div className="ws-empty">
-              {page.query ? <SearchX aria-hidden="true" /> : <HistoryIcon aria-hidden="true" />}
-              <strong>{page.query ? '没有匹配的提交' : '暂无提交'}</strong>
-              <span>{page.query ? `未找到包含“${page.query}”的提交信息。` : '完成第一次提交后会显示在这里。'}</span>
+              {filtered ? <SearchX aria-hidden="true" /> : <HistoryIcon aria-hidden="true" />}
+              <strong>{filtered ? '没有匹配的提交' : '暂无提交'}</strong>
+              <span>
+                {filtered
+                  ? filters.query
+                    ? `未找到包含“${filters.query}”的提交信息。`
+                    : '没有符合筛选条件的提交。'
+                  : '完成第一次提交后会显示在这里。'}
+              </span>
+              {filtered && (
+                <button className="secondary" onClick={() => apply(blank)}>
+                  清除搜索和筛选
+                </button>
+              )}
             </div>
           ) : data?.length === 50 ? (
             <button className="ws-more" onClick={() => update({ ...page, previous: list })}>
               加载更多提交
             </button>
           ) : (
-            <div className="ws-end">已显示全部 {list.length} 个提交</div>
+            <div className="ws-end">
+              <span>已显示全部 {list.length} 个提交</span>
+            </div>
           ))}
       </div>
     </>,
@@ -322,7 +733,7 @@ export function HistoryView({
     ) : (
       <div className="ws-empty">
         <HistoryIcon aria-hidden="true" />
-        <span>选择提交查看详情</span>
+        <span>{message ? '正在读取历史…' : '选择提交查看详情'}</span>
       </div>
     ),
   )

@@ -1,4 +1,5 @@
 import {
+  createContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -9,7 +10,8 @@ import {
   type MouseEvent,
 } from 'react'
 import { Check, CircleCheck, ChevronDown, X } from 'lucide-react'
-import { avatarHue, initials, type Ref } from './format'
+import type { Prefs } from '../../shared/ipc'
+import { avatarHue, initials, splitMiddle, type Ref } from './format'
 import { SPRING } from './motion'
 
 /** Menu entry: label, action, and an optional 'danger' flag (drawn in red after a separator). */
@@ -40,7 +42,8 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
       document.removeEventListener('focusin', off)
       if (prev instanceof HTMLElement && document.activeElement === document.body) prev.focus()
     }
-  }, [popup, close])
+    // Keyed by position: a menu whose labels fill in after opening (repo switcher) keeps its focus.
+  }, [popup.x, popup.y, close])
   const firstDanger = popup.items.findIndex((item) => item[2] === 'danger')
   const height = 32 * popup.items.length + (firstDanger > 0 ? 9 : 0) + 10
   return (
@@ -50,7 +53,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
       role="menu"
       ref={ref}
       style={{
-        left: Math.max(4, Math.min(innerWidth - 226, popup.x)),
+        left: Math.max(4, Math.min(innerWidth - 266, popup.x)),
         top: Math.max(4, Math.min(innerHeight - height - 4, popup.y)),
       }}
       tabIndex={-1}
@@ -64,7 +67,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
       }}
     >
       {popup.items.map(([label, fn, tone], i) => (
-        <div key={label} role="none">
+        <div key={i} role="none">
           {i === firstDanger && i > 0 && <hr />}
           <button
             role="menuitem"
@@ -419,10 +422,66 @@ export function Avatar({ name, small }: { name: string; small?: boolean }) {
     </span>
   )
 }
-export function RefChips({ refs }: { refs: Ref[] }) {
-  return refs.map((r) => (
-    <span key={r.kind + r.name} className="chip" data-kind={r.kind} title={r.name}>
-      {r.name}
+/** App-wide services for deep components: saved preferences and small shell actions. */
+export type UiApi = {
+  prefs: Prefs
+  save: (prefs: Partial<Prefs>) => void
+  copy: (text: string) => void
+  /** Selects a working-tree file in Explorer. */
+  reveal: (path: string) => void
+}
+export const Ui = createContext<UiApi | null>(null)
+
+/** Text that truncates in the middle, keeping its end visible. */
+export function MiddleText({ text }: { text: string }) {
+  const [head, tail] = splitMiddle(text)
+  return (
+    <span className="mid">
+      <span>{head}</span>
+      {tail && <span>{tail}</span>}
     </span>
-  ))
+  )
+}
+
+/** Loading placeholder; becomes visible only if loading takes longer than 150ms. */
+export function Skeleton({ kind = 'text', lines = 5 }: { kind?: 'text' | 'rows' | 'code'; lines?: number }) {
+  return (
+    <div className={'skeleton ' + kind} role="status" aria-label="加载中">
+      {Array.from({ length: lines }, (_, i) => (
+        <i key={i} />
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Ref labels. "HEAD -> branch" becomes one HEAD-marked chip. With `limit`, extra refs fold
+ * into a "+N" chip whose tooltip lists them.
+ */
+export function RefChips({ refs, limit }: { refs: Ref[]; limit?: number }) {
+  const chips: { kind: string; name: string; title: string }[] = []
+  for (let i = 0; i < refs.length; i++) {
+    const r = refs[i]
+    if (r.kind === 'head' && refs[i + 1]?.kind === 'local') {
+      const branch = refs[++i].name
+      chips.push({ kind: 'head', name: branch, title: `HEAD → ${branch}（当前分支）` })
+    } else chips.push({ kind: r.kind, name: r.name, title: r.kind === 'head' ? 'HEAD（分离）' : r.name })
+  }
+  const shown = limit && chips.length > limit + 1 ? chips.slice(0, limit) : chips
+  const rest = chips.slice(shown.length)
+  return (
+    <>
+      {shown.map((c) => (
+        <span key={c.kind + c.name} className="chip" data-kind={c.kind} title={c.title}>
+          {c.kind === 'head' && c.name !== 'HEAD' && <b className="chip-head">HEAD</b>}
+          <MiddleText text={c.name} />
+        </span>
+      ))}
+      {!!rest.length && (
+        <span className="chip" title={rest.map((c) => c.name).join('\n')}>
+          +{rest.length}
+        </span>
+      )}
+    </>
+  )
 }

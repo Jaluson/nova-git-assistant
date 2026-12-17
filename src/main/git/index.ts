@@ -1,5 +1,5 @@
-import { readdir } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
   command,
   type Command,
@@ -7,6 +7,7 @@ import {
   type Commit,
   type Detail,
   type DetailFile,
+  type Blob,
 } from '../../shared/ipc'
 import { run, redact, type Options } from './runner'
 export { redact }
@@ -14,6 +15,16 @@ export { redact }
 const lines = (s: string) => s.split('\n').filter(Boolean)
 const records = (s: string) => s.split('\0').slice(0, -1)
 const network = { progress: true }
+/** Largest file shown as an image preview. */
+const previewLimit = 8 * 1024 * 1024
+
+/** Parses `%(upstream:track,nobracket)` ("ahead 2, behind 1", "gone" or ""). */
+export function parseTrack(track: string) {
+  return {
+    ahead: Number(/ahead (\d+)/.exec(track)?.[1] ?? 0),
+    behind: Number(/behind (\d+)/.exec(track)?.[1] ?? 0),
+  }
+}
 
 function checkName(name: string) {
   if (/^[-+@]|[\s:~^?*[\\]|\.\.|@\{|^\.|\/$|\p{Cc}/u.test(name)) throw new Error('无效的分支或远程名称')
@@ -47,6 +58,8 @@ function parseStatus(raw: string): Status {
     remotes: [],
     stashes: [],
     tags: [],
+    outgoing: [],
+    incoming: [],
   }
   const entries = records(raw)
   let oid = ''
@@ -139,7 +152,7 @@ export class Git {
     await this.run(emptyDir, ['clone', '--progress', '--', url, '.'], network)
   }
 
-  async execute(cwd: string, c: Command): Promise<Status | Commit[] | Detail | string> {
+  async execute(cwd: string, c: Command): Promise<Status | Commit[] | Detail | Blob | string> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -149,7 +162,22 @@ export class Git {
       )
     const hasHead = async () =>
       !!(await git(['rev-parse', '--verify', '--quiet', 'HEAD'], { allowOne: true }))
-    const diff = ['--no-ext-diff', '--no-textconv', '--no-color']
+    const diff = [
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      ...(c.op === 'diff' && c.context !== undefined ? [`-U${c.context}`] : []),
+      ...(c.op === 'diff' && c.ignoreSpace ? ['--ignore-all-space'] : []),
+    ]
+    /** Base64 contents of a blob revision such as `HEAD:path`, or undefined if missing or too big. */
+    const blob = async (rev: string) => {
+      try {
+        if (Number(await git(['cat-file', '-s', rev])) > previewLimit) return undefined
+        return await git(['cat-file', 'blob', rev], { binary: true })
+      } catch {
+        return undefined
+      }
+    }
     const show = (hash: string) => [
       'show',
       '--format=',
@@ -166,18 +194,30 @@ export class Git {
         const s = await state()
         const refs = await git([
           'for-each-ref',
-          '--format=%(refname)%00%(upstream:short)%00%(symref)',
+          '--format=%(refname)%00%(upstream:short)%00%(symref)%00%(upstream:track,nobracket)',
           'refs/heads',
           'refs/remotes',
         ])
         for (const line of lines(refs)) {
-          const [ref, upstream, symbolic] = line.split('\0')
+          const [ref, upstream, symbolic, track = ''] = line.split('\0')
           if (!symbolic)
             s.branches.push({
               name: ref.replace(/^refs\/(heads|remotes)\//, ''),
               remote: ref.startsWith('refs/remotes/'),
               upstream,
+              ...parseTrack(track),
             })
+        }
+        if (s.upstream && s.head) {
+          const range = async (spec: string) => {
+            try {
+              return lines(await git(['rev-list', '--max-count=500', spec, '--']))
+            } catch {
+              return [] // The upstream may be gone.
+            }
+          }
+          s.outgoing = await range('@{upstream}..HEAD')
+          s.incoming = await range('HEAD..@{upstream}')
         }
         for (const name of lines(await git(['remote']))) {
           checkName(name)
@@ -213,16 +253,29 @@ export class Git {
           '--tags',
           '-z',
           '--decorate=short',
-          '--format=%H%x00%P%x00%an%x00%aI%x00%s%x00%D',
+          '--format=%H%x00%P%x00%an%x00%aI%x00%cn%x00%cI%x00%s%x00%D',
           '-50',
           `--skip=${c.skip}`,
         ]
-        if (c.query) args.push('-i', '--fixed-strings', `--grep=${c.query}`)
-        const fields = records(await git([...args, 'HEAD', '--'])).map(redact)
+        if (c.query || c.author) args.push('-i', '--fixed-strings')
+        if (c.query) args.push(`--grep=${c.query}`)
+        if (c.author) args.push(`--author=${c.author}`)
+        if (c.days) args.push(`--since=${c.days}.days.ago`)
+        if (c.path) checkPath(c.path)
+        const fields = records(await git([...args, 'HEAD', '--', ...(c.path ? [c.path] : [])])).map(redact)
         const commits: Commit[] = []
-        for (let i = 0; i < fields.length; i += 6) {
-          const [hash, parents, author, date, subject, refs] = fields.slice(i, i + 6)
-          commits.push({ hash, parents: parents.split(' ').filter(Boolean), author, date, subject, refs })
+        for (let i = 0; i < fields.length; i += 8) {
+          const [hash, parents, author, date, committer, committerDate, subject, refs] = fields.slice(i, i + 8)
+          commits.push({
+            hash,
+            parents: parents.split(' ').filter(Boolean),
+            author,
+            date,
+            committer,
+            committerDate,
+            subject,
+            refs,
+          })
         }
         return commits
       }
@@ -248,6 +301,29 @@ export class Git {
         return redact(
           await git(['diff', ...diff, ...(c.side === 'index' ? ['--cached'] : []), '--', c.path]),
         )
+      }
+      case 'blob': {
+        checkPath(c.path)
+        if (c.oldPath) checkPath(c.oldPath)
+        const before = c.oldPath ?? c.path
+        if (c.side === 'commit') {
+          if (!c.hash) throw new Error('缺少提交哈希')
+          return { before: await blob(`${c.hash}^:${before}`), after: await blob(`${c.hash}:${c.path}`) }
+        }
+        if (c.side === 'index') return { before: await blob(`HEAD:${before}`), after: await blob(`:${c.path}`) }
+        // Working tree: read the file itself, refusing links and anything outside the repository.
+        const file = join(cwd, c.path)
+        let after: string | undefined
+        try {
+          const info = await lstat(file)
+          const real = await realpath(file)
+          const inside = relative(await realpath(cwd), real)
+          if (info.isFile() && info.size <= previewLimit && inside && !inside.startsWith('..') && !isAbsolute(inside))
+            after = (await readFile(real)).toString('base64')
+        } catch {
+          after = undefined
+        }
+        return { before: await blob(`:${c.path}`), after }
       }
     }
     const s = await state()

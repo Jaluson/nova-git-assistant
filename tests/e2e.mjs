@@ -183,7 +183,11 @@ try {
   await button('展开列表').waitFor()
   await separator.press('Enter')
   await button('折叠列表').waitFor()
+  // Tab from the list goes through the diff toolbar, then into the code.
   await page.keyboard.press('Tab')
+  assert.ok(await page.locator('.ws-diff .ws-bar :focus-visible').isVisible())
+  for (let i = 0; i < 6 && !(await page.locator('.ws-code:focus-visible').isVisible()); i++)
+    await page.keyboard.press('Tab')
   assert.ok(await page.locator('.ws-code:focus-visible').isVisible())
   for (const selector of ['.bar', '.ws-pane > .ws-bar', '.ws-diff > .ws-bar', '.ws-form']) {
     assert.ok(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth), selector)

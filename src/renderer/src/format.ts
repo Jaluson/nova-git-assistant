@@ -84,3 +84,69 @@ export function splitPath(path: string): [string, string] {
   const i = path.lastIndexOf('/')
   return [path.slice(0, i + 1), path.slice(i + 1)]
 }
+
+/** Day bucket for grouping history: 今天, 昨天, 近 7 天, then the calendar month. */
+export function dayGroup(iso: string, now = Date.now()): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '更早'
+  const start = new Date(now)
+  start.setHours(0, 0, 0, 0)
+  const days = Math.floor((start.getTime() - new Date(date).setHours(0, 0, 0, 0)) / 86400000)
+  if (days <= 0) return '今天'
+  if (days === 1) return '昨天'
+  if (days < 7) return '近 7 天'
+  return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`
+}
+
+/**
+ * Splits a name for CSS middle truncation: the head may shrink with an ellipsis while the
+ * tail always shows, e.g. "feature/very-long-name" reads "feature/ve…long-name".
+ */
+export function splitMiddle(name: string): [string, string] {
+  if ([...name].length <= 14) return [name, '']
+  const last = name.slice(name.lastIndexOf('/') + 1)
+  const tail = last.length >= 4 && last.length <= 12 && last !== name ? last : name.slice(-8)
+  return [name.slice(0, name.length - tail.length), tail]
+}
+
+/**
+ * Groups branch names into folders by their first path segment when two or more share it
+ * ("feat/a", "feat/b" → feat/). Single names stay at the top level, in their original order.
+ */
+export function branchFolders<T extends { name: string }>(items: T[]): { folder?: string; items: T[] }[] {
+  const prefix = (name: string) => (name.includes('/') ? name.slice(0, name.indexOf('/')) : '')
+  const counts = new Map<string, number>()
+  for (const b of items) counts.set(prefix(b.name), (counts.get(prefix(b.name)) ?? 0) + 1)
+  const groups: { folder?: string; items: T[] }[] = []
+  const folders = new Map<string, { folder?: string; items: T[] }>()
+  for (const b of items) {
+    const p = prefix(b.name)
+    if (!p || counts.get(p)! < 2) {
+      groups.push({ items: [b] })
+      continue
+    }
+    let group = folders.get(p)
+    if (!group) {
+      group = { folder: p, items: [] }
+      folders.set(p, group)
+      groups.push(group)
+    }
+    group.items.push(b)
+  }
+  return groups
+}
+
+/** Splits text around case-insensitive matches of a needle: odd indexes are matches. */
+export function splitMatches(text: string, needle: string): string[] {
+  if (!needle) return [text]
+  const lower = text.toLowerCase()
+  const n = needle.toLowerCase()
+  const parts: string[] = []
+  let from = 0
+  for (let at = lower.indexOf(n); at >= 0 && n; at = lower.indexOf(n, from)) {
+    parts.push(text.slice(from, at), text.slice(at, at + n.length))
+    from = at + n.length
+  }
+  parts.push(text.slice(from))
+  return parts
+}

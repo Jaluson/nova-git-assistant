@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { Git, redact } from '../src/main/git'
+import { Git, parseTrack, redact } from '../src/main/git'
 import type { Command, Result } from '../src/shared/ipc'
 
 let base: string, repo: string, git: Git, controller: AbortController
@@ -138,16 +138,23 @@ test('local bare remote, first push, clone, tracking, fetch, pull and rejected d
   await commit('two')
   await run({ op: 'push', remote })
   await run({ op: 'fetch', remote }, copy)
-  expect((await status(copy)).branches).toContainEqual({ name: 'origin/dev', remote: true, upstream: '' })
+  expect((await status(copy)).branches).toContainEqual({ name: 'origin/dev', remote: true, upstream: '', ahead: 0, behind: 0 })
   await run({ op: 'merge', name: 'origin/dev' }, copy)
   expect(readFileSync(join(copy, 'file'), 'utf8')).toBe('two')
   await run({ op: 'track', name: 'origin/dev' }, copy)
   expect((await status(copy)).upstream).toBe('origin/dev')
   await commit('three')
-  expect((await status()).ahead).toBe(1)
+  const ahead = await status()
+  expect(ahead.ahead).toBe(1)
+  expect(ahead.outgoing).toEqual([ahead.head])
+  expect(ahead.branches.find((b) => b.name === 'dev')).toMatchObject({ ahead: 1, behind: 0 })
   await run({ op: 'push', remote })
   await run({ op: 'fetch', remote }, copy)
-  expect((await status(copy)).behind).toBe(1)
+  const behind = await status(copy)
+  expect(behind.behind).toBe(1)
+  expect(behind.incoming).toHaveLength(1)
+  expect(behind.outgoing).toEqual([])
+  expect(behind.branches.find((b) => b.name === 'dev')).toMatchObject({ ahead: 0, behind: 1 })
   await run({ op: 'pull', remote }, copy)
   expect(readFileSync(join(copy, 'file'), 'utf8')).toBe('three')
   await commit('four')
@@ -273,4 +280,54 @@ test('rejects unsafe options, paths and helpers, protects untracked files and ca
   controller.abort()
   await expect(pending).rejects.toThrow(/取消/)
   await expect(status()).rejects.toThrow()
+})
+
+test('parses upstream tracking counts', () => {
+  expect(parseTrack('')).toEqual({ ahead: 0, behind: 0 })
+  expect(parseTrack('ahead 2')).toEqual({ ahead: 2, behind: 0 })
+  expect(parseTrack('ahead 3, behind 14')).toEqual({ ahead: 3, behind: 14 })
+  expect(parseTrack('gone')).toEqual({ ahead: 0, behind: 0 })
+})
+
+test('history filters, diff context and whitespace, and file contents for previews', async () => {
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`)
+  writeFileSync(join(repo, 'long.txt'), lines.join('\n') + '\n')
+  await run({ op: 'stage', files: ['long.txt'] })
+  await run({ op: 'commit', message: 'Add long file' })
+  await commit('Tweak file')
+  cli(repo, '-c', 'user.name=Other', '-c', 'user.email=other@example.invalid', 'commit', '--allow-empty', '-m', 'Other work')
+  expect((await run({ op: 'history', query: '', skip: 0, author: 'other' })).map((c) => c.subject)).toEqual(['Other work'])
+  expect((await run({ op: 'history', query: '', skip: 0, path: 'long.txt' })).map((c) => c.subject)).toEqual(['Add long file'])
+  expect((await run({ op: 'history', query: 'TWEAK', skip: 0, days: 1 })).map((c) => c.subject)).toEqual(['Tweak file'])
+  await expect(run({ op: 'history', query: '', skip: 0, path: '../outside' })).rejects.toThrow()
+  const [latest] = await run({ op: 'history', query: '', skip: 0 })
+  expect(latest).toMatchObject({ author: 'Other', committer: 'Other' })
+
+  lines[19] = 'line  20'
+  lines[30] = 'changed 31'
+  writeFileSync(join(repo, 'long.txt'), lines.join('\n') + '\n')
+  const narrow = await run({ op: 'diff', path: 'long.txt', side: 'work' })
+  expect(narrow.match(/^@@/gm)).toHaveLength(2)
+  const wide = await run({ op: 'diff', path: 'long.txt', side: 'work', context: 20 })
+  expect(wide.match(/^@@/gm)).toHaveLength(1)
+  expect(wide).toContain(' line 1\n')
+  const spaced = await run({ op: 'diff', path: 'long.txt', side: 'work', ignoreSpace: true })
+  expect(spaced.match(/^@@/gm)).toHaveLength(1)
+  expect(spaced).not.toContain('line  20')
+
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3])
+  writeFileSync(join(repo, 'logo.png'), png)
+  await run({ op: 'stage', files: ['logo.png'] })
+  await run({ op: 'commit', message: 'Add logo' })
+  const head = (await status()).head!
+  expect(await run({ op: 'blob', path: 'logo.png', side: 'commit', hash: head })).toEqual({
+    before: undefined,
+    after: png.toString('base64'),
+  })
+  writeFileSync(join(repo, 'logo.png'), Buffer.from([1, 2]))
+  expect(await run({ op: 'blob', path: 'logo.png', side: 'work' })).toEqual({
+    before: png.toString('base64'),
+    after: Buffer.from([1, 2]).toString('base64'),
+  })
+  await expect(run({ op: 'blob', path: '../x.png', side: 'work' })).rejects.toThrow()
 })

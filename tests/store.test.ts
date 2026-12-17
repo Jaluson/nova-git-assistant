@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Store } from '../src/main/store'
 import { Tasks, verifySource } from '../src/main/guard'
-import { action, command } from '../src/shared/ipc'
+import { action, command, config } from '../src/shared/ipc'
 test('IPC refuses other frames, foreign URLs, invalid hashes and settings', () => {
   const page = 'file:///app/index.html'
   expect(() => verifySource(false, page, page)).toThrow()
@@ -18,6 +18,22 @@ test('IPC refuses other frames, foreign URLs, invalid hashes and settings', () =
   ])
     expect(command.safeParse(bad).success).toBe(false)
   expect(action.safeParse({ op: 'prefs', prefs: { git: 'other' } }).success).toBe(false)
+})
+test('a preference update carries only the fields sent; old configs gain the new defaults', () => {
+  // Defaults in the update would silently reset accent, wrap and split on every other save.
+  expect(action.parse({ op: 'prefs', prefs: { density: 'compact' } })).toEqual({
+    op: 'prefs',
+    prefs: { density: 'compact' },
+  })
+  expect(action.safeParse({ op: 'prefs', prefs: { accent: 'pink' } }).success).toBe(false)
+  const old = { theme: 'dark', font: 13, left: 240, middle: 360 }
+  expect(config.parse({ prefs: old, git: '', repos: [], width: 1, height: 1 }).prefs).toEqual({
+    ...old,
+    accent: 'violet',
+    density: 'comfortable',
+    wrap: false,
+    split: false,
+  })
 })
 test('concurrent writes cannot overlap, cancellation releases task', async () => {
   const tasks = new Tasks()

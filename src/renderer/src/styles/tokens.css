@@ -12,6 +12,16 @@
   --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, monospace;
   color-scheme: light dark;
 
+  /* Type scale. Everything is relative to the root size the user picks in settings. */
+  --fs-2xs: 0.72rem;
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.85rem;
+  --fs-code: 0.92rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.15rem;
+  --fs-xl: 1.3rem;
+  --fs-2xl: 1.6rem;
+
   /* Shape and spacing: 4px grid. */
   --row-radius: 6px;
   --radius: 8px;
@@ -20,6 +30,8 @@
   --pane-gap: 8px;
   --gap: 8px;
   --row-h: 30px;
+  --commit-h: 44px;
+  --diff-lh: 1.65;
 
   /* Neutrals: cool grays. */
   --desk: light-dark(#eef0f4, #111216);
@@ -30,7 +42,10 @@
   --line-strong: light-dark(#cfd2da, #3b3e48);
   --fg: light-dark(#1b1e25, #e7e8ed);
   --muted: light-dark(#646a76, #9b9fab);
-  --faint: light-dark(#9399a5, #6d717d);
+  /* 4.5:1 on --surface and --panel in both themes. */
+  --faint: light-dark(#6c7280, #858a96);
+  /* Decorative only (icons, rules), never body text. */
+  --ghost: light-dark(#a3a8b3, #5b5f6a);
   --hover: light-dark(#eff1f5, #26282f);
 
   /* Brand. */
@@ -67,6 +82,28 @@
   accent-color: var(--accent);
   color: var(--fg);
   background: var(--desk);
+}
+/* Accent presets (settings → 外观). Each pair keeps 4.5:1 against --accent-fg. */
+:root[data-accent='blue'] {
+  --accent: light-dark(#2563eb, #6ea8ff);
+  --accent-strong: light-dark(#1d4fd8, #8dbaff);
+  --accent-fg: light-dark(#ffffff, #0d1626);
+}
+:root[data-accent='green'] {
+  --accent: light-dark(#16825d, #4cc99a);
+  --accent-strong: light-dark(#0f6b4c, #6fd9b0);
+  --accent-fg: light-dark(#ffffff, #0b1f17);
+}
+:root[data-accent='orange'] {
+  --accent: light-dark(#c2410c, #ff9a62);
+  --accent-strong: light-dark(#a3360a, #ffb184);
+  --accent-fg: light-dark(#ffffff, #231208);
+}
+:root[data-density='compact'] {
+  --row-h: 26px;
+  --commit-h: 38px;
+  --diff-lh: 1.5;
+  --gap: 6px;
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -238,7 +275,7 @@ kbd {
   height: 22px;
   padding: 0 6px;
   justify-content: center;
-  font-size: 0.85em;
+  font-size: var(--fs-sm);
   color: var(--muted);
   background: var(--panel);
   border: 1px solid var(--line-strong);
@@ -261,7 +298,7 @@ kbd {
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  font-size: 0.8em;
+  font-size: var(--fs-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -280,17 +317,21 @@ kbd {
   height: 18px;
   padding: 0 6px;
   border-radius: 5px;
-  font-size: 0.8em;
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   vertical-align: 1px;
   --chip: var(--muted);
   color: var(--chip);
   background: color-mix(in srgb, var(--chip) 13%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip) 22%, transparent);
+}
+.chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .chip svg {
   width: 11px;
@@ -358,7 +399,7 @@ kbd {
   --st: var(--st-conflict);
 }
 .stat {
-  font: 600 0.85em var(--mono);
+  font: 600 var(--fs-sm) var(--mono);
   white-space: nowrap;
 }
 .stat .add {
@@ -367,6 +408,71 @@ kbd {
 .stat .del {
   color: var(--st-del);
   margin-left: 6px;
+}
+/* Middle truncation: the head shrinks with an ellipsis, the tail always shows. */
+.mid {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.mid > span:first-child {
+  min-width: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mid > span + span {
+  flex: none;
+}
+/* Loading placeholders. They appear only after 150ms so quick loads never flash. */
+.skeleton {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  animation: appear 1ms 150ms both;
+}
+.skeleton i {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--surface) 70%, transparent),
+      transparent
+    )
+    0 0 / 200% 100% no-repeat,
+    color-mix(in srgb, var(--fg) 8%, transparent);
+  animation: shimmer 1.4s linear infinite;
+}
+.skeleton i:nth-child(3n + 1) {
+  width: 72%;
+}
+.skeleton i:nth-child(3n + 2) {
+  width: 48%;
+}
+.skeleton i:nth-child(3n) {
+  width: 86%;
+}
+.skeleton.rows {
+  gap: 18px;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position:
+      150% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      -50% 0,
+      0 0;
+  }
 }
 .spinner {
   width: 18px;
@@ -484,10 +590,19 @@ kbd {
 .sync {
   position: relative;
 }
+.bar .sync.ready {
+  color: var(--accent);
+}
+.bar .add-remote {
+  color: var(--accent);
+}
+.spin {
+  animation: spin 900ms linear infinite;
+}
 .sync .badge {
   height: 16px;
   min-width: 16px;
-  font-size: 0.75em;
+  font-size: var(--fs-2xs);
 }
 .window-controls {
   display: flex;
@@ -562,44 +677,45 @@ kbd {
 .group + .group {
   padding-top: 4px;
 }
-.group summary {
+.group > summary {
   display: flex;
   gap: 4px;
   align-items: center;
   min-height: 28px;
   padding-left: 4px;
-  font-size: 0.85rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
   cursor: default;
   list-style: none;
   border-radius: var(--row-radius);
 }
-.group summary::-webkit-details-marker {
+.group > summary::-webkit-details-marker {
   display: none;
 }
-.group summary > svg {
+.group > summary > svg {
   width: 14px;
   height: 14px;
   transition: transform 150ms var(--ease);
 }
-.group summary .badge {
+.group > summary .badge {
   margin-left: 2px;
 }
-.group summary button {
+.group > summary button {
   margin-left: auto;
   min-height: 24px;
   padding: 0 4px;
   color: var(--muted);
   opacity: 0;
 }
-.group summary:hover button,
-.group summary:focus-within button,
-.group summary button:focus-visible {
+.group > summary:hover button,
+.group > summary:focus-within button,
+.group > summary button:focus-visible {
   opacity: 1;
 }
-.group:not([open]) summary > svg {
+.group:not([open]) > summary > svg {
   transform: rotate(-90deg);
 }
 .tree {
@@ -626,7 +742,7 @@ kbd {
 .tree small {
   flex: none;
   color: var(--faint);
-  font-size: 0.85em;
+  font-size: var(--fs-sm);
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -678,7 +794,118 @@ kbd {
 .hint {
   padding: 4px 12px 6px;
   color: var(--faint);
-  font-size: 0.92em;
+  font-size: var(--fs-code);
+  line-height: 1.6;
+}
+.hint kbd {
+  font-size: var(--fs-2xs);
+}
+.hint-action {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.hint-action button {
+  min-height: 26px;
+  font-size: var(--fs-sm);
+}
+.tree .track {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  font: 600 var(--fs-2xs) / 16px var(--mono);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tree .track[data-dir='in'] {
+  color: var(--st-ren);
+  background: color-mix(in srgb, var(--st-ren) 14%, transparent);
+}
+.tree .track + .track {
+  margin-left: -4px;
+}
+.tree .mid {
+  flex: 0 1 auto;
+}
+.folder > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--row-h);
+  padding-left: 8px;
+  border-radius: var(--row-radius);
+  color: var(--muted);
+  list-style: none;
+  cursor: default;
+}
+.folder > summary::-webkit-details-marker {
+  display: none;
+}
+.folder > summary:hover {
+  background: var(--hover);
+}
+.folder > summary svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.folder > summary > svg:first-child {
+  transition: transform 150ms var(--ease);
+}
+.folder:not([open]) > summary > svg:first-child {
+  transform: rotate(-90deg);
+}
+.folder > summary small {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+.tree.in-folder {
+  margin-left: 14px;
+}
+
+/* ------------------------------------------------------------ icon rail --- */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  width: 42px;
+  margin-right: var(--pane-gap);
+  padding: 6px 0;
+  border-radius: var(--pane-radius);
+  background: var(--surface);
+  box-shadow: var(--pane-shadow);
+  animation: appear 150ms var(--ease);
+}
+.rail button {
+  position: relative;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--muted);
+}
+.rail button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.rail-line {
+  width: 18px;
+  margin: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-mod);
+}
+.rail .dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
 /* ---------------------------------------------------------- resizers --- */
@@ -715,7 +942,7 @@ kbd {
   gap: 10px;
   background: var(--desk);
   padding: 0 6px 0 12px;
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -752,6 +979,38 @@ kbd {
 }
 .statusbar .failed {
   color: var(--st-del);
+}
+.statusbar .summary {
+  gap: 6px;
+  color: var(--muted);
+}
+.statusbar .summary[data-dirty='true'] {
+  color: var(--fg);
+}
+.statusbar .summary svg {
+  color: var(--st-add);
+}
+.swatches {
+  display: flex;
+  gap: 8px;
+}
+.swatches button {
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px #0002;
+}
+.swatches button:hover:not(:disabled) {
+  background: var(--swatch);
+  transform: scale(1.08);
+}
+.swatches button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--swatch);
 }
 .alert {
   margin: 0 var(--pane-gap) var(--pane-gap);
@@ -805,7 +1064,7 @@ kbd {
 }
 .welcome h1 {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: var(--fs-2xl);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -853,7 +1112,7 @@ kbd {
 }
 .welcome section > h2 {
   margin: 0 0 6px;
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
 }
@@ -903,7 +1162,7 @@ kbd {
 }
 .welcome-foot {
   color: var(--faint);
-  font-size: 0.9em;
+  font-size: var(--fs-sm);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -927,7 +1186,7 @@ dialog {
 .popup {
   position: fixed;
   z-index: 1000;
-  width: 220px;
+  width: 260px;
   padding: 4px;
   max-height: 80vh;
   overflow: auto;
@@ -974,7 +1233,7 @@ dialog {
   justify-content: space-between;
 }
 .strip strong {
-  font-size: 1.05rem;
+  font-size: var(--fs-lg);
 }
 dialog {
   width: min(460px, 90vw);
@@ -1022,7 +1281,7 @@ dialog::backdrop {
   max-height: 65vh;
   overflow: auto;
   margin: 0;
-  font-size: 0.92em;
+  font-size: var(--fs-code);
 }
 dialog:has(.logs) {
   width: min(770px, 90vw);
@@ -1055,7 +1314,7 @@ dialog:has(.settings) {
 }
 .settings h3 {
   margin: 0 2px;
-  font-size: 0.85em;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
 }
@@ -1085,7 +1344,7 @@ dialog:has(.settings) {
 }
 .settings-text small {
   color: var(--muted);
-  font-size: 0.85em;
+  font-size: var(--fs-sm);
 }
 .settings-text code {
   justify-self: start;
@@ -1093,7 +1352,7 @@ dialog:has(.settings) {
   margin: 3px 0 1px;
   padding: 2px 6px;
   border-radius: 5px;
-  font-size: 0.85em;
+  font-size: var(--fs-sm);
   background: var(--hover);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1154,7 +1413,7 @@ dialog:has(.settings) {
 .select-list small {
   padding: 1px 5px;
   border-radius: 4px;
-  font-size: 0.78em;
+  font-size: var(--fs-xs);
   color: var(--accent);
   background: var(--accent-soft);
 }

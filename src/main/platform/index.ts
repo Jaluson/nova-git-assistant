@@ -19,6 +19,9 @@ export async function reveal(path: string) {
   const error = await shell.openPath(path)
   if (error) throw Error(error)
 }
+export function revealItem(path: string) {
+  shell.showItemInFolder(path)
+}
 export async function confirm(win: BrowserWindow, message: string, detail: string) {
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning',

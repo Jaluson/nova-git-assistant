@@ -5,7 +5,16 @@ export class Store {
   value: Settings = {
     git: '',
     repos: [],
-    prefs: { theme: 'system', font: 13, left: 230, middle: 350 },
+    prefs: {
+      theme: 'system',
+      font: 13,
+      left: 230,
+      middle: 350,
+      accent: 'violet',
+      density: 'comfortable',
+      wrap: false,
+      split: false,
+    },
     width: 1240,
     height: 790,
   }
