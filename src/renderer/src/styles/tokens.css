@@ -1222,6 +1222,288 @@ dialog {
 .popup button.danger {
   color: var(--st-del);
 }
+/* ------------------------------------------------------ repo switcher --- */
+.switcher {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 6px;
+  overflow: hidden;
+  color: var(--fg);
+  background: var(--raised);
+  border-radius: var(--overlay-radius);
+  box-shadow: var(--shadow-pop);
+  transform-origin: top left;
+  animation: pop-in 140ms var(--ease);
+}
+.switcher hr {
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.switcher button:focus-visible,
+.switcher input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.sw-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  margin-bottom: 4px;
+  border-radius: var(--row-radius);
+  background: var(--hover);
+  color: var(--muted);
+}
+.sw-search svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.sw-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+}
+.sw-search:focus-within {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+/* The label draws the field and its focus ring; the bare input inside must add nothing. */
+.sw-search input,
+.sw-search input:focus,
+.sw-search input:focus-visible {
+  padding: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: none;
+}
+.sw-list {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.sw-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 3px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.sw-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--row-radius);
+}
+.sw-row:hover {
+  background: var(--hover);
+}
+.sw-row:has(.sw-main[aria-checked='true']) {
+  background: var(--selected);
+}
+.sw-row .sw-main {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(var(--row-h) + 16px);
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 4px 8px;
+  text-align: left;
+  background: none;
+}
+.sw-row button:hover:not(:disabled) {
+  background: none;
+}
+.sw-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  color: var(--muted);
+}
+.sw-mark svg {
+  width: 16px;
+  height: 16px;
+}
+.sw-main[aria-checked='true'] .sw-mark {
+  color: var(--accent);
+}
+.sw-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.sw-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 600;
+}
+.sw-name small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-weight: 400;
+}
+.sw-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  /* Reserved height: loading placeholder and loaded summary occupy the same row. */
+  height: 18px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.sw-meta .chip {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.sw-sync {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.sw-conflict {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--st-del);
+  font-weight: 600;
+}
+.sw-conflict svg,
+.sw-bad svg {
+  width: 12px;
+  height: 12px;
+}
+.sw-bad {
+  gap: 4px;
+}
+.sw-row[data-broken] .sw-name {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+.sw-row[data-broken] .sw-bad {
+  color: var(--st-del);
+}
+.sw-skel {
+  display: block;
+  width: 96px;
+  height: 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+  animation: sw-pulse 1.2s ease-in-out infinite;
+}
+@keyframes sw-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.sw-fix {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.sw-fix button {
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  color: var(--accent);
+}
+.sw-fix button.danger {
+  color: var(--st-del);
+}
+.sw-star,
+.sw-more {
+  flex: none;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  color: var(--muted);
+}
+.sw-star svg,
+.sw-more svg {
+  width: 15px;
+  height: 15px;
+}
+.sw-star[data-on] svg {
+  color: var(--st-mod);
+  fill: currentColor;
+}
+/* Row tools stay out of the way until the row is hovered or focused, except a set star. */
+.sw-row:not(:hover):not(:focus-within) .sw-more,
+.sw-row:not(:hover):not(:focus-within) .sw-star:not([data-on]) {
+  opacity: 0;
+}
+.sw-row .sw-star:hover,
+.sw-row .sw-more:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.sw-empty {
+  padding: 14px 12px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.5;
+}
+.sw-actions {
+  display: flex;
+  flex-direction: column;
+}
+.sw-actions button {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: var(--row-h);
+  padding: 4px 8px;
+  border-radius: var(--row-radius);
+}
+.sw-actions button:hover,
+.sw-actions button:focus-visible {
+  background: var(--hover);
+}
+.sw-actions svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.sw-actions span {
+  flex: 1;
+  text-align: left;
+}
+.sw-actions kbd {
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+.sw-hint {
+  padding: 6px 8px 2px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+}
+@media (forced-colors: active) {
+  .sw-row:has(.sw-main[aria-checked='true']) {
+    outline: 1px solid Highlight;
+  }
+}
 @keyframes pop-in {
   from {
     opacity: 0;

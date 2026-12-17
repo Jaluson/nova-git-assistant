@@ -21,8 +21,10 @@ import {
   Archive,
   GitBranchPlus,
   Globe,
+  FolderOpen,
+  FolderPlus,
 } from 'lucide-react'
-import type { Action, Command, Prefs, State, Status } from '../../shared/ipc'
+import type { Action, Command, Prefs, Repo, State, Status } from '../../shared/ipc'
 import {
   Menu,
   Dialog,
@@ -40,6 +42,7 @@ import {
 import Sidebar, { branchPrompt, remotePrompt, urlHint } from './Sidebar'
 import Workspace, { stashPrompt, type View } from './Workspace'
 import { Logo, Welcome } from './Welcome'
+import RepoSwitcher, { type SwitcherAction, type SwitcherAnchor } from './RepoSwitcher'
 import { keyLabel, shortcuts, useShortcuts } from './shortcuts'
 import { relativeTime } from './format'
 import './styles/tokens.css'
@@ -169,11 +172,10 @@ function App() {
     [left, drag] = useState<number>(),
     [view, setView] = useState<View>('changes'),
     [notice, notify] = useState<Notice>(),
+    [switcher, openSwitcher] = useState<SwitcherAnchor>(),
     [fetched, setFetched] = useState<Record<string, number>>({}),
     [, tick] = useState(0)
   const close = useCallback(() => menu(undefined), [])
-  const openMenu = useRef(popup)
-  openMenu.current = popup
   const dismiss = useCallback(() => notify(undefined), [])
   const active = state?.repos[0],
     id = active?.id ?? '',
@@ -349,20 +351,22 @@ function App() {
     if (id && state?.version) void refresh()
     else void manage({ op: 'load' })
   }
-  const add: Options = [
-    ['打开已有仓库…', () => manage({ op: 'add' })],
-    ['初始化新仓库…', () => manage({ op: 'init' })],
-    [
-      '克隆远程仓库…',
-      () =>
+  const addActions: SwitcherAction[] = [
+    { label: '打开已有仓库…', icon: FolderOpen, keys: keyLabel('open'), run: () => manage({ op: 'add' }) },
+    { label: '初始化新仓库…', icon: FolderPlus, run: () => manage({ op: 'init' }) },
+    {
+      label: '克隆远程仓库…',
+      icon: CloudDownload,
+      run: () =>
         prompt({
           title: '克隆仓库',
           fields: [{ label: '远程地址', hint: urlHint + ' 下一步选择空目录。' }],
           confirm: '选择目录',
           submit: ([url]) => manage({ op: 'clone', url }),
         }),
-    ],
+    },
   ]
+  const add: Options = addActions.map((a): Options[number] => [a.label, a.run])
   const width = left ?? prefs?.left ?? 240
   const ready = !!status && !busy
   function switchView(next: View) {
@@ -398,35 +402,24 @@ function App() {
     const timer = setInterval(() => tick((n) => n + 1), 30000)
     return () => clearInterval(timer)
   }, [])
-  /** Repo switcher: opens at once, then fills in each repo's branch and change count. */
-  function repoMenu(e: React.MouseEvent<HTMLElement>) {
-    const repos = state?.repos ?? []
-    const items = (info: Record<string, string>): Options => [
-      ...repos.map(
-        (r): Options[number] => [
-          `${r.id === id ? '● ' : ''}${r.name}${info[r.id] ? '  ·  ' + info[r.id] : ''}`,
-          () => manage({ op: 'visit', id: r.id }),
-        ],
-      ),
-      ...add,
+  /** Secondary actions of one repository, shown as a menu where the switcher was. */
+  function repoActions(r: Repo, x: number, y: number) {
+    const items: Options = [
+      ...(r.id === id ? [] : ([['切换到此仓库', () => manage({ op: 'visit', id: r.id })]] as Options)),
+      [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
+      ['在资源管理器中显示', () => manage({ op: 'open', id: r.id })],
+      ['复制路径', () => copy(r.path)],
+      ['重新定位…', () => manage({ op: 'locate', id: r.id })],
+      ['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger'],
     ]
-    const first = menuAt(e, items({}))
-    menu(first)
-    const info: Record<string, string> = {}
-    const ours = new Set([first])
-    for (const r of repos.slice(0, 12))
-      api
-        .run(r.id, { op: 'status' })
-        .then((s) => {
-          const n = s.changes.length
-          info[r.id] = `${s.detached ? '分离 HEAD' : s.branch || '未提交'}${n ? ` · ${n} 个改动` : ''}`
-          // Only refresh the menu while it is still this one; a closed or other menu stays as it is.
-          if (!ours.has(openMenu.current!)) return
-          const next = { ...first, items: items(info) }
-          ours.add(next)
-          menu(next)
-        })
-        .catch(() => {})
+    openSwitcher(undefined)
+    menu({ x, y, items })
+  }
+  function toggleSwitcher(e: React.MouseEvent<HTMLElement>) {
+    if (switcher) return openSwitcher(undefined)
+    menu(undefined)
+    const r = e.currentTarget.getBoundingClientRect()
+    openSwitcher({ left: r.left, bottom: r.bottom, width: r.width })
   }
   const ui = {
     prefs: prefs!,
@@ -455,7 +448,10 @@ function App() {
           className="repo"
           title={active?.path ?? '选择仓库'}
           aria-label={`当前仓库 ${active?.name ?? '未选择'}，切换仓库`}
-          onClick={repoMenu}
+          data-switcher-trigger
+          aria-haspopup="dialog"
+          aria-expanded={!!switcher}
+          onClick={toggleSwitcher}
         >
           <strong>{active?.name ?? '选择仓库'}</strong>
           {status && (
@@ -722,6 +718,21 @@ function App() {
           日志
         </button>
       </footer>
+      {switcher && state && (
+        <RepoSwitcher
+          anchor={switcher}
+          repos={state.repos}
+          current={{ id, status }}
+          actions={addActions}
+          load={(rid) => api.run(rid, { op: 'status' })}
+          close={() => openSwitcher(undefined)}
+          onSwitch={(r) => manage({ op: 'visit', id: r.id })}
+          onStar={(r) => manage({ op: 'star', id: r.id })}
+          onLocate={(r) => manage({ op: 'locate', id: r.id })}
+          onForget={(r) => manage({ op: 'forget', id: r.id })}
+          onMore={repoActions}
+        />
+      )}
       {popup && <Menu popup={popup} close={close} />}
       {form && <Prompt form={form} close={() => prompt(undefined)} />}
       {notice && <Toast notice={notice} close={dismiss} />}
