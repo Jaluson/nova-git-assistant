@@ -22,8 +22,8 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import type { Action as ManageAction, Change, Command, Status } from '../../shared/ipc'
-import { PathLabel, WorkspaceDiff } from './WorkspaceDiff'
+import type { Action as ManageAction, Change, Command, LineCount, Status } from '../../shared/ipc'
+import { PathLabel, Stat, WorkspaceDiff, useRead } from './WorkspaceDiff'
 import { createPortal } from 'react-dom'
 import { Menu, MiddleText, Segmented, menuAt, type Form, type Notice, type Option, type Popup } from './components'
 import { ActionButton, HistoryView, type Action, type Context } from './History'
@@ -100,6 +100,7 @@ function ChangeGroup({
   tree,
   marks,
   mark,
+  counts,
 }: {
   hasConflict: boolean
   title: string
@@ -114,6 +115,8 @@ function ChangeGroup({
   tree: boolean
   marks: string[]
   mark: (paths: string[]) => void
+  /** Added and removed lines per path in this list. */
+  counts: Map<string, LineCount>
 } & Pick<Props, 'busy' | 'write' | 'manage'>) {
   const [fold, setFold] = usePersisted('ws-fold:' + title, false)
   const [limit, setLimit] = useState(PAGE)
@@ -222,6 +225,9 @@ function ChangeGroup({
             {code}
           </b>
           <PathLabel path={c.path} oldPath={index ? c.oldPath : undefined} bare={tree} />
+          {!c.conflict && counts.get(c.path) && (
+            <Stat added={counts.get(c.path)!.added} removed={counts.get(c.path)!.removed} />
+          )}
         </button>
         {buttons.map((a) => (
           <ActionButton key={a.label} action={a} />
@@ -422,7 +428,7 @@ function CommitForm({
           </button>
         </div>
       )}
-      <div className="ws-summary-field">
+      <div className="ws-summary-field" style={{ '--fill': Math.min(length, 72) / 72 } as React.CSSProperties}>
         <input
           value={summary}
           aria-label="提交摘要"
@@ -436,7 +442,7 @@ function CommitForm({
           data-level={length > 72 ? 'over' : length > 50 ? 'warn' : undefined}
           title="摘要建议不超过 50 个字符，最多 72 个"
         >
-          {length}
+          {length}/50
         </span>
         {!!recent.length && (
           <button
@@ -463,6 +469,7 @@ function CommitForm({
             <button
               key={t}
               type="button"
+              data-type={t}
               aria-pressed={summary.startsWith(t + ':') || summary.startsWith(t + '(')}
               onClick={() => setSummary(`${t}: ${summary.replace(typePrefix, '')}`)}
             >
@@ -480,6 +487,20 @@ function CommitForm({
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={keys}
       />
+      <small
+        className="ws-form-status"
+        data-state={conflict || !status.identity ? 'blocked' : count || amend ? 'ready' : 'idle'}
+      >
+        {conflict
+          ? '请先解决冲突'
+          : !status.identity
+            ? '请先设置提交者'
+            : count
+              ? `已暂存 ${count} 个文件`
+              : amend
+                ? '仅修改提交信息'
+                : '请先暂存文件'}
+      </small>
       <div className="ws-row ws-form-foot">
         <label
           className="ws-check"
@@ -499,17 +520,6 @@ function CommitForm({
           />
           修改上次提交
         </label>
-        <small>
-          {conflict
-            ? '请先解决冲突'
-            : !status.identity
-              ? '请先设置提交者'
-              : count
-                ? `已暂存 ${count} 个文件`
-                : amend
-                  ? '仅修改提交信息'
-                  : '请先暂存文件'}
-        </small>
         <span className="ws-split">
           <button
             className="primary"
@@ -543,6 +553,18 @@ export default function Workspace(props: Props) {
   const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, prompt, notify } =
     props
   const history = view === 'history'
+  // Line counts per list; they refresh with the status and keep the last values while a new read runs.
+  // Lists with no changes are not counted, and nothing is counted past MANY, to keep big repos responsive.
+  const countable = status.changes.length <= MANY
+  const lineStats = useRead(id, status, {
+    op: 'lineStats',
+    work: countable && status.changes.some((c) => !c.conflict && c.y !== '.'),
+    index: countable && status.changes.some((c) => !c.conflict && c.x !== '.' && c.x !== '?'),
+  })
+  const counts = useMemo(() => {
+    const byPath = (list: LineCount[] = []) => new Map(list.map((c) => [c.path, c] as const))
+    return { work: byPath(lineStats.data?.work), index: byPath(lineStats.data?.index) }
+  }, [lineStats.data])
   const [selected, select] = useState<{ path: string; index: boolean }>()
   const [menu, show] = useState<ActiveMenu>()
   const root = useRef<HTMLDivElement>(null)
@@ -761,6 +783,7 @@ export default function Workspace(props: Props) {
       <ChangeGroup
         hasConflict={!!conflicts.length}
         {...{ title, items, index, conflict, busy, write, manage, id, copy, context, tree }}
+        counts={index ? counts.index : counts.work}
         selected={selected?.index === index ? selected.path : ''}
         select={(path) => select({ path, index })}
         marks={marks.group === title ? marks.paths : []}
@@ -886,6 +909,17 @@ export default function Workspace(props: Props) {
                     <kbd>{keyLabel('prevFile')}</kbd>
                     <kbd>{keyLabel('nextFile')}</kbd>
                     切换文件
+                  </span>
+                </>
+              )}
+              {!status.changes.length && (
+                <>
+                  <span>改动出现后，这里会显示所选文件的差异。</span>
+                  <span className="ws-file-keys">
+                    <kbd>{keyLabel('refresh')}</kbd>
+                    刷新
+                    <kbd>{keyLabel('history')}</kbd>
+                    查看历史
                   </span>
                 </>
               )}

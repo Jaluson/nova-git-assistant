@@ -1,3 +1,4 @@
+import { release } from 'node:os'
 import {
   app,
   BrowserWindow,
@@ -42,7 +43,7 @@ let scanned = new Set<string>()
 const rewrites = new Set(['switch', 'track', 'merge', 'pull', 'cherryPick', 'revert', 'stashApply', 'stashPop', 'stashPush', 'undoCommit'])
 /** Repositories whose development-build warning was confirmed this session. */
 const devWarned = new Set<string>()
-const reads = new Set(['status', 'summary', 'diff', 'history', 'detail', 'blob', 'commitInfo', 'compare', 'compareDiff'])
+const reads = new Set(['status', 'summary', 'lineStats', 'diff', 'history', 'detail', 'blob', 'commitInfo', 'compare', 'compareDiff'])
 /** Commands that talk to a remote and wait their turn in the network queue. */
 const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag', 'pushBranch', 'deleteRemoteBranch'])
 let win: BrowserWindow,
@@ -452,9 +453,17 @@ function syncShell() {
     }
 }
 /** Mica backdrop and the matching opaque background color before first paint. */
+/**
+ * Mica is drawn only on Windows 11 (build 22000 and later). Elsewhere the window keeps its opaque
+ * colour, so a transparent background never shows through on an older system.
+ */
+function micaOn(mica: boolean) {
+  return mica && process.platform === 'win32' && Number(release().split('.')[2]) >= 22000
+}
 function applyBackdrop() {
   if (!win || win.isDestroyed()) return
-  const { theme, mica } = store.value.prefs
+  const { theme, mica: wanted } = store.value.prefs
+  const mica = micaOn(wanted)
   if (process.platform === 'win32') {
     try {
       win.setBackgroundMaterial(mica ? 'mica' : 'none')
@@ -770,8 +779,8 @@ function create() {
     minHeight: 510,
     frame: false,
     // Without this a dark theme flashes white until the page paints.
-    backgroundColor: store.value.prefs.mica ? '#00000000' : desk(store.value.prefs.theme),
-    ...(store.value.prefs.mica && process.platform === 'win32' && { backgroundMaterial: 'mica' as const }),
+    backgroundColor: micaOn(store.value.prefs.mica) ? '#00000000' : desk(store.value.prefs.theme),
+    ...(micaOn(store.value.prefs.mica) && { backgroundMaterial: 'mica' as const }),
     // Windows taskbar icons render best from ICO; other platforms keep the PNG.
     icon: join(__dirname, process.platform === 'win32' ? '../../build/icon.ico' : '../../build/icon.png'),
     show: false,

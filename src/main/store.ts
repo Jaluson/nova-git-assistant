@@ -20,7 +20,7 @@ export class Store {
       pullMode: 'ff',
       prune: false,
       notify: true,
-      mica: false,
+      mica: true,
     },
     width: 1240,
     height: 790,

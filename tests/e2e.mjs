@@ -119,6 +119,10 @@ try {
   assert.equal(await page.locator('.ws-code').innerText().then((t) => t.includes('diff --git')), false)
   await page.locator('.ws-hunk-head').first().waitFor()
   assert.equal(await page.locator('.ws-diff .stat').innerText(), '+1−1')
+  // The change list shows the same counts on the row, once the line counts have loaded.
+  const row = page.locator('.ws-change', { hasText: 'index.ts' }).first()
+  await row.locator('.stat').waitFor()
+  assert.equal(await row.locator('.stat').innerText(), '+1−1')
   // Reload keys are forwarded as refresh and must not reload the page.
   await page.evaluate(() => (window.__alive = true))
   await page.keyboard.press('Control+R')
@@ -148,6 +152,9 @@ try {
   await page.getByLabel('提交摘要').fill('')
   await button('设置').click()
   await button('跟随系统').click()
+  // Mica is on by default on Windows 11 and leaves the page background transparent;
+  // the opaque colours checked here are the ones shown with it off.
+  await page.getByRole('group', { name: '云母材质' }).getByRole('button', { name: '关', exact: true }).click()
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme })
     const bg = await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor)
