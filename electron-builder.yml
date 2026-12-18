@@ -5,9 +5,10 @@ directories:
 files:
   - out/**/*
   - build/icon.png
+  - build/icon.ico
 electronDist: node_modules/electron/dist
 win:
-  icon: build/icon.png
+  icon: build/icon.ico
   executableName: NovaGit
   target: nsis
 nsis:

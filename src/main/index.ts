@@ -772,7 +772,8 @@ function create() {
     // Without this a dark theme flashes white until the page paints.
     backgroundColor: store.value.prefs.mica ? '#00000000' : desk(store.value.prefs.theme),
     ...(store.value.prefs.mica && process.platform === 'win32' && { backgroundMaterial: 'mica' as const }),
-    icon: join(__dirname, '../../build/icon.png'),
+    // Windows taskbar icons render best from ICO; other platforms keep the PNG.
+    icon: join(__dirname, process.platform === 'win32' ? '../../build/icon.ico' : '../../build/icon.png'),
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
