@@ -621,6 +621,8 @@ function register() {
           ],
           path + '\n' + c.name,
         )
+      if (c.op === 'deleteBranches')
+        await confirm(win, `删除 ${c.names.length} 个本地分支？`, [path, ...c.names].join('\n'))
       if (c.op === 'stashDrop')
         await confirm(win, '删除这条储藏？无法撤销。', `${path}\nstash@{${c.index}}`)
       if (c.op === 'undoCommit')

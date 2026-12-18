@@ -26,6 +26,8 @@ export const command = z.discriminatedUnion('op', [
     days: z.int().min(0).max(36500).optional(),
     /** Only commits reachable from HEAD, instead of every branch, remote and tag. */
     current: z.boolean().optional(),
+    /** Only commits reachable from these branches (names as in the branch list), instead of every ref. */
+    refs: z.array(text).max(50).optional(),
   }),
   z.object({ op: z.literal('detail'), hash }),
   /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page. */
@@ -119,6 +121,11 @@ export const command = z.discriminatedUnion('op', [
     context: z.int().min(0).max(100000).optional(),
     ignoreSpace: z.boolean().optional(),
   }),
+  /**
+   * Deletes local branches with `git branch -d` (merged ones only). The current branch and branches
+   * checked out in another worktree are skipped; the answer says which branches were not deleted.
+   */
+  z.object({ op: z.literal('deleteBranches'), names: z.array(text).min(1).max(50) }),
   z.object({ op: z.literal('create'), name: text, from: text.optional() }),
   z.object({ op: z.literal('rename'), name: text, next: text }),
   z.object({ op: z.enum(['addRemote', 'editRemote']), name: text, url: text }),

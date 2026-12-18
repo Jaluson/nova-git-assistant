@@ -484,7 +484,7 @@ export class Git {
     }
     if ('name' in c && c.op !== 'setIdentity') checkName(c.name)
     if (c.op === 'create' && c.from) checkName(c.from)
-    if (c.op === 'pruneMerged') c.names.forEach(checkName)
+    if (c.op === 'pruneMerged' || c.op === 'deleteBranches') c.names.forEach(checkName)
     if ('url' in c) checkUrl(c.url)
     if ('remote' in c) checkName(c.remote)
     switch (c.op) {
@@ -518,10 +518,12 @@ export class Git {
       }
       case 'history': {
         if (!(await hasHead())) return []
+        // Chosen branches are resolved like every other name, so an ambiguous one fails instead of guessing.
+        const chosen = c.refs?.length ? await Promise.all(c.refs.map(ref)) : undefined
         const args = [
           'log',
           '--topo-order',
-          ...(c.current ? [] : ['--branches', '--remotes', '--tags']),
+          ...(c.current || chosen ? [] : ['--branches', '--remotes', '--tags']),
           '-z',
           '--decorate=short',
           COMMIT_FORMAT,
@@ -533,7 +535,9 @@ export class Git {
         if (c.author) args.push(`--author=${c.author}`)
         if (c.days) args.push(`--since=${c.days}.days.ago`)
         if (c.path) checkPath(c.path)
-        return parseCommits(records(await git([...args, 'HEAD', '--', ...(c.path ? [c.path] : [])])).map(redact))
+        return parseCommits(
+          records(await git([...args, ...(chosen ?? ['HEAD']), '--', ...(c.path ? [c.path] : [])])).map(redact),
+        )
       }
       case 'commitInfo': {
         const [commit] = parseCommits(
@@ -813,6 +817,27 @@ export class Git {
         return write(['branch', '-m', '--', c.name, c.next])
       case 'delete':
         return write(['branch', '-d', '--', c.name])
+      case 'deleteBranches': {
+        const st = await fullStatus()
+        const local = new Set(st.branches.filter((b) => !b.remote).map((b) => b.name))
+        // Branches checked out in any worktree, the current one included, cannot be deleted here.
+        const held = new Set(st.worktrees.filter((w) => w.branch).map((w) => w.branch))
+        const deleted: string[] = []
+        const kept: string[] = []
+        for (const name of new Set(c.names)) {
+          if (!local.has(name)) kept.push(`${name}（不是本地分支）`)
+          else if (held.has(name)) kept.push(`${name}（已在工作树中检出）`)
+          else
+            try {
+              await git(['branch', '-d', '--', name])
+              deleted.push(name)
+            } catch {
+              kept.push(`${name}（未合并到当前分支，Git 拒绝删除）`)
+            }
+        }
+        if (!deleted.length) throw new Error(`没有删除任何分支：${kept.join('、')}`)
+        return `已删除 ${deleted.length} 个分支` + (kept.length ? `；未删除：${kept.join('、')}` : '')
+      }
       case 'merge': {
         if (s.changes.some((f) => f.x !== '?')) throw Error('合并前请先提交或储藏已跟踪文件的更改')
         const candidates = [`refs/heads/${c.name}`, `refs/remotes/${c.name}`]

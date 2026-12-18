@@ -1,4 +1,4 @@
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   PanelLeft,
@@ -82,7 +82,9 @@ function App() {
     [switcher, openSwitcher] = useState<SwitcherAnchor>(),
     [fetched, setFetched] = useState<Record<string, number>>(() => readStored('fetched', {})),
     [overview, setOverview] = useState(false),
-    [comparing, setComparing] = useState<{ id: string; base: string; head: string }>(),
+    [comparing, setComparing] = useState<{ id: string; base: string; heads: string[] }>(),
+    /** Branches the history is limited to, when it was opened from a multi-selection. */
+    [historyScope, setHistoryScope] = useState<string[]>(),
     /** Outcome of the last batch Fetch, Pull or Push in each repository. */
     [results, setResults] = useState<Record<string, BatchResult>>({}),
     [scanned, setScanned] = useState<ScanResult>()
@@ -373,15 +375,17 @@ function App() {
   }
   const summaryIds = useRef(new Set<string>())
   summaryIds.current = new Set(Object.keys(sums.summaries))
-  /** Opens the branch comparison in place of the workspace; head defaults to the current branch's upstream. */
-  function compare(head?: string) {
+  /**
+   * Opens the branch comparison in place of the workspace. Each head is compared with the base,
+   * which defaults to the current branch; with no heads, the upstream (or another local branch) is the head.
+   */
+  function compare(heads?: string[], base?: string) {
     if (!status) return
-    const base = status.detached || !status.branch ? 'HEAD' : status.branch
+    const current = status.detached || !status.branch ? 'HEAD' : status.branch
     const other =
-      head ??
-      (status.upstream || status.branches.find((b) => !b.remote && b.name !== status.branch)?.name || base)
+      status.upstream || status.branches.find((b) => !b.remote && b.name !== status.branch)?.name || current
     setOverview(false)
-    setComparing({ id, base, head: other })
+    setComparing({ id, base: base ?? current, heads: heads?.length ? heads : [other] })
   }
   function openRepo(rid: string) {
     setOverview(false)
@@ -497,7 +501,13 @@ function App() {
   function switchView(next: View) {
     setView(next)
     setComparing(undefined)
+    setHistoryScope(undefined)
     if (prefs?.middle === 0) save({ middle: 360 })
+  }
+  /** Opens the history with its commits limited to these branches. */
+  function openHistory(names: string[]) {
+    switchView('history')
+    setHistoryScope(names)
   }
   const refreshKey = useRef(doRefresh)
   refreshKey.current = doRefresh
@@ -809,6 +819,8 @@ function App() {
                 add={add}
                 copy={copy}
                 compare={compare}
+                openHistory={openHistory}
+                notify={notify}
               />
             </nav>
             <div
@@ -909,8 +921,8 @@ function App() {
             id={id}
             status={status}
             base={comparing.base}
-            head={comparing.head}
-            pick={(base, head) => setComparing({ id, base, head })}
+            heads={comparing.heads}
+            pick={(base, heads) => setComparing({ id, base, heads })}
             close={() => setComparing(undefined)}
             menu={(e, actions) => menu(menuAt(e, actions))}
           />
@@ -926,6 +938,8 @@ function App() {
             resize={(middle) => save({ middle: Math.round(middle) })}
             view={view}
             setView={switchView}
+            historyScope={historyScope}
+            setHistoryScope={setHistoryScope}
             prompt={prompt}
             notify={notify}
             problem={problem}
@@ -1084,7 +1098,13 @@ const blur = () => (document.documentElement.dataset.blur = '')
 const focus = () => delete document.documentElement.dataset.blur
 window.addEventListener('blur', blur)
 window.addEventListener('focus', focus)
-createRoot(document.getElementById('root')!).render(
+// Vite re-runs this module on a hot update without reloading the page (react-refresh accepts it).
+// A second createRoot on the same node makes React remove nodes it no longer owns, and the window
+// goes blank, so the first root is kept in the hot data and reused.
+const hot = import.meta.hot
+const root: Root = (hot?.data.root as Root | undefined) ?? createRoot(document.getElementById('root')!)
+if (hot) hot.data.root = root
+root.render(
   <ErrorBoundary>
     <App />
   </ErrorBoundary>,
