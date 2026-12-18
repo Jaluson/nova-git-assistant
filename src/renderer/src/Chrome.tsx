@@ -31,23 +31,17 @@ export function WindowControls({ onError }: { onError: (message: string) => void
   return (
     <div className="window-controls" role="group" aria-label="窗口控制">
       <button title="最小化" aria-label="最小化" onClick={() => control('minimize')}>
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M3 8.5h10" />
-        </svg>
+        <span className="caption caption-min" aria-hidden="true" />
       </button>
       <button
         title={maximized ? '还原窗口' : '最大化'}
         aria-label={maximized ? '还原窗口' : '最大化'}
         onClick={() => control('toggleMaximize')}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d={maximized ? 'M5.5 5.5v-3h8v8h-3 M2.5 5.5h8v8h-8z' : 'M3.5 3.5h9v9h-9z'} />
-        </svg>
+        <span className={'caption ' + (maximized ? 'caption-restore' : 'caption-max')} aria-hidden="true" />
       </button>
       <button className="window-close" title="关闭窗口" aria-label="关闭窗口" onClick={() => control('close')}>
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M3 3l10 10M13 3L3 13" />
-        </svg>
+        <span className="caption caption-close" aria-hidden="true" />
       </button>
     </div>
   )
@@ -77,10 +71,13 @@ export function ShortcutList({ replay }: { replay: () => void }) {
   )
 }
 
-/** The status line's right end: progress while busy, otherwise the latest log line. Subscribes on its own. */
+/**
+ * The status line's right end: progress while busy, and nothing once idle. Subscribes on its own.
+ * Only live states show here: progress, refreshing, failure. A finished action is announced by its
+ * toast, and its line stays in the log, so the status bar does not repeat it.
+ */
 function Outcome({ busy, loading, error, id }: { busy: string; loading: boolean; error: string; id: string }) {
   const progress = useProgress(id)
-  const logs = useLogs()
   return (
     <span className={'outcome' + (busy ? ' busy' : error ? ' failed' : '')} aria-live="polite">
       {busy ? (
@@ -95,9 +92,7 @@ function Outcome({ busy, loading, error, id }: { busy: string; loading: boolean;
           <CircleAlert />
           操作失败
         </>
-      ) : (
-        logs[0]?.text.split('\n')[0].replace(/^.*? {2}/, '') || ''
-      )}
+      ) : null}
     </span>
   )
 }
@@ -158,7 +153,15 @@ export function StatusBar({
       {status && (
         <span className="upstream" title={status.upstream ? `上游 ${status.upstream}` : '当前分支没有上游'}>
           <span className="ref-name">{status.upstream || '无上游'}</span>
-          {status.upstream && (status.ahead || status.behind ? `↑${status.ahead} ↓${status.behind}` : '已同步')}
+          {status.upstream &&
+            (status.ahead || status.behind ? (
+              <span className="sync-state">{`↑${status.ahead} ↓${status.behind}`}</span>
+            ) : (
+              <span className="sync-state" data-clean>
+                <CircleCheck aria-hidden="true" />
+                已同步
+              </span>
+            ))}
         </span>
       )}
       <div className="spacer" />

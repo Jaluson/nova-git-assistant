@@ -27,6 +27,7 @@ import type { Action, Command, Prefs, Repo, ScanResult, State, Status } from '..
 import {
   Menu,
   Dialog,
+  Avatar,
   Prompt,
   Toasts,
   Ui,
@@ -55,6 +56,7 @@ import { Compare } from './Compare'
 import { useSummaries } from './summaries'
 import { ErrorBoundary } from './ErrorBoundary'
 import { readStored, writeStored } from './persist'
+import { isWindows11 } from './platform'
 import { applyAccent } from './accent'
 import { duration, MOTION } from './motion'
 import './styles/tokens.css'
@@ -239,17 +241,22 @@ function App() {
   useEffect(() => {
     void manage({ op: 'load' })
   }, [])
+  const [win11, setWin11] = useState(false)
+  useEffect(() => {
+    void isWindows11().then(setWin11)
+  }, [])
   useEffect(() => {
     if (prefs) {
       const root = document.documentElement
       root.dataset.theme = prefs.theme
       root.dataset.accent = prefs.accent
       root.dataset.density = prefs.density
-      root.dataset.mica = prefs.mica ? 'on' : 'off'
+      // Mica is drawn by the window only on Windows 11, so the translucent surfaces follow that.
+      root.dataset.mica = prefs.mica && win11 ? 'on' : 'off'
       root.style.fontSize = prefs.font + 'px'
       applyAccent(root, prefs.accent, prefs.accentColor)
     }
-  }, [prefs])
+  }, [prefs, win11])
   /**
    * Runs a Git command in a repository (the open one unless `rid` says otherwise). Each repository
    * runs one command at a time; other repositories are not held up. A quiet run (batch operations)
@@ -692,6 +699,7 @@ function App() {
           aria-expanded={!!switcher}
           onClick={toggleSwitcher}
         >
+          {active && <Avatar name={active.name} small />}
           <strong>{active?.name ?? '选择仓库'}</strong>
           {status && (
             <span className="chip" data-kind="local" title={status.branch || undefined}>
@@ -725,31 +733,34 @@ function App() {
             <span className="remote-label">添加远程</span>
           </button>
         ) : (
-        remoteOps.map(({ op, label, icon: Icon, count, hint }) => (
-          <button
-            key={op}
-            className={'sync' + (op === 'push' && count ? ' ready' : '') + (busy === label ? ' running' : '')}
-            disabled={!!busy || !status?.remotes.length}
-            aria-label={label + (count ? `，${count} 个提交` : '')}
-            title={`${label} · ${status?.remotes.length ? hint : '请先添加远程仓库'}`}
-            onClick={(e) =>
-              status!.remotes.length === 1
-                ? void write({ op, remote: status!.remotes[0].name })
-                : menu(
-                    menuAt(
-                      e,
-                      status!.remotes.map(({ name }) => [`${label} · ${name}`, () => void write({ op, remote: name })]),
-                    ),
-                  )
-            }
-          >
-            {busy === label ? <RefreshCw className="spin" /> : <Icon />}
-            <span className="remote-label">{label}</span>
-            {!!count && <span className="badge accent">{count}</span>}
-          </button>
-        ))
+        <div className="sync-group" role="group" aria-label="远程同步">
+          {remoteOps.map(({ op, label, icon: Icon, count, hint }) => (
+            <button
+              key={op}
+              className={'sync' + (op === 'push' && count ? ' ready' : '') + (busy === label ? ' running' : '')}
+              disabled={!!busy || !status?.remotes.length}
+              aria-label={label + (count ? `，${count} 个提交` : '')}
+              title={`${label} · ${status?.remotes.length ? hint : '请先添加远程仓库'}`}
+              onClick={(e) =>
+                status!.remotes.length === 1
+                  ? void write({ op, remote: status!.remotes[0].name })
+                  : menu(
+                      menuAt(
+                        e,
+                        status!.remotes.map(({ name }) => [`${label} · ${name}`, () => void write({ op, remote: name })]),
+                      ),
+                    )
+              }
+            >
+              {busy === label ? <RefreshCw className="spin" /> : <Icon />}
+              <span className="remote-label">{label}</span>
+              {!!count && <span className="badge accent">{count}</span>}
+            </button>
+        ))}
+        </div>
         )}
         <div className="spacer" />
+        <span className="separator" aria-hidden="true" />
         <button
           title={`刷新 (${keyLabel('refresh')})`}
           aria-label="刷新"

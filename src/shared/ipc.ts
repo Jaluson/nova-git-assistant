@@ -16,6 +16,12 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('speedup'), enable: z.boolean() }),
   /** One cheap status read for lists of many repositories: branch, tracking and change counts. */
   z.object({ op: z.literal('summary') }),
+  /**
+   * Added and removed line counts of the unstaged (`work`) and staged (`index`) change lists. Read-only; untracked
+   * files have none. A side passed as false is not read at all, so the caller skips it when it has no changes or
+   * the list is too large to count.
+   */
+  z.object({ op: z.literal('lineStats'), work: z.boolean(), index: z.boolean() }),
   z.object({
     op: z.literal('history'),
     skip: z.int().min(0),
@@ -245,9 +251,13 @@ export type Compare = {
 }
 /** Base64 file contents before and after a change; absent when that side has no file or is too big. */
 export type Blob = { before?: string; after?: string }
+/** Line counts of one file; -1 for binary files. */
+export type LineCount = { path: string; added: number; removed: number }
+export type LineStats = { work: LineCount[]; index: LineCount[] }
 export type Output = {
   status: Status
   summary: Summary
+  lineStats: LineStats
   history: Commit[]
   commitInfo: Commit
   detail: Detail
@@ -294,7 +304,7 @@ export const preferences = z.strictObject({
   pullMode: preferenceFields.pullMode.default('ff'),
   prune: preferenceFields.prune.default(false),
   notify: preferenceFields.notify.default(true),
-  mica: preferenceFields.mica.default(false),
+  mica: preferenceFields.mica.default(true),
 })
 /** A preference update: only the fields sent. (A partial of `preferences` would fill in its defaults.) */
 export const preferenceUpdate = z.strictObject(preferenceFields).partial()

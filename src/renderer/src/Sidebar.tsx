@@ -645,6 +645,9 @@ export default function Sidebar({
             e.currentTarget.closest('aside')?.scrollTo({ top: 0 })
           }}
         />
+        <kbd className="search-kbd" aria-hidden="true" title={`命令面板 (${keyLabel('palette')})`}>
+          {keyLabel('palette')}
+        </kbd>
       </div>
       {liveKeys.length > 1 && (
         <div className="sel-bar" role="toolbar" aria-label={`已选 ${liveKeys.length} 个分支`}>
@@ -747,7 +750,15 @@ export default function Sidebar({
             }
           >
             {branches(local)}
-            {!local.length && <div className="hint">{needle && allLocal.length ? '未匹配到分支' : '首次提交后显示分支'}</div>}
+            {!local.length &&
+              (needle && allLocal.length ? (
+                <div className="hint">未匹配到分支</div>
+              ) : (
+                <div className="hint hint-empty">
+                  <GitBranch aria-hidden="true" />
+                  <span>首次提交后显示分支</span>
+                </div>
+              ))}
           </Group>
           <Group
             name="工作树"
@@ -911,7 +922,12 @@ export default function Sidebar({
                 </div>
               )
             })}
-            {!status.tags.length && <div className="hint">右键历史提交创建标签</div>}
+            {!status.tags.length && (
+              <div className="hint hint-empty">
+                <Tag aria-hidden="true" />
+                <span>右键历史提交创建标签</span>
+              </div>
+            )}
           </Group>
           <Group name="储藏" count={status.stashes.length}>
             {status.stashes.map(({ index, hash, message, date }) => {

@@ -104,12 +104,10 @@
 
 /* -------------------------------------------------------- file lists --- */
 .ws-scroll {
+  flex: 1;
   overflow: auto;
   min-height: 0;
   overscroll-behavior: contain;
-}
-.ws-scroll {
-  flex: 1;
 }
 .ws-group {
   margin: 4px 6px;
@@ -301,6 +299,7 @@
   overflow: auto;
 }
 .ws-summary-field {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -308,6 +307,24 @@
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
+}
+/* Length meter along the bottom edge: fills toward the 72-character limit, coloured by level. */
+.ws-summary-field::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  bottom: -1px;
+  height: 2px;
+  width: calc((100% - 12px) * var(--fill, 0));
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width var(--dur-base) var(--ease);
+}
+.ws-summary-field:has(.ws-count[data-level='warn'])::after {
+  background: var(--st-mod);
+}
+.ws-summary-field:has(.ws-count[data-level='over'])::after {
+  background: var(--st-del);
 }
 .ws-summary-field:focus-within {
   border-color: var(--focus);
@@ -341,12 +358,32 @@
 .ws-form textarea {
   display: block;
   width: 100%;
-  /* Grows with its content instead of showing the native resize grip. */
-  resize: none;
+  /* Grows with its content up to a limit; the grip sets a taller field by hand. */
+  resize: vertical;
   field-sizing: content;
   min-height: 38px;
-  max-height: 160px;
+  max-height: 50vh;
   padding: 5px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.ws-form textarea:focus {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* One status line above the actions: what is missing, or what will be committed. */
+.ws-form-status {
+  padding: 0 2px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ws-form-status[data-state='ready'] {
+  color: var(--st-add);
+}
+.ws-form-status[data-state='blocked'] {
+  color: var(--st-mod);
 }
 .ws-form-foot {
   gap: 6px;
@@ -359,13 +396,6 @@
 }
 .ws-form-foot .primary {
   min-height: 28px;
-}
-.ws-form-foot small {
-  flex: 1;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .ws-check {
   display: inline-flex;
@@ -402,7 +432,8 @@
   height: 30px;
   padding-left: 30px;
   background: var(--panel);
-  border-color: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
 }
 .ws-root .ws-search > .ws-tool {
   position: relative;
@@ -433,7 +464,7 @@
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  animation: ws-in 120ms var(--ease);
+  animation: ws-in var(--dur-fast) var(--ease);
 }
 .ws-filters label {
   display: grid;
@@ -663,8 +694,9 @@ svg.ws-graph {
   }
 }
 .ws-root .ws-more {
-  width: calc(100% - 16px);
-  margin: 6px 8px 12px;
+  display: block;
+  width: calc(100% - 12px);
+  margin: 4px 6px;
   height: 32px;
   color: var(--accent);
   font-weight: 600;
@@ -780,7 +812,7 @@ svg.ws-graph {
 .ws-more-text svg {
   width: 14px;
   height: 14px;
-  transition: transform 150ms var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .ws-more-text[aria-expanded='true'] svg {
   transform: rotate(180deg);
@@ -885,7 +917,7 @@ svg.ws-graph {
 .ws-files-toggle > svg {
   width: 14px;
   height: 14px;
-  transition: transform 150ms var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .ws-files-toggle[aria-expanded='false'] > svg {
   transform: rotate(-90deg);
@@ -990,19 +1022,19 @@ svg.ws-graph {
   color: var(--muted);
 }
 .ws-file-icon[data-kind='code'] {
-  color: light-dark(#2f6fdb, #6ea8ff);
+  color: var(--ic-code);
 }
 .ws-file-icon[data-kind='data'] {
-  color: light-dark(#b0700b, #e5b55a);
+  color: var(--ic-data);
 }
 .ws-file-icon[data-kind='image'] {
-  color: light-dark(#a33fb5, #d58be3);
+  color: var(--ic-image);
 }
 .ws-file-icon[data-kind='style'] {
-  color: light-dark(#0f7b8a, #56c0cf);
+  color: var(--ic-style);
 }
 .ws-file-icon[data-kind='config'] {
-  color: light-dark(#5d6574, #9aa1ad);
+  color: var(--ic-config);
 }
 .ws-diff .ws-bar .chip {
   flex: none;
@@ -1024,7 +1056,7 @@ svg.ws-graph {
   flex: none;
 }
 .ws-diff-body > :not(.skeleton, .ws-overview-slot) {
-  animation: ws-in 120ms var(--ease);
+  animation: ws-in var(--dur-fast) var(--ease);
 }
 @keyframes ws-in {
   from {
@@ -1072,7 +1104,7 @@ svg.ws-graph {
   width: 28px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 150ms var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 .ws-fade[data-side='left'] {
   left: 11ch;
@@ -1177,7 +1209,7 @@ svg.ws-graph {
   width: 14px;
   height: 14px;
   color: var(--st-ren);
-  transition: transform 150ms var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .ws-hunk-head[aria-expanded='false'] svg {
   transform: rotate(-90deg);
@@ -1641,11 +1673,16 @@ svg.ws-graph {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-root .ws-more {
-  display: block;
-  width: calc(100% - 12px);
-  margin: 4px 6px;
-  color: var(--accent);
+/* Line counts sit at the row's right edge; the file name gives way first when the pane is narrow. */
+.ws-change .stat {
+  flex: none;
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.ws-change .stat.muted {
+  color: var(--faint);
+  font-family: inherit;
 }
 .ws-change[data-marked] {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -1680,16 +1717,40 @@ svg.ws-graph {
   flex-wrap: wrap;
   gap: 2px;
 }
+/* Each commit type has its own colour, so the chosen type reads at a glance. */
+.ws-chips button[data-type='feat'] {
+  --chip: var(--st-add);
+}
+.ws-chips button[data-type='fix'] {
+  --chip: var(--st-del);
+}
+.ws-chips button[data-type='docs'] {
+  --chip: var(--st-ren);
+}
+.ws-chips button[data-type='refactor'] {
+  --chip: var(--st-mod);
+}
+.ws-chips button[data-type='perf'] {
+  --chip: var(--lane-2);
+}
+.ws-chips button[data-type='test'] {
+  --chip: var(--lane-1);
+}
+.ws-chips button[data-type='chore'] {
+  --chip: var(--muted);
+}
 .ws-chips button {
   min-height: 24px;
   padding: 0 6px;
   border-radius: var(--row-radius);
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--chip, var(--muted));
 }
 .ws-chips button[aria-pressed='true'] {
-  color: var(--accent-fg);
-  background: var(--accent);
+  color: var(--chip, var(--accent));
+  font-weight: 600;
+  background: color-mix(in srgb, var(--chip, var(--accent)) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip, var(--accent)) 45%, transparent);
 }
 .ws-split {
   display: inline-flex;

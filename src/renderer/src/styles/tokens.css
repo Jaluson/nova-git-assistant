@@ -23,6 +23,8 @@
   --fs-2xl: 1.6rem;
 
   /* Shape and spacing: 4px grid. */
+  /* Three radius tiers: small (chips, fields, toolbars), default (controls), overlay (popups). */
+  --radius-sm: 5px;
   --row-radius: 6px;
   --radius: 8px;
   --overlay-radius: 12px;
@@ -30,12 +32,12 @@
   --gap: 8px;
   --row-h: 30px;
   --commit-h: 44px;
-  --diff-lh: 1.65;
+  --diff-lh: 1.5;
 
   /* Neutrals: cool grays. */
   --desk: light-dark(#eef0f4, #111216);
   --surface: light-dark(#ffffff, #1b1c21);
-  --panel: light-dark(#f6f7f9, #212228);
+  --panel: light-dark(#f2f4f7, #212228);
   --raised: light-dark(#ffffff, #282a31);
   --line: light-dark(#e2e4ea, #2c2e36);
   --line-strong: light-dark(#cfd2da, #3b3e48);
@@ -64,14 +66,32 @@
   --st-conflict: light-dark(#d9480f, #ff8b5c);
   --green: var(--st-add);
   --red: var(--st-del);
+  /* Solid close-button red of the window caption, and the hairline used on swatches and glyph rings. */
+  --danger-solid: light-dark(#c42b36, #d9434e);
+  --ring: light-dark(#10183026, #ffffff26);
 
-  /* Commit graph lanes. */
+  /* Commit graph lanes. Neighbouring hues are kept far apart (accent violet, teal, orange, magenta, red, olive). */
   --lane-0: var(--accent);
   --lane-1: light-dark(#1b998b, #4fd1c0);
   --lane-2: light-dark(#d9822b, #f2a65a);
   --lane-3: light-dark(#c2378a, #ef7cc0);
-  --lane-4: light-dark(#2d6cdf, #7aa7ff);
+  --lane-4: light-dark(#d1343f, #ff7d85);
   --lane-5: light-dark(#6f8f12, #b5d65a);
+
+  /* File-type icons and syntax colours. */
+  --ic-code: light-dark(#2f6fdb, #6ea8ff);
+  --ic-data: light-dark(#b0700b, #e5b55a);
+  --ic-image: light-dark(#a33fb5, #d58be3);
+  --ic-style: light-dark(#0f7b8a, #56c0cf);
+  --ic-config: light-dark(#5d6574, #9aa1ad);
+  --syn-kw: light-dark(#9a2fb0, #d08cf0);
+  --syn-str: light-dark(#2f7d32, #8fd18a);
+  --syn-num: light-dark(#a85400, #e5a26b);
+  --syn-fn: light-dark(#2459c7, #7fb2ff);
+  --syn-type: light-dark(#0b7285, #5fc6d6);
+  --syn-tag: light-dark(#c0265a, #f0839c);
+  --syn-attr: light-dark(#8a5a00, #e6c271);
+  --syn-prop: light-dark(#3a5ea8, #a9c6ff);
 
   --shadow-1: 0 0 0 1px light-dark(#10183008, #ffffff0d), 0 1px 2px light-dark(#1018300d, #0006);
   --shadow-pop: 0 0 0 1px light-dark(#1018300f, #ffffff14), 0 12px 32px light-dark(#10183024, #000a);
@@ -190,10 +210,10 @@ button {
   white-space: nowrap;
   cursor: default;
   transition:
-    background-color 120ms var(--ease),
-    color 120ms var(--ease),
-    box-shadow 120ms var(--ease),
-    transform 120ms var(--ease);
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 button:hover:not(:disabled) {
   background-color: var(--hover);
@@ -243,8 +263,8 @@ textarea {
   border: 1px solid var(--line-strong);
   padding: 6px 10px;
   transition:
-    border-color 120ms var(--ease),
-    box-shadow 120ms var(--ease);
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
 input::placeholder,
 textarea::placeholder {
@@ -509,7 +529,7 @@ kbd {
   align-items: center;
 }
 .bar {
-  --radius: 5px;
+  --radius: var(--radius-sm);
   height: 40px;
   flex: none;
   padding-left: 8px;
@@ -556,7 +576,7 @@ kbd {
   flex: 0 1 auto;
   min-width: 150px;
   max-width: min(480px, 36vw);
-  height: 29px;
+  height: 32px;
   justify-content: flex-start;
   gap: 8px;
   color: var(--fg);
@@ -598,8 +618,26 @@ kbd {
 .sync {
   position: relative;
 }
+/* Fetch, Pull and Push share one pill; the pending count is neutral, the accent stays on the primary action. */
+.sync-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sync-group .sync {
+  min-height: 26px;
+  padding-inline: 7px;
+}
 .bar .sync.ready {
-  color: var(--accent);
+  color: var(--fg);
+}
+.bar .sync .badge.accent {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
 }
 .bar .add-remote {
   color: var(--accent);
@@ -622,13 +660,27 @@ kbd {
   border-radius: 0;
   min-height: 0;
 }
-.window-controls svg {
-  stroke: currentColor;
-  stroke-width: 1;
-  fill: none;
+/* Caption glyphs come from the system icon font, as in native Windows 11 windows. */
+.window-controls .caption::before {
+  content: '';
+  font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets', sans-serif;
+  font-size: 10px;
+  line-height: 1;
+}
+.window-controls .caption-min::before {
+  content: '\E921';
+}
+.window-controls .caption-max::before {
+  content: '\E922';
+}
+.window-controls .caption-restore::before {
+  content: '\E923';
+}
+.window-controls .caption-close::before {
+  content: '\E8BB';
 }
 .bar .window-controls .window-close:is(:hover, :active) {
-  background: #c42b36;
+  background: var(--danger-solid);
   color: white;
 }
 
@@ -653,6 +705,7 @@ kbd {
   max-width: 34vw;
   background: var(--panel);
   overflow: hidden;
+  box-shadow: inset -1px 0 0 var(--line);
 }
 
 /* ----------------------------------------------------------- sidebar --- */
@@ -687,18 +740,49 @@ kbd {
   padding: 0 6px 0 27px;
   background: var(--surface);
   border-color: var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
+}
+/* While the field is empty, the palette shortcut shows at its right end. */
+.search input:placeholder-shown {
+  padding-right: 66px;
+}
+.search-kbd {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  translate: 0 -50%;
+  height: 18px;
+  min-width: 0;
+  padding: 0 5px;
+  font-size: var(--fs-2xs);
+  color: var(--faint);
+  pointer-events: none;
+}
+.search input:not(:placeholder-shown) ~ .search-kbd {
+  display: none;
 }
 .search input:focus {
   border-color: var(--focus);
 }
 .group-wrap {
   position: relative;
-  margin: 4px 6px;
+  margin: 6px 6px;
 }
 .group-wrap + .group-wrap {
   border-top: 1px solid var(--line);
-  padding-top: 3px;
+  padding-top: 6px;
+}
+/* Hint shown in an empty list, with an icon that says what the list would hold. */
+.hint-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hint-empty > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ghost);
 }
 .group > summary {
   display: flex;
@@ -723,7 +807,7 @@ kbd {
 .group > summary > svg {
   width: 14px;
   height: 14px;
-  transition: transform 150ms var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .group > summary .badge,
 .ws-groupbar .badge {
@@ -863,13 +947,17 @@ kbd {
   min-height: 26px;
   font-size: var(--fs-sm);
 }
+/* Ahead and behind counts use the same pill as the count badges, so the sidebar speaks one badge language. */
 .tree .track {
   flex: none;
-  padding: 0 4px;
-  border-radius: 4px;
-  font-size: var(--fs-sm);
-  line-height: 1.5;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: var(--fs-xs);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -878,7 +966,7 @@ kbd {
   background: color-mix(in srgb, var(--st-ren) 14%, transparent);
 }
 .tree .track + .track {
-  margin-left: -4px;
+  margin-left: 2px;
 }
 .nested {
   margin-left: 16px;
@@ -919,7 +1007,7 @@ kbd {
   height: 14px;
 }
 .folder > summary > svg:first-child {
-  transition: transform 150ms var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .folder:not([open]) > summary > svg:first-child {
   transform: rotate(-90deg);
@@ -965,7 +1053,7 @@ kbd {
   padding: 4px 0;
   border-right: 1px solid var(--line);
   background: var(--panel);
-  animation: appear 150ms var(--ease);
+  animation: appear var(--dur-base) var(--ease);
 }
 .rail button {
   position: relative;
@@ -1025,7 +1113,7 @@ kbd {
 
 /* --------------------------------------------------------- statusbar --- */
 .statusbar {
-  --radius: 4px;
+  --radius: var(--radius-sm);
   min-height: 25px;
   flex: none;
   gap: 8px;
@@ -1052,6 +1140,10 @@ kbd {
 .statusbar .last-fetch {
   padding-left: 8px;
   border-left: 1px solid var(--line-strong);
+}
+/* "Synced" reads as a positive state; a pending count keeps the normal text colour. */
+.statusbar .sync-state[data-clean] {
+  color: var(--st-add);
 }
 .statusbar .ref-name {
   overflow: hidden;
@@ -1104,7 +1196,7 @@ kbd {
   padding: 0;
   border-radius: 50%;
   background: var(--swatch);
-  box-shadow: inset 0 0 0 1px #0002;
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 .swatches button:hover:not(:disabled) {
   background: var(--swatch);
@@ -1124,7 +1216,7 @@ kbd {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-del) 25%, transparent);
 }
 .alert[data-shake] {
-  animation: shake 320ms var(--ease);
+  animation: shake var(--dur-slow) var(--ease);
 }
 .alert span {
   flex: 1;
@@ -1343,7 +1435,7 @@ dialog {
   border-radius: var(--overlay-radius);
   box-shadow: var(--shadow-pop);
   transform-origin: top left;
-  animation: pop-in 140ms var(--ease);
+  animation: pop-in var(--dur-fast) var(--ease);
 }
 .switcher hr {
   width: 100%;
@@ -1645,13 +1737,13 @@ dialog {
   padding: 0;
 }
 dialog[open] {
-  animation: pop-in 160ms var(--ease);
+  animation: pop-in var(--dur-base) var(--ease);
 }
 dialog[data-leaving] {
-  animation: pop-out 140ms var(--ease) forwards;
+  animation: pop-out var(--dur-fast) var(--ease) forwards;
 }
 dialog[data-leaving]::backdrop {
-  animation: fade-out 140ms var(--ease) forwards;
+  animation: fade-out var(--dur-fast) var(--ease) forwards;
 }
 dialog::backdrop {
   background: light-dark(#10183040, #0009);
@@ -1815,7 +1907,7 @@ dialog:has(.settings) {
 .select-trigger > svg {
   margin-left: auto;
   color: var(--muted);
-  transition: rotate 160ms var(--ease);
+  transition: rotate var(--dur-base) var(--ease);
 }
 .select:has(:popover-open) .select-trigger > svg {
   rotate: 180deg;
@@ -1847,10 +1939,10 @@ dialog:has(.settings) {
   box-shadow: var(--shadow-pop);
   transform-origin: top;
   transition:
-    opacity 120ms var(--ease),
-    translate 120ms var(--ease),
-    display 120ms allow-discrete,
-    overlay 120ms allow-discrete;
+    opacity var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
 }
 .select-list[data-side='top'] {
   transform-origin: bottom;
@@ -1916,7 +2008,7 @@ dialog:has(.settings) {
 .segmented.sliding button {
   min-height: 28px;
   padding-inline: 14px;
-  transition: color 180ms var(--ease);
+  transition: color var(--dur-base) var(--ease);
 }
 .segmented.sliding button:is([aria-pressed='true'], :hover, :active) {
   background: none;
@@ -1985,7 +2077,7 @@ dialog:has(.settings) {
     inset 0 0 0 1px color-mix(in srgb, var(--st-del) 35%, transparent);
   animation:
     toast-in var(--dur-base) var(--ease),
-    shake 320ms 120ms var(--ease);
+    shake var(--dur-slow) var(--dur-fast) var(--ease);
 }
 .toast[data-tone='error'] > svg {
   color: var(--st-del);
@@ -2036,6 +2128,18 @@ dialog:has(.settings) {
 }
 
 /* ------------------------------------------------------- responsive --- */
+/* Between the narrowest sidebar and the default width: keep names readable, drop the second label. */
+@container sidebar (width < 300px) {
+  .tree button:first-child {
+    gap: 6px;
+  }
+  .tree small:not(.track) {
+    max-width: 35%;
+  }
+  .nested {
+    margin-left: 12px;
+  }
+}
 @media (max-width: 960px) {
   .nav {
     max-width: 26vw;
@@ -2164,9 +2268,6 @@ input[aria-invalid='true'] {
 }
 .statusbar .summary svg {
   color: var(--st-add);
-}
-.statusbar .spacer {
-  flex: 1;
 }
 
 /* log panel */

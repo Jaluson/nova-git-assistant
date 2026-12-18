@@ -11,6 +11,7 @@ import {
   type DetailFile,
   type Blob,
   type Compare,
+  type LineStats,
   type Worktree,
 } from '../../shared/ipc'
 import { buildPatch } from '../../shared/patch'
@@ -209,8 +210,8 @@ function parseStatus(raw: string): Status {
   return status
 }
 
-/** Joins `--name-status -z` and `--numstat -z` output of the same diff by (new) path. */
-export function parseDetailFiles(nameStatus: string, numstat: string): DetailFile[] {
+/** Line counts of `--numstat -z` output, keyed by (new) path. Binary files get -1. */
+export function parseNumstat(numstat: string): Map<string, { added: number; removed: number }> {
   const stats = new Map<string, { added: number; removed: number }>()
   const n = records(numstat)
   for (let i = 0; i < n.length; i++) {
@@ -222,6 +223,12 @@ export function parseDetailFiles(nameStatus: string, numstat: string): DetailFil
       removed: removed === '-' ? -1 : Number(removed),
     })
   }
+  return stats
+}
+
+/** Joins `--name-status -z` and `--numstat -z` output of the same diff by (new) path. */
+export function parseDetailFiles(nameStatus: string, numstat: string): DetailFile[] {
+  const stats = parseNumstat(numstat)
   const files: DetailFile[] = []
   const s = records(nameStatus)
   for (let i = 0; i < s.length; i++) {
@@ -300,7 +307,7 @@ export class Git {
   async execute(
     cwd: string,
     c: Command,
-  ): Promise<Status | Summary | Commit | Commit[] | Detail | Blob | Compare | string> {
+  ): Promise<Status | Summary | Commit | Commit[] | Detail | Blob | Compare | LineStats | string> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -490,6 +497,19 @@ export class Git {
     switch (c.op) {
       case 'status':
         return fullStatus(!!c.cached)
+      case 'lineStats': {
+        // Line counts for each change list: unstaged (worktree against index) and staged (index against HEAD).
+        // Untracked files have no diff and get no count. A side the caller marks empty runs no git command.
+        const [work, index] = await Promise.all([
+          c.work ? git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '--numstat', '-z', '--']) : '',
+          c.index
+            ? git(['diff', '--cached', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '--numstat', '-z', '--'])
+            : '',
+        ])
+        const toList = (text: string) =>
+          [...parseNumstat(text)].map(([path, { added, removed }]) => ({ path, added, removed }))
+        return { work: toList(work), index: toList(index) }
+      }
       case 'summary': {
         // Untracked folders count once (-unormal), which keeps this cheap in large trees.
         const [raw, remoteList, fetchHead] = await Promise.all([

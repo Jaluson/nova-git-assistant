@@ -39,7 +39,7 @@ test('a preference update carries only the fields sent; old configs gain the new
     pullMode: 'ff',
     prune: false,
     notify: true,
-    mica: false,
+    mica: true,
   })
 })
 test('concurrent writes cannot overlap, cancellation releases task', async () => {
