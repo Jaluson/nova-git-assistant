@@ -10,22 +10,17 @@
       <style>
       html { color-scheme: light dark; }
       body { margin: 0; background: Canvas; }
-      .splash { display: grid; place-items: center; height: 100vh; color: #2f6fed; }
-      .splash * { stroke-dasharray: 1; stroke-dashoffset: 1; animation: splash-draw 900ms ease-out forwards; }
-      @keyframes splash-draw { to { stroke-dashoffset: 0; } }
-      @media (prefers-reduced-motion: reduce) { .splash * { animation: none; stroke-dashoffset: 0; } }
+      .splash { display: grid; place-items: center; height: 100vh; }
+      .splash img { width: 48px; height: 48px; animation: splash-in 400ms ease-out both; }
+      @keyframes splash-in { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .splash img { animation: none; } }
     </style>
   </head>
   <body>
     <div id="root">
       <!-- Shown until React mounts and replaces it. -->
       <div class="splash" aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="14" cy="12" r="4" pathLength="1" />
-          <circle cx="14" cy="36" r="4" pathLength="1" />
-          <circle cx="34" cy="20" r="4" pathLength="1" />
-          <path d="M14 16v16M14 28c0-6 20-2 20-8" pathLength="1" />
-        </svg>
+        <img src="./src/assets/app-icon.png" alt="" width="48" height="48" />
       </div>
     </div>
     <script type="module" src="/src/index.tsx"></script>

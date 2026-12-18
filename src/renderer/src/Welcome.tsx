@@ -3,15 +3,12 @@ import { byRecent } from '../../shared/repos'
 import type { Action, State } from '../../shared/ipc'
 import type { Options } from './components'
 import { keyLabel } from './shortcuts'
+import appIcon from './assets/app-icon.png'
 
 export function Logo() {
   return (
     <span className="logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24">
-        <path d="M6 18V7.5l12 9V6" />
-        <circle cx="6" cy="18.5" r="2.4" />
-        <circle cx="18" cy="5.5" r="2.4" />
-      </svg>
+      <img src={appIcon} alt="" draggable={false} />
     </span>
   )
 }
