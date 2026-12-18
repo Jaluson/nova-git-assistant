@@ -2449,21 +2449,44 @@ dialog:has(.palette) {
 }
 
 /* settings extras */
+/* The round custom swatch is a <label> wrapping a color input: size and round the input itself,
+   since the ::-webkit-color-swatch pseudo-elements only exist on the input, and mirror the
+   preset buttons' hover and checked rings. */
 .swatch-custom {
+  position: relative;
+  flex: none;
+  display: inline-block;
   width: 22px;
   height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.swatch-custom input[type='color'] {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: none;
   cursor: pointer;
 }
-.swatch-custom::-webkit-color-swatch-wrapper {
+.swatch-custom input[type='color']::-webkit-color-swatch-wrapper {
   padding: 0;
 }
-.swatch-custom::-webkit-color-swatch {
+.swatch-custom input[type='color']::-webkit-color-swatch {
   border: 0;
   border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+.swatch-custom:hover {
+  transform: scale(1.08);
+}
+.swatch-custom[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--swatch);
 }
 .settings-warn {
   color: var(--st-del);
