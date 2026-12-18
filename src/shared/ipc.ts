@@ -367,6 +367,10 @@ export const action = z.discriminatedUnion('op', [
 ])
 export type Action = z.infer<typeof action>
 export type State = Settings & {
+  /** Version of the bundled app, shown in the settings "about" section. */
+  appVersion: string
+  /** Whether this system can draw the Mica backdrop (Windows 11). */
+  micaSupported: boolean
   version: string
   warning: string
   /** Id of the open repository, or '' when there is none. */

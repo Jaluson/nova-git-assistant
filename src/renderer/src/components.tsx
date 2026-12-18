@@ -183,11 +183,13 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  disabled,
 }: {
   label: string
   value: T
   options: readonly Segment<T>[]
   onChange: (value: T, button: HTMLButtonElement) => void
+  disabled?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [thumb, setThumb] = useState<CSSProperties>()
@@ -215,6 +217,7 @@ export function Segmented<T extends string>({
       aria-label={label}
       ref={ref}
       data-ready={ready || undefined}
+      data-disabled={disabled || undefined}
       style={{ '--spring': SPRING.easing, '--spring-ms': SPRING.duration + 'ms' } as CSSProperties}
     >
       {thumb && <span className="segmented-thumb" style={thumb} aria-hidden="true" />}
@@ -223,6 +226,7 @@ export function Segmented<T extends string>({
           key={v}
           type="button"
           title={title}
+          disabled={disabled}
           aria-pressed={value === v}
           onClick={(e) => value !== v && onChange(v, e.currentTarget)}
         >
@@ -230,6 +234,36 @@ export function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  )
+}
+
+/** On/off switch (role=switch). The state is read from the thumb position as well as the colour. */
+export function Switch({
+  label,
+  checked,
+  onChange,
+  disabled,
+  describedBy,
+}: {
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+  describedBy?: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="switch"
+      aria-label={label}
+      aria-checked={checked}
+      aria-describedby={describedBy}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="switch-thumb" aria-hidden="true" />
+    </button>
   )
 }
 
@@ -372,17 +406,23 @@ export function Dialog({
   title,
   close,
   children,
+  backdropClose,
 }: {
   title: string
   close: () => void
   children: ReactNode
+  /** Closes on a click on the backdrop. Only for dialogs without unsaved input. */
+  backdropClose?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const leaving = useRef(false)
+  // Where the pointer went down: a drag that starts inside and ends on the backdrop must not close.
+  const pressedOnBackdrop = useRef(false)
   useEffect(() => {
     const el = ref.current!
     el.showModal()
-    el.querySelector<HTMLElement>('input, textarea, select, .primary')?.focus()
+    // Elements with tabindex -1 (such as hidden pointer overlays) are not the dialog's first focus.
+    el.querySelector<HTMLElement>('input:not([tabindex="-1"]), textarea, select, .primary')?.focus()
     return () => el.close()
   }, [])
   const leave = (then: () => void) => {
@@ -401,6 +441,12 @@ export function Dialog({
         onCancel={(e) => {
           e.preventDefault()
           leave(close)
+        }}
+        onPointerDown={(e) => {
+          pressedOnBackdrop.current = e.target === e.currentTarget
+        }}
+        onClick={(e) => {
+          if (backdropClose && pressedOnBackdrop.current && e.target === e.currentTarget) leave(close)
         }}
       >
         <header className="strip">

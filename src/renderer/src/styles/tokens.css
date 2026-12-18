@@ -687,6 +687,12 @@ kbd {
 .bar button:hover:not(:disabled) {
   color: var(--fg);
 }
+/* A modal dialog covers the title bar, but drag regions follow the layout and would still move the
+   window through the backdrop. They are switched off while a dialog is open. */
+body:has(dialog[open]) .bar,
+body:has(dialog[open]) .crash-bar {
+  -webkit-app-region: no-drag;
+}
 .bar .separator {
   height: 18px;
   border-left: 1px solid var(--line-strong);
@@ -1324,6 +1330,16 @@ kbd {
 .swatches {
   display: flex;
   gap: 8px;
+}
+/* A larger hit area than the 22px dot, without changing how the dot looks. */
+.swatches button {
+  position: relative;
+}
+.swatches button::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
 }
 .swatches button {
   width: 22px;
@@ -1981,17 +1997,32 @@ dialog:has(.logs) {
 /* ----------------------------------------------------------- settings --- */
 dialog:has(.settings) {
   width: min(540px, 92vw);
+  /* The header stays put and only the list scrolls, so the close button is always in reach. */
+  max-height: min(calc(100dvh - 24px), 740px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
 }
 .settings {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* No top padding: the pinned bar (.settings-top) starts at the very top of the scrolling area. */
+  padding-top: 0;
   gap: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A stable gutter keeps the content from shifting; the margin keeps the bar off the rounded edge. */
+  scrollbar-gutter: stable;
+  margin-inline-end: 4px;
   user-select: none;
   -webkit-user-select: none;
 }
 .settings section {
   display: grid;
   gap: 8px;
+  scroll-margin-top: 56px;
 }
 .settings h3 {
   margin: 0 2px;
@@ -2634,54 +2665,167 @@ dialog:has(.palette) {
 }
 
 /* settings extras */
-/* The round custom swatch is a <label> wrapping a color input: size and round the input itself,
-   since the ::-webkit-color-swatch pseudo-elements only exist on the input, and mirror the
-   preset buttons' hover and checked rings. */
-.swatch-custom {
+/* The custom swatch is a button (keyboard: Enter or Space opens the picker) over a transparent colour
+   input (pointer clicks land on the input). Its background is set inline: the chosen colour, or a hue
+   ring while another accent is chosen, so it is never mistaken for a preset. */
+.swatch-wrap {
   position: relative;
   flex: none;
   display: inline-block;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
-  cursor: pointer;
 }
-.swatch-custom input[type='color'] {
-  display: block;
-  width: 100%;
-  height: 100%;
+.swatch-wrap:hover > .swatch-custom {
+  transform: scale(1.08);
+}
+.swatch-input {
+  position: absolute;
+  inset: -3px;
+  width: 28px;
+  height: 28px;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: none;
+  opacity: 0;
   cursor: pointer;
-}
-.swatch-custom input[type='color']::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-.swatch-custom input[type='color']::-webkit-color-swatch {
-  border: 0;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--ring);
-}
-.swatch-custom {
-  transition: transform var(--dur-release) var(--ease);
-}
-.swatch-custom:hover {
-  transform: scale(1.08);
-}
-.swatch-custom:active {
-  transform: scale(var(--press-scale));
-  transition-duration: var(--dur-press);
-}
-.swatch-custom[aria-checked='true'] {
-  box-shadow:
-    0 0 0 2px var(--surface),
-    0 0 0 4px var(--swatch);
 }
 .settings-warn {
   color: var(--st-del);
+}
+
+/* Settings: pinned navigation, stepper, switch and the scrolling list. */
+.settings-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  gap: 8px;
+  margin: 0 -18px;
+  padding: 4px 18px 8px;
+  background: var(--raised);
+}
+.settings-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-nav {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.settings-nav button {
+  min-height: 26px;
+  padding-inline: 10px;
+  color: var(--muted);
+  background: transparent;
+  white-space: nowrap;
+}
+.settings-nav button[aria-current='true'] {
+  color: var(--fg);
+  background: var(--raised);
+  box-shadow: var(--shadow-1);
+}
+.settings-status {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--faint);
+  white-space: nowrap;
+}
+/* Font size: a stepper; the change is live, so the value is the only thing to read. */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.stepper button {
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+.stepper button:hover:not(:disabled) {
+  color: var(--fg);
+}
+.stepper-value {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  min-width: 76px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.stepper-value small {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--faint);
+}
+/* On/off switch: the thumb position says the state, the track colour repeats it. */
+.switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition: background-color var(--dur-base) var(--ease);
+}
+.switch[aria-checked='true'] {
+  background: var(--accent);
+}
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-base) var(--ease);
+}
+.switch[aria-checked='true'] .switch-thumb {
+  transform: translateX(16px);
+}
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Unavailable choices are dimmed; the selected one stays readable in the accent colour. */
+.segmented[data-disabled] {
+  opacity: 0.5;
+}
+.settings .segmented.sliding button[aria-pressed='true'] {
+  color: var(--accent-fg);
+}
+.settings .segmented-thumb {
+  background: var(--accent);
+  box-shadow: none;
+}
+/* Overlay scrollbar: the thumb shows while the list is hovered or focused. */
+.settings::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+.settings:is(:hover, :focus-within)::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 32%, transparent) padding-box;
+}
+.settings::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted) 55%, transparent);
 }
 
 /* branch list: merged branches fade, clone/folder drop hint */

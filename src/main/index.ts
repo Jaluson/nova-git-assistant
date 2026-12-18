@@ -408,6 +408,8 @@ async function manage(a: Action): Promise<State> {
     active: activeRepo(store.value)?.id ?? '',
     missing: await missingRepos(),
     version,
+    appVersion: app.getVersion(),
+    micaSupported: micaSupported(),
     warning: [warning, store.warning].filter(Boolean).join('\n'),
   }
 }
@@ -457,8 +459,11 @@ function syncShell() {
  * Mica is drawn only on Windows 11 (build 22000 and later). Elsewhere the window keeps its opaque
  * colour, so a transparent background never shows through on an older system.
  */
+function micaSupported() {
+  return process.platform === 'win32' && Number(release().split('.')[2]) >= 22000
+}
 function micaOn(mica: boolean) {
-  return mica && process.platform === 'win32' && Number(release().split('.')[2]) >= 22000
+  return mica && micaSupported()
 }
 function applyBackdrop() {
   if (!win || win.isDestroyed()) return

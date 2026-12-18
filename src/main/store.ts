@@ -1,27 +1,12 @@
 import { copyFile, readFile, rename, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { config, type Settings } from '../shared/ipc'
+import { defaultPrefs } from '../shared/defaults'
 export class Store {
   value: Settings = {
     git: '',
     repos: [],
-    prefs: {
-      theme: 'system',
-      font: 13,
-      left: 230,
-      middle: 350,
-      accent: 'violet',
-      accentColor: '#6d5dfc',
-      density: 'comfortable',
-      wrap: false,
-      split: false,
-      autoFetch: 0,
-      fetchScope: 'current',
-      pullMode: 'ff',
-      prune: false,
-      notify: true,
-      mica: true,
-    },
+    prefs: { ...defaultPrefs },
     width: 1240,
     height: 790,
   }

@@ -43,7 +43,7 @@ import Workspace, { stashPrompt, type View } from './Workspace'
 import { Logo, Welcome } from './Welcome'
 import RepoSwitcher, { type SwitcherAction, type SwitcherAnchor } from './RepoSwitcher'
 import { Palette, type Command as PaletteCommand } from './Palette'
-import { Settings } from './Settings'
+import { Settings, type SaveState } from './Settings'
 import { LogPanel, ProgressLine, ShortcutList, StatusBar, WindowControls } from './Chrome'
 import { keyLabel, useShortcuts } from './shortcuts'
 import { addLog, clearProgress, errorText, reportProgress } from './session'
@@ -414,6 +414,8 @@ function App() {
   // or dragging a divider does not rewrite the config file on every step. A failed write reloads the saved values.
   const queued = useRef<Partial<Prefs>>({})
   const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Shown in the settings dialog so the user can see that a change has reached the config file.
+  const [saveState, setSaveState] = useState<SaveState>('idle')
   const flush = useCallback(async () => {
     clearTimeout(flushTimer.current)
     const batch = queued.current
@@ -423,14 +425,17 @@ function App() {
       const result = await api.manage({ op: 'prefs', prefs: batch })
       // Fields changed again while this write was running stay as the user left them.
       set({ ...result, prefs: { ...result.prefs, ...queued.current } })
+      setSaveState(Object.keys(queued.current).length ? 'saving' : 'saved')
     } catch (e) {
       problem(e)
+      setSaveState('failed')
       queued.current = {}
       api.manage({ op: 'load' }).then(set, () => {})
     }
   }, [problem])
   function save(prefs: Partial<Prefs>) {
     queued.current = { ...queued.current, ...prefs }
+    setSaveState('saving')
     set((s) => (s ? { ...s, prefs: { ...s.prefs, ...prefs } } : s))
     clearTimeout(flushTimer.current)
     flushTimer.current = setTimeout(() => void flush(), 250)
@@ -1010,7 +1015,7 @@ function App() {
       <Toasts items={notices} close={dismiss} />
       {palette && <Palette commands={paletteCommands} close={() => setPalette(false)} />}
       {modal && (
-        <Dialog title={modal} close={() => show('')}>
+        <Dialog title={modal} close={() => show('')} backdropClose={modal === '设置'}>
           {modal === '操作日志' ? (
             <LogPanel copy={(t) => void copy(t)} />
           ) : modal === '快捷键' ? (
@@ -1027,7 +1032,7 @@ function App() {
             prefs &&
             state && (
               <Settings
-                {...{ state, prefs, error, save, switchTheme, switchAccent, manage }}
+                {...{ state, prefs, error, saveState, save, switchTheme, switchAccent, manage }}
               />
             )
           )}

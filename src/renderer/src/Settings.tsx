@@ -1,14 +1,15 @@
-import type { CSSProperties } from 'react'
-import { FolderOpen } from 'lucide-react'
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { FolderOpen, Minus, Plus } from 'lucide-react'
 import type { Action, Prefs, State } from '../../shared/ipc'
-import { Segmented, Select } from './components'
-import { accentVars } from './accent'
+import { defaultPrefs } from '../../shared/defaults'
+import { Segmented, Select, Switch } from './components'
+import { duration } from './motion'
 
-const fontSizes = [12, 13, 14, 15, 16, 17, 18].map((n) => ({
-  value: n,
-  label: n + 'px',
-  tag: n === 13 ? '默认' : undefined,
-}))
+export type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
+type SectionId = 'appearance' | 'sync' | 'git' | 'about'
+
+const fontMin = 12
+const fontMax = 18
 const fetchEvery = [
   { value: 0, label: '关闭' },
   { value: 5, label: '每 5 分钟' },
@@ -21,15 +22,44 @@ const accents: [Prefs['accent'], string, string][] = [
   ['green', '绿', '#16825d'],
   ['orange', '橙', '#c2410c'],
 ]
-const onOff = [
-  ['on', '开'],
-  ['off', '关'],
-] as const
+/** Radio order for the accent group: the presets, then the custom colour. */
+const choices: Prefs['accent'][] = [...accents.map(([value]) => value), 'custom']
+const sections: [SectionId, string][] = [
+  ['appearance', '外观'],
+  ['sync', '同步与通知'],
+  ['git', 'Git'],
+  ['about', '关于'],
+]
+const statusText: Record<SaveState, string> = {
+  idle: '',
+  saving: '正在保存…',
+  saved: '更改已自动保存',
+  failed: '保存失败，已恢复为已保存的设置',
+}
+/** Preferences that "restore defaults" resets: the ones this page edits. Layout widths and diff options stay. */
+const resettable = [
+  'theme',
+  'font',
+  'accent',
+  'accentColor',
+  'density',
+  'autoFetch',
+  'fetchScope',
+  'pullMode',
+  'prune',
+  'notify',
+  'mica',
+] as const satisfies readonly (keyof Prefs)[]
+const resetValues = () => Object.fromEntries(resettable.map((key) => [key, defaultPrefs[key]])) as Partial<Prefs>
+const arrowSteps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+/** Shown on the custom swatch while another accent is chosen: a hue ring, not a colour of its own. */
+const hueRing = 'conic-gradient(#ef4444, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)'
 
 export function Settings({
   state,
   prefs,
   error,
+  saveState,
   save,
   switchTheme,
   switchAccent,
@@ -38,14 +68,73 @@ export function Settings({
   state: State
   prefs: Prefs
   error: string
+  saveState: SaveState
   save: (p: Partial<Prefs>) => void
   switchTheme: (theme: Prefs['theme'], from: HTMLElement) => void
   switchAccent: (accent: Prefs['accent'], from: HTMLElement) => void
   manage: (a: Action) => void
 }) {
+  // The root is the scroll container: the navigation and status stay pinned while sections scroll.
+  const root = useRef<HTMLDivElement>(null)
+  const radios = useRef<(HTMLButtonElement | null)[]>([])
+  const colorInput = useRef<HTMLInputElement>(null)
+  const [current, setCurrent] = useState<SectionId>('appearance')
+  const [confirmReset, setConfirmReset] = useState(false)
+
+  function jump(id: SectionId) {
+    root.current?.querySelector<HTMLElement>(`#settings-${id}`)?.scrollIntoView({
+      block: 'start',
+      behavior: duration(200) ? 'smooth' : 'auto',
+    })
+    setCurrent(id)
+  }
+  // The last section whose heading has reached the top of the list is the current one.
+  function spy() {
+    const box = root.current!
+    const line = box.getBoundingClientRect().top + 72
+    let next: SectionId = 'appearance'
+    for (const [id] of sections) {
+      const el = box.querySelector<HTMLElement>(`#settings-${id}`)
+      if (el && el.getBoundingClientRect().top <= line) next = id
+    }
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) next = 'about'
+    setCurrent(next)
+  }
+  // Arrow keys move through the accent choices and apply the one reached, as for any radio group.
+  function onAccentKey(e: KeyboardEvent<HTMLDivElement>) {
+    const step = arrowSteps[e.key]
+    const at = radios.current.indexOf(document.activeElement as HTMLButtonElement)
+    if (!step || at < 0) return
+    e.preventDefault()
+    const next = (at + step + choices.length) % choices.length
+    radios.current[next]?.focus()
+    switchAccent(choices[next], radios.current[next]!)
+  }
+  const tabIndexFor = (value: Prefs['accent']) => (prefs.accent === value ? 0 : -1)
+
   return (
-    <div className="pad settings">
-      <section>
+    <div ref={root} className="pad settings" onScroll={spy}>
+      <div className="settings-top">
+        {error && (
+          <div className="settings-error selectable" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="settings-nav-row">
+          <nav className="settings-nav" aria-label="设置分类">
+            {sections.map(([id, name]) => (
+              <button key={id} type="button" aria-current={current === id ? 'true' : undefined} onClick={() => jump(id)}>
+                {name}
+              </button>
+            ))}
+          </nav>
+          <span className="settings-status" role="status">
+            {statusText[saveState]}
+          </span>
+        </div>
+      </div>
+
+      <section id="settings-appearance">
         <h3>外观</h3>
         <div className="settings-card">
           <div className="settings-row">
@@ -67,49 +156,89 @@ export function Settings({
           <div className="settings-row">
             <div className="settings-text">
               <strong>界面字号</strong>
-              <small>调整整个界面的文字大小，也可按住 Ctrl 滚动滚轮</small>
+              <small>立即生效，也可按住 Ctrl 滚动滚轮调整</small>
             </div>
-            <Select
-              label="界面字号"
-              value={prefs.font}
-              onChange={(font) => save({ font })}
-              onPreview={(font) => {
-                document.documentElement.style.fontSize = (font ?? prefs.font) + 'px'
-              }}
-              options={fontSizes}
-            />
+            <div className="stepper" role="group" aria-label="界面字号">
+              <button
+                type="button"
+                aria-label="减小字号"
+                title="减小字号"
+                disabled={prefs.font <= fontMin}
+                onClick={() => save({ font: prefs.font - 1 })}
+              >
+                <Minus aria-hidden="true" />
+              </button>
+              <output className="stepper-value" data-font-size={prefs.font}>
+                {prefs.font}px
+                {prefs.font === defaultPrefs.font && <small>默认</small>}
+              </output>
+              <button
+                type="button"
+                aria-label="增大字号"
+                title="增大字号"
+                disabled={prefs.font >= fontMax}
+                onClick={() => save({ font: prefs.font + 1 })}
+              >
+                <Plus aria-hidden="true" />
+              </button>
+            </div>
           </div>
           <div className="settings-row">
             <div className="settings-text">
               <strong>强调色</strong>
-              <small>按钮、选中项和焦点的颜色；自定义颜色会自动选择清晰的文字色</small>
+              <small>按钮、选中项和焦点的颜色</small>
             </div>
-            <div className="swatches" role="radiogroup" aria-label="强调色">
-              {accents.map(([value, label, color]) => (
+            <div className="swatches" role="radiogroup" aria-label="强调色" onKeyDown={onAccentKey}>
+              {accents.map(([value, label, color], i) => (
                 <button
                   key={value}
+                  type="button"
                   role="radio"
+                  ref={(el) => {
+                    radios.current[i] = el
+                  }}
                   aria-checked={prefs.accent === value}
                   aria-label={label}
                   title={label}
+                  tabIndex={tabIndexFor(value)}
                   style={{ '--swatch': color } as CSSProperties}
                   onClick={(e) => switchAccent(value, e.currentTarget)}
                 />
               ))}
-              <label
-                className="swatch-custom"
-                role="radio"
-                aria-checked={prefs.accent === 'custom'}
-                title="自定义颜色"
-                style={{ '--swatch': prefs.accentColor, ...accentVars(prefs.accentColor) } as CSSProperties}
-              >
+              <span className="swatch-wrap">
+                <button
+                  type="button"
+                  role="radio"
+                  ref={(el) => {
+                    radios.current[accents.length] = el
+                  }}
+                  aria-checked={prefs.accent === 'custom'}
+                  aria-label="自定义颜色"
+                  title="自定义颜色（点击选择）"
+                  tabIndex={tabIndexFor('custom')}
+                  className="swatch-custom"
+                  style={
+                    {
+                      '--swatch': prefs.accentColor,
+                      background: prefs.accent === 'custom' ? prefs.accentColor : hueRing,
+                    } as CSSProperties
+                  }
+                  // Keyboard path: Enter or Space opens the picker. Pointer clicks reach the overlay input below.
+                  onClick={(e) => {
+                    if (prefs.accent !== 'custom') switchAccent('custom', e.currentTarget)
+                    colorInput.current?.showPicker()
+                  }}
+                />
                 <input
+                  ref={colorInput}
                   type="color"
-                  aria-label="自定义强调色"
+                  className="swatch-input"
+                  tabIndex={-1}
+                  aria-hidden="true"
                   value={prefs.accentColor}
                   onChange={(e) => save({ accent: 'custom', accentColor: e.target.value })}
                 />
-              </label>
+              </span>
             </div>
           </div>
           <div className="settings-row">
@@ -129,19 +258,23 @@ export function Settings({
           </div>
           <div className="settings-row">
             <div className="settings-text">
-              <strong>Windows 11 云母材质</strong>
-              <small>标题栏与侧栏带有桌面壁纸的柔和透色；不支持的系统上无效果</small>
+              <strong id="mica-name">Windows 11 云母材质</strong>
+              <small id="mica-hint">
+                {state.micaSupported ? '标题栏与侧栏带有桌面壁纸的柔和透色' : '需要 Windows 11，当前系统不支持，此设置不生效'}
+              </small>
             </div>
-            <Segmented
-              label="云母材质"
-              value={prefs.mica ? 'on' : 'off'}
-              onChange={(v) => save({ mica: v === 'on' })}
-              options={onOff}
+            <Switch
+              label="Windows 11 云母材质"
+              checked={state.micaSupported && prefs.mica}
+              disabled={!state.micaSupported}
+              describedBy="mica-hint"
+              onChange={(mica) => save({ mica })}
             />
           </div>
         </div>
       </section>
-      <section>
+
+      <section id="settings-sync">
         <h3>同步与通知</h3>
         <div className="settings-card">
           <div className="settings-row">
@@ -151,23 +284,26 @@ export function Settings({
             </div>
             <Select label="自动 Fetch" value={prefs.autoFetch} onChange={(autoFetch) => save({ autoFetch })} options={fetchEvery} />
           </div>
-          {!!prefs.autoFetch && (
-            <div className="settings-row">
-              <div className="settings-text">
-                <strong>自动 Fetch 范围</strong>
-                <small>所有仓库时按队列进行，同时最多 4 个仓库访问网络；失败会记在日志和仓库总览里</small>
-              </div>
-              <Segmented
-                label="自动 Fetch 范围"
-                value={prefs.fetchScope}
-                onChange={(fetchScope) => save({ fetchScope })}
-                options={[
-                  ['current', '当前仓库'],
-                  ['all', '所有仓库'],
-                ]}
-              />
+          <div className="settings-row">
+            <div className="settings-text">
+              <strong>自动 Fetch 范围</strong>
+              <small id="fetch-scope-hint">
+                {prefs.autoFetch
+                  ? '所有仓库时按队列进行，同时最多 4 个仓库访问网络；失败会记在日志和仓库总览里'
+                  : '开启上方的自动 Fetch 后生效'}
+              </small>
             </div>
-          )}
+            <Segmented
+              label="自动 Fetch 范围"
+              value={prefs.fetchScope}
+              disabled={!prefs.autoFetch}
+              onChange={(fetchScope) => save({ fetchScope })}
+              options={[
+                ['current', '当前仓库'],
+                ['all', '所有仓库'],
+              ]}
+            />
+          </div>
           <div className="settings-row">
             <div className="settings-text">
               <strong>Pull 方式</strong>
@@ -192,31 +328,22 @@ export function Settings({
           </div>
           <div className="settings-row">
             <div className="settings-text">
-              <strong>Fetch 时清理远程分支</strong>
-              <small>移除远程已删除分支的本地引用（--prune），不会删除你的本地分支</small>
+              <strong id="prune-name">Fetch 时清理远程分支</strong>
+              <small id="prune-hint">移除远程已删除分支的本地引用（--prune），不会删除你的本地分支</small>
             </div>
-            <Segmented
-              label="Fetch 时清理"
-              value={prefs.prune ? 'on' : 'off'}
-              onChange={(v) => save({ prune: v === 'on' })}
-              options={onOff}
-            />
+            <Switch label="Fetch 时清理远程分支" checked={prefs.prune} describedBy="prune-hint" onChange={(prune) => save({ prune })} />
           </div>
           <div className="settings-row">
             <div className="settings-text">
-              <strong>长任务完成提醒</strong>
-              <small>窗口不在前台时，耗时超过 3 秒的任务完成后闪烁任务栏并弹出系统通知</small>
+              <strong id="notify-name">长任务完成提醒</strong>
+              <small id="notify-hint">窗口不在前台时，耗时超过 3 秒的任务完成后闪烁任务栏并弹出系统通知</small>
             </div>
-            <Segmented
-              label="完成提醒"
-              value={prefs.notify ? 'on' : 'off'}
-              onChange={(v) => save({ notify: v === 'on' })}
-              options={onOff}
-            />
+            <Switch label="长任务完成提醒" checked={prefs.notify} describedBy="notify-hint" onChange={(notify) => save({ notify })} />
           </div>
         </div>
       </section>
-      <section>
+
+      <section id="settings-git">
         <h3>Git</h3>
         <div className="settings-card">
           <div className="settings-row settings-git">
@@ -227,23 +354,33 @@ export function Settings({
                   {state.git}
                 </code>
               ) : (
-                <small>使用系统 PATH 中的 git</small>
+                <small>当前使用系统 PATH 中的 git</small>
               )}
-              <small className={state.version ? undefined : 'settings-warn'}>{state.version || state.warning}</small>
+              <small className={state.version ? 'selectable' : 'settings-warn'}>{state.version || state.warning}</small>
             </div>
             <div className="settings-actions">
-              <button
-                className="secondary"
-                disabled={!state.git}
-                title={state.git ? '改回系统 PATH 中的 git' : '当前已在使用系统 Git'}
-                onClick={() => manage({ op: 'resetGit' })}
-              >
-                使用系统 Git
-              </button>
+              {state.git && (
+                <button className="secondary" onClick={() => manage({ op: 'resetGit' })}>
+                  使用系统 Git
+                </button>
+              )}
               <button className="secondary" onClick={() => manage({ op: 'chooseGit' })}>
                 选择程序…
               </button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="settings-about">
+        <h3>关于</h3>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-text">
+              <strong>应用版本</strong>
+              <small>Nova-Git 助手</small>
+            </div>
+            <code className="selectable">{state.appVersion}</code>
           </div>
           <div className="settings-row">
             <div className="settings-text">
@@ -255,12 +392,33 @@ export function Settings({
               打开日志目录
             </button>
           </div>
-        </div>
-        {error && (
-          <div className="settings-error selectable" role="alert">
-            {error}
+          <div className="settings-row">
+            <div className="settings-text">
+              <strong>恢复默认设置</strong>
+              <small>外观和同步设置恢复为默认值；仓库与 Git 配置不受影响</small>
+            </div>
+            {confirmReset ? (
+              <div className="settings-actions">
+                <button className="secondary" onClick={() => setConfirmReset(false)}>
+                  取消
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    save(resetValues())
+                    setConfirmReset(false)
+                  }}
+                >
+                  确认重置
+                </button>
+              </div>
+            ) : (
+              <button className="secondary" onClick={() => setConfirmReset(true)}>
+                重置设置
+              </button>
+            )}
           </div>
-        )}
+        </div>
       </section>
     </div>
   )

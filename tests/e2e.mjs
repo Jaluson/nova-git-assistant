@@ -154,7 +154,9 @@ try {
   await button('跟随系统').click()
   // Mica is on by default on Windows 11 and leaves the page background transparent;
   // the opaque colours checked here are the ones shown with it off.
-  await page.getByRole('group', { name: '云母材质' }).getByRole('button', { name: '关', exact: true }).click()
+  const mica = page.getByRole('switch', { name: 'Windows 11 云母材质' })
+  if ((await mica.getAttribute('aria-checked')) === 'true') await mica.click()
+  assert.equal(await mica.getAttribute('aria-checked'), 'false')
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme })
     const bg = await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor)
@@ -186,27 +188,21 @@ try {
   const resize = (size) =>
     app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), size)
   await button('设置').click()
-  const font = page.getByRole('button', { name: /界面字号/ })
-  const originalFont = await font.getAttribute('data-value')
-  // The size list opens above the dialog; Escape closes only the list.
-  // Hovering a size previews it live; Escape restores the saved size.
-  await font.click()
-  await page.getByRole('option', { name: '16px' }).hover()
-  await page.waitForFunction(() => document.documentElement.style.fontSize === '16px')
-  const highlighted = () =>
-    page.locator('[role=option], .popup button').evaluateAll(
-      (els) => els.filter((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)').length,
-    )
-  assert.equal(await highlighted(), 1)
-  await page.keyboard.press('Escape')
-  await page.getByRole('listbox', { name: '界面字号' }).waitFor({ state: 'hidden' })
-  await page.waitForFunction((size) => document.documentElement.style.fontSize === size, originalFont + 'px')
-  assert.ok(await page.getByRole('dialog', { name: '设置' }).isVisible())
-  assert.ok(await font.evaluate((el) => el === document.activeElement))
-  await font.press('ArrowDown')
-  await page.keyboard.press('End')
-  await page.keyboard.press('Enter')
+  // The font stepper applies each step at once and keeps focus on the button that was pressed.
+  const size = page.locator('[data-font-size]')
+  const bigger = page.getByRole('button', { name: '增大字号' })
+  const smaller = page.getByRole('button', { name: '减小字号' })
+  const originalFont = Number(await size.getAttribute('data-font-size'))
+  await bigger.click()
+  await page.waitForFunction((px) => document.documentElement.style.fontSize === px + 'px', originalFont + 1)
+  assert.ok(await bigger.evaluate((el) => el === document.activeElement))
+  await smaller.click()
+  await page.waitForFunction((px) => document.documentElement.style.fontSize === px + 'px', originalFont)
+  // The largest size disables the increase button. The large size stays on for the narrow-layout
+  // checks below, where it is what makes the code overflow; it is restored at the end.
+  while (!(await bigger.isDisabled())) await bigger.click()
   await page.locator('html[style*="18px"]').waitFor()
+  assert.ok(await page.getByRole('dialog', { name: '设置' }).isVisible())
   await escape()
   await resize([760, 510])
   await page.waitForFunction(() => innerWidth <= 760)
@@ -248,9 +244,8 @@ try {
   await resize(originalSize)
   await win.evaluate((w, [width, height]) => w.setMinimumSize(width, height), minimum)
   await button('设置').click()
-  await font.click()
-  await page.getByRole('option', { name: originalFont + 'px' }).click()
-  await page.locator(`html[style*="${originalFont}px"]`).waitFor()
+  while (Number(await size.getAttribute('data-font-size')) > originalFont) await smaller.click()
+  await page.waitForFunction((px) => document.documentElement.style.fontSize === px + 'px', originalFont)
   await escape()
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 0 })
