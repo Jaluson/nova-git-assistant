@@ -54,10 +54,10 @@
 
 /* ---------------------------------------------------------- pane bar --- */
 .ws-bar {
+  position: relative;
   padding: 0 8px;
   min-height: var(--pane-bar-h);
   flex: none;
-  border-bottom: 1px solid var(--line);
 }
 .ws-tabs .segmented.sliding {
   align-self: stretch;
@@ -70,7 +70,7 @@
   top: auto;
   bottom: -1px;
   height: 2px;
-  border-radius: 0;
+  border-radius: 2px;
   background: var(--accent);
   box-shadow: none;
 }
@@ -291,9 +291,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  margin: 0 6px 6px;
+  border-radius: var(--card-radius);
   background: var(--panel);
   padding: 10px;
-  border-top: 1px solid var(--line);
+  border: 1px solid var(--line);
   max-height: 55%;
   overflow: auto;
 }
@@ -415,7 +417,6 @@
 .ws-search {
   position: relative;
   padding: 8px;
-  border-bottom: 1px solid var(--line);
 }
 .ws-search > svg {
   position: absolute;
@@ -1201,16 +1202,17 @@ svg.ws-graph {
   position: sticky;
   left: 0;
   display: flex;
-  width: 100%;
+  width: calc(100% - 12px);
+  margin-inline: 6px;
   min-height: 28px;
   justify-content: flex-start;
   gap: 8px;
   padding: 0 10px;
-  border-radius: 0;
+  border-radius: var(--row-radius);
   font-family: inherit;
   color: var(--fg);
   background: color-mix(in srgb, var(--st-ren) 6%, var(--surface));
-  border-block: 1px solid color-mix(in srgb, var(--st-ren) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--st-ren) 12%, transparent);
   user-select: none;
   -webkit-user-select: none;
 }
