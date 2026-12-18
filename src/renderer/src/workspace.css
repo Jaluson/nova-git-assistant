@@ -598,7 +598,8 @@
 }
 .ws-commit-meta {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 .ws-commit-text .ws-commit-meta {
@@ -611,14 +612,16 @@
   border-radius: 6px;
   background: color-mix(in srgb, var(--fg) 6%, transparent);
 }
-/* Branch and tag badges sit on the meta line, so the subject keeps the whole first line. */
+/* Branch and tag badges sit on the meta line, so the subject keeps the whole first line.
+   The badges take whatever room the hash and time leave; they shrink (and "+N" folds the rest)
+   before the hash or the time ever gets cut. */
 .ws-commit-refs {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 62%;
+  overflow: hidden;
 }
 .ws-commit-refs .chip {
   flex: 0 1 auto;
@@ -627,6 +630,13 @@
   padding: 0 5px;
   font-size: var(--fs-2xs);
   vertical-align: 0;
+}
+.ws-commit-refs .chip-more {
+  flex: none;
+  min-width: 0;
+}
+.ws-commit-hash {
+  flex: none;
 }
 .ws-commit-refs .chip[data-kind='local'] {
   --chip: var(--lc);

@@ -687,7 +687,7 @@ export function RefChips({ refs, limit }: { refs: Ref[]; limit?: number }) {
         </span>
       ))}
       {!!rest.length && (
-        <span className="chip" title={rest.map((c) => c.name).join('\n')}>
+        <span className="chip chip-more" title={rest.map((c) => c.name).join('\n')}>
           +{rest.length}
         </span>
       )}

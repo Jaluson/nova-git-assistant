@@ -257,6 +257,7 @@ function HistoryRows({
                 )}
               </svg>
               <Avatar name={c.author} small />
+              <span className="sr-only">{c.author}</span>
               <span className="ws-commit-text">
                 <span className="ws-commit-title">
                   <span className="ws-clip">
@@ -278,9 +279,7 @@ function HistoryRows({
                       <RefChips refs={parseRefs(c.refs, remotes)} limit={2} />
                     </span>
                   )}
-                  <span className="ws-clip">
-                    <code>{short(c.hash)}</code> · {c.author}
-                  </span>
+                  <code className="ws-commit-hash">{short(c.hash)}</code>
                   <span className="ws-commit-time">
                     <Ago date={c.date} />
                   </span>
