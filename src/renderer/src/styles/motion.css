@@ -1,0 +1,92 @@
+/* ---------------------------------------------------------------------------
+   Reduced motion (prefers-reduced-motion: reduce).
+   Colour and opacity still change. Nothing moves, scales, lifts or pops for decoration.
+   Busy indicators (spinner, progress line, skeleton shimmer) keep running, because they say that
+   work is still in progress.
+   This file loads last, so the keyframes below replace the same-named ones in the other sheets.
+   --------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-property: background-color, color, border-color, box-shadow, opacity, outline-color, fill,
+      stroke !important;
+  }
+  /* Controls keep their press shade but never shrink or lift. */
+  button,
+  .swatch-custom {
+    transform: none !important;
+  }
+  /* The press ripple spreads outwards, so it goes; the shade on the control stays. */
+  button::after {
+    display: none;
+  }
+
+  /* Entrances and exits keep their fade and lose the movement. */
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes item-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes toast-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes ov-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes halo-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes bar-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes row-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes swatch-pick {
+    from {
+      opacity: 0.5;
+    }
+  }
+  @keyframes focus-in {
+    from {
+      outline-color: transparent;
+    }
+  }
+
+  /* Pure decoration with no fade to keep: removed. */
+  @keyframes shake {
+  }
+  @keyframes num-pop {
+  }
+}

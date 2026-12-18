@@ -347,15 +347,27 @@ try {
   await settle()
   await escape()
   const toggle = page.getByTitle('切换侧栏')
+  // Reduced motion keeps colour and opacity transitions, but no transition may move, scale or rotate.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await toggle.hover()
+  const reduced = await page
+    .locator('.bar button')
+    .first()
+    .evaluate((el) => ({
+      properties: getComputedStyle(el).transitionProperty,
+      transform: getComputedStyle(el).transform,
+    }))
+  assert.ok(reduced.properties.includes('background-color'), reduced.properties)
+  assert.ok(!reduced.properties.includes('transform'), reduced.properties)
+  await toggle.hover()
+  await page.mouse.down()
   assert.equal(
-    await page
-      .locator('.bar button')
-      .first()
-      .evaluate((el) => getComputedStyle(el).transitionDuration),
-    '0s',
+    await toggle.evaluate((el) => getComputedStyle(el).transform),
+    'none',
+    'a pressed control must not scale under reduced motion',
   )
+  await page.mouse.move(0, 0)
+  await page.mouse.up()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.mouse.move(0, 0)
   await toggle.evaluate((el) => {
@@ -364,6 +376,25 @@ try {
   })
   await toggle.hover()
   await page.locator('.bar button[data-played="true"]').waitFor()
+  // Pressing scales a compact control down. Moving off the button before release cancels the click,
+  // so the sidebar does not toggle.
+  await page.mouse.down()
+  // The press transition starts from rest, so wait for the frame in which the scale has taken effect.
+  const pressed = await toggle.evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        const started = performance.now()
+        const sample = () => {
+          const transform = getComputedStyle(el).transform
+          if (transform !== 'none' || performance.now() - started > 1000) resolve(transform)
+          else requestAnimationFrame(sample)
+        }
+        sample()
+      }),
+  )
+  assert.notEqual(pressed, 'none', 'a pressed control scales down')
+  await page.mouse.move(0, 0)
+  await page.mouse.up()
   await page.getByTitle('新建分支').click()
   await page.getByLabel('分支名称').fill('topic')
   await button('创建').click()

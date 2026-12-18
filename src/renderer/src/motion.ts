@@ -26,9 +26,41 @@ export function spring({ stiffness = 600, damping = 30, mass = 1 } = {}) {
 export const SPRING = spring()
 
 /** Durations (ms) shared by script-driven animation; CSS reads the same values from --dur-* in tokens.css. */
-export const MOTION = { fast: 120, base: 180, slow: 320, reveal: 420 } as const
+export const MOTION = {
+  fast: 120,
+  base: 180,
+  slow: 320,
+  reveal: 420,
+  /** Control press (down) and release (up); see --dur-press and --dur-release. */
+  press: 80,
+  release: 180,
+  /** Focus ring draw-in; see --dur-focus. */
+  focus: 160,
+  /** Exit of menus, toasts and dialogs; see --dur-exit. */
+  exit: 120,
+} as const
 /** Whether the user asked the system for less motion. Script animation must check this before playing. */
 export const reducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 /** A duration that collapses to 0 when motion is reduced, for setTimeout-style sequencing. */
 export const duration = (ms: number) => (reducedMotion() ? 0 : ms)
+/** How long an element plays its exit before it is removed; 0 when motion is reduced. */
+export const exitMs = () => duration(MOTION.exit)
+
+/**
+ * Records where a control was pressed, so the CSS press ripple (tokens.css) spreads from the pointer.
+ * Keyboard presses keep the last pointer position, which is harmless: the ripple only reads as a shape.
+ */
+export function trackPressOrigin() {
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      const el = (e.target as Element | null)?.closest?.('button')
+      if (!(el instanceof HTMLElement)) return
+      const r = el.getBoundingClientRect()
+      el.style.setProperty('--press-x', `${e.clientX - r.left}px`)
+      el.style.setProperty('--press-y', `${e.clientY - r.top}px`)
+    },
+    { capture: true, passive: true },
+  )
+}

@@ -109,6 +109,19 @@
   --dur-base: 180ms;
   --dur-slow: 320ms;
   --dur-reveal: 420ms;
+  /* Per-job durations. Press is quick and release settles slower, so a control gives in and eases back. */
+  --dur-press: 80ms;
+  --dur-release: 180ms;
+  --dur-focus: 160ms;
+  --dur-exit: 120ms;
+  /* Pressed scale: compact controls shrink a little; full-width rows only dip. */
+  --press-scale: 0.96;
+  --press-scale-row: 0.985;
+  /* Hover lift for cards: a 1px rise with a longer, softer shadow. */
+  --lift: translateY(-1px);
+  --shadow-lift:
+    0 0 0 1px light-dark(#10183008, #ffffff0d), 0 4px 10px -4px light-dark(#10183020, #0008),
+    0 12px 24px -12px light-dark(#10183026, #000a);
 
   accent-color: var(--accent);
   color: var(--fg);
@@ -221,31 +234,90 @@ button {
     background-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),
     box-shadow var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+    transform var(--dur-release) var(--ease);
 }
 button:hover:not(:disabled) {
   background-color: var(--hover);
 }
+/* Press: the control gives in quickly. Its transition-duration is the one used on the way down;
+   releasing returns to the base durations above, which is the slower settle. */
 button:active:not(:disabled) {
   background-color: color-mix(in srgb, var(--fg) 9%, transparent);
+  transform: scale(var(--press-scale));
+  transition-duration: var(--dur-fast), var(--dur-fast), var(--dur-fast), var(--dur-press);
 }
 button:disabled {
   opacity: 0.42;
+  transition-property: opacity;
+  transition-duration: var(--dur-fast);
 }
-/* Pressed feedback for compact controls. List rows are buttons too, so they are left out. */
+/* Rows (full-width list items) press less than compact controls: a 4% shrink on a wide row reads as a jump. */
 :is(
-    .bar button,
+    .ws-row,
+    .tree,
+    .popup,
+    .select-list,
+    .sw-list,
+    .palette,
+    .ov-table,
+    .cmp-commits,
+    .welcome-recent,
+    .ws-commit,
+    .ws-file,
+    .task-row
+  ) {
+  --press-scale: var(--press-scale-row);
+}
+/* Press ripple: a soft wash that spreads from the pointer (see trackPressOrigin in motion.ts).
+   Only compact controls get it. Rows, tools and menu items keep the press shade alone.
+   The same selector gives a control its own containing block, so its ripple stays on it. Rows and
+   tools are left out because their absolutely positioned markers and badges rely on an ancestor. */
+button:not(
+    .ws-file,
+    .ws-commit,
+    .ws-main,
     .ws-tool,
-    .ws-bar button,
-    .rail button,
-    .segmented button,
-    .select-trigger,
-    .ov-chip,
-    .ws-row button,
-    button.primary,
-    button.secondary
-  ):active:not(:disabled) {
-  transform: scale(0.96);
+    .sw-main,
+    :is(.ws-row, .tree, .popup, .select-list, .sw-list, .palette, .ov-table, .cmp-commits, .welcome-recent) button
+  ) {
+  position: relative;
+}
+button:not(
+    .ws-file,
+    .ws-commit,
+    .ws-main,
+    .ws-tool,
+    .sw-main,
+    :is(.ws-row, .tree, .popup, .select-list, .sw-list, .palette, .ov-table, .cmp-commits, .welcome-recent) button
+  )::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--press-x, 50%) var(--press-y, 50%),
+    color-mix(in srgb, var(--fg) 14%, transparent) 0,
+    transparent 70%
+  );
+  opacity: 0;
+  transform: scale(0.5);
+  transform-origin: var(--press-x, 50%) var(--press-y, 50%);
+  transition:
+    opacity var(--dur-release) var(--ease),
+    transform var(--dur-release) var(--ease);
+}
+button:not(
+    .ws-file,
+    .ws-commit,
+    .ws-main,
+    .ws-tool,
+    .sw-main,
+    :is(.ws-row, .tree, .popup, .select-list, .sw-list, .palette, .ov-table, .cmp-commits, .welcome-recent) button
+  ):active:not(:disabled)::after {
+  opacity: 1;
+  transform: scale(1);
+  transition-duration: var(--dur-press);
 }
 button.primary {
   background: var(--accent)
@@ -262,6 +334,9 @@ button.primary:not(:disabled):hover {
 }
 button.primary:focus-visible {
   outline-offset: 2px;
+}
+button.primary:active:not(:disabled) {
+  box-shadow: 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 button.primary:disabled {
   background: var(--hover);
@@ -282,8 +357,8 @@ textarea {
   border: 1px solid var(--line-strong);
   padding: 6px 10px;
   transition:
-    border-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+    border-color var(--dur-focus) var(--ease),
+    box-shadow var(--dur-focus) var(--ease);
 }
 input::placeholder,
 textarea::placeholder {
@@ -299,12 +374,36 @@ select:focus {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+  animation: focus-in var(--dur-focus) var(--ease);
+}
+/* The ring draws in from the element's edge instead of snapping on. */
+@keyframes focus-in {
+  from {
+    outline-color: transparent;
+    outline-offset: -6px;
+  }
 }
 input[type='checkbox'] {
   width: 15px;
   height: 15px;
   margin: 0;
   box-shadow: none;
+  /* The native box keeps its look; a transparent outline gives the hover halo and the focus ring room. */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition:
+    outline-color var(--dur-fast) var(--ease),
+    transform var(--dur-release) var(--ease);
+}
+input[type='checkbox']:hover:not(:disabled) {
+  outline-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+input[type='checkbox']:focus-visible {
+  outline-color: var(--focus);
+}
+input[type='checkbox']:active:not(:disabled) {
+  transform: scale(0.88);
+  transition-duration: var(--dur-press);
 }
 svg {
   width: 16px;
@@ -1134,7 +1233,9 @@ kbd {
   width: 1px;
   border-radius: 3px;
   background: transparent;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition:
+    width var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
 }
 :is(.divider, .ws-resizer):focus-visible {
   outline: none;
@@ -1237,6 +1338,18 @@ kbd {
   background: var(--swatch);
   transform: scale(1.08);
 }
+.swatches button:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+/* The chosen colour pops in: it starts a little small and settles at full size. */
+.swatches button[aria-checked='true'] {
+  animation: swatch-pick var(--dur-release) var(--ease);
+}
+@keyframes swatch-pick {
+  from {
+    transform: scale(0.7);
+  }
+}
 .swatches button[aria-checked='true'] {
   box-shadow:
     0 0 0 2px var(--surface),
@@ -1318,9 +1431,24 @@ kbd {
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+/* Cards rise on hover: slower than controls, so the lift reads as a deliberate move. */
+.welcome-cards button {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease);
+}
 .welcome-cards button:hover:not(:disabled) {
   background: var(--selected);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent),
+    var(--shadow-lift);
+  transform: var(--lift);
+}
+.welcome-cards button:active:not(:disabled) {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  transform: scale(var(--press-scale-row));
+  transition-duration: var(--dur-press);
 }
 .welcome-cards button > svg {
   width: 22px;
@@ -1433,6 +1561,11 @@ dialog {
 .popup:focus {
   outline: none;
 }
+/* Leaving: the menu fades and shrinks back towards its origin before it is removed. */
+.popup[data-leaving] {
+  animation: pop-out var(--dur-exit) var(--ease) forwards;
+  pointer-events: none;
+}
 .popup button {
   border-radius: var(--row-radius);
   width: 100%;
@@ -1473,6 +1606,10 @@ dialog {
   box-shadow: var(--shadow-pop);
   transform-origin: top left;
   animation: pop-in var(--dur-fast) var(--ease);
+}
+.switcher[data-leaving] {
+  animation: pop-out var(--dur-exit) var(--ease) forwards;
+  pointer-events: none;
 }
 .switcher hr {
   width: 100%;
@@ -1777,10 +1914,10 @@ dialog[open] {
   animation: pop-in var(--dur-base) var(--ease);
 }
 dialog[data-leaving] {
-  animation: pop-out var(--dur-fast) var(--ease) forwards;
+  animation: pop-out var(--dur-exit) var(--ease) forwards;
 }
 dialog[data-leaving]::backdrop {
-  animation: fade-out var(--dur-fast) var(--ease) forwards;
+  animation: fade-out var(--dur-exit) var(--ease) forwards;
 }
 dialog::backdrop {
   background: light-dark(#10183040, #0009);
@@ -1929,6 +2066,10 @@ dialog:has(.settings) {
   padding: 0 8px 0 12px;
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-focus) var(--ease),
+    transform var(--dur-release) var(--ease);
 }
 .select-trigger:hover:not(:disabled) {
   background: var(--surface);
@@ -2119,6 +2260,11 @@ dialog:has(.settings) {
 .toast[data-tone='error'] > svg {
   color: var(--st-del);
 }
+/* Leaving: placed after the error rule so it wins over the entrance shake. */
+.toast[data-leaving] {
+  animation: toast-out var(--dur-exit) var(--ease) forwards;
+  pointer-events: none;
+}
 .toast .check circle,
 .toast .check path {
   stroke-dasharray: 1;
@@ -2141,6 +2287,12 @@ dialog:has(.settings) {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 @keyframes shake {
@@ -2199,14 +2351,6 @@ dialog:has(.settings) {
   .welcome-cards button > svg {
     grid-row: span 3;
     margin: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition: none !important;
-    animation: none !important;
   }
 }
 @media (forced-colors: active) {
@@ -2517,8 +2661,15 @@ dialog:has(.palette) {
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--ring);
 }
+.swatch-custom {
+  transition: transform var(--dur-release) var(--ease);
+}
 .swatch-custom:hover {
   transform: scale(1.08);
+}
+.swatch-custom:active {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--dur-press);
 }
 .swatch-custom[aria-checked='true'] {
   box-shadow:

@@ -13,7 +13,7 @@ import {
 import { Check, CircleAlert, CircleCheck, ChevronDown, Cloud, Tag, Trash2, X } from 'lucide-react'
 import type { Prefs } from '../../shared/ipc'
 import { avatarHue, initials, splitMiddle, type Ref } from './format'
-import { SPRING, duration } from './motion'
+import { SPRING, exitMs } from './motion'
 import { usePersisted } from './persist'
 
 /** Menu entry: label, action, and an optional 'danger' flag (drawn in red after a separator). */
@@ -30,6 +30,17 @@ export function menuAt(e: MouseEvent, items: Options): Popup {
 export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const typed = useRef({ text: '', at: 0 })
+  const leaving = useRef(false)
+  // Plays the exit (data-leaving), then runs `then`. The first call wins, so a click that also
+  // dismisses the menu cannot close it twice.
+  const leave = (then: () => void) => {
+    if (leaving.current) return
+    leaving.current = true
+    const ms = exitMs()
+    if (!ms) return then()
+    ref.current!.dataset.leaving = ''
+    setTimeout(then, ms)
+  }
   // Placement is measured from the rendered menu, so large fonts, compact density and long
   // labels cannot push it off screen. It opens away from the nearest edge.
   useLayoutEffect(() => {
@@ -48,7 +59,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     // Focus the menu itself: nothing is highlighted until the pointer or an arrow key picks an item.
     el.focus()
     const off = (e: Event) => {
-      if (!el.contains(e.target as Node)) close()
+      if (!el.contains(e.target as Node)) leave(close)
     }
     document.addEventListener('pointerdown', off)
     document.addEventListener('focusin', off)
@@ -69,7 +80,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
       style={{ left: popup.x, top: popup.y, visibility: 'hidden' }}
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') close()
+        if (e.key === 'Escape') leave(close)
         const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button'))
         if (e.target === e.currentTarget && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
           e.preventDefault()
@@ -98,7 +109,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
             className={tone}
             onPointerMove={focusOnHover}
             onClick={() => {
-              close()
+              leave(close)
               fn()
             }}
           >
@@ -375,7 +386,7 @@ export function Dialog({
     return () => el.close()
   }, [])
   const leave = (then: () => void) => {
-    const ms = duration(140)
+    const ms = exitMs()
     if (leaving.current) return
     if (!ms) return then()
     leaving.current = true
@@ -512,15 +523,28 @@ export function Toasts({ items, close }: { items: Toasted[]; close: (key: number
 }
 function Toast({ notice, close }: { notice: Notice; close: () => void }) {
   const [paused, pause] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
   const closer = useRef(close)
   closer.current = close
+  const leaving = useRef(false)
+  // Plays the exit, then removes the toast. The first dismissal wins (timer, close button or action).
+  const dismiss = useRef(() => {})
+  dismiss.current = () => {
+    if (leaving.current) return
+    leaving.current = true
+    const ms = exitMs()
+    if (!ms) return closer.current()
+    root.current!.dataset.leaving = ''
+    setTimeout(() => closer.current(), ms)
+  }
   useEffect(() => {
     if (paused) return
-    const timer = setTimeout(() => closer.current(), notice.tone ? 9000 : notice.action ? 8000 : 3200)
+    const timer = setTimeout(() => dismiss.current(), notice.tone ? 9000 : notice.action ? 8000 : 3200)
     return () => clearTimeout(timer)
   }, [notice, paused])
   return (
     <div
+      ref={root}
       className="toast"
       role={notice.tone ? 'alert' : 'status'}
       data-tone={notice.tone}
@@ -535,14 +559,14 @@ function Toast({ notice, close }: { notice: Notice; close: () => void }) {
         <button
           className="toast-action"
           onClick={() => {
-            close()
+            dismiss.current()
             notice.action![1]()
           }}
         >
           {notice.action[0]}
         </button>
       )}
-      <button title="关闭提示" aria-label="关闭提示" onClick={close}>
+      <button title="关闭提示" aria-label="关闭提示" onClick={() => dismiss.current()}>
         <X />
       </button>
     </div>

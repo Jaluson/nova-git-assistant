@@ -58,8 +58,10 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { readStored, writeStored } from './persist'
 import { isWindows11 } from './platform'
 import { applyAccent } from './accent'
-import { duration, MOTION } from './motion'
+import { duration, MOTION, trackPressOrigin } from './motion'
 import './styles/tokens.css'
+// Loaded last on purpose: its reduced-motion keyframes replace the same-named ones in the other sheets.
+import './styles/motion.css'
 const api = window.nova
 /** Asks the open diff or file list to move; see WorkspaceDiff and History. */
 const nav = (kind: 'file' | 'hunk', step: number) =>
@@ -1115,6 +1117,7 @@ window.addEventListener('focus', focus)
 const hot = import.meta.hot
 const root: Root = (hot?.data.root as Root | undefined) ?? createRoot(document.getElementById('root')!)
 if (hot) hot.data.root = root
+trackPressOrigin()
 root.render(
   <ErrorBoundary>
     <App />

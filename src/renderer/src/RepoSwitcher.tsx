@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type Keyboard
 import { CircleAlert, Ellipsis, FolderGit2, GitBranch, Search, Star, TriangleAlert, Check } from 'lucide-react'
 import type { Repo, Status, Summary } from '../../shared/ipc'
 import { MiddleText } from './components'
+import { exitMs } from './motion'
 import {
   arrange,
   duplicateNames,
@@ -92,6 +93,7 @@ export default function RepoSwitcher(p: Props) {
   const [infos, setInfos] = useState<Record<string, RepoInfoState>>({})
   const props = useRef(p)
   props.current = p
+  const leaving = useRef(false)
   const sections = useMemo(() => arrange(p.repos, query, p.current?.id), [p.repos, query, p.current?.id])
   const dup = useMemo(() => duplicateNames(p.repos), [p.repos])
   const order = sections.flatMap((s) => s.repos)
@@ -105,7 +107,7 @@ export default function RepoSwitcher(p: Props) {
     const off = (e: Event) => {
       const target = e.target as Element | null
       // The trigger toggles the switcher itself; do not close here or its click would reopen it.
-      if (!el.contains(target) && !target?.closest?.('[data-switcher-trigger]')) props.current.close()
+      if (!el.contains(target) && !target?.closest?.('[data-switcher-trigger]')) dismiss()
     }
     document.addEventListener('pointerdown', off)
     document.addEventListener('focusin', off)
@@ -184,6 +186,16 @@ export default function RepoSwitcher(p: Props) {
         ? { error: '目录已移动或删除' }
         : (infos[r.id] ?? known(r.id))
 
+  // Plays the switcher's exit, then hands over to the owner's close. The first call wins, so the
+  // outside-click, Escape and choose paths cannot close it twice.
+  function dismiss() {
+    if (leaving.current) return
+    leaving.current = true
+    const ms = exitMs()
+    if (!ms) return props.current.close()
+    root.current!.dataset.leaving = ''
+    setTimeout(() => props.current.close(), ms)
+  }
   function nav() {
     return Array.from(root.current!.querySelectorAll<HTMLElement>('[data-nav]'))
   }
@@ -193,7 +205,7 @@ export default function RepoSwitcher(p: Props) {
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
-      p.close()
+      dismiss()
       return
     }
     const items = nav()
@@ -239,7 +251,7 @@ export default function RepoSwitcher(p: Props) {
     }
   }
   function choose(r: Repo) {
-    p.close()
+    dismiss()
     if (r.id !== p.current?.id) p.onSwitch(r)
   }
   function more(r: Repo, e: MouseEvent<HTMLElement>) {
@@ -331,7 +343,7 @@ export default function RepoSwitcher(p: Props) {
                       <button
                         onClick={() => {
                           memory.delete(r.id)
-                          p.close()
+                          dismiss()
                           p.onLocate(r)
                         }}
                       >
@@ -384,7 +396,7 @@ export default function RepoSwitcher(p: Props) {
             data-nav
             role="menuitem"
             onClick={() => {
-              p.close()
+              dismiss()
               run()
             }}
           >
