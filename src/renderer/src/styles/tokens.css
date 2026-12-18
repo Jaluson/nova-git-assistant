@@ -24,10 +24,13 @@
 
   /* Shape and spacing: 4px grid. */
   /* Three radius tiers: small (chips, fields, toolbars), default (controls), overlay (popups). */
-  --radius-sm: 5px;
-  --row-radius: 6px;
-  --radius: 8px;
-  --overlay-radius: 12px;
+  --radius-sm: 8px;
+  --row-radius: 8px;
+  --radius: 12px;
+  --overlay-radius: 16px;
+  /* Floating panels (nav, workspace, detail, bars) and the gap between them. */
+  --card-radius: 12px;
+  --card-gap: 8px;
   --pane-bar-h: max(36px, 1.5rem + 10px);
   --gap: 8px;
   --row-h: 30px;
@@ -93,8 +96,13 @@
   --syn-attr: light-dark(#8a5a00, #e6c271);
   --syn-prop: light-dark(#3a5ea8, #a9c6ff);
 
-  --shadow-1: 0 0 0 1px light-dark(#10183008, #ffffff0d), 0 1px 2px light-dark(#1018300d, #0006);
-  --shadow-pop: 0 0 0 1px light-dark(#1018300f, #ffffff14), 0 12px 32px light-dark(#10183024, #000a);
+  /* Soft layered shadows: a hairline ring, a short contact shadow and a long ambient one. */
+  --shadow-1:
+    0 0 0 1px light-dark(#10183008, #ffffff0d), 0 1px 2px light-dark(#1018300a, #0005),
+    0 6px 16px -8px light-dark(#10183014, #0008);
+  --shadow-pop:
+    0 0 0 1px light-dark(#1018300f, #ffffff14), 0 4px 10px -2px light-dark(#10183014, #0006),
+    0 16px 40px -8px light-dark(#10183030, #000c);
   --ease: cubic-bezier(0.2, 0, 0, 1);
   /* Mirrors MOTION in motion.ts. */
   --dur-fast: 120ms;
@@ -225,7 +233,18 @@ button:disabled {
   opacity: 0.42;
 }
 /* Pressed feedback for compact controls. List rows are buttons too, so they are left out. */
-:is(.bar button, .ws-tool, .ws-bar button, button.primary, button.secondary):active:not(:disabled) {
+:is(
+    .bar button,
+    .ws-tool,
+    .ws-bar button,
+    .rail button,
+    .segmented button,
+    .select-trigger,
+    .ov-chip,
+    .ws-row button,
+    button.primary,
+    button.secondary
+  ):active:not(:disabled) {
   transform: scale(0.96);
 }
 button.primary {
@@ -310,7 +329,7 @@ kbd {
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 .spacer {
   flex: 1;
@@ -346,7 +365,7 @@ kbd {
   max-width: 100%;
   height: 18px;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1;
@@ -407,7 +426,7 @@ kbd {
   flex: none;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: 6px;
   font: 700 11px/1 var(--mono);
   --st: var(--st-mod);
   color: var(--st);
@@ -534,8 +553,10 @@ kbd {
   flex: none;
   padding-left: 8px;
   gap: 2px;
+  margin: var(--card-gap) var(--card-gap) 0;
+  border-radius: var(--card-radius);
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
   -webkit-app-region: drag;
 }
 .logo {
@@ -660,6 +681,10 @@ kbd {
   border-radius: 0;
   min-height: 0;
 }
+/* The close button sits in the bar's top-right corner, so it takes the bar's corner radius. */
+.bar .window-controls .window-close {
+  border-top-right-radius: var(--card-radius);
+}
 /* Caption glyphs come from the system icon font, as in native Windows 11 windows. */
 .window-controls .caption::before {
   content: '';
@@ -686,12 +711,14 @@ kbd {
 
 /* -------------------------------------------------------- app shell --- */
 .desk {
-  --row-radius: 4px;
+  --row-radius: 6px;
   --row-h: 28px;
   display: flex;
   min-height: 0;
   flex: 1;
   overflow: hidden;
+  /* The window background shows as the margin around the floating cards. */
+  padding: var(--card-gap);
 }
 [data-density='compact'] .desk {
   --row-h: 24px;
@@ -699,13 +726,17 @@ kbd {
 .ws-pane,
 .ws-detail {
   background: var(--surface);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
 }
 .nav {
   flex: none;
   max-width: 34vw;
   background: var(--panel);
   overflow: hidden;
-  box-shadow: inset -1px 0 0 var(--line);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow-1);
 }
 
 /* ----------------------------------------------------------- sidebar --- */
@@ -1051,8 +1082,9 @@ kbd {
   flex: none;
   width: 40px;
   padding: 4px 0;
-  border-right: 1px solid var(--line);
+  border-radius: var(--card-radius);
   background: var(--panel);
+  box-shadow: var(--shadow-1);
   animation: appear var(--dur-base) var(--ease);
 }
 .rail button {
@@ -1090,8 +1122,8 @@ kbd {
 :where(.divider, .ws-resizer) {
   position: relative;
   z-index: 5;
-  flex: 0 0 7px;
-  margin-inline: -3px;
+  flex: 0 0 var(--card-gap);
+  margin-inline: 0;
   cursor: col-resize;
   touch-action: none;
   display: grid;
@@ -1100,7 +1132,8 @@ kbd {
 :is(.divider, .ws-resizer)::after {
   content: '';
   width: 1px;
-  background: var(--line);
+  border-radius: 3px;
+  background: transparent;
   transition: background-color var(--dur-fast) var(--ease);
 }
 :is(.divider, .ws-resizer):focus-visible {
@@ -1117,8 +1150,10 @@ kbd {
   min-height: 25px;
   flex: none;
   gap: 8px;
+  margin: 0 var(--card-gap) var(--card-gap);
+  border-radius: var(--card-radius);
   background: var(--panel);
-  border-top: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
   padding: 0 6px 0 10px;
   font-size: var(--fs-sm);
   color: var(--muted);
@@ -1238,6 +1273,8 @@ kbd {
   overflow: auto;
   padding: 32px 20px;
   background: var(--surface);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow-1);
 }
 .welcome {
   width: min(640px, 100%);
@@ -1854,7 +1891,7 @@ dialog:has(.settings) {
   max-width: 100%;
   margin: 3px 0 1px;
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: var(--fs-sm);
   background: var(--hover);
   overflow: hidden;
@@ -1915,7 +1952,7 @@ dialog:has(.settings) {
 .select small,
 .select-list small {
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: var(--fs-xs);
   color: var(--accent);
   background: var(--accent-soft);
