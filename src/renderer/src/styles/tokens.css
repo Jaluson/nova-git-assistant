@@ -1981,9 +1981,13 @@ dialog:has(.logs) {
 /* ----------------------------------------------------------- settings --- */
 dialog:has(.settings) {
   width: min(540px, 92vw);
+  user-select: none;
+  -webkit-user-select: none;
 }
 .settings {
   gap: 18px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .settings section {
   display: grid;
