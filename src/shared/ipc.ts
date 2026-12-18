@@ -427,7 +427,27 @@ export interface API {
   logError: (message: string) => void
   /** The window is about to close: write pending preferences, then call `done`. */
   onBeforeClose: (fn: (done: () => void) => void) => () => void
+  /** A question the main process needs answered before it goes on; shown in the app's own dialog. */
+  onAsk: (fn: (ask: AskRequest) => void) => () => void
+  /**
+   * Answers the question `id` from `onAsk` (`ok`: true for the confirm button) or, without `ok`, confirms
+   * it is still on screen. Resolves false when the question is no longer open, so the page drops it.
+   */
+  replyAsk: (id: number, ok?: boolean) => Promise<boolean>
 }
+/** A question from the main process, shown in the app's own dialog. */
+export type AskRequest = {
+  id: number
+  message: string
+  detail: string
+  /** Label of the button that goes ahead, and of the one that cancels. */
+  ok: string
+  cancel: string
+  /** Irreversible: the confirm button is drawn as a danger action. */
+  danger: boolean
+}
+/** The page's reply to an `AskRequest`; without `ok` it only confirms the question is on screen. */
+export const askReply = z.object({ id: z.int().min(1), ok: z.boolean().optional() })
 declare global {
   interface Window {
     nova: API

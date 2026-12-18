@@ -11,6 +11,7 @@ import {
   screen,
   session,
   shell,
+  type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron'
 import { basename, isAbsolute, join, relative } from 'node:path'
@@ -18,7 +19,7 @@ import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, realpath, readdir, stat } from 'node:fs/promises'
 import { z } from 'zod'
-import { action, command, type Action, type ScanResult, type State } from '../shared/ipc'
+import { action, askReply, command, type Action, type ScanResult, type State } from '../shared/ipc'
 import { cloneName } from '../shared/names'
 import { activeRepo, byRecent, forgetRepo, visitRepo } from '../shared/repos'
 import { Git, invalidateRefs, redact } from './git'
@@ -26,7 +27,17 @@ import { Store } from './store'
 import { Tasks, verifySource } from './guard'
 import { createLogger } from './logging'
 import { RepoWatcher } from './watch'
-import { choose, confirm, reveal, revealItem, samePath, within } from './platform'
+import {
+  ask,
+  choose,
+  confirm,
+  pageGone,
+  reply,
+  reveal,
+  revealItem,
+  samePath,
+  within,
+} from './platform'
 import { scanRepos } from './scan'
 
 const tasks = new Tasks()
@@ -482,18 +493,29 @@ function desk(theme: 'system' | 'light' | 'dark') {
   const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
   return dark ? '#111216' : '#eef0f4'
 }
+/** Throws unless the message comes from the main frame of this window's page. Every channel goes through it. */
+function fromPage(e: Pick<IpcMainEvent, 'sender' | 'senderFrame'>) {
+  verifySource(e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame, e.senderFrame?.url ?? '', page)
+}
 function handle(channel: string, fn: (...args: unknown[]) => Promise<unknown>) {
   ipcMain.handle(channel, async (e: IpcMainInvokeEvent, ...args: unknown[]) => {
     try {
-      verifySource(
-        e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame,
-        e.senderFrame?.url ?? '',
-        page,
-      )
+      fromPage(e)
       return await fn(...args)
     } catch (e) {
       throw Error(redact(e instanceof Error ? e.message : String(e)).slice(0, 6000), { cause: e })
     }
+  })
+}
+/** One-way messages from the page: a message from anywhere else is dropped; the caller parses the rest. */
+function listen(channel: string, fn: (raw: unknown) => void) {
+  ipcMain.on(channel, (e, raw: unknown) => {
+    try {
+      fromPage(e)
+    } catch {
+      return
+    }
+    fn(raw)
   })
 }
 function register() {
@@ -520,8 +542,13 @@ function register() {
     if (typeof count !== 'number' || process.platform !== 'win32') return
     win.setOverlayIcon(count > 0 ? badgeIcon() : null, count > 0 ? `${count} 个未提交的改动` : '')
   })
-  ipcMain.on('log-error', (e, message) => {
-    if (e.sender === win.webContents && typeof message === 'string') void logger.write('renderer', message)
+  listen('log-error', (message) => {
+    if (typeof message === 'string') void logger.write('renderer', message)
+  })
+  handle('ask-reply', async (raw) => {
+    const r = askReply.safeParse(raw)
+    if (!r.success) throw Error('无效询问回复')
+    return reply(win, r.data.id, r.data.ok)
   })
   handle('cancel', async (id) => {
     if (typeof id !== 'string') throw Error('无效任务')
@@ -613,20 +640,23 @@ function register() {
               ? `有 ${dirty} 个文件的改动或未跟踪文件还没提交，删除后无法恢复。`
               : '工作树是干净的。删除的是这个目录，分支和提交都会保留。',
           ].join('\n'),
+          dirty > 0,
         )
         run = { ...c, force: dirty > 0 }
       }
       if (c.op === 'discard')
-        await confirm(win, '丢弃以下文件的未暂存修改？无法撤销。', [path, ...c.files].join('\n'))
+        await confirm(win, '丢弃以下文件的未暂存修改？无法撤销。', [path, ...c.files].join('\n'), true)
       if (c.op === 'patch' && c.mode === 'discard')
-        await confirm(win, '丢弃选中的未暂存修改？无法撤销。', `${path}\n${c.path}（第 ${c.hunk + 1} 块）`)
+        await confirm(win, '丢弃选中的未暂存修改？无法撤销。', `${path}\n${c.path}（第 ${c.hunk + 1} 块）`, true)
       if (c.op === 'resolveOurs' || c.op === 'resolveTheirs')
         await confirm(
           win,
           c.op === 'resolveOurs' ? '用当前分支（我方）的版本覆盖这些冲突文件？' : '用被合并一方（他方）的版本覆盖这些冲突文件？',
           [path, ...c.files].join('\n'),
+          true,
         )
-      if (c.op === 'abort') await confirm(win, '中止正在进行的合并/拣选/还原？未提交的结果会被丢弃。', path)
+      if (c.op === 'abort')
+        await confirm(win, '中止正在进行的合并/拣选/还原？未提交的结果会被丢弃。', path, true)
       if (c.op === 'delete' || c.op === 'removeRemote' || c.op === 'tagDelete')
         await confirm(
           win,
@@ -634,11 +664,12 @@ function register() {
             c.op
           ],
           path + '\n' + c.name,
+          true,
         )
       if (c.op === 'deleteBranches')
-        await confirm(win, `删除 ${c.names.length} 个本地分支？`, [path, ...c.names].join('\n'))
+        await confirm(win, `删除 ${c.names.length} 个本地分支？`, [path, ...c.names].join('\n'), true)
       if (c.op === 'stashDrop')
-        await confirm(win, '删除这条储藏？无法撤销。', `${path}\nstash@{${c.index}}`)
+        await confirm(win, '删除这条储藏？无法撤销。', `${path}\nstash@{${c.index}}`, true)
       if (c.op === 'undoCommit')
         await confirm(
           win,
@@ -660,12 +691,14 @@ function register() {
           ]
             .filter(Boolean)
             .join('\n'),
+          !!c.force,
         )
       if (c.op === 'deleteRemoteBranch')
         await confirm(
           win,
           '删除远程分支？',
           `${path}\n${c.name}\n其他人将无法再从远程获取这个分支。若它在你上次 Fetch 之后有新提交，Git 会拒绝删除。`,
+          true,
         )
       if (c.op === 'push') {
         const before = await git.execute(path, { op: 'status' })
@@ -846,26 +879,46 @@ function create() {
     win.show()
   })
   win.on('focus', () => win.flashFrame(false))
+  // A page that reloads, or a window that goes away, can no longer answer the questions it was asked.
+  win.webContents.on('did-start-loading', () => pageGone(win))
+  win.on('closed', () => pageGone(win))
   let closing = false
+  // Closes for real, without asking again: the user has already chosen to quit.
+  const forceClose = () => {
+    closing = true
+    win.close()
+  }
+  // One question about running writes at a time: a close asked again while it is open waits for it.
+  let asking = false
   win.on('close', (e) => {
     if (closing) return
     e.preventDefault()
     if (tasks.writing) {
-      const choice = dialog.showMessageBoxSync(win, {
-        type: 'warning',
+      if (asking) return
+      asking = true
+      void ask(win, {
         message: '仍有 Git 操作在进行',
         detail: '直接退出可能让操作停在中途。取消任务不会回滚已经发生的 Git 更改。',
-        buttons: ['继续等待', '取消任务并退出'],
-        defaultId: 0,
-        cancelId: 0,
-      })
-      if (choice === 1) {
+        ok: '取消任务并退出',
+        cancel: '继续等待',
+        danger: true,
+      }).then((quit) => {
+        asking = false
+        if (!quit) return
         tasks.cancel()
-        // Give the cancelled processes a moment to end, then close for real.
+        // Give the cancelled processes a moment to end, then close for real. The user has already
+        // chosen to quit, so the forced close must not ask the same question again.
         const deadline = Date.now() + 5000
-        const retry = () => (!tasks.writing || Date.now() > deadline ? win.close() : setTimeout(retry, 100))
+        const retry = () => {
+          if (win.isDestroyed()) return
+          if (tasks.writing && Date.now() <= deadline) {
+            setTimeout(retry, 100)
+            return
+          }
+          forceClose()
+        }
         setTimeout(retry, 100)
-      }
+      })
       return
     }
     // Let the page write preferences it still holds back (they are saved a moment after a change).
@@ -887,20 +940,16 @@ function create() {
       .then(() =>
         store.update((v) => Object.assign(v, { x, y, width, height, maximized: isMaximized })),
       )
-      .then(() => {
-        closing = true
-        win.close()
-      })
+      .then(forceClose)
       .catch((err) => {
-        if (
-          dialog.showMessageBoxSync(win, {
-            message: '保存失败：' + String(err),
-            buttons: ['返回重试', '不保存并退出'],
-          }) === 1
-        ) {
-          closing = true
-          win.close()
-        }
+        void ask(win, {
+          message: '保存失败：' + String(err),
+          ok: '不保存并退出',
+          cancel: '返回重试',
+          danger: true,
+        }).then((quit) => {
+          if (quit) forceClose()
+        })
       })
   })
   void win.loadURL(page)

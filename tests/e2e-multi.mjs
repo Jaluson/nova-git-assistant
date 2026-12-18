@@ -128,20 +128,17 @@ try {
   await row('alpha').getByLabel('选择 alpha').check()
   await row('beta').getByLabel('选择 beta').check()
   await overview.getByText('已选 2 个').waitFor()
-  // The main process asks once, in a system dialog that lists each branch and target.
-  await app.evaluate(({ dialog }) => {
-    globalThis.asked = []
-    dialog.showMessageBox = async (_win, options) => {
-      globalThis.asked.push(options)
-      return { response: 1 }
-    }
-  })
+  // The main process asks once, in the app's own dialog that lists each branch and target.
   await button('Push', overview.locator('.ov-actions')).click()
+  const ask = page.getByRole('dialog', { name: '请确认' })
+  await ask.waitFor()
+  const asked = [[await ask.locator('.ask-head span').innerText(), await ask.locator('.ask-detail').innerText()]]
+  await ask.getByRole('button', { name: '确认', exact: true }).click()
+  await ask.waitFor({ state: 'detached' })
   await page.getByText('批量 Push：成功 1 个，失败 1 个').waitFor()
   await row('alpha').getByText('Push 完成').waitFor()
   await row('beta').getByText(/Push 失败/).waitFor()
   await button('重试', row('beta')).waitFor()
-  const asked = await app.evaluate(() => globalThis.asked.map((o) => [o.message, o.detail]))
   assert.deepEqual(asked, [['推送 2 个仓库的当前分支？', 'alpha：main → origin/main（1 个提交）\nbeta：main → origin/main（1 个提交）']])
   assert.match(git(hub, 'log', '--format=%s', 'main'), /alpha\.txt a1/)
   await page.screenshot({ path: '.test-output/overview-results.png' })
@@ -220,14 +217,13 @@ try {
   // topic is checked out in delta, so here it opens that worktree instead of switching.
   await page.getByRole('button', { name: '在其他工作树中检出 topic' }).dblclick()
   await page.locator('.repo strong', { hasText: /^delta$/ }).waitFor()
-  await app.evaluate(() => {
-    globalThis.asked = []
-  })
   await trees.locator('.tree', { hasText: 'delta-wt' }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '删除工作树…' }).click()
+  const removeAsk = page.getByRole('dialog', { name: '请确认' })
+  await removeAsk.waitFor()
+  assert.deepEqual([await removeAsk.locator('.ask-head span').innerText()], ['删除工作树？'])
+  await removeAsk.getByRole('button', { name: '确认', exact: true }).click()
   await trees.locator('.tree').getByText('delta-wt').waitFor({ state: 'detached' })
-  const removing = await app.evaluate(() => globalThis.asked.map((o) => o.message))
-  assert.deepEqual(removing, ['删除工作树？'])
   assert.equal(existsSync(join(projects, 'delta-wt')), false)
   await page.waitForFunction(() =>
     window.nova.manage({ op: 'load' }).then((s) => !s.repos.some((r) => r.name === 'delta-wt')),

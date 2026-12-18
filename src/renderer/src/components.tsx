@@ -11,7 +11,7 @@ import {
   type MouseEvent,
 } from 'react'
 import { Check, CircleAlert, CircleCheck, ChevronDown, Cloud, Tag, Trash2, X } from 'lucide-react'
-import type { Prefs } from '../../shared/ipc'
+import type { AskRequest, Prefs } from '../../shared/ipc'
 import { avatarHue, initials, splitMiddle, type Ref } from './format'
 import { SPRING, exitMs } from './motion'
 import { usePersisted } from './persist'
@@ -422,7 +422,7 @@ export function Dialog({
     const el = ref.current!
     el.showModal()
     // Elements with tabindex -1 (such as hidden pointer overlays) are not the dialog's first focus.
-    el.querySelector<HTMLElement>('input:not([tabindex="-1"]), textarea, select, .primary')?.focus()
+    el.querySelector<HTMLElement>('[data-autofocus], input:not([tabindex="-1"]), textarea, select, .primary')?.focus()
     return () => el.close()
   }, [])
   const leave = (then: () => void) => {
@@ -548,6 +548,37 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
         </footer>
       </form>
     </Dialog>
+  )
+}
+/**
+ * The main process's question (for example, before a push or a discard), in the app's own dialog.
+ * Cancel has the focus, as with the system dialog it replaces, so Enter does not go ahead by accident.
+ */
+export function Ask({ ask, answer }: { ask: AskRequest; answer: (ok: boolean) => void }) {
+  return (
+    <Dialog title="请确认" close={() => answer(false)}>
+      <AskBody ask={ask} answer={answer} />
+    </Dialog>
+  )
+}
+function AskBody({ ask, answer }: { ask: AskRequest; answer: (ok: boolean) => void }) {
+  const leave = useContext(Leave)
+  return (
+    <div className="pad ask">
+      <p className={'ask-head' + (ask.danger ? ' danger' : '')}>
+        <CircleAlert aria-hidden="true" />
+        <span>{ask.message}</span>
+      </p>
+      {ask.detail && <p className="ask-detail">{ask.detail}</p>}
+      <footer>
+        <button type="button" className="secondary" data-autofocus onClick={() => leave(() => answer(false))}>
+          {ask.cancel}
+        </button>
+        <button type="button" className={ask.danger ? 'danger' : 'primary'} onClick={() => leave(() => answer(true))}>
+          {ask.ok}
+        </button>
+      </footer>
+    </div>
   )
 }
 export type Notice = {

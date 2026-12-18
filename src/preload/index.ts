@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { API, TaskInfo } from '../shared/ipc'
+import type { API, AskRequest, TaskInfo } from '../shared/ipc'
+/** Listens for a message from the main process; the returned function stops listening. */
+function subscribe<T>(channel: string, fn: (value: T) => void) {
+  const listener = (_: unknown, value: T) => fn(value)
+  ipcRenderer.on(channel, listener)
+  return () => {
+    ipcRenderer.removeListener(channel, listener)
+  }
+}
 const api: API = {
   windowControl: (op) => ipcRenderer.invoke('window', op),
   isMaximized: () => ipcRenderer.invoke('window', 'isMaximized'),
@@ -53,13 +61,9 @@ const api: API = {
     }
   },
   setBadge: (count) => ipcRenderer.invoke('badge', count),
-  onBeforeClose(fn) {
-    const listener = () => fn(() => ipcRenderer.send('close-ready'))
-    ipcRenderer.on('before-close', listener)
-    return () => {
-      ipcRenderer.removeListener('before-close', listener)
-    }
-  },
+  onBeforeClose: (fn) => subscribe<void>('before-close', () => fn(() => ipcRenderer.send('close-ready'))),
   logError: (message) => ipcRenderer.send('log-error', String(message).slice(0, 4000)),
+  onAsk: (fn) => subscribe<AskRequest>('ask', fn),
+  replyAsk: (id, ok) => ipcRenderer.invoke('ask-reply', { id, ok }),
 }
 contextBridge.exposeInMainWorld('nova', api)

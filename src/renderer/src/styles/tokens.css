@@ -1973,6 +1973,48 @@ dialog::backdrop {
   color: var(--muted);
   margin: 0;
 }
+/* Confirmation from the main process: the message leads, the detail (paths, consequences) follows. */
+dialog:has(.ask) {
+  width: min(440px, 90vw);
+}
+.ask {
+  gap: 12px;
+}
+.ask .ask-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--fg);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.ask .ask-head svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--st-mod);
+}
+.ask .ask-head.danger svg {
+  color: var(--st-del);
+}
+.ask-detail {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-line;
+  font-size: var(--fs-sm);
+}
+.ask footer button.danger {
+  min-height: 32px;
+  padding-inline: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--danger-solid);
+}
+.ask footer button.danger:not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--danger-solid) 88%, #000);
+}
 .logs {
   padding: 4px 18px 18px;
   white-space: pre-wrap;

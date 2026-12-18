@@ -34,8 +34,19 @@ writeFileSync(join(repo, 'index.ts'), 'export const ready = true\n')
 const longPath = '工作区使用说明与常见问题排查指南.md'
 writeFileSync(join(repo, longPath), '# 示例\n')
 const exe = process.argv[2]
-let app, page
+let app, page, progressTimer
+let passed = false
+let cleanupFailed = false
 const errors = []
+/** Ends a process and its children, for an app that would not close (Windows: taskkill /T). */
+function killTree(pid) {
+  if (!pid) return
+  try {
+    execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
+  } catch {
+    // Already gone.
+  }
+}
 async function launch() {
   app = await electron.launch({
     executablePath: exe ? resolve(exe) : undefined,
@@ -45,6 +56,18 @@ async function launch() {
   })
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile)
   page = await app.firstWindow()
+  // E2E_PROGRESS=1 saves a screenshot every minute, so a stuck run can be seen while it runs.
+  if (process.env.E2E_PROGRESS) {
+    mkdirSync('.test-output/progress', { recursive: true })
+    progressTimer = setInterval(() => {
+      const stamp = new Date().toTimeString().slice(0, 8).replaceAll(':', '')
+      console.log('progress screenshot', stamp)
+      page.screenshot({ path: `.test-output/progress/${stamp}.png`, timeout: 15000 }).then(
+        () => {},
+        (e) => console.warn('progress screenshot failed:', stamp, String(e.message).split('\n')[0]),
+      )
+    }, 60000)
+  }
   page.setDefaultTimeout(9000)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
@@ -247,10 +270,12 @@ try {
   while (Number(await size.getAttribute('data-font-size')) > originalFont) await smaller.click()
   await page.waitForFunction((px) => document.documentElement.style.fontSize === px + 'px', originalFont)
   await escape()
-  await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 0 })
-  })
+  // Confirmations are the app's own dialog (not the system one): cancel it the way a user would.
+  const ask = page.getByRole('dialog', { name: '请确认' })
   await button('丢弃更改').click()
+  await ask.getByText('丢弃以下文件的未暂存修改？无法撤销。').waitFor()
+  await ask.getByRole('button', { name: '取消' }).click()
+  await ask.waitFor({ state: 'detached' })
   await page
     .locator('.alert')
     .getByText(/操作已取消/)
@@ -268,15 +293,19 @@ try {
   await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   assert.equal(git('log', '-1', '--format=%s'), '启用工作区')
   // Undo from the toast keeps the changes staged.
-  await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 1 })
-  })
   await page.locator('.toast').getByRole('button', { name: '撤销' }).click()
+  const undo = page.getByRole('dialog', { name: '请确认' })
+  await undo.waitFor()
+  await undo.getByRole('button', { name: '确认', exact: true }).click()
+  await undo.waitFor({ state: 'detached' })
   await button('全部取消暂存').waitFor()
   assert.equal(git('log', '-1', '--format=%s'), '初始化工作区')
   await summary.fill('启用工作区')
   await page.getByRole('button', { name: '提交', exact: true }).click()
   await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  // The commit toast pauses while the pointer rests on it and would cover the amend button; close it.
+  await page.locator('.toast').getByTitle('关闭提示').click()
+  await page.locator('.toast').waitFor({ state: 'detached' })
   // Amend prefills the last message and replaces the commit.
   await page.getByLabel('修改上次提交').check()
   await page.waitForFunction(() => document.querySelector('[aria-label="提交摘要"]').value === '启用工作区')
@@ -303,6 +332,10 @@ try {
   assert.equal(git('stash', 'list'), '')
   assert.match(git('diff'), /stashed/)
   await button('丢弃全部已跟踪更改（1）').click()
+  const discardAll = page.getByRole('dialog', { name: '请确认' })
+  await discardAll.waitFor()
+  await discardAll.getByRole('button', { name: '确认', exact: true }).click()
+  await discardAll.waitFor({ state: 'detached' })
   await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   await page.keyboard.press('Control+2')
   await page.locator('.ws-commit').first().click()
@@ -594,10 +627,34 @@ try {
   assert.ok(await button('提交').isDisabled())
   assert.deepEqual(errors, [])
   console.log('Electron UI OK:', exe || 'development binary')
+  passed = true
 } catch (e) {
   if (page && !page.isClosed()) console.error((await page.locator('body').innerText()).slice(0, 800))
   throw e
 } finally {
-  if (app) await app.close()
-  rmSync(base, { recursive: true, force: true, maxRetries: 4 })
+  clearInterval(progressTimer)
+  // A stuck app must not hang the run, nor survive it: past the limit its process tree is ended, and the run fails.
+  if (app) {
+    let timer
+    const limit = new Promise((r) => {
+      timer = setTimeout(() => r(false), 15000)
+    })
+    const closed = await Promise.race([app.close().then(() => true, () => false), limit])
+    clearTimeout(timer)
+    if (!closed) {
+      killTree(app.process().pid)
+      cleanupFailed = true
+      console.error('应用没有在限定时间内退出，已结束它的进程树')
+    }
+  }
+  // A cleanup failure is reported and fails the run, but does not replace the test's own result.
+  try {
+    rmSync(base, { recursive: true, force: true, maxRetries: 4 })
+  } catch (e) {
+    cleanupFailed = true
+    console.error('临时目录没有删除:', e.code, base)
+  }
+  if (cleanupFailed) process.exitCode = 1
+  // Playwright can keep the process alive after a pass; exit once the run has passed.
+  if (passed) process.exit(process.exitCode ?? 0)
 }

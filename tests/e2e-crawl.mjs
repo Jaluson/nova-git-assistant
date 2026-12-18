@@ -317,17 +317,27 @@ try {
     if (m.type() === 'error' && !/Failed to load resource|favicon/.test(m.text()))
       pageErrors.push(`${visited.at(-1) ?? '启动'}: console ${m.text().slice(0, 200)}`)
   })
-  // Native dialogs: confirm everything, pick nothing, launch nothing outside the app.
+  // The app's own confirm dialog: confirm everything and record it, except the close-time "still
+  // running" question, which waits (as the system box did). Survives reloads via addInitScript.
+  const autoAnswer = () => {
+    if (window.__autoAnswer) return
+    window.__autoAnswer = true
+    new MutationObserver(() => {
+      const d = document.querySelector('dialog[aria-label="请确认"][open]:not([data-leaving])')
+      if (!d || d.dataset.answered) return
+      d.dataset.answered = '1'
+      const message = d.querySelector('.ask-head span')?.textContent ?? ''
+      window.recordAsk?.(message)
+      const buttons = d.querySelectorAll('.ask footer button')
+      ;(message.startsWith('仍有 Git 操作') ? buttons[0] : buttons[1]).click()
+    }).observe(document, { childList: true, subtree: true })
+  }
+  globalThis.asked = []
+  await page.exposeFunction('recordAsk', (message) => globalThis.asked.push(message))
+  await page.addInitScript(autoAnswer)
+  await page.evaluate(autoAnswer)
+  // Native dialogs: pick nothing, launch nothing outside the app.
   await app.evaluate(({ dialog, shell }) => {
-    globalThis.asked = []
-    dialog.showMessageBox = async (w, o) => {
-      globalThis.asked.push((o ?? w).message)
-      return { response: 1, checkboxChecked: false }
-    }
-    dialog.showMessageBoxSync = (w, o) => {
-      globalThis.asked.push((o ?? w).message)
-      return 0
-    }
     dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
     dialog.showSaveDialog = async () => ({ canceled: true })
     shell.openPath = async () => ''
@@ -477,8 +487,8 @@ try {
   await crawlMenus('.ws-root', true)
   await page.screenshot({ path: '.test-output/crawl-end.png' })
   writeFileSync('.test-output/crawl-visited.txt', visited.join('\n'))
-  const asked = await app.evaluate(() => globalThis.asked)
-  console.log(`走过 ${visited.length} 个交互，弹出 ${asked.length} 个系统确认框`)
+  const asked = globalThis.asked
+  console.log(`走过 ${visited.length} 个交互，弹出 ${asked.length} 个确认框`)
   if (gitErrors.length) console.log('Git 或应用给出的错误（需要人工判断）：\n- ' + gitErrors.join('\n- '))
   if (stuck.length) console.log('提交后仍打开的对话框：\n- ' + stuck.join('\n- '))
   assert.deepEqual(pageErrors, [])

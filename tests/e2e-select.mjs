@@ -103,11 +103,11 @@ try {
   // Batch delete: feat-c is merged and goes; feat-b is not merged and stays, and the answer says why.
   await row('feat-b').click()
   await row('feat-c').click({ modifiers: ['Control'] })
-  // The confirm dialog lists 取消 then 确认; response 1 is 确认.
-  await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 1 })
-  })
   await button('删除', bar).click()
+  // The app's own confirm dialog: go ahead.
+  const ask = page.getByRole('dialog', { name: '请确认' })
+  await ask.waitFor()
+  await ask.getByRole('button', { name: '确认', exact: true }).click()
   await page.getByText('已删除 1 个分支；未删除：feat-b').first().waitFor()
   assert.match(git('branch', '--format=%(refname:short)'), /feat-b/)
   assert.doesNotMatch(git('branch', '--format=%(refname:short)'), /feat-c/)

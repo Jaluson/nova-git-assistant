@@ -24,9 +24,10 @@ import {
   Search,
   LayoutGrid,
 } from 'lucide-react'
-import type { Action, Command, Prefs, Repo, ScanResult, State, Status } from '../../shared/ipc'
+import type { Action, AskRequest, Command, Prefs, Repo, ScanResult, State, Status } from '../../shared/ipc'
 import {
   Menu,
+  Ask,
   Dialog,
   Avatar,
   Prompt,
@@ -103,6 +104,31 @@ function App() {
     ])
   }, [])
   const dismiss = useCallback((key: number) => setNotices((prev) => prev.filter((n) => n.key !== key)), [])
+  /** The question from the main process on screen (confirmations before Git writes); the main process sends one at a time. */
+  const [ask, setAsk] = useState<AskRequest | null>(null)
+  useEffect(() => api.onAsk(setAsk), [])
+  // While a question is on screen the page confirms it to the main process, at once and then every second.
+  // A page that stops (hung) stops confirming; the main process then asks it in the system dialog, and the
+  // reply says the question is no longer open, so the page drops it.
+  const openId = ask?.id
+  useEffect(() => {
+    if (openId === undefined) return
+    const beat = () =>
+      api.replyAsk(openId).then(
+        (open) => {
+          if (!open) setAsk((prev) => (prev?.id === openId ? null : prev))
+        },
+        (err) => api.logError(String(err)),
+      )
+    void beat()
+    const timer = setInterval(() => void beat(), 1000)
+    return () => clearInterval(timer)
+  }, [openId])
+  const answerAsk = useCallback((id: number, ok: boolean) => {
+    api.replyAsk(id, ok).catch((err) => api.logError(String(err)))
+    // Only the question that was answered is dropped; a newer one that arrived meanwhile stays.
+    setAsk((prev) => (prev?.id === id ? null : prev))
+  }, [])
   const active = state?.repos.find((r) => r.id === state.active),
     id = active?.id ?? '',
     prefs = state?.prefs,
@@ -1025,6 +1051,9 @@ function App() {
       )}
       {popup && <Menu popup={popup} close={close} />}
       {form && <Prompt form={form} close={() => prompt(undefined)} />}
+      {ask && (
+        <Ask key={ask.id} ask={ask} answer={(ok) => answerAsk(ask.id, ok)} />
+      )}
       <Toasts items={notices} close={dismiss} />
       {palette && <Palette commands={paletteCommands} close={() => setPalette(false)} />}
       {modal && (
