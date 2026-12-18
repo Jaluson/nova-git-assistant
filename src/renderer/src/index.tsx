@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import {
@@ -450,32 +451,44 @@ function App() {
       off()
     }
   }, [flush])
-  /** Runs a change to the look and, motion permitting, reveals it in a circle growing from the clicked control. */
+  /**
+   * Runs a change to the look and, motion permitting, reveals it in a circle growing from the clicked control.
+   * The change happens inside the view transition's update callback: the old snapshot is taken first, and
+   * React commits the new preferences (flushSync) before the new snapshot, so the circle shows the real
+   * before and after. Transitions are off while it runs, otherwise the snapshot catches colours mid-way.
+   */
   function reveal(apply: () => void, from: HTMLElement) {
     if (!document.startViewTransition || !duration(MOTION.reveal)) return apply()
+    const root = document.documentElement
     const r = from.getBoundingClientRect()
     const x = r.left + r.width / 2
     const y = r.top + r.height / 2
     const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-    const transition = document.startViewTransition(apply)
+    const transition = document.startViewTransition(() => {
+      root.classList.add('view-switching')
+      flushSync(apply)
+      // Resolve styles while transitions are still off, so none start when the class is removed.
+      void root.offsetHeight
+    })
     transition.ready
       .then(() =>
-        document.documentElement.animate(
+        root.animate(
           { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
           { duration: MOTION.reveal, easing: 'cubic-bezier(0.2, 0, 0, 1)', pseudoElement: '::view-transition-new(root)' },
         ),
       )
       .catch(() => {})
+    transition.finished.catch(() => {}).finally(() => root.classList.remove('view-switching'))
   }
   function switchTheme(theme: Prefs['theme'], from: HTMLElement) {
-    save({ theme })
     reveal(() => {
+      save({ theme })
       document.documentElement.dataset.theme = theme
     }, from)
   }
   function switchAccent(accent: Prefs['accent'], from: HTMLElement) {
-    save({ accent })
     reveal(() => {
+      save({ accent })
       document.documentElement.dataset.accent = accent
       if (prefs) applyAccent(document.documentElement, accent, prefs.accentColor)
     }, from)

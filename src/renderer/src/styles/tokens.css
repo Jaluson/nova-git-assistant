@@ -2406,11 +2406,19 @@ dialog:has(.settings) {
   }
 }
 
-/* Theme switch: the new theme is revealed by a clip-path circle animated from script. */
+/* Theme switch: the new theme is revealed by a clip-path circle animated from script (reveal() in index.tsx). */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+/* While a theme or accent change is being revealed, colours change in one step: no transitions run,
+   so both snapshots hold the finished colours and the page does not animate under the overlay. */
+:root.view-switching,
+:root.view-switching *,
+:root.view-switching *::before,
+:root.view-switching *::after {
+  transition: none !important;
 }
 
 /* ===================================================== round 3 additions === */
