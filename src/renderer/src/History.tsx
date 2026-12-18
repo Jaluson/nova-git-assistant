@@ -664,8 +664,15 @@ const periods = [
 
 export function HistoryView({
   layout,
+  scope,
+  setScope,
   ...shared
-}: Shared & { layout: (list: ReactNode, detail: ReactNode) => ReactNode }) {
+}: Shared & {
+  layout: (list: ReactNode, detail: ReactNode) => ReactNode
+  /** Branches the commits are limited to (not saved with the filters). */
+  scope?: string[]
+  setScope?: (names?: string[]) => void
+}) {
   const { id, status } = shared
   const [saved] = useState(() => savedFilters(id))
   const [input, setInput] = useState(saved)
@@ -708,6 +715,7 @@ export function HistoryView({
       ...(filters.path && { path: filters.path }),
       ...(filters.days && { days: filters.days }),
       ...(filters.current && { current: true }),
+      ...(scope?.length ? { refs: scope } : {}),
     },
     'rows',
   )
@@ -739,6 +747,7 @@ export function HistoryView({
       ['path', '路径', filters.path],
       ['days', '时间', periods.find((p) => p.value === filters.days && p.value)?.label ?? ''],
       ['current', '范围', filters.current ? '仅当前分支' : ''],
+      ['scope', '分支', scope?.length ? `所选 ${scope.length} 个` : ''],
     ] as const
   ).filter(([, , value]) => value)
   const filtered = !!(filters.query || active.length)
@@ -831,13 +840,21 @@ export function HistoryView({
               <button
                 aria-label={`清除${label}筛选`}
                 title={`清除${label}筛选`}
-                onClick={() => apply({ ...filters, [key]: key === 'days' ? 0 : key === 'current' ? false : '' })}
+                onClick={() =>
+                  key === 'scope' ? setScope?.(undefined) : apply({ ...filters, [key]: key === 'days' ? 0 : key === 'current' ? false : '' })
+                }
               >
                 <X />
               </button>
             </span>
           ))}
-          <button className="ws-clear" onClick={() => apply(blank)}>
+          <button
+            className="ws-clear"
+            onClick={() => {
+              setScope?.(undefined)
+              apply(blank)
+            }}
+          >
             全部清除
           </button>
         </div>

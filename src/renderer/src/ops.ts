@@ -28,6 +28,7 @@ export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath'
   pushTag: '推送标签',
   pushBranch: '推送分支',
   deleteRemoteBranch: '删除远程分支',
+  deleteBranches: '批量删除分支',
   continue: '继续',
   worktreeAdd: '新建工作树',
   worktreeRemove: '删除工作树',

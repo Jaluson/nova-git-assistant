@@ -669,3 +669,69 @@ dialog:has(.ov-confirm) {
   height: 12px;
   color: var(--muted);
 }
+
+/* Several branches selected in the sidebar: the action bar above the lists. */
+.sel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+.sel-bar > strong {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+.sel-bar button {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--row-radius);
+}
+.sel-bar .sel-clear {
+  margin-left: auto;
+}
+
+/* Heads of a multi-branch comparison: one row each, with its counts under the name. */
+.cmp-heads {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cmp-heads li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cmp-heads li > button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 3px 8px;
+  border-radius: var(--row-radius);
+  text-align: left;
+}
+.cmp-heads li > button:first-child > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-heads li > button:first-child:hover {
+  background: var(--hover);
+}
+.cmp-heads li > button[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+.cmp-counts {
+  color: var(--muted);
+}
+.cmp-add .select {
+  width: 100%;
+}

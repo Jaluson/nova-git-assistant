@@ -16,6 +16,7 @@ import {
   Star,
   Tag,
   TriangleAlert,
+  X,
 } from 'lucide-react'
 import { Group, MiddleText, menuAt, type Options, type Form, type Popup } from './components'
 import { branchFolders, fullTime, groupRemoteBranches } from './format'
@@ -45,9 +46,15 @@ type Props = {
   prompt: (f: Form) => void
   add: Options
   copy: (text: string) => void
-  /** Opens the branch comparison with this branch as the head. */
-  compare?: (head: string) => void
+  /** Opens the branch comparison: heads compared with base (default: the current branch). */
+  compare?: (heads: string[], base?: string) => void
+  /** Opens the history limited to these branches. */
+  openHistory: (names: string[]) => void
+  notify: (note: { message: string; tone?: 'error' }) => void
 }
+/** Most branches one comparison or one batch action takes; more is refused with a message. */
+const MAX_COMPARE = 20
+const MAX_BATCH = 50
 export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => void, existing: string[] = []) {
   prompt({
     title: '新建并切换分支',
@@ -153,10 +160,24 @@ export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => v
     submit: ([name, url]) => write({ op: 'addRemote', name, url }),
   })
 }
-export default function Sidebar({ state, status, manage, write, popup, prompt, add, copy, compare }: Props) {
+export default function Sidebar({
+  state,
+  status,
+  manage,
+  write,
+  popup,
+  prompt,
+  add,
+  copy,
+  compare,
+  openHistory,
+  notify,
+}: Props) {
   const [query, search] = useState('')
   const needle = query.trim().toLowerCase()
-  const [picked, pick] = useState('')
+  // Branch rows chosen with Ctrl/⌘ or Shift; keys are 'l' + name (local) or 'r' + name (remote).
+  const [selection, setSelection] = useState<string[]>([])
+  const [anchor, setAnchor] = useState('')
   const [stash, viewStash] = useState<Stash>()
   const [folded, setFolded] = useState<string[]>(() => readStored('repo-groups-folded', [] as string[]))
   const current = state.active
@@ -217,6 +238,130 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
   const openWorktree = (path: string) => current && manage({ op: 'openWorktree', id: current, path })
   const newWorktree = (branch?: string, from?: string) =>
     status && worktreePrompt(prompt, write, openWorktree, status, repoPath, branch, from)
+  // Every branch row drawn during this render, top to bottom: the range a Shift-click covers.
+  const rows: string[] = []
+  const keyOf = (b: Status['branches'][number]) => (b.remote ? 'r' : 'l') + b.name
+  // Selected branches that still exist; a branch deleted or renamed by a refresh drops out.
+  const liveKeys = status ? selection.filter((k) => status.branches.some((b) => keyOf(b) === k)) : []
+  /** The selected branches in list order. Called from handlers, so `rows` is complete by then. */
+  const chosenBranches = (): Status['branches'] => {
+    if (!status) return []
+    const at = (k: string) => (rows.includes(k) ? rows.indexOf(k) : Infinity)
+    return liveKeys
+      .slice()
+      .sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1))
+      .map((k) => status.branches.find((b) => keyOf(b) === k)!)
+  }
+  function selectRow(key: string, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
+    if (e.shiftKey && anchor && rows.includes(anchor) && rows.includes(key)) {
+      const [from, to] = [rows.indexOf(anchor), rows.indexOf(key)]
+      setSelection(rows.slice(Math.min(from, to), Math.max(from, to) + 1))
+    } else if (e.ctrlKey || e.metaKey) {
+      setSelection((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
+      setAnchor(key)
+    } else {
+      setSelection([key])
+      setAnchor(key)
+    }
+  }
+  const refNames = (list: Status['branches']) => list.map((b) => b.name)
+  function compareSelection(list: Status['branches']) {
+    if (!status || !compare) return
+    if (list.length > MAX_COMPARE) return notify({ message: `一次最多比较 ${MAX_COMPARE} 个分支`, tone: 'error' })
+    const here = status.detached || !status.branch ? 'HEAD' : status.branch
+    const all = refNames(list)
+    // Two branches compare directly, the first listed as the base. More: each one against the current branch.
+    if (all.length === 2) compare([all[1]], all[0])
+    else compare(all.filter((n) => n !== here), here)
+  }
+  function historySelection(list: Status['branches']) {
+    if (list.length > MAX_BATCH) return notify({ message: `一次最多查看 ${MAX_BATCH} 个分支的历史`, tone: 'error' })
+    openHistory(refNames(list))
+  }
+  async function pushSelection(locals: Status['branches']) {
+    if (!status) return
+    if (!locals.length) return notify({ message: '所选分支里没有本地分支可以推送', tone: 'error' })
+    if (locals.length > MAX_BATCH) return notify({ message: `一次最多推送 ${MAX_BATCH} 个分支`, tone: 'error' })
+    if (!remotes.length) return notify({ message: '尚未配置远程，无法推送', tone: 'error' })
+    const plan = locals
+      .map((b) => ({
+        name: b.name,
+        upstream: b.upstream,
+        ahead: b.ahead,
+        // The upstream's remote, else the first remote; a branch without upstream gets one on push.
+        remote: remotes.find((r) => b.upstream.startsWith(r.name + '/'))?.name ?? remotes[0].name,
+      }))
+      // Nothing to send when the branch already matches its upstream.
+      .filter((p) => !p.upstream || p.ahead > 0)
+    if (!plan.length) return notify({ message: '所选分支都已与上游同步，无需推送' })
+    prompt({
+      title: `推送 ${plan.length} 个分支`,
+      hint:
+        plan.map((p) => `${p.name} → ${p.remote}${p.upstream ? '' : '（设置上游）'}`).join('\n') +
+        '\n每个分支推送时系统还会再确认一次。',
+      fields: [],
+      confirm: '推送',
+      submit: async () => {
+        let unfinished = 0
+        for (const p of plan) if ((await write({ op: 'pushBranch', name: p.name, remote: p.remote })) === null) unfinished++
+        notify({
+          message: `推送：完成 ${plan.length - unfinished} 个${unfinished ? `，未完成 ${unfinished} 个` : ''}`,
+          tone: unfinished ? 'error' : undefined,
+        })
+      },
+    })
+  }
+  function mergeSelection(list: Status['branches']) {
+    if (!status) return
+    if (status.detached || !status.branch) return notify({ message: '请先切换到一个分支再合并', tone: 'error' })
+    if (list.length > MAX_BATCH) return notify({ message: `一次最多合并 ${MAX_BATCH} 个分支`, tone: 'error' })
+    const here = status.branch
+    // The current branch is not merged into itself; a remote branch of the same name is a different ref.
+    const todo = list.filter((b) => b.remote || b.name !== here).map((b) => b.name)
+    if (!todo.length) return notify({ message: `所选分支只有 ${here} 自己`, tone: 'error' })
+    prompt({
+      title: `依次合并到 ${here}`,
+      hint: `按下面的顺序合并。遇到冲突或失败就停下，之后的分支不再合并，需要先处理冲突。\n${todo.join('\n')}`,
+      fields: [],
+      confirm: '开始合并',
+      submit: async () => {
+        let i = 0
+        for (; i < todo.length; i++) if ((await write({ op: 'merge', name: todo[i] })) === null) break
+        notify(
+          i < todo.length
+            ? {
+                message: `已合并 ${i} 个；${todo[i]} 失败，未处理：${todo.slice(i + 1).join('、') || '无'}`,
+                tone: 'error',
+              }
+            : { message: `已合并 ${todo.length} 个分支到 ${here}` },
+        )
+      },
+    })
+  }
+  async function deleteSelection(locals: Status['branches']) {
+    if (!locals.length) return notify({ message: '所选分支里没有本地分支（远程分支请逐个删除）', tone: 'error' })
+    if (locals.length > MAX_BATCH) return notify({ message: `一次最多删除 ${MAX_BATCH} 个分支`, tone: 'error' })
+    const r = await write({ op: 'deleteBranches', names: refNames(locals) })
+    if (typeof r === 'string') notify({ message: r })
+  }
+  /** Actions for two or more selected branches; each reads the selection when it runs. */
+  function selectionOptions(): Options {
+    if (!status) return []
+    const run = (f: (list: Status['branches']) => void) => () => f(chosenBranches())
+    const here = status.detached || !status.branch ? undefined : status.branch
+    const items: Options = [
+      ['比较所选分支…', run(compareSelection)],
+      ['查看所选分支的提交历史', run(historySelection)],
+      ['推送所选本地分支…', run((list) => void pushSelection(list.filter((b) => !b.remote)))],
+    ]
+    if (here) items.push([`合并所选到 ${here}…`, run(mergeSelection)])
+    items.push(
+      ['删除所选本地分支…', run((list) => void deleteSelection(list.filter((b) => !b.remote))), 'danger'],
+      ['复制分支名', run((list) => copy(refNames(list).join('\n')))],
+      ['取消选择', () => setSelection([])],
+    )
+    return items
+  }
   function branches(list: Status['branches'], prefix = '') {
     const row = (
       { name, remote, upstream, ahead, behind, date, merged, gone, subject, author }: (typeof list)[number],
@@ -224,16 +369,26 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
     ) => {
         if (!status) return null
         const active = !remote && !status.detached && status.branch === name
+        // A remote branch whose local branch exists is opened through that local branch (it switches to it, not a new tracking branch).
+        const owner = remote ? remotes.filter((r) => name.startsWith(r.name + '/')).sort((a, b) => b.name.length - a.name.length)[0] : undefined
+        const localName = owner ? name.slice(owner.name.length + 1) : undefined
+        const existing = localName !== undefined && allLocal.some((b) => b.name === localName)
+        const target = existing ? localName : remote ? undefined : name
+        const current = existing && !status.detached && status.branch === localName
         const key = (remote ? 'r' : 'l') + name
+        rows.push(key)
+        const selected = liveKeys.includes(key)
+        // Right-clicking a row inside a multi-selection acts on the whole selection.
+        const shownItems = selected && liveKeys.length > 1 ? selectionOptions() : undefined
         // A branch checked out in another worktree can't be switched to here; open that worktree instead.
-        const elsewhere = remote ? undefined : worktrees.find((w) => !w.current && w.branch === name)
+        const elsewhere = target === undefined ? undefined : worktrees.find((w) => !w.current && w.branch === target)
         const change = () =>
-          elsewhere ? openWorktree(elsewhere.path) : switchBranch(prompt, write, status, name, remote)
+          elsewhere ? openWorktree(elsewhere.path) : existing ? switchBranch(prompt, write, status, localName, false) : switchBranch(prompt, write, status, name, remote)
         const items: Options = []
         if (elsewhere) items.push([`打开工作树 ${leaf(elsewhere.path)}`, change])
-        else if (!active)
+        else if (!active && !current)
           items.push(
-            [remote ? '创建跟踪分支并切换' : '切换到此分支', change],
+            [existing ? '切换到同名本地分支' : remote ? '创建跟踪分支并切换' : '切换到此分支', change],
             [
               `合并到 ${status.branch}…`,
               () =>
@@ -246,7 +401,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 }),
             ],
           )
-        if (!active && !elsewhere)
+        if (!active && !current && !elsewhere)
           items.push([
             '在新工作树中检出…',
             () => {
@@ -254,7 +409,7 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
               newWorktree(own ? name.slice(own.length + 1) : name, remote ? name : undefined)
             },
           ])
-        if (compare && !active) items.push([`与 ${status.detached ? '当前提交' : status.branch} 比较`, () => compare(name)])
+        if (compare && !active) items.push([`与 ${status.detached ? '当前提交' : status.branch} 比较`, () => compare([name])])
         items.push(['复制分支名', () => copy(name)])
         if (!remote) {
           const own = remotes.find((r) => upstream.startsWith(r.name + '/'))?.name
@@ -305,9 +460,9 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
         return (
           <div
             key={key}
-            className={'tree ' + (picked === key ? 'picked' : '') + (nested ? ' in-folder' : '')}
+            className={'tree ' + (selected ? 'picked' : '') + (nested ? ' in-folder' : '')}
             data-merged={(!remote && !active && merged) || undefined}
-            onContextMenu={(e) => popup(menuAt(e, items))}
+            onContextMenu={(e) => popup(menuAt(e, shownItems ?? items))}
           >
             <button
               className={active ? 'active' : ''}
@@ -319,16 +474,21 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 (gone ? '\n上游分支已在远程删除' : '') +
                 (!remote && !active && merged ? '\n已合并到当前分支，可以清理' : '') +
                 (upstream ? `\n上游 ${upstream}${ahead || behind ? `（领先 ${ahead}，落后 ${behind}）` : '（已同步）'}` : '') +
-                (active
+                (active || current
                   ? '\n当前分支'
                   : elsewhere
                     ? `\n已在工作树 ${elsewhere.path} 中检出，双击打开`
-                    : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
+                    : '\n双击' + (existing ? '切换到同名本地分支' : remote ? '创建跟踪分支' : '切换'))
               }
-              onClick={() => pick(key)}
-              onDoubleClick={() => !active && change()}
+              aria-pressed={selected || undefined}
+              onClick={(e) => selectRow(key, e)}
+              onDoubleClick={() => !active && !current && change()}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !active) {
+                // Space and Ctrl/⌘+Enter add or remove the row from the selection, as a Ctrl-click does.
+                if (e.key === ' ' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+                  e.preventDefault()
+                  selectRow(key, { shiftKey: false, ctrlKey: true, metaKey: false })
+                } else if (e.key === 'Enter' && !active && !current) {
                   e.preventDefault()
                   change()
                 }
@@ -352,7 +512,11 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
                 </small>
               )}
             </button>
-            <button title="分支操作" aria-label={`${name} 分支操作`} onClick={(e) => popup(menuAt(e, items))}>
+            <button
+              title="分支操作"
+              aria-label={`${name} 分支操作`}
+              onClick={(e) => popup(menuAt(e, shownItems ?? items))}
+            >
               <Ellipsis />
             </button>
           </div>
@@ -391,7 +555,13 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
   )
   const mergedNames = allLocal.filter((b) => b.merged && (status?.detached || b.name !== status?.branch)).map((b) => b.name)
   return (
-    <aside className="sidebar" aria-label="仓库导航">
+    <aside
+      className="sidebar"
+      aria-label="仓库导航"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && liveKeys.length) setSelection([])
+      }}
+    >
       <div className="search">
         <Search />
         <input
@@ -405,6 +575,27 @@ export default function Sidebar({ state, status, manage, write, popup, prompt, a
           }}
         />
       </div>
+      {liveKeys.length > 1 && (
+        <div className="sel-bar" role="toolbar" aria-label={`已选 ${liveKeys.length} 个分支`}>
+          <strong>已选 {liveKeys.length} 个</strong>
+          <button onClick={() => compareSelection(chosenBranches())}>比较</button>
+          <button onClick={() => historySelection(chosenBranches())}>历史</button>
+          <button onClick={() => void pushSelection(chosenBranches().filter((b) => !b.remote))}>推送</button>
+          {status && !status.detached && status.branch && (
+            <button onClick={() => mergeSelection(chosenBranches())}>合并</button>
+          )}
+          <button
+            className="danger"
+            onClick={() => void deleteSelection(chosenBranches().filter((b) => !b.remote))}
+          >
+            删除
+          </button>
+          <button onClick={() => copy(refNames(chosenBranches()).join('\n'))}>复制名称</button>
+          <button className="sel-clear" aria-label="清空选择" title="清空选择（Esc）" onClick={() => setSelection([])}>
+            <X />
+          </button>
+        </div>
+      )}
       <Group
         name="仓库"
         count={state.repos.length}

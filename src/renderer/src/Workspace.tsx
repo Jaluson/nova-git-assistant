@@ -45,6 +45,9 @@ type Props = {
   resize: (width: number) => void
   view: View
   setView: (view: View) => void
+  /** Branches the history is limited to; cleared with setHistoryScope(undefined). */
+  historyScope?: string[]
+  setHistoryScope?: (names?: string[]) => void
   prompt: (f: Form) => void
   notify: (n: Notice) => void
   problem: (e: unknown) => void
@@ -537,7 +540,8 @@ function CommitForm({
 }
 
 export default function Workspace(props: Props) {
-  const { id, status, busy, write, manage, middle, resize, view, setView, prompt, notify } = props
+  const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, prompt, notify } =
+    props
   const history = view === 'history'
   const [selected, select] = useState<{ path: string; index: boolean }>()
   const [menu, show] = useState<ActiveMenu>()
@@ -891,7 +895,11 @@ export default function Workspace(props: Props) {
       </div>
       {history && (
         <div className="ws-view">
-          <HistoryView {...{ id, status, layout, context, copy, write, prompt }} />
+          <HistoryView
+            {...{ id, status, layout, context, copy, write, prompt }}
+            scope={historyScope}
+            setScope={setHistoryScope}
+          />
         </div>
       )}
       {menu &&

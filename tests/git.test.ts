@@ -167,6 +167,28 @@ test('local bare remote, first push, clone, tracking, fetch, pull and rejected d
   expect((await status(copy)).remotes).toEqual([])
 }, 45000)
 
+test('tracking a remote branch switches to the local branch of the same name when it exists', async () => {
+  const url = join(base, 'remote.git')
+  cli(base, 'init', '--bare', url)
+  await commit('one')
+  await run({ op: 'addRemote', name: 'origin', url })
+  await run({ op: 'push', remote: 'origin' })
+  await run({ op: 'create', name: 'dev' })
+  await commit('two')
+  cli(repo, 'push', '-q', '-u', 'origin', 'dev')
+  await run({ op: 'switch', name: 'main' })
+  // The local dev branch exists, so it is switched to instead of creating a second one.
+  await run({ op: 'track', name: 'origin/dev' })
+  expect((await status()).branch).toBe('dev')
+  // Already on it: the same request is not an error.
+  await run({ op: 'track', name: 'origin/dev' })
+  expect((await status()).branch).toBe('dev')
+  // A remote branch without a local copy still gets a tracking branch.
+  cli(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/topic')
+  await run({ op: 'track', name: 'origin/topic' })
+  expect(await status()).toMatchObject({ branch: 'topic', upstream: 'origin/topic' })
+}, 30000)
+
 test('switch and merge leave ignored local files intact', async () => {
   await commit('base')
   cli(repo, 'switch', '-qc', 'topic')
