@@ -54,6 +54,8 @@ type Props = {
   compare?: (heads: string[], base?: string) => void
   /** Opens the history limited to these branches. */
   openHistory: (names: string[]) => void
+  /** Opens the dialogs that merge branches, in order, into the current one, choosing each one's commits. */
+  merge: (names: string[]) => void
   notify: (note: { message: string; tone?: 'error' }) => void
 }
 /** Most branches one comparison or one batch action takes; more is refused with a message. */
@@ -177,6 +179,7 @@ export default function Sidebar({
   copy,
   compare,
   openHistory,
+  merge,
   notify,
 }: Props) {
   const [query, search] = useState('')
@@ -333,24 +336,8 @@ export default function Sidebar({
     // The current branch is not merged into itself; a remote branch of the same name is a different ref.
     const todo = list.filter((b) => b.remote || b.name !== here).map((b) => b.name)
     if (!todo.length) return notify({ message: `所选分支只有 ${here} 自己`, tone: 'error' })
-    prompt({
-      title: `依次合并到 ${here}`,
-      hint: `按下面的顺序合并。遇到冲突或失败就停下，之后的分支不再合并，需要先处理冲突。\n${todo.join('\n')}`,
-      fields: [],
-      confirm: '开始合并',
-      submit: async () => {
-        let i = 0
-        for (; i < todo.length; i++) if ((await write({ op: 'merge', name: todo[i] })) === null) break
-        notify(
-          i < todo.length
-            ? {
-                message: `已合并 ${i} 个；${todo[i]} 失败，未处理：${todo.slice(i + 1).join('、') || '无'}`,
-                tone: 'error',
-              }
-            : { message: `已合并 ${todo.length} 个分支到 ${here}` },
-        )
-      },
-    })
+    // One branch after another, each with its own choice of commits; the owner runs them in order.
+    merge(todo)
   }
   async function deleteSelection(locals: Status['branches']) {
     if (!locals.length) return notify({ message: '所选分支里没有本地分支（远程分支请逐个删除）', tone: 'error' })
@@ -450,19 +437,7 @@ export default function Sidebar({
                   : taken ? '换个名称检出…' : remote ? '创建跟踪分支并切换' : '切换到此分支',
               change,
             ])
-          items.push(
-            [
-              `合并到 ${status.branch}…`,
-              () =>
-                prompt({
-                  title: '合并分支',
-                  fields: [],
-                  hint: `将 ${name} 合并到 ${status.branch}，冲突需要手动解决。`,
-                  confirm: '合并',
-                  submit: () => write({ op: 'merge', name }),
-                }),
-            ],
-          )
+          items.push([`合并到 ${status.branch}…`, () => merge([name])])
         }
         if (!active && !here && !elsewhere)
           items.push([

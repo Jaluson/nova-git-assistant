@@ -408,7 +408,7 @@ export function Select<T extends string | number>({
 }
 
 /** Lets content inside a dialog close it with the exit animation: leave(() => ...). */
-const Leave = createContext<(then: () => void) => void>((then) => then())
+export const Leave = createContext<(then: () => void) => void>((then) => then())
 export function Dialog({
   title,
   close,

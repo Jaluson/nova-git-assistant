@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -129,6 +129,127 @@ test('cherry-picks and reverts, creates a branch from a commit, and prunes merge
   await run({ op: 'pruneMerged', names: merged })
   expect(cli('branch', '--list', 'extra')).toBe('')
   await expect(run({ op: 'pruneMerged', names: ['main'] })).rejects.toThrow('没有可清理')
+})
+
+test('merges only the picked commits, and lists the ones already in HEAD as applied', async () => {
+  await commitFile('f', 'base\n', 'base')
+  cli('switch', '-c', 'feature')
+  await commitFile('a', 'a\n', 'keep a')
+  await commitFile('b', 'b\n', 'drop b')
+  await commitFile('c', 'c\n', 'keep c')
+  cli('switch', 'main')
+  const hashOf = (subject: string) =>
+    cli('log', '--format=%H %s', 'feature')
+      .split('\n')
+      .find((l) => l.endsWith(' ' + subject))!
+      .slice(0, 40)
+  const listed = await run({ op: 'mergeCandidates', name: 'feature' })
+  expect(listed.more).toBe(false)
+  expect(listed.commits.map((c) => c.subject)).toEqual(['keep c', 'drop b', 'keep a'])
+  expect(listed.commits.some((c) => c.applied)).toBe(false)
+  const shown = listed.commits.map((c) => c.hash)
+  await expect(run({ op: 'merge', name: 'feature', pick: { shown, ticked: [] } })).rejects.toThrow('没有选择')
+  await run({ op: 'merge', name: 'feature', pick: { shown, ticked: [hashOf('keep a'), hashOf('keep c')] } })
+  expect(cli('log', '--format=%s', '-3')).toBe('keep c\nkeep a\nbase')
+  expect(existsSync(join(repo, 'b'))).toBe(false)
+  const again = await run({ op: 'mergeCandidates', name: 'feature' })
+  expect(again.commits.map((c) => [c.subject, c.applied])).toEqual([
+    ['keep c', true],
+    ['drop b', false],
+    ['keep a', true],
+  ])
+  // The one commit left: ticking every open commit is the whole-branch merge, so it is brought in.
+  await run({ op: 'merge', name: 'feature', pick: { shown: [hashOf('drop b')], ticked: [hashOf('drop b')] } })
+  expect(readFileSync(join(repo, 'b'), 'utf8')).toBe('b\n')
+})
+
+test('refuses a picked merge when the branch got commits after the list was read', async () => {
+  await commitFile('f', 'base\n', 'base')
+  cli('switch', '-c', 'feature')
+  await commitFile('a', 'a\n', 'keep a')
+  cli('switch', 'main')
+  const shown = (await run({ op: 'mergeCandidates', name: 'feature' })).commits.map((c) => c.hash)
+  cli('switch', 'feature')
+  await commitFile('d', 'd\n', 'arrived later')
+  cli('switch', 'main')
+  await expect(run({ op: 'merge', name: 'feature', pick: { shown, ticked: shown } })).rejects.toThrow('新的提交')
+  expect(existsSync(join(repo, 'd'))).toBe(false)
+})
+
+test('a picked commit that adds nothing after the earlier picks is kept empty, not left stalled', async () => {
+  await commitFile('f', 'base\n', 'base')
+  cli('switch', '-c', 'feature')
+  await commitFile('g', 'one\n', 'add g')
+  const first = cli('rev-parse', 'HEAD')
+  cli('rm', '-q', 'g')
+  cli('commit', '-qm', 'drop g')
+  writeFileSync(join(repo, 'g'), 'one\n')
+  cli('add', 'g')
+  cli('commit', '-qm', 'add g again')
+  const again = cli('rev-parse', 'HEAD')
+  cli('switch', 'main')
+  const shown = (await run({ op: 'mergeCandidates', name: 'feature' })).commits.map((c) => c.hash)
+  await run({ op: 'merge', name: 'feature', pick: { shown, ticked: [first, again] } })
+  expect((await run({ op: 'status' })).operation).toBe('')
+  expect(cli('log', '--format=%s', '-2')).toBe('add g again\nadd g')
+})
+
+test('lists a remote-tracking branch alone, and merges from it', async () => {
+  await commitFile('f', 'base\n', 'base')
+  cli('switch', '-c', 'feature')
+  await commitFile('r', 'r\n', 'remote work')
+  const tip = cli('rev-parse', 'HEAD')
+  cli('switch', 'main')
+  cli('branch', '-D', 'feature')
+  cli('update-ref', 'refs/remotes/origin/feature', tip)
+  const listed = await run({ op: 'mergeCandidates', name: 'origin/feature' })
+  expect(listed.commits.map((c) => c.subject)).toEqual(['remote work'])
+  const hashes = listed.commits.map((c) => c.hash)
+  await run({ op: 'merge', name: 'origin/feature', pick: { shown: hashes, ticked: hashes } })
+  expect(readFileSync(join(repo, 'r'), 'utf8')).toBe('r\n')
+})
+
+test('a branch with more than 300 new commits lists the first 300 and can only be merged whole', async () => {
+  await commitFile('f', 'base\n', 'base')
+  // Built in one go with fast-import: 301 commits on top of main, each adding its own file.
+  const script: string[] = []
+  for (let i = 0; i < 301; i++) {
+    const msg = `c${i}`
+    script.push(
+      'commit refs/heads/many',
+      `committer T <t@example.invalid> ${1700000000 + i} +0000`,
+      `data ${msg.length}`,
+      msg,
+      ...(i === 0 ? ['from refs/heads/main'] : []),
+      `M 100644 inline f${i}.txt`,
+      'data 2',
+      'x\n',
+    )
+  }
+  execFileSync('git', ['fast-import', '--quiet'], { cwd: repo, input: script.join('\n') + '\n' })
+  const listed = await run({ op: 'mergeCandidates', name: 'many' })
+  expect(listed.more).toBe(true)
+  expect(listed.commits).toHaveLength(300)
+  const hashes = listed.commits.map((c) => c.hash)
+  await expect(run({ op: 'merge', name: 'many', pick: { shown: hashes, ticked: hashes } })).rejects.toThrow('超过 300')
+  await run({ op: 'merge', name: 'many' })
+  // base plus the 301 new commits: the whole branch fast-forwards in.
+  expect(cli('rev-list', '--count', 'HEAD')).toBe('302')
+})
+
+test('a picked merge that conflicts stops like a merge, and can be aborted', async () => {
+  await commitFile('f', 'base\n', 'base')
+  cli('switch', '-c', 'feature')
+  await commitFile('f', 'theirs\n', 'theirs')
+  await commitFile('g', 'g\n', 'other')
+  cli('switch', 'main')
+  await commitFile('f', 'ours\n', 'ours')
+  const both = [cli('rev-parse', 'feature'), cli('rev-parse', 'feature~1')]
+  await expect(run({ op: 'merge', name: 'feature', pick: { shown: both, ticked: [both[1]] } })).rejects.toThrow(/冲突/)
+  expect((await run({ op: 'status' })).operation).toBe('cherry-pick')
+  await run({ op: 'abort' })
+  expect((await run({ op: 'status' })).operation).toBe('')
+  expect(readFileSync(join(repo, 'f'), 'utf8')).toBe('ours\n')
 })
 
 test('detects a missing identity and sets it', async () => {

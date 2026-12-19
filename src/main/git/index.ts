@@ -12,6 +12,7 @@ import {
   type Blob,
   type Compare,
   type LineStats,
+  type MergeCandidates,
   type Worktree,
 } from '../../shared/ipc'
 import { buildPatch } from '../../shared/patch'
@@ -307,7 +308,7 @@ export class Git {
   async execute(
     cwd: string,
     c: Command,
-  ): Promise<Status | Summary | Commit | Commit[] | Detail | Blob | Compare | LineStats | string> {
+  ): Promise<Status | Summary | Commit | Commit[] | Detail | Blob | Compare | LineStats | MergeCandidates | string> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -368,6 +369,32 @@ export class Git {
       ).map((path) => existsSync(resolve(cwd, path)))
       // A rebase stopped on a conflicting pick also leaves CHERRY_PICK_HEAD; the rebase is what to continue.
       return rebaseMerge || rebaseApply ? 'rebase' : merge ? 'merge' : pick ? 'cherry-pick' : revert ? 'revert' : ''
+    }
+    /** The branch a merge takes its commits from: the local branch of that name, else the remote one; exactly one must match. */
+    const mergeSource = async (name: string) => {
+      const candidates = [`refs/heads/${name}`, `refs/remotes/${name}`]
+      const refs = lines(await git(['for-each-ref', '--format=%(refname)', ...candidates])).filter((r) =>
+        candidates.includes(r),
+      )
+      if (refs.length !== 1) throw new Error('分支不存在或本地与远程分支重名')
+      return refs[0]
+    }
+    /**
+     * Commits of `source` that HEAD lacks, newest first, without merge commits (their changes come with
+     * the commits they merge). `applied` marks those whose change HEAD already has, found by git cherry.
+     */
+    const mergeCandidates = async (source: string): Promise<MergeCandidates> => {
+      const LIMIT = 300
+      const [log, cherry] = await Promise.all([
+        git(['log', '-z', '--no-merges', '--topo-order', COMMIT_FORMAT, `-${LIMIT + 1}`, `HEAD..${source}`, '--']),
+        git(['cherry', 'HEAD', source]),
+      ])
+      const applied = new Set(lines(cherry).filter((l) => l.startsWith('- ')).map((l) => l.slice(2)))
+      const commits = parseCommits(records(log).map(redact))
+      return {
+        commits: commits.slice(0, LIMIT).map((c) => ({ ...c, applied: applied.has(c.hash) })),
+        more: commits.length > LIMIT,
+      }
     }
     /** The one branch or tag a name means, as a full ref; HEAD stays HEAD. */
     const ref = async (name: string) => {
@@ -860,13 +887,24 @@ export class Git {
       }
       case 'merge': {
         if (s.changes.some((f) => f.x !== '?')) throw Error('合并前请先提交或储藏已跟踪文件的更改')
-        const candidates = [`refs/heads/${c.name}`, `refs/remotes/${c.name}`]
-        const refs = lines(await git(['for-each-ref', '--format=%(refname)', ...candidates])).filter(
-          (ref) => candidates.includes(ref),
-        )
-        if (refs.length !== 1) throw new Error('分支不存在或本地与远程分支重名')
-        return write(['merge', '--no-overwrite-ignore', '--no-edit', '--', refs[0]])
+        const source = await mergeSource(c.name)
+        if (!c.pick) return write(['merge', '--no-overwrite-ignore', '--no-edit', '--', source])
+        const { commits, more } = await mergeCandidates(source)
+        if (more) throw Error('可合并的提交超过 300 个，请整个分支合并')
+        const open = commits.filter((x) => !x.applied)
+        // A commit added to the branch after the list was read was never offered; it must not be left out silently.
+        const shown = new Set(c.pick.shown)
+        if (open.some((x) => !shown.has(x.hash))) throw Error('分支上有新的提交，请重新打开合并窗口')
+        const ticked = new Set(c.pick.ticked)
+        // The list is newest first; cherry-pick needs the picked ones oldest first, as they were made.
+        const picked = open.filter((x) => ticked.has(x.hash)).reverse()
+        if (!picked.length) throw Error('没有选择要合并的提交')
+        if (picked.length === open.length) return write(['merge', '--no-overwrite-ignore', '--no-edit', '--', source])
+        // A picked commit that adds nothing after the earlier picks is kept empty; otherwise cherry-pick stops and waits.
+        return write(['cherry-pick', '--keep-redundant-commits', '--no-edit', ...picked.map((x) => x.hash)])
       }
+      case 'mergeCandidates':
+        return mergeCandidates(await mergeSource(c.name))
       case 'addRemote':
         return write(['remote', 'add', c.name, c.url])
       case 'editRemote':

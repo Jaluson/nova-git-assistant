@@ -49,11 +49,12 @@ export type Menu = (event: MouseEvent<HTMLElement>, actions: Option[]) => void
 
 /** What can change how the history looks: HEAD, refs and remotes. A rewritten status object with the same values is not a change. */
 export function refsKey(status: Status) {
+  // A branch's tip date changes with each new commit on it, even one without an upstream.
   return JSON.stringify([
     status.head,
     status.branch,
     status.upstream,
-    status.branches.map((b) => [b.name, b.upstream, b.ahead, b.behind]),
+    status.branches.map((b) => [b.name, b.upstream, b.ahead, b.behind, b.date]),
     status.tags,
     status.remotes,
   ])
@@ -82,8 +83,10 @@ export function useRead<C extends ReadCommand>(
 ) {
   const key = JSON.stringify(command)
   const fixed = immutable(command)
-  const refs = useMemo(() => (command.op === 'history' ? refsKey(status) : ''), [command.op, status])
-  const dep: unknown = fixed ? '' : command.op === 'history' ? refs : status
+  // History and merge candidates depend only on refs and HEAD, not on the rest of the status (changes, stashes...).
+  const byRefs = command.op === 'history' || command.op === 'mergeCandidates'
+  const refs = useMemo(() => (byRefs ? refsKey(status) : ''), [byRefs, status])
+  const dep: unknown = fixed ? '' : byRefs ? refs : status
   const memoryKey = fixed ? id + '\0' + key : ''
   const [attempt, retry] = useState(0)
   const [result, set] = useState<{

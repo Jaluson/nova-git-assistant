@@ -54,7 +54,19 @@ let scanned = new Set<string>()
 const rewrites = new Set(['switch', 'track', 'merge', 'pull', 'cherryPick', 'revert', 'stashApply', 'stashPop', 'stashPush', 'undoCommit'])
 /** Repositories whose development-build warning was confirmed this session. */
 const devWarned = new Set<string>()
-const reads = new Set(['status', 'summary', 'lineStats', 'diff', 'history', 'detail', 'blob', 'commitInfo', 'compare', 'compareDiff'])
+const reads = new Set([
+  'status',
+  'summary',
+  'lineStats',
+  'diff',
+  'history',
+  'detail',
+  'blob',
+  'commitInfo',
+  'compare',
+  'compareDiff',
+  'mergeCandidates',
+])
 /** Commands that talk to a remote and wait their turn in the network queue. */
 const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag', 'pushBranch', 'deleteRemoteBranch'])
 let win: BrowserWindow,

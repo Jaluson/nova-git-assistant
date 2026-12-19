@@ -348,6 +348,8 @@ try {
   assert.ok(await page.getByRole('menuitem').first().evaluate(lit))
   await page.keyboard.press('ArrowDown')
   assert.ok(await page.getByRole('menuitem').nth(1).evaluate(lit))
+  // The item that lost focus fades its highlight out; count only once that has finished.
+  await settle()
   assert.equal(
     await page
       .getByRole('menuitem')
@@ -502,6 +504,8 @@ try {
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('2')
   await page.locator('.repo').getByText('tools').waitFor()
+  // Choosing a repository plays the switcher's exit; a trigger click before it ends would close it, not reopen it.
+  await switcher.waitFor({ state: 'detached' })
   await trigger.click()
   await switcher.getByRole('menuitemradio', { name: /demo 工作台/ }).click()
   await page.locator('.repo').getByText('demo 工作台').waitFor()

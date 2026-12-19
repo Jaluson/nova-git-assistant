@@ -92,7 +92,18 @@ export const command = z.discriminatedUnion('op', [
   /** Switches branch; `stash` first stashes every change (untracked files too) and leaves it in the stash list. */
   /** `as` names the new local branch for a remote branch whose own name is taken locally. */
   z.object({ op: z.enum(['switch', 'track']), name: text, stash: z.boolean().optional(), as: text.optional() }),
-  z.object({ op: z.enum(['delete', 'merge']), name: text }),
+  z.object({ op: z.literal('delete'), name: text }),
+  /**
+   * Merges a branch into the current one. Without `pick`, the whole branch (git merge). With `pick`, only the
+   * `ticked` commits are applied, oldest first, with cherry-pick; the rest stay out. `shown` are the commits the
+   * user saw in the list (`mergeCandidates`); the merge is refused when the branch has commits not among them.
+   * Ticking every commit not already applied is the same as the whole merge.
+   */
+  z.object({
+    op: z.literal('merge'),
+    name: text,
+    pick: z.object({ shown: z.array(hash).max(300), ticked: z.array(hash).max(300) }).optional(),
+  }),
   /**
    * Pushes a local branch to a remote: to its upstream there, else to the same name (which then
    * becomes its upstream). `force` overwrites the remote branch only if it is still where this
@@ -118,6 +129,8 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('deleteRemoteBranch'), name: text }),
   /** Commits on each side of two branches since they split, and the files changed on `head` since then. */
   z.object({ op: z.literal('compare'), base: text, head: text }),
+  /** Commits a merge of this branch into HEAD would bring in, for choosing which to merge. */
+  z.object({ op: z.literal('mergeCandidates'), name: text }),
   /** Diff of one file between where two branches split and `head` (git diff base...head). */
   z.object({
     op: z.literal('compareDiff'),
@@ -249,6 +262,15 @@ export type Compare = {
   /** More commits than listed on either side. */
   more: boolean
 }
+/** Commits a merge of one branch would bring into HEAD, newest first (at most 300). */
+export type MergeCandidates = {
+  commits: (Commit & {
+    /** Its change is already in HEAD (a commit picked before, or the same patch): picking it again adds nothing. */
+    applied: boolean
+  })[]
+  /** More commits than listed; only the whole branch can be merged then. */
+  more: boolean
+}
 /** Base64 file contents before and after a change; absent when that side has no file or is too big. */
 export type Blob = { before?: string; after?: string }
 /** Line counts of one file; -1 for binary files. */
@@ -262,6 +284,7 @@ export type Output = {
   commitInfo: Commit
   detail: Detail
   compare: Compare
+  mergeCandidates: MergeCandidates
   compareDiff: string
   diff: string
   blob: Blob

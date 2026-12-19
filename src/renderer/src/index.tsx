@@ -55,6 +55,7 @@ import { byRecent } from '../../shared/repos'
 import { planBatch, type BatchOp, type Step } from '../../shared/batch'
 import { Overview, ScanDialog, groupPrompt, type BatchResult } from './Overview'
 import { Compare } from './Compare'
+import { MergePicker } from './MergePicker'
 import { useSummaries } from './summaries'
 import { ErrorBoundary } from './ErrorBoundary'
 import { readStored, writeStored } from './persist'
@@ -68,6 +69,8 @@ const api = window.nova
 /** Asks the open diff or file list to move; see WorkspaceDiff and History. */
 const nav = (kind: 'file' | 'hunk', step: number) =>
   dispatchEvent(new CustomEvent('nova:nav', { detail: { kind, step } }))
+/** A run of merges into one branch. `branches[0]` is the one being chosen now; `done` went in before it. */
+type MergeRun = { id: string; into: string; branches: string[]; done: number; total: number }
 const none: never[] = []
 function App() {
   const [state, set] = useState<State>(),
@@ -89,6 +92,8 @@ function App() {
     [fetched, setFetched] = useState<Record<string, number>>(() => readStored('fetched', {})),
     [overview, setOverview] = useState(false),
     [comparing, setComparing] = useState<{ id: string; base: string; heads: string[] }>(),
+    /** Merges into the current branch in the repository `id`, choosing commits, one branch after another. */
+    [merging, setMerging] = useState<MergeRun>(),
     /** Branches the history is limited to, when it was opened from a multi-selection. */
     [historyScope, setHistoryScope] = useState<string[]>(),
     /** Outcome of the last batch Fetch, Pull or Push in each repository. */
@@ -136,6 +141,8 @@ function App() {
     busy = managing || running[id] || '',
     tasks = useTasks(),
     sums = useSummaries(state?.repos ?? none, state?.missing ?? none)
+  // The merge picker belongs to the repository it was opened in; switching away closes it for good.
+  useEffect(() => setMerging(undefined), [id])
   const sidebarDragOrigin = useRef(0)
   const serial = useRef(0),
     /** The repository action in progress (one at a time, app-wide). */
@@ -367,6 +374,37 @@ function App() {
   async function write(c: Command, rid = id): Promise<string | null> {
     const r = await exec(withPrefs(c), rid)
     return r.error === undefined ? (r.output ?? '') : null
+  }
+  /** Ends a merge run. A single merge already reports its own failure; a batch says how far it got. */
+  function endMerge(m: MergeRun, stop?: 'failed' | 'cancelled') {
+    setMerging(undefined)
+    if (m.total < 2) return
+    if (stop === 'failed')
+      notify({
+        message: `已合并 ${m.done} 个；${m.branches[0]} 失败，未处理：${m.branches.slice(1).join('、') || '无'}`,
+        tone: 'error',
+      })
+    else if (stop === 'cancelled') notify({ message: `已合并 ${m.done} 个；已取消其余 ${m.branches.length} 个` })
+    else notify({ message: `已合并 ${m.done} 个分支到 ${m.into}` })
+  }
+  /** Runs the merge the picker confirmed. A batch opens the next branch's picker once one goes in; a failure stops it. */
+  async function mergeConfirmed(c: Command) {
+    const m = merging
+    if (!m) return
+    setMerging(undefined)
+    if ((await write(c, m.id)) === null) return endMerge(m, 'failed')
+    const next = { ...m, branches: m.branches.slice(1), done: m.done + 1 }
+    if (!next.branches.length) return endMerge({ ...m, done: m.done + 1 })
+    if (current.current === m.id) return setMerging(next)
+    // The user went to another repository while this merge ran: the rest is not started there, and the notice says so.
+    notify({ message: `已合并 ${next.done} 个；已切换仓库，未处理：${next.branches.join('、')}` })
+  }
+  /** Moves past the branch whose picker is open, without merging it. */
+  function mergeSkip() {
+    if (merging) setMerging({ ...merging, branches: merging.branches.slice(1) })
+  }
+  function mergeCancel() {
+    if (merging) endMerge(merging, 'cancelled')
   }
   /**
    * Runs a planned batch: every repository at once, with the main process keeping at most four
@@ -887,6 +925,9 @@ function App() {
                   copy={copy}
                   compare={compare}
                   openHistory={openHistory}
+                  merge={(branches) =>
+                    setMerging({ id, into: status?.branch ?? '', branches, done: 0, total: branches.length })
+                  }
                   notify={notify}
                 />
               </div>
@@ -1064,6 +1105,19 @@ function App() {
       )}
       {popup && <Menu popup={popup} close={close} />}
       {form && <Prompt form={form} close={() => prompt(undefined)} />}
+      {merging?.id === id && status && (
+        <MergePicker
+          key={`${merging.done}:${merging.branches[0]}`}
+          id={id}
+          status={status}
+          branch={merging.branches[0]}
+          // Merged and skipped branches both count as passed, so the position follows the queue, not `done`.
+          position={merging.total > 1 ? { index: merging.total - merging.branches.length + 1, total: merging.total } : undefined}
+          submit={mergeConfirmed}
+          skip={merging.branches.length > 1 ? mergeSkip : undefined}
+          close={mergeCancel}
+        />
+      )}
       {ask && (
         <Ask key={ask.id} ask={ask} answer={(ok) => answerAsk(ask.id, ok)} />
       )}
