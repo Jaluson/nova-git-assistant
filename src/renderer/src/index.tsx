@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useCallback, type CSSProperties } from 'react'
 import {
   PanelLeft,
   GitBranch,
@@ -99,7 +99,7 @@ function App() {
   /** Shows a notice. A repeat of the same message replaces it; the newest three stay, so an Undo is not pushed out by a copy confirmation. */
   const notify = useCallback((n: Notice) => {
     setNotices((prev) => [
-      ...prev.filter((p) => p.message !== n.message).slice(-2),
+      ...prev.filter((p) => p.message !== n.message),
       { ...n, key: ++noticeKey.current },
     ])
   }, [])
@@ -549,6 +549,9 @@ function App() {
   ]
   const add: Options = addActions.map((a): Options[number] => [a.label, a.run])
   const width = left ?? prefs?.left ?? 240
+  // Last open width: the sidebar body keeps this size while the nav collapses, so text does not reflow.
+  const openWidth = useRef(width || 240)
+  if (width > 0) openWidth.current = width
   const ready = !!status && !busy
   const localNames = status?.branches.filter((b) => !b.remote).map((b) => b.name) ?? []
   function switchView(next: View) {
@@ -863,49 +866,59 @@ function App() {
         </div>
       )}
       <div className="desk">
-        {state && width > 0 && (
+        {state && (
           <>
-            <nav className="nav" style={{ width }}>
-              <Sidebar
-                state={state}
-                status={status}
-                manage={manage}
-                write={write}
-                popup={menu}
-                prompt={prompt}
-                add={add}
-                copy={copy}
-                compare={compare}
-                openHistory={openHistory}
-                notify={notify}
-              />
+            <nav
+              className="nav"
+              style={{ width }}
+              data-collapsed={width === 0 || undefined}
+              data-dragging={left !== undefined || undefined}
+              inert={width === 0 ? true : undefined}
+            >
+              <div className="nav-body" style={{ '--open-w': openWidth.current + 'px' } as CSSProperties}>
+                <Sidebar
+                  state={state}
+                  status={status}
+                  manage={manage}
+                  write={write}
+                  popup={menu}
+                  prompt={prompt}
+                  add={add}
+                  copy={copy}
+                  compare={compare}
+                  openHistory={openHistory}
+                  notify={notify}
+                />
+              </div>
             </nav>
-            <div
-              className="divider"
-              tabIndex={0}
-              role="separator"
-              aria-label="调整侧栏"
-              aria-orientation="vertical"
-              onKeyDown={(e) => {
-                if (['ArrowLeft', 'ArrowRight'].includes(e.key))
-                  save({ left: Math.max(180, Math.min(500, width + (e.key === 'ArrowLeft' ? -10 : 10))) })
-              }}
-              onPointerDown={(e) => {
-                const nav = e.currentTarget.previousElementSibling!
-                sidebarDragOrigin.current = e.clientX - nav.getBoundingClientRect().width
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }}
-              onPointerMove={(e) => {
-                if (e.currentTarget.hasPointerCapture(e.pointerId))
-                  drag(Math.max(180, Math.min(500, Math.round(e.clientX - sidebarDragOrigin.current))))
-              }}
-              onLostPointerCapture={() => {
-                if (left) {
-                  save({ left })
-                  drag(undefined)
-                }
-              }}
-            />
+            {width > 0 && (
+              <div
+                className="divider"
+                tabIndex={0}
+                role="separator"
+                aria-label="调整侧栏"
+                aria-orientation="vertical"
+                onKeyDown={(e) => {
+                  if (['ArrowLeft', 'ArrowRight'].includes(e.key))
+                    save({ left: Math.max(180, Math.min(500, width + (e.key === 'ArrowLeft' ? -10 : 10))) })
+                }}
+                onPointerDown={(e) => {
+                  const nav = e.currentTarget.previousElementSibling!
+                  sidebarDragOrigin.current = e.clientX - nav.getBoundingClientRect().width
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                }}
+                onPointerMove={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId))
+                    drag(Math.max(180, Math.min(500, Math.round(e.clientX - sidebarDragOrigin.current))))
+                }}
+                onLostPointerCapture={() => {
+                  if (left) {
+                    save({ left })
+                    drag(undefined)
+                  }
+                }}
+              />
+            )}
           </>
         )}
         {state && width === 0 && (

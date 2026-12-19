@@ -9,21 +9,10 @@
 .statusbar .task-center[hidden] {
   display: none;
 }
-.statusbar .task-center svg {
-  animation: task-breathe 1.6s var(--ease) infinite alternate;
-}
+/* The status-bar icon stays still: its count and the running dot already say that work is in progress. */
 .statusbar .task-center small {
   color: var(--muted);
 }
-@keyframes task-breathe {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.45;
-  }
-}
-
 .task-list {
   position: fixed;
   inset: auto 8px 32px auto;
@@ -86,12 +75,11 @@
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
-  animation: task-breathe 1.2s var(--ease) infinite alternate;
 }
+/* Static on purpose: colour alone says running, so the dot does not pulse. */
 .task-row[data-state='queued'] .task-dot {
   background: var(--ghost);
   box-shadow: none;
-  animation: none;
 }
 .task-repo {
   overflow: hidden;
@@ -438,7 +426,7 @@ button.link svg {
 .ov-empty {
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 56px 24px;
   color: var(--muted);
   text-align: center;
@@ -544,6 +532,18 @@ dialog:has(.ov-confirm) {
   flex: 1;
   min-height: 0;
   border-top: 1px solid var(--line);
+  /* Re-keyed by head (Compare.tsx): a short fade when the compared head changes. */
+  animation: fade-in var(--dur-fast) var(--ease);
+}
+/* A task row enters with a 4px rise; rows that leave are handled by the list's FLIP (flip.ts). */
+.task-row {
+  animation: task-in var(--dur-base) var(--ease);
+}
+@keyframes task-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 .cmp-side {
   display: flex;

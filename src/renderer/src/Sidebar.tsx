@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   Archive,
   Brush,
@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react'
 import { Group, MiddleText, menuAt, type Options, type Form, type Popup } from './components'
+import { useSharedIndicator } from './indicator'
+import { SPRING_VARS } from './motion'
 import { branchFolders, fullTime, groupRemoteBranches } from './format'
 import { Ago } from './Ago'
 import { StashView, type Stash } from './StashView'
@@ -625,14 +627,20 @@ export default function Sidebar({
   const mergedNames = allLocal
     .filter((b) => b.merged && (status?.detached || b.name !== status?.branch) && !checkedOut.has(b.name))
     .map((b) => b.name)
+  const boxRef = useRef<HTMLElement>(null)
+  const markRef = useRef<HTMLSpanElement>(null)
+  useSharedIndicator(boxRef, markRef, '.tree.chosen')
   return (
     <aside
+      ref={boxRef}
       className="sidebar"
       aria-label="仓库导航"
+      style={SPRING_VARS as CSSProperties}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && liveKeys.length) setSelection([])
       }}
     >
+      <span className="shared-indicator tree-indicator" ref={markRef} aria-hidden="true" />
       <div className="search">
         <Search />
         <input

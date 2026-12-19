@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react'
 import { CircleAlert, Ellipsis, FolderGit2, GitBranch, Search, Star, TriangleAlert, Check } from 'lucide-react'
 import type { Repo, Status, Summary } from '../../shared/ipc'
 import { MiddleText } from './components'
@@ -310,6 +319,7 @@ export default function RepoSwitcher(p: Props) {
                 <div
                   key={r.id}
                   className="sw-row"
+                  style={{ '--i': Math.min(n - 1, 8) } as CSSProperties}
                   data-id={r.id}
                   data-broken={broken || undefined}
                   onContextMenu={(e) => more(r, e)}

@@ -99,16 +99,18 @@ function Outcome({ busy, loading, error, id }: { busy: string; loading: boolean;
 /** Thin bar under the title bar while a Git task of the open repository (`id`) reports a percentage. */
 export function ProgressLine({ busy, id }: { busy: boolean; id: string }) {
   const { percent } = useProgress(id)
-  if (!busy) return null
+  // Stays mounted so the bar can fade and collapse instead of popping out when a task ends.
   return (
     <div
       className="progress-line"
       role="progressbar"
       aria-label="任务进度"
+      aria-hidden={!busy || undefined}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent >= 0 ? percent : undefined}
-      data-indeterminate={percent < 0 || undefined}
+      data-busy={busy || undefined}
+      data-indeterminate={(busy && percent < 0) || undefined}
     >
       <i style={{ width: percent >= 0 ? percent + '%' : undefined }} />
     </div>

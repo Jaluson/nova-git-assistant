@@ -22,13 +22,34 @@ export function spring({ stiffness = 600, damping = 30, mass = 1 } = {}) {
   return { easing: `linear(${points.join(', ')})`, duration: Math.round(seconds * 1000), points }
 }
 
-/** Moderate preset: ~8% overshoot, one visible rebound, ~450ms. */
-export const SPRING = spring()
+/**
+ * The app's one spring: near critically damped (ζ ≈ 0.95), so indicators glide into place with no
+ * visible bounce. Used for shared indicators (segmented thumb, sidebar selection) and toast entrances.
+ */
+export const SPRING = spring({ stiffness: 400, damping: 38, mass: 1 })
+/** The spring as CSS custom properties; spread into a list's style so its indicators use the .shared-indicator transition. */
+export const SPRING_VARS: Record<string, string> = {
+  '--spring': SPRING.easing,
+  '--spring-ms': SPRING.duration + 'ms',
+}
 
-/** Durations (ms) shared by script-driven animation; CSS reads the same values from --dur-* in tokens.css. */
+/**
+ * Durations (ms) shared by script-driven animation; CSS reads the same values from --dur-* in tokens.css.
+ * Names follow the design spec: hover 120, press 80, dropdown 160, tab 200, modal 240, page 240, sidebar 280.
+ */
 export const MOTION = {
   fast: 120,
-  base: 180,
+  /** Dropdowns, popovers and menus. */
+  base: 160,
+  /** Tab switches inside a view. */
+  tab: 200,
+  /** Dialogs and other modal surfaces. */
+  modal: 240,
+  /** Switching between the main views (changes and history). */
+  page: 240,
+  /** Sidebar width changes (Ctrl+B). */
+  sidebar: 280,
+  /** Long, decorative-free transitions such as shake or appear. */
   slow: 320,
   reveal: 420,
   /** Control press (down) and release (up); see --dur-press and --dur-release. */

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ListTodo, X } from 'lucide-react'
 import type { Repo, TaskInfo } from '../../shared/ipc'
+import { useFlip } from './flip'
 import { opName } from './ops'
 import { errorText } from './session'
 import './multi.css'
@@ -36,6 +37,8 @@ export function TaskCenter({
 }) {
   const id = useId()
   const list = useRef<HTMLDivElement>(null)
+  // A task that finishes slides the rest up rather than leaving a gap that jumps.
+  useFlip(list)
   const [open, setOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {

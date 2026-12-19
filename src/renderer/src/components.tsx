@@ -13,7 +13,8 @@ import {
 import { Check, CircleAlert, CircleCheck, ChevronDown, Cloud, Tag, Trash2, X } from 'lucide-react'
 import type { AskRequest, Prefs } from '../../shared/ipc'
 import { avatarHue, initials, splitMiddle, type Ref } from './format'
-import { SPRING, exitMs } from './motion'
+import { useFlip } from './flip'
+import { SPRING_VARS, exitMs } from './motion'
 import { usePersisted } from './persist'
 
 /** Menu entry: label, action, and an optional 'danger' flag (drawn in red after a separator). */
@@ -136,6 +137,9 @@ export function Group({
   id?: string
 }) {
   const [open, setOpen] = usePersisted('fold:' + (id ?? name), true)
+  const list = useRef<HTMLDivElement>(null)
+  // Branches, tags and stashes that appear, disappear or reorder slide into place.
+  useFlip(list)
   return (
     <div className="group-wrap">
       <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -144,7 +148,9 @@ export function Group({
           {name}
           {count !== undefined && <span className="badge">{count}</span>}
         </summary>
-        <div data-list>{children}</div>
+        <div data-list ref={list}>
+          {children}
+        </div>
       </details>
       {extra && <div className="group-extra">{extra}</div>}
     </div>
@@ -218,7 +224,7 @@ export function Segmented<T extends string>({
       ref={ref}
       data-ready={ready || undefined}
       data-disabled={disabled || undefined}
-      style={{ '--spring': SPRING.easing, '--spring-ms': SPRING.duration + 'ms' } as CSSProperties}
+      style={SPRING_VARS as CSSProperties}
     >
       {thumb && <span className="segmented-thumb" style={thumb} aria-hidden="true" />}
       {options.map(([v, content, title]) => (
@@ -256,6 +262,7 @@ export function Switch({
       type="button"
       role="switch"
       className="switch"
+      style={SPRING_VARS as CSSProperties}
       aria-label={label}
       aria-checked={checked}
       aria-describedby={describedBy}
@@ -589,16 +596,22 @@ export type Notice = {
 }
 export type Toasted = Notice & { key: number }
 /** Up to three notices stacked; each pauses its timer while hovered or focused. */
+/** At most this many toasts show; the oldest ones fade out when a newer one arrives. */
+const MAX_TOASTS = 4
 export function Toasts({ items, close }: { items: Toasted[]; close: (key: number) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  // A toast that appears or leaves slides the others into place rather than letting them jump.
+  useFlip(box)
+  const overflow = Math.max(0, items.length - MAX_TOASTS)
   return (
-    <div className="toasts" role="region" aria-label="通知">
-      {items.map((n) => (
-        <Toast key={n.key} notice={n} close={() => close(n.key)} />
+    <div className="toasts" ref={box} role="region" aria-label="通知">
+      {items.map((n, i) => (
+        <Toast key={n.key} notice={n} retiring={i < overflow} close={() => close(n.key)} />
       ))}
     </div>
   )
 }
-function Toast({ notice, close }: { notice: Notice; close: () => void }) {
+function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean; close: () => void }) {
   const [paused, pause] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const closer = useRef(close)
@@ -614,6 +627,10 @@ function Toast({ notice, close }: { notice: Notice; close: () => void }) {
     root.current!.dataset.leaving = ''
     setTimeout(() => closer.current(), ms)
   }
+  // Pushed out by newer toasts: the same exit as a dismissal.
+  useEffect(() => {
+    if (retiring) dismiss.current()
+  }, [retiring])
   useEffect(() => {
     if (paused) return
     const timer = setTimeout(() => dismiss.current(), notice.tone ? 9000 : notice.action ? 8000 : 3200)

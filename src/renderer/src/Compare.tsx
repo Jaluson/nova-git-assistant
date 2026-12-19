@@ -136,7 +136,8 @@ export function Compare({
       ) : (
         message ?? (
           data && (
-            <div className="cmp-body">
+            // Keyed by the shown head: switching heads fades the new comparison in instead of swapping it in place.
+            <div className="cmp-body" key={head}>
               <div className="cmp-side">
                 {multi && (
                   <ul className="cmp-heads" aria-label="比较的分支">

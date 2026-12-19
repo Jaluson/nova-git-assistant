@@ -31,6 +31,7 @@ import { keyLabel } from './shortcuts'
 import { Onboarding } from './Onboarding'
 import { readStored, usePersisted, writeStored } from './persist'
 import { duration } from './motion'
+import { useFlip } from './flip'
 import { splitPath } from './format'
 import './workspace.css'
 
@@ -122,6 +123,9 @@ function ChangeGroup({
   const [limit, setLimit] = useState(PAGE)
   const [over, setOver] = useState(false)
   const anchor = useRef('')
+  // Rows that stage, unstage or get discarded slide to their new place instead of jumping.
+  const list = useRef<HTMLDivElement>(null)
+  useFlip(list)
   const dropFrom: Drag = index ? 'work' : 'index'
   /** The rows an action applies to: the marked rows when the clicked one is among them, else just it. */
   const targets = (c: Change) => (marks.includes(c.path) && marks.length > 1 ? items.filter((i) => marks.includes(i.path)) : [c])
@@ -286,7 +290,7 @@ function ChangeGroup({
         {items.length > 0 && actions(marks.length > 1 ? items.filter((i) => marks.includes(i.path)) : items, marks.length < 2).map((a) => <ActionButton key={a.label} action={a} />)}
       </div>
       {!fold && (
-        <div data-list>
+        <div data-list ref={list}>
           {folders
             ? folders.map(([dir, rows]) => (
                 <div key={dir} className="ws-dirgroup">
@@ -334,6 +338,10 @@ function CommitForm({
   const [amend, setAmend] = useState(false)
   const [prefill, setPrefill] = useState<string>()
   const [done, setDone] = useState(false)
+  // Commit in flight shows a spinner; a failed commit shakes the button once (cleared when the shake ends).
+  const [pending, setPending] = useState(false)
+  const [shake, setShake] = useState(false)
+  const sending = useRef(false)
   const [menu, showMenu] = useState<Popup>()
   const [who, setWho] = useState({ name: '', email: '' })
   const pushed = !!status.upstream && status.ahead === 0
@@ -368,11 +376,23 @@ function CommitForm({
     }
   }
   async function submit(push = false) {
-    if (disabled) return
+    // The ref stops a second submit (Ctrl+Enter, or a double click) while the first one is still running.
+    if (disabled || sending.current) return
     const sent = message
     const subject = summary.trim()
-    const output = await write({ op: 'commit', message: sent, amend })
-    if (output === null) return
+    sending.current = true
+    setPending(true)
+    let output: string | null
+    try {
+      output = await write({ op: 'commit', message: sent, amend })
+    } finally {
+      sending.current = false
+      setPending(false)
+    }
+    if (output === null) {
+      setShake(true)
+      return
+    }
     committed(commitHash(output), subject, amend)
     writeStored('recent-messages', [subject, ...readStored<string[]>('recent-messages', []).filter((m) => m !== subject)].slice(0, 8))
     setSummary((s) => (s.trim() + (body.trim() ? '\n\n' + body.trim() : '') === sent ? '' : s))
@@ -524,10 +544,15 @@ function CommitForm({
           <button
             className="primary"
             data-done={done || undefined}
-            disabled={disabled && !done}
+            data-failed={shake || undefined}
+            aria-busy={pending || undefined}
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget) setShake(false)
+            }}
+            disabled={(disabled || pending) && !done}
             title={`${amend ? '修改提交' : '提交'} (${keyLabel('commit')})`}
           >
-            {done ? <Check className="tick" /> : <GitCommitHorizontal />}
+            {pending ? <span className="spinner" aria-hidden="true" /> : done ? <Check className="tick" /> : <GitCommitHorizontal />}
             {done ? '已提交' : amend ? '修改提交' : '提交'}
           </button>
           {!amend && !!remote && (
@@ -553,6 +578,16 @@ export default function Workspace(props: Props) {
   const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, prompt, notify } =
     props
   const history = view === 'history'
+  // The view just left stays on screen for the exit fade (120ms) while the new one comes in.
+  const [leaving, setLeaving] = useState<'changes' | 'history'>()
+  const lastView = useRef(history)
+  useLayoutEffect(() => {
+    if (lastView.current === history) return
+    lastView.current = history
+    setLeaving(history ? 'changes' : 'history')
+    const timer = setTimeout(() => setLeaving(undefined), 120)
+    return () => clearTimeout(timer)
+  }, [history])
   // Line counts per list; they refresh with the status and keep the last values while a new read runs.
   // Lists with no changes are not counted, and nothing is counted past MANY, to keep big repos responsive.
   const countable = status.changes.length <= MANY
@@ -794,7 +829,12 @@ export default function Workspace(props: Props) {
   const operation = operations[status.operation]
   return (
     <div className="ws-root" ref={root}>
-      <div className="ws-view" hidden={history}>
+      <div
+        className="ws-view"
+        hidden={history && leaving !== 'changes'}
+        data-leaving={leaving === 'changes' || undefined}
+        inert={leaving === 'changes' || undefined}
+      >
         {layout(
           <>
             <div className="ws-scroll">
@@ -927,8 +967,8 @@ export default function Workspace(props: Props) {
           ),
         )}
       </div>
-      {history && (
-        <div className="ws-view">
+      {(history || leaving === 'history') && (
+        <div className="ws-view" data-leaving={leaving === 'history' || undefined} inert={leaving === 'history' || undefined}>
           <HistoryView
             {...{ id, status, layout, context, copy, write, prompt }}
             scope={historyScope}

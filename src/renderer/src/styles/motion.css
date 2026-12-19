@@ -33,6 +33,26 @@
       opacity: 0;
     }
   }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes view-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes task-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes dialog-out {
+    to {
+      opacity: 0;
+    }
+  }
   @keyframes item-in {
     from {
       opacity: 0;

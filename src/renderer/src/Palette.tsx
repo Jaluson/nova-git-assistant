@@ -1,5 +1,7 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Dialog } from './components'
+import { useSharedIndicator } from './indicator'
+import { SPRING_VARS } from './motion'
 import { match } from './repoList'
 
 export type Command = { label: string; hint?: string; icon?: ReactNode; keys?: string; run: () => void }
@@ -9,6 +11,8 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
   const [query, setQuery] = useState('')
   const [at, setAt] = useState(0)
   const list = useRef<HTMLDivElement>(null)
+  const mark = useRef<HTMLSpanElement>(null)
+  useSharedIndicator(list, mark, '[role=option][aria-selected=true]')
   const shown = useMemo(
     () =>
       commands
@@ -58,7 +62,12 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
             }
           }}
         />
-        <div id="palette-list" role="listbox" ref={list}>
+        <div
+          id="palette-list"
+          role="listbox"
+          ref={list}
+          style={SPRING_VARS as CSSProperties}
+        >
           {shown.map((c, i) => (
             <div
               key={c.label + (c.hint ?? '')}
@@ -75,6 +84,8 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
             </div>
           ))}
           {!shown.length && <div className="hint">没有匹配的命令</div>}
+          {/* Last child, so the option indexes used by move() still match the rendered rows. */}
+          <span className="shared-indicator" ref={mark} aria-hidden="true" />
         </div>
       </div>
     </Dialog>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, X } from 'lucide-react'
+import { Check, ChevronRight, X } from 'lucide-react'
 import type { Status } from '../../shared/ipc'
 import { usePersisted } from './persist'
 
@@ -35,7 +35,7 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
     <section className="onboard" aria-label="新手引导">
       <header ref={header}>
         <button aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
-          {expanded ? <ChevronDown /> : <ChevronRight />}
+          <ChevronRight />{/* Turns to point down when open: see .onboard header button[aria-expanded]. */}
           三步开始
           {next === -1 && (
             <small>
@@ -48,19 +48,24 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
           <X />
         </button>
       </header>
-      <ol hidden={!expanded}>
-        {steps.map((s, i) => (
-          <li key={s.title} data-done={s.done || undefined} data-next={i === next || undefined}>
-            <span className="onboard-mark" aria-hidden="true">
-              {s.done ? <Check /> : i + 1}
-            </span>
-            <div>
-              <strong>{s.title}</strong>
-              <small>{s.text}</small>
-            </div>
-          </li>
-        ))}
-      </ol>
+      {/* Folds by animating the grid track, not by toggling hidden, so the steps slide open and closed. */}
+      <div className="onboard-fold" data-open={expanded || undefined} inert={!expanded ? true : undefined}>
+        <div className="onboard-clip">
+          <ol>
+            {steps.map((s, i) => (
+              <li key={s.title} data-done={s.done || undefined} data-next={i === next || undefined}>
+                <span className="onboard-mark" aria-hidden="true">
+                  {s.done ? <Check /> : i + 1}
+                </span>
+                <div>
+                  <strong>{s.title}</strong>
+                  <small>{s.text}</small>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
     </section>
   )
 }

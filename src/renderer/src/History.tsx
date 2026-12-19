@@ -391,7 +391,7 @@ function FileList({
   const rows: ReactNode[] = []
   let folder: string | undefined
   const sorted = tree ? [...files].sort((a, b) => a.path.localeCompare(b.path)) : files
-  for (const f of sorted) {
+  for (const [index, f] of sorted.entries()) {
     const [dir, name] = splitPath(f.path)
     if (tree && dir !== folder) {
       folder = dir
@@ -404,7 +404,8 @@ function FileList({
     }
     rows.push(
       <button
-        className="ws-file"
+        className="ws-file ws-enter"
+        style={{ '--i': index } as CSSProperties}
         data-nested={tree || undefined}
         key={f.path}
         data-current={f.path === path}

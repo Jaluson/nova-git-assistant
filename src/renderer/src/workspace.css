@@ -16,6 +16,29 @@
   min-width: 0;
   min-height: 0;
 }
+/* Switching views: the view that comes in rises 6px and fades in. The outgoing view leaves at once,
+   so nothing waits on an exit and a fast Ctrl+1 / Ctrl+2 never queues animations. */
+.ws-view:not([hidden]) {
+  animation: view-in var(--dur-page) var(--ease);
+}
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* The outgoing view fades for 120ms, stacked over the incoming one, then unmounts. It takes no pointer input. */
+.ws-root .ws-view[data-leaving] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: view-out var(--dur-exit) var(--ease-in) forwards;
+}
+@keyframes view-out {
+  to {
+    opacity: 0;
+  }
+}
 .ws-pane,
 .ws-detail,
 .ws-body,
@@ -226,7 +249,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   padding: 32px 20px;
   text-align: center;
   color: var(--muted);
@@ -510,6 +533,10 @@
 .ws-history {
   padding: 0 4px 4px;
 }
+/* Search matches fade in as the query changes, so a new highlight does not pop. */
+.ws-commit mark {
+  animation: fade-in var(--dur-fast) var(--ease);
+}
 .ws-day {
   position: sticky;
   top: 0;
@@ -519,8 +546,7 @@
   gap: 6px;
   height: 26px;
   padding: 0 8px 0 4px;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(6px);
+  background: var(--surface);
   color: var(--faint);
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -1006,8 +1032,7 @@ svg.ws-graph {
   position: sticky;
   top: 0;
   z-index: 4;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--surface);
 }
 .ws-diff .ws-bar .ws-path {
   font-weight: 600;
@@ -1456,6 +1481,10 @@ svg.ws-graph {
 .ws-preview figcaption small {
   font-weight: 400;
 }
+/* Images fade in over 200ms once they are in the DOM, so a slow decode does not pop in. */
+.ws-preview img {
+  animation: fade-in var(--dur-tab) var(--ease);
+}
 .ws-preview img,
 .ws-preview-none {
   display: grid;
@@ -1785,6 +1814,18 @@ button[data-done] .tick {
 button[data-done] {
   background: var(--st-add);
 }
+/* Commit in flight: a small spinner in the button's own foreground colour, label kept for stable width. */
+button.primary[aria-busy='true'] > .spinner {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+  border-color: color-mix(in srgb, var(--accent-fg) 35%, transparent);
+  border-top-color: var(--accent-fg);
+}
+/* A failed commit shakes once; reduced motion empties the keyframes, so nothing moves there. */
+button.primary[data-failed] {
+  animation: shake var(--dur-tab) var(--ease);
+}
 
 /* image comparison */
 .ws-preview-wrap {
@@ -1878,14 +1919,20 @@ button[data-done] {
 .ws-root .ws-file[data-current='true']::before {
   animation: bar-in var(--dur-base) var(--ease);
 }
+/* Files of a commit enter one after another, 14ms apart, capped at 8 so long lists finish quickly.
+   The list remounts per commit, so this plays each time a commit is picked. */
+.ws-file.ws-enter {
+  animation: item-in var(--dur-base) calc(min(var(--i, 0), 8) * 14ms) var(--ease) backwards;
+}
 /* A file that moves between 未暂存 and 已暂存 slides into its new group, so the move is visible. */
 .ws-change {
   animation: row-in var(--dur-base) var(--ease);
 }
 /* Switching between 工作区 and 历史, or picking another commit, fades the new content in. */
 .ws-body > *,
+/* The commit detail is keyed by hash, so each selection plays this once: a short fade with a 6px rise. */
 .ws-info {
-  animation: rise-in var(--dur-slow) var(--ease);
+  animation: rise-in var(--dur-fast) var(--ease);
 }
 .ws-root .ws-commit {
   transition:

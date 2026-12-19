@@ -126,7 +126,9 @@ try {
   await button('重新显示新手引导').click()
   await guide.getByRole('list').waitFor()
   await guideToggle.press('Space')
-  await guide.getByRole('list').waitFor({ state: 'hidden' })
+  // The steps fold closed by animating their clip box to zero height; they stay in the DOM and inert.
+  await guide.locator('.onboard-fold:not([data-open])').waitFor()
+  await page.waitForFunction(() => document.querySelector('.onboard-clip').getBoundingClientRect().height === 0)
   const repoSearch = page.getByRole('searchbox', { name: '搜索仓库' })
   await repoSearch.fill('not-a-workspace')
   await page.locator('.sidebar').getByText('未匹配到仓库').waitFor()

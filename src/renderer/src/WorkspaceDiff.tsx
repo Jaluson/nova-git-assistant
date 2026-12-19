@@ -815,7 +815,16 @@ export function WorkspaceDiff({
         {message ||
           (parsed ? (
             image ? (
-              <ImagePreview id={id} status={status} path={path} oldPath={oldPath} side={side} hash={hash} />
+              // Keyed like the text diff, so switching images replays the body fade instead of swapping in place.
+              <ImagePreview
+                key={JSON.stringify([side, path, hash])}
+                id={id}
+                status={status}
+                path={path}
+                oldPath={oldPath}
+                side={side}
+                hash={hash}
+              />
             ) : (
               <Fragment key={JSON.stringify([side, path, hash])}>
                 {(!!parsed.notes.length || parsed.hunks.reduce((n, h) => n + h.lines.length, 0) > BIG_DIFF) && (

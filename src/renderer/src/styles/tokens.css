@@ -103,10 +103,17 @@
   --shadow-pop:
     0 0 0 1px light-dark(#1018300f, #ffffff14), 0 4px 10px -2px light-dark(#10183014, #0006),
     0 16px 40px -8px light-dark(#10183030, #000c);
-  --ease: cubic-bezier(0.2, 0, 0, 1);
-  /* Mirrors MOTION in motion.ts. */
+  /* Primary easing: a fast start that settles slowly. Entrances and most movement use it. */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Exits accelerate away, so they read as quick and decisive. */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* Mirrors MOTION in motion.ts. Values follow the design spec. */
   --dur-fast: 120ms;
-  --dur-base: 180ms;
+  --dur-base: 160ms;
+  --dur-tab: 200ms;
+  --dur-modal: 240ms;
+  --dur-page: 240ms;
+  --dur-sidebar: 280ms;
   --dur-slow: 320ms;
   --dur-reveal: 420ms;
   /* Per-job durations. Press is quick and release settles slower, so a control gives in and eases back. */
@@ -575,8 +582,8 @@ kbd {
 /* Loading placeholders. They appear only after 150ms so quick loads never flash. */
 .skeleton {
   display: grid;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 12px 16px;
   animation: appear 1ms 150ms both;
 }
 .skeleton i {
@@ -591,7 +598,7 @@ kbd {
     )
     0 0 / 200% 100% no-repeat,
     color-mix(in srgb, var(--fg) 8%, transparent);
-  animation: shimmer 1.4s linear infinite;
+  animation: shimmer 1.2s linear infinite;
 }
 .skeleton i:nth-child(3n + 1) {
   width: 72%;
@@ -603,7 +610,7 @@ kbd {
   width: 86%;
 }
 .skeleton.rows {
-  gap: 18px;
+  gap: 16px;
 }
 @keyframes appear {
   from {
@@ -836,17 +843,51 @@ body:has(dialog[open]) .crash-bar {
   overflow: hidden;
 }
 .nav {
+  --nav-max: 34vw;
   flex: none;
-  max-width: 34vw;
+  max-width: var(--nav-max);
   background: var(--panel);
   overflow: hidden;
   border-radius: var(--card-radius);
   box-shadow: var(--shadow-1);
+  transition:
+    width var(--dur-sidebar) var(--ease),
+    box-shadow var(--dur-sidebar) var(--ease);
+}
+/* While the divider drags, the width follows the pointer directly. */
+.nav[data-dragging] {
+  transition: none;
+}
+/* Collapsed: the card disappears; the rail takes over. */
+.nav[data-collapsed] {
+  box-shadow: none;
+}
+/* Fixed-width body inside the animated nav: collapsing clips it instead of squeezing the text.
+   Clamped the same way as the nav itself (--nav-max), so a narrow window reflows as before. */
+.nav-body {
+  width: min(var(--open-w), var(--nav-max));
+  height: 100%;
+  min-height: 0;
+}
+/* Groups fold by animating the details content, not by snapping open and closed. */
+:root {
+  interpolate-size: allow-keywords;
+}
+.group::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size var(--dur-tab) var(--ease),
+    content-visibility var(--dur-tab) allow-discrete;
+}
+.group[open]::details-content {
+  block-size: auto;
 }
 
 /* ----------------------------------------------------------- sidebar --- */
 .sidebar {
   container: sidebar / inline-size;
+  position: relative;
   height: 100%;
   overflow: auto;
   scroll-padding-top: var(--pane-bar-h);
@@ -1048,17 +1089,34 @@ body:has(dialog[open]) .crash-bar {
 .tree button + button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
-/* "chosen" is where you are (the open repository or worktree): accent tint and bar.
+/* "chosen" (the open repository or worktree) is drawn by the shared indicator below: tint and accent bar.
    "picked" is a row clicked for batch actions or Shift-range: a neutral outline only, so it never
    reads as the current item. */
-.tree.chosen {
+/* A selection highlight shared by one list: it glides between rows (indicator.ts places it).
+   The rows it marks keep their aria-current / aria-selected state and paint no background of their own.
+   The indicator sits inside the scrolling container, so it scrolls with the rows. */
+.shared-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--row-radius);
   background: var(--selected);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
 }
-.tree.picked {
-  background: color-mix(in srgb, var(--fg) 6%, var(--surface));
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+.shared-indicator[data-visible] {
+  opacity: 1;
 }
-.tree.chosen::before {
+/* Moves only after the first placement (data-ready is set one frame later), using the spring from the list. */
+.shared-indicator[data-ready] {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--spring-ms, var(--dur-sidebar)) var(--spring, var(--ease));
+}
+/* Sidebar: the accent bar at the chosen row's left edge. */
+.tree-indicator::before {
   content: '';
   position: absolute;
   left: 0;
@@ -1067,6 +1125,10 @@ body:has(dialog[open]) .crash-bar {
   width: 3px;
   border-radius: 2px;
   background: var(--accent);
+}
+.tree.picked {
+  background: color-mix(in srgb, var(--fg) 6%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .tree button[aria-current] {
   font-weight: 600;
@@ -1479,7 +1541,7 @@ body:has(dialog[open]) .crash-bar {
   background: var(--selected);
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent),
-    var(--shadow-lift);
+    var(--shadow-1);
   transform: var(--lift);
 }
 .welcome-cards button:active:not(:disabled) {
@@ -1515,6 +1577,8 @@ body:has(dialog[open]) .crash-bar {
   gap: 10px;
   min-height: 38px;
   border-radius: var(--row-radius);
+  /* Recent repositories enter one after another, 24ms apart, capped at 8 rows. */
+  animation: item-in var(--dur-base) calc(var(--i, 0) * 24ms) var(--ease) backwards;
 }
 .welcome-recent button > svg {
   color: var(--muted);
@@ -1587,7 +1651,8 @@ dialog {
   flex-direction: column;
   gap: 2px;
   animation: pop-in var(--dur-fast) var(--ease);
-  transform-origin: var(--origin, top left);
+  /* Menu.tsx sets the real origin inline, from the side the menu was placed on. */
+  transform-origin: top left;
 }
 .popup button {
   animation: item-in var(--dur-base) calc(var(--i, 0) * 14ms) var(--ease) backwards;
@@ -1716,6 +1781,10 @@ dialog {
   align-items: center;
   gap: 2px;
   border-radius: var(--row-radius);
+}
+/* Repositories in the switcher enter one after another, 14ms apart, capped at 8 rows. */
+.sw-row {
+  animation: item-in var(--dur-base) calc(var(--i, 0) * 14ms) var(--ease) backwards;
 }
 .sw-row:hover {
   background: var(--hover);
@@ -1924,6 +1993,24 @@ dialog {
     opacity: 0;
   }
 }
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Dialogs grow from 97% in place: no offset, so the eye stays on the centre. */
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
 @keyframes item-in {
   from {
     opacity: 0;
@@ -1952,13 +2039,16 @@ dialog {
   -webkit-user-select: none;
 }
 dialog[open] {
-  animation: pop-in var(--dur-base) var(--ease);
+  animation: dialog-in var(--dur-modal) var(--ease);
+}
+dialog[open]::backdrop {
+  animation: fade-in var(--dur-modal) var(--ease);
 }
 dialog[data-leaving] {
-  animation: pop-out var(--dur-exit) var(--ease) forwards;
+  animation: dialog-out var(--dur-exit) var(--ease-in) forwards;
 }
 dialog[data-leaving]::backdrop {
-  animation: fade-out var(--dur-exit) var(--ease) forwards;
+  animation: fade-out var(--dur-exit) var(--ease-in) forwards;
 }
 dialog::backdrop {
   background: light-dark(#10183040, #0009);
@@ -2322,6 +2412,7 @@ dialog:has(.settings) {
 .toasts {
   position: fixed;
   z-index: 900;
+  /* Offset parent for the FLIP positions (flip.ts). */
   left: 50%;
   bottom: 40px;
   display: flex;
@@ -2355,7 +2446,7 @@ dialog:has(.settings) {
     inset 0 0 0 1px color-mix(in srgb, var(--st-del) 35%, transparent);
   animation:
     toast-in var(--dur-base) var(--ease),
-    shake var(--dur-slow) var(--dur-fast) var(--ease);
+    shake var(--dur-tab) var(--dur-fast) var(--ease);
 }
 .toast[data-tone='error'] > svg {
   color: var(--st-del);
@@ -2431,7 +2522,7 @@ dialog:has(.settings) {
 }
 @media (max-width: 960px) {
   .nav {
-    max-width: 26vw;
+    --nav-max: 26vw;
   }
   .remote-label,
   .statusbar .last-fetch {
@@ -2519,9 +2610,17 @@ input[aria-invalid='true'] {
 .progress-line {
   position: relative;
   flex: none;
-  height: 2px;
+  height: 0;
   overflow: hidden;
+  opacity: 0;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
+  transition:
+    height var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease);
+}
+.progress-line[data-busy] {
+  height: 2px;
+  opacity: 1;
 }
 .progress-line > i {
   display: block;
@@ -2619,6 +2718,9 @@ dialog:has(.palette) {
   overflow: auto;
 }
 .palette [role='option'] {
+  position: relative;
+  /* Above the shared selection indicator, which is the listbox's last child. */
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2647,8 +2749,8 @@ dialog:has(.palette) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.palette [role='option'][aria-selected='true'] {
-  background: var(--selected);
+.palette [role='listbox'] {
+  position: relative;
 }
 
 /* The completed guide takes one row, like a collapsed file group. */
@@ -2688,12 +2790,36 @@ dialog:has(.palette) {
 .onboard header small svg {
   color: var(--st-add);
 }
+/* Fold: the grid track animates 0fr <-> 1fr; the inner box clips while it is closed. */
+.onboard-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-sidebar) var(--ease),
+    opacity var(--dur-base) var(--ease);
+}
+.onboard-fold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+/* Clips while folded. Kept off the grid item itself, so its margins cannot hold a gap open. */
+.onboard-clip {
+  min-height: 0;
+  overflow: hidden;
+}
 .onboard ol {
   list-style: none;
   margin: 4px 6px 8px;
   padding: 0;
   display: grid;
   gap: 8px;
+}
+.onboard header button:first-child > svg:first-child {
+  transition: transform var(--dur-base) var(--ease);
+}
+.onboard header button[aria-expanded='true'] > svg:first-child {
+  transform: rotate(90deg);
 }
 .onboard li {
   display: flex;
@@ -2800,6 +2926,10 @@ dialog:has(.palette) {
   color: var(--muted);
   background: transparent;
   white-space: nowrap;
+  transition:
+    color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
 .settings-nav button[aria-current='true'] {
   color: var(--fg);
@@ -2872,7 +3002,8 @@ dialog:has(.palette) {
   border-radius: 50%;
   background: var(--raised);
   box-shadow: var(--shadow-1);
-  transition: transform var(--dur-base) var(--ease);
+  /* The same critically damped spring as the segmented thumb, so every on/off control settles alike. */
+  transition: transform var(--spring-ms, var(--dur-base)) var(--spring, var(--ease));
 }
 .switch[aria-checked='true'] .switch-thumb {
   transform: translateX(16px);
