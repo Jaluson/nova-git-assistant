@@ -1,3 +1,5 @@
+import type { Vars } from '../../shared/i18n'
+
 export type DiffLine = {
   kind: 'add' | 'del' | 'same' | 'note'
   text: string
@@ -16,7 +18,7 @@ export type Hunk = {
 export type ParsedDiff = {
   hunks: Hunk[]
   /** Human readable facts from the file header: new file, mode change, rename. */
-  notes: string[]
+  notes: Note[]
   binary: boolean
   added: number
   removed: number
@@ -69,16 +71,19 @@ export function parseDiff(text: string): ParsedDiff {
   return result
 }
 
-function headerNote(line: string): string | undefined {
+/** A header fact: a Chinese template and its values, so each language can word it. */
+export type Note = { text: string; vars?: Vars }
+
+function headerNote(line: string): Note | 'binary' | undefined {
   if (/^Binary files .* differ$/.test(line) || line === 'GIT binary patch') return 'binary'
   let m
-  if ((m = /^new file mode (\d+)/.exec(line))) return `新文件 · ${m[1]}`
-  if ((m = /^deleted file mode (\d+)/.exec(line))) return `已删除 · ${m[1]}`
-  if ((m = /^old mode (\d+)/.exec(line))) return `原权限 ${m[1]}`
-  if ((m = /^new mode (\d+)/.exec(line))) return `新权限 ${m[1]}`
-  if ((m = /^rename from (.+)/.exec(line))) return `重命名自 ${m[1]}`
-  if ((m = /^copy from (.+)/.exec(line))) return `复制自 ${m[1]}`
-  if ((m = /^similarity index (\d+%)/.exec(line))) return `相似度 ${m[1]}`
+  if ((m = /^new file mode (\d+)/.exec(line))) return { text: '新文件 · {mode}', vars: { mode: m[1] } }
+  if ((m = /^deleted file mode (\d+)/.exec(line))) return { text: '已删除 · {mode}', vars: { mode: m[1] } }
+  if ((m = /^old mode (\d+)/.exec(line))) return { text: '原权限 {mode}', vars: { mode: m[1] } }
+  if ((m = /^new mode (\d+)/.exec(line))) return { text: '新权限 {mode}', vars: { mode: m[1] } }
+  if ((m = /^rename from (.+)/.exec(line))) return { text: '重命名自 {path}', vars: { path: m[1] } }
+  if ((m = /^copy from (.+)/.exec(line))) return { text: '复制自 {path}', vars: { path: m[1] } }
+  if ((m = /^similarity index (\d+%)/.exec(line))) return { text: '相似度 {value}', vars: { value: m[1] } }
   return undefined
 }
 

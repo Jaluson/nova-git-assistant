@@ -9,6 +9,10 @@ import {
 } from '../src/renderer/src/format'
 import { parseDiff } from '../src/renderer/src/diffParse'
 
+/** The Chinese text of a phrase: its template with the values filled in. */
+const zh = (p: { text: string; vars?: Record<string, string | number> }) =>
+  p.text.replace(/\{(\w+)\}/g, (whole, name: string) => String(p.vars?.[name] ?? whole))
+
 it('parses decorations into typed refs and hides remote HEAD', () => {
   expect(parseRefs('HEAD -> main, origin/main, origin/HEAD, tag: v1.0, feature/x', ['origin'])).toEqual([
     { kind: 'head', name: 'HEAD' },
@@ -23,14 +27,14 @@ it('parses decorations into typed refs and hides remote HEAD', () => {
 
 it('formats relative times', () => {
   const now = Date.parse('2026-12-17T12:00:00Z')
-  expect(relativeTime('2026-12-17T11:59:30Z', now)).toBe('刚刚')
-  expect(relativeTime('2026-12-17T11:15:00Z', now)).toBe('45 分钟前')
-  expect(relativeTime('2026-12-17T02:00:00Z', now)).toBe('10 小时前')
-  expect(relativeTime('2026-12-16T08:00:00Z', now)).toBe('昨天')
-  expect(relativeTime('2026-12-13T12:00:00Z', now)).toBe('4 天前')
-  expect(relativeTime('2026-11-01T12:00:00+08:00', now)).toBe('2026-11-01')
-  expect(relativeTime('2027-01-01T00:00:00Z', now)).toBe('2027-01-01')
-  expect(relativeTime('garbage', now)).toBe('garbage')
+  expect(zh(relativeTime('2026-12-17T11:59:30Z', now))).toBe('刚刚')
+  expect(zh(relativeTime('2026-12-17T11:15:00Z', now))).toBe('45 分钟前')
+  expect(zh(relativeTime('2026-12-17T02:00:00Z', now))).toBe('10 小时前')
+  expect(zh(relativeTime('2026-12-16T08:00:00Z', now))).toBe('昨天')
+  expect(zh(relativeTime('2026-12-13T12:00:00Z', now))).toBe('4 天前')
+  expect(zh(relativeTime('2026-11-01T12:00:00+08:00', now))).toBe('2026-11-01')
+  expect(zh(relativeTime('2027-01-01T00:00:00Z', now))).toBe('2027-01-01')
+  expect(zh(relativeTime('garbage', now))).toBe('garbage')
 })
 
 it('derives initials, stable hues, file kinds and path parts', () => {
@@ -81,8 +85,8 @@ it('reports binary files, file modes and empty input', () => {
   expect(parseDiff('')).toEqual({ hunks: [], notes: [], binary: false, added: 0, removed: 0 })
   const binary = parseDiff('diff --git a/b b/b\nnew file mode 100644\nBinary files /dev/null and b/b differ\n')
   expect(binary.binary).toBe(true)
-  expect(binary.notes).toEqual(['新文件 · 100644'])
-  expect(parseDiff('diff --git a/s b/s\nold mode 100644\nnew mode 100755\n').notes).toEqual([
+  expect(binary.notes).toEqual([{ text: '新文件 · {mode}', vars: { mode: '100644' } }])
+  expect(parseDiff('diff --git a/s b/s\nold mode 100644\nnew mode 100755\n').notes.map(zh)).toEqual([
     '原权限 100644',
     '新权限 100755',
   ])

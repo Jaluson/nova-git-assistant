@@ -1,3 +1,4 @@
+import { seedProfile } from './profile.mjs'
 // End-to-end check of merging a branch with a choice of commits: untick one commit, merge the rest,
 // then see that the merged ones are listed as already applied and cannot be ticked again.
 import { _electron as electron } from 'playwright'
@@ -20,6 +21,7 @@ Object.assign(env, {
 })
 writeFileSync(env.GIT_CONFIG_GLOBAL, '[init]\n defaultBranch=main\n[user]\n name=Developer\n email=test@example.invalid\n')
 mkdirSync(profile)
+seedProfile(profile)
 mkdirSync(repo)
 mkdirSync('.test-output', { recursive: true })
 const git = (...args) => execFileSync('git', args, { cwd: repo, env, encoding: 'utf8' }).trim()

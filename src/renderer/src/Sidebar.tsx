@@ -18,7 +18,8 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react'
-import { Group, MiddleText, menuAt, type Options, type Form, type Popup } from './components'
+import { Group, MiddleText, lbl, menuAt, type Options, type Form, type Notice, type Popup } from './components'
+import { T, useTx } from './i18n'
 import { useSharedIndicator } from './indicator'
 import { SPRING_VARS } from './motion'
 import { branchFolders, fullTime, groupRemoteBranches } from './format'
@@ -56,7 +57,7 @@ type Props = {
   openHistory: (names: string[]) => void
   /** Opens the dialogs that merge branches, in order, into the current one, choosing each one's commits. */
   merge: (names: string[]) => void
-  notify: (note: { message: string; tone?: 'error' }) => void
+  notify: (note: Notice) => void
 }
 /** Most branches one comparison or one batch action takes; more is refused with a message. */
 const MAX_COMPARE = 20
@@ -107,14 +108,15 @@ export function worktreePrompt(
   }
   prompt({
     title: '新建工作树',
-    hint:
-      '工作树是同一个仓库的另一个目录，可以同时检出另一个分支，两边各自修改和提交，不用来回切换或储藏。' +
-      (from ? `新分支会从 ${from} 创建并跟踪它。` : '填已有的本地分支会直接检出它，填新名字会从当前提交创建分支。'),
+    hint: from
+      ? '工作树是同一个仓库的另一个目录，可以同时检出另一个分支，两边各自修改和提交，不用来回切换或储藏。新分支会从 {from} 创建并跟踪它。'
+      : '工作树是同一个仓库的另一个目录，可以同时检出另一个分支，两边各自修改和提交，不用来回切换或储藏。填已有的本地分支会直接检出它，填新名字会从当前提交创建分支。',
+    vars: { from: from ?? '' },
     fields: [
       {
         label: '分支',
         validate: (v) =>
-          nameError(v) || (taken.has(v) ? `这个分支已在 ${leaf(taken.get(v)!)} 中检出，一个分支只能在一个工作树里` : ''),
+          nameError(v) || (taken.has(v) ? '这个分支已在另一个工作树中检出，一个分支只能在一个工作树里' : ''),
       },
       {
         label: '位置',
@@ -146,11 +148,10 @@ export function switchBranch(
   const changed = status.changes.filter((c) => c.x !== '?' || c.y !== '?')
   if (!changed.length) return write({ op, name, ...(as && { as }) })
   prompt({
-    title: remote ? `检出 ${name}` : `切换到 ${name}`,
+    title: remote ? '检出 {name}' : '切换到 {name}',
+    vars: { name, count: changed.length },
     hint:
-      `当前有 ${changed.length} 个文件的改动还没提交。` +
-      '带着改动切换时，不冲突的改动会跟到新分支上；如果会覆盖文件，Git 会拒绝切换。' +
-      '储藏后切换会把所有改动（包括未跟踪文件）存进储藏列表，之后可以随时恢复。',
+      '当前有 {count} 个文件的改动还没提交。带着改动切换时，不冲突的改动会跟到新分支上；如果会覆盖文件，Git 会拒绝切换。储藏后切换会把所有改动（包括未跟踪文件）存进储藏列表，之后可以随时恢复。',
     fields: [],
     alternative: { label: '储藏后切换', submit: () => write({ op, name, stash: true, ...(as && { as }) }) },
     confirm: '带着改动切换',
@@ -183,6 +184,7 @@ export default function Sidebar({
   notify,
 }: Props) {
   const [query, search] = useState('')
+  const t = useTx()
   const needle = query.trim().toLowerCase()
   // Branch rows chosen with Ctrl/⌘ or Shift; keys are 'l' + name (local) or 'r' + name (remote).
   const [selection, setSelection] = useState<string[]>([])
@@ -219,11 +221,13 @@ export default function Sidebar({
     >
       <button
         aria-current={current === r.id || undefined}
-        title={
-          r.path +
-          (r.worktreeOf ? `\n工作树，属于 ${r.worktreeOf}` : '') +
-          (state.missing.includes(r.id) ? '\n目录已移动或删除，可在菜单中重新定位' : '\n双击打开所在目录')
-        }
+        title={[
+          r.path,
+          r.worktreeOf && t('工作树，属于 {path}', { path: r.worktreeOf }),
+          state.missing.includes(r.id) ? t('目录已移动或删除，可在菜单中重新定位') : t('双击打开所在目录'),
+        ]
+          .filter(Boolean)
+          .join('\n')}
         onClick={() => {
           if (current !== r.id) manage({ op: 'visit', id: r.id })
         }}
@@ -232,10 +236,14 @@ export default function Sidebar({
         {r.star ? <Star className="star" fill="currentColor" /> : r.worktreeOf ? <FolderTree /> : <FolderGit2 />}
         <span>{r.name}</span>
         {state.missing.includes(r.id) && (
-          <TriangleAlert className="repo-missing" aria-label="目录已移动或删除" />
+          <TriangleAlert className="repo-missing" aria-label={t('目录已移动或删除')} />
         )}
       </button>
-      <button title="仓库操作" aria-label={`${r.name} 仓库操作`} onClick={(e) => popup(menuAt(e, repoItems(r)))}>
+      <button
+        title={t('仓库操作')}
+        aria-label={t('{name} 仓库操作', { name: r.name })}
+        onClick={(e) => popup(menuAt(e, repoItems(r)))}
+      >
         <Ellipsis />
       </button>
     </div>
@@ -284,7 +292,8 @@ export default function Sidebar({
   const refNames = (list: Status['branches']) => list.map((b) => b.name)
   function compareSelection(list: Status['branches']) {
     if (!status || !compare) return
-    if (list.length > MAX_COMPARE) return notify({ message: `一次最多比较 ${MAX_COMPARE} 个分支`, tone: 'error' })
+    if (list.length > MAX_COMPARE)
+      return notify({ message: '一次最多比较 {max} 个分支', vars: { max: MAX_COMPARE }, tone: 'error' })
     const here = status.detached || !status.branch ? 'HEAD' : status.branch
     const all = refNames(list)
     // Two branches compare directly, the first listed as the base. More: each one against the current branch.
@@ -292,13 +301,15 @@ export default function Sidebar({
     else compare(all.filter((n) => n !== here), here)
   }
   function historySelection(list: Status['branches']) {
-    if (list.length > MAX_BATCH) return notify({ message: `一次最多查看 ${MAX_BATCH} 个分支的历史`, tone: 'error' })
+    if (list.length > MAX_BATCH)
+      return notify({ message: '一次最多查看 {max} 个分支的历史', vars: { max: MAX_BATCH }, tone: 'error' })
     openHistory(refNames(list))
   }
   async function pushSelection(locals: Status['branches']) {
     if (!status) return
     if (!locals.length) return notify({ message: '所选分支里没有本地分支可以推送', tone: 'error' })
-    if (locals.length > MAX_BATCH) return notify({ message: `一次最多推送 ${MAX_BATCH} 个分支`, tone: 'error' })
+    if (locals.length > MAX_BATCH)
+      return notify({ message: '一次最多推送 {max} 个分支', vars: { max: MAX_BATCH }, tone: 'error' })
     if (!remotes.length) return notify({ message: '尚未配置远程，无法推送', tone: 'error' })
     const plan = locals
       .map((b) => ({
@@ -312,17 +323,26 @@ export default function Sidebar({
       .filter((p) => !p.upstream || p.ahead > 0)
     if (!plan.length) return notify({ message: '所选分支都已与上游同步，无需推送' })
     prompt({
-      title: `推送 ${plan.length} 个分支`,
-      hint:
-        plan.map((p) => `${p.name} → ${p.remote}${p.upstream ? '' : '（设置上游）'}`).join('\n') +
-        '\n每个分支推送时系统还会再确认一次。',
+      title: '推送 {count} 个分支',
+      vars: {
+        count: plan.length,
+        unset: '没有上游的分支会在推送时设置上游。',
+        note: '每个分支推送时系统还会再确认一次。',
+      },
+      // Paragraphs are translated one by one; the placeholders below are filled with their own texts.
+      hint: [
+        plan.map((p) => `${p.name} → ${p.remote}`).join('\n'),
+        ...(plan.some((p) => !p.upstream) ? ['{unset}'] : []),
+        '{note}',
+      ].join('\n\n'),
       fields: [],
       confirm: '推送',
       submit: async () => {
         let unfinished = 0
         for (const p of plan) if ((await write({ op: 'pushBranch', name: p.name, remote: p.remote })) === null) unfinished++
         notify({
-          message: `推送：完成 ${plan.length - unfinished} 个${unfinished ? `，未完成 ${unfinished} 个` : ''}`,
+          message: unfinished ? '推送：完成 {ok} 个，未完成 {bad} 个' : '推送：完成 {ok} 个',
+          vars: { ok: plan.length - unfinished, bad: unfinished },
           tone: unfinished ? 'error' : undefined,
         })
       },
@@ -331,17 +351,20 @@ export default function Sidebar({
   function mergeSelection(list: Status['branches']) {
     if (!status) return
     if (status.detached || !status.branch) return notify({ message: '请先切换到一个分支再合并', tone: 'error' })
-    if (list.length > MAX_BATCH) return notify({ message: `一次最多合并 ${MAX_BATCH} 个分支`, tone: 'error' })
+    if (list.length > MAX_BATCH)
+      return notify({ message: '一次最多合并 {max} 个分支', vars: { max: MAX_BATCH }, tone: 'error' })
     const here = status.branch
     // The current branch is not merged into itself; a remote branch of the same name is a different ref.
     const todo = list.filter((b) => b.remote || b.name !== here).map((b) => b.name)
-    if (!todo.length) return notify({ message: `所选分支只有 ${here} 自己`, tone: 'error' })
+    if (!todo.length) return notify({ message: '所选分支只有 {branch} 自己', vars: { branch: here }, tone: 'error' })
     // One branch after another, each with its own choice of commits; the owner runs them in order.
     merge(todo)
   }
   async function deleteSelection(locals: Status['branches']) {
-    if (!locals.length) return notify({ message: '所选分支里没有本地分支（远程分支请逐个删除）', tone: 'error' })
-    if (locals.length > MAX_BATCH) return notify({ message: `一次最多删除 ${MAX_BATCH} 个分支`, tone: 'error' })
+    if (!locals.length)
+      return notify({ message: '所选分支里没有本地分支（远程分支请逐个删除）', tone: 'error' })
+    if (locals.length > MAX_BATCH)
+      return notify({ message: '一次最多删除 {max} 个分支', vars: { max: MAX_BATCH }, tone: 'error' })
     const r = await write({ op: 'deleteBranches', names: refNames(locals) })
     if (typeof r === 'string') notify({ message: r })
   }
@@ -355,7 +378,7 @@ export default function Sidebar({
       ['查看所选分支的提交历史', run(historySelection)],
       ['推送所选本地分支…', run((list) => void pushSelection(list.filter((b) => !b.remote)))],
     ]
-    if (here) items.push([`合并所选到 ${here}…`, run(mergeSelection)])
+    if (here) items.push([lbl('合并所选到 {branch}…', { branch: here }), run(mergeSelection)])
     items.push(
       ['删除所选本地分支…', run((list) => void deleteSelection(list.filter((b) => !b.remote))), 'danger'],
       ['复制分支名', run((list) => copy(refNames(list).join('\n')))],
@@ -376,9 +399,11 @@ export default function Sidebar({
     return [
       ...branchRows(first, prefix),
       <div key={'more' + key} className="hint hint-action">
-        <span>还有 {list.length - first.length} 个分支没有列出，可以用上方搜索框查找。</span>
+        <span>
+          <T vars={{ count: list.length - first.length }}>{'还有 {count} 个分支没有列出，可以用上方搜索框查找。'}</T>
+        </span>
         <button className="secondary" onClick={() => setExpanded((e) => [...e, key])}>
-          显示全部 {list.length} 个
+          <T vars={{ count: list.length }}>{'显示全部 {count} 个'}</T>
         </button>
       </div>,
     ]
@@ -388,183 +413,200 @@ export default function Sidebar({
       { name, remote, upstream, ahead, behind, date, merged, gone, subject, author }: (typeof list)[number],
       nested: boolean,
     ) => {
-        if (!status) return null
-        const active = !remote && !status.detached && status.branch === name
-        const key = (remote ? 'r' : 'l') + name
-        rows.push(key)
-        const selected = liveKeys.includes(key)
-        // Right-clicking a row inside a multi-selection acts on the whole selection.
-        const shownItems = selected && liveKeys.length > 1 ? selectionOptions() : undefined
-        // A branch checked out in another worktree can't be switched to here; open that worktree instead.
-        const elsewhere = remote ? undefined : worktrees.find((w) => !w.current && w.branch === name)
-        // A remote branch that a local branch already tracks switches to that local branch.
-        // That local branch may be checked out in another worktree: open that worktree instead.
-        const { local, here, away } = remote
-          ? remoteTarget(status, name)
-          : { local: undefined, here: false, away: undefined }
-        // Its short name is taken by a local branch that tracks something else: ask for another name.
-        const owner = remote ? remotes.find((r) => name.startsWith(r.name + '/'))?.name : undefined
-        const short = owner ? name.slice(owner.length + 1) : name
-        const taken = remote && !local && status.branches.some((b) => !b.remote && b.name === short)
-        const change = () =>
-          elsewhere || away
-            ? openWorktree((elsewhere ?? away)!.path)
-            : taken
-              ? prompt({
-                  title: `检出 ${name}`,
-                  hint: `本地已有分支 ${short}，但它没有跟踪 ${name}。为新的本地分支换一个名称：`,
-                  fields: [
-                    {
-                      label: '本地分支名',
-                      validate: (v) =>
-                        nameError(v) || (status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
-                    },
-                  ],
-                  initial: [`${owner}-${short}`],
-                  confirm: '检出',
-                  submit: ([as]) => switchBranch(prompt, write, status, name, true, as),
-                })
-              : switchBranch(prompt, write, status, name, remote)
-        const items: Options = []
-        if (elsewhere) items.push([`打开工作树 ${leaf(elsewhere.path)}`, change])
-        else if (!active) {
-          if (!here)
-            items.push([
-              away
-                ? `打开工作树 ${leaf(away.path)}（${local!.name}）`
-                : local
-                  ? `切换到本地分支 ${local.name}`
-                  : taken ? '换个名称检出…' : remote ? '创建跟踪分支并切换' : '切换到此分支',
-              change,
-            ])
-          items.push([`合并到 ${status.branch}…`, () => merge([name])])
-        }
-        if (!active && !here && !elsewhere)
-          items.push([
-            '在新工作树中检出…',
-            () => {
-              const own = remote ? remotes.find((r) => name.startsWith(r.name + '/'))?.name : undefined
-              newWorktree(own ? name.slice(own.length + 1) : name, remote ? name : undefined)
-            },
-          ])
-        if (compare && !active) items.push([`与 ${status.detached ? '当前提交' : status.branch} 比较`, () => compare([name])])
-        items.push(['复制分支名', () => copy(name)])
-        if (!remote) {
-          const own = remotes.find((r) => upstream.startsWith(r.name + '/'))?.name
-          // Push to the upstream's remote, or to each remote when there is no upstream yet.
-          for (const r of own ? [own] : remotes.slice(0, 3).map((x) => x.name))
-            items.push([
-              upstream ? `推送到 ${upstream}` : `推送到 ${r}（设置上游）`,
-              () => write({ op: 'pushBranch', name, remote: r }),
-            ])
-          if (own && ahead && behind)
-            items.push([
-              `强制推送到 ${upstream}…`,
-              () =>
-                prompt({
-                  title: '强制推送',
-                  hint:
-                    `${name} 与 ${upstream} 已经分叉（领先 ${ahead}，落后 ${behind}）。` +
-                    `强制推送会用本地的 ${name} 覆盖远程，远程那 ${behind} 个提交会从分支上消失。` +
-                    '如果有人在你上次 Fetch 之后又推送过，Git 会拒绝，不会丢失他们的提交。',
-                  fields: [],
-                  confirm: '强制推送',
-                  submit: () => write({ op: 'pushBranch', name, remote: own, force: true }),
-                }),
-              'danger',
-            ])
-          items.push([
-            '重命名…',
-            () =>
-              prompt({
-                title: '重命名分支',
+      if (!status) return null
+      const active = !remote && !status.detached && status.branch === name
+      const key = (remote ? 'r' : 'l') + name
+      rows.push(key)
+      const selected = liveKeys.includes(key)
+      // Right-clicking a row inside a multi-selection acts on the whole selection.
+      const shownItems = selected && liveKeys.length > 1 ? selectionOptions() : undefined
+      // A branch checked out in another worktree can't be switched to here; open that worktree instead.
+      const elsewhere = remote ? undefined : worktrees.find((w) => !w.current && w.branch === name)
+      // A remote branch that a local branch already tracks switches to that local branch.
+      // That local branch may be checked out in another worktree: open that worktree instead.
+      const { local, here, away } = remote
+        ? remoteTarget(status, name)
+        : { local: undefined, here: false, away: undefined }
+      // Its short name is taken by a local branch that tracks something else: ask for another name.
+      const owner = remote ? remotes.find((r) => name.startsWith(r.name + '/'))?.name : undefined
+      const short = owner ? name.slice(owner.length + 1) : name
+      const taken = remote && !local && status.branches.some((b) => !b.remote && b.name === short)
+      const change = () =>
+        elsewhere || away
+          ? openWorktree((elsewhere ?? away)!.path)
+          : taken
+            ? prompt({
+                title: '检出 {name}',
+                vars: { name, short, owner: owner ?? '' },
+                hint: '本地已有分支 {short}，但它没有跟踪 {name}。为新的本地分支换一个名称：',
                 fields: [
                   {
-                    label: '新名称',
+                    label: '本地分支名',
                     validate: (v) =>
-                      nameError(v) ||
-                      (v !== name && status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
+                      nameError(v) || (status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
                   },
                 ],
-                initial: [name],
-                confirm: '重命名',
-                submit: ([next]) => write({ op: 'rename', name, next }),
-              }),
+                initial: [`${owner}-${short}`],
+                confirm: '检出',
+                submit: ([as]) => switchBranch(prompt, write, status, name, true, as),
+              })
+            : switchBranch(prompt, write, status, name, remote)
+      const items: Options = []
+      if (elsewhere) items.push([lbl('打开工作树 {leaf}', { leaf: leaf(elsewhere.path) }), change])
+      else if (!active) {
+        if (!here)
+          items.push([
+            away
+              ? lbl('打开工作树 {leaf}（{local}）', { leaf: leaf(away.path), local: local!.name })
+              : local
+                ? lbl('切换到本地分支 {local}', { local: local.name })
+                : taken
+                  ? '换个名称检出…'
+                  : remote
+                    ? '创建跟踪分支并切换'
+                    : '切换到此分支',
+            change,
           ])
-          if (!active && !elsewhere) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
-        } else items.push(['删除远程分支…', () => write({ op: 'deleteRemoteBranch', name }), 'danger'])
-        const label = name.slice(prefix.length)
-        const shown = nested ? label.slice(label.indexOf('/') + 1) : label
-        return (
-          <div
-            key={key}
-            className={'tree ' + (selected ? 'picked' : '') + (nested ? ' in-folder' : '')}
-            data-merged={(!remote && !active && merged) || undefined}
-            onContextMenu={(e) => popup(menuAt(e, shownItems ?? items))}
-          >
-            <button
-              className={active ? 'active' : ''}
-              aria-current={active || undefined}
-              title={
-                name +
-                (subject ? `\n${subject}${author ? ` · ${author}` : ''}` : '') +
-                (date ? `\n最近提交 ${fullTime(date)}` : '') +
-                (gone ? '\n上游分支已在远程删除' : '') +
-                (!remote && !active && merged ? '\n已合并到当前分支，可以清理' : '') +
-                (upstream ? `\n上游 ${upstream}${ahead || behind ? `（领先 ${ahead}，落后 ${behind}）` : '（已同步）'}` : '') +
-                (active
-                  ? '\n当前分支'
-                  : elsewhere
-                    ? `\n已在工作树 ${elsewhere.path} 中检出，双击打开`
-                    : here
-                      ? `\n本地分支 ${local!.name} 正在跟踪它`
-                      : away
-                        ? `\n跟踪它的本地分支 ${local!.name} 已在工作树 ${away.path} 中检出，双击打开`
-                        : local
-                        ? `\n双击切换到跟踪它的本地分支 ${local.name}`
-                        : '\n双击' + (remote ? '创建跟踪分支' : '切换'))
+        items.push([lbl('合并到 {branch}…', { branch: status.branch }), () => merge([name])])
+      }
+      if (!active && !here && !elsewhere)
+        items.push([
+          '在新工作树中检出…',
+          () => {
+            const own = remote ? remotes.find((r) => name.startsWith(r.name + '/'))?.name : undefined
+            newWorktree(own ? name.slice(own.length + 1) : name, remote ? name : undefined)
+          },
+        ])
+      if (compare && !active)
+        items.push([
+          lbl('与 {ref} 比较', { ref: status.detached ? '当前提交' : status.branch }),
+          () => compare([name]),
+        ])
+      items.push(['复制分支名', () => copy(name)])
+      if (!remote) {
+        const own = remotes.find((r) => upstream.startsWith(r.name + '/'))?.name
+        // Push to the upstream's remote, or to each remote when there is no upstream yet.
+        for (const r of own ? [own] : remotes.slice(0, 3).map((x) => x.name))
+          items.push([
+            upstream ? lbl('推送到 {upstream}', { upstream }) : lbl('推送到 {remote}（设置上游）', { remote: r }),
+            () => write({ op: 'pushBranch', name, remote: r }),
+          ])
+        if (own && ahead && behind)
+          items.push([
+            lbl('强制推送到 {upstream}…', { upstream }),
+            () =>
+              prompt({
+                title: '强制推送',
+                vars: { name, upstream, ahead, behind },
+                hint:
+                  '{name} 与 {upstream} 已经分叉（领先 {ahead}，落后 {behind}）。强制推送会用本地的 {name} 覆盖远程，远程那 {behind} 个提交会从分支上消失。如果有人在你上次 Fetch 之后又推送过，Git 会拒绝，不会丢失他们的提交。',
+                fields: [],
+                confirm: '强制推送',
+                submit: () => write({ op: 'pushBranch', name, remote: own, force: true }),
+              }),
+            'danger',
+          ])
+        items.push([
+          '重命名…',
+          () =>
+            prompt({
+              title: '重命名分支',
+              fields: [
+                {
+                  label: '新名称',
+                  validate: (v) =>
+                    nameError(v) ||
+                    (v !== name && status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
+                },
+              ],
+              initial: [name],
+              confirm: '重命名',
+              submit: ([next]) => write({ op: 'rename', name, next }),
+            }),
+        ])
+        if (!active && !elsewhere) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
+      } else items.push(['删除远程分支…', () => write({ op: 'deleteRemoteBranch', name }), 'danger'])
+      const label = name.slice(prefix.length)
+      const shown = nested ? label.slice(label.indexOf('/') + 1) : label
+      return (
+        <div
+          key={key}
+          className={'tree ' + (selected ? 'picked' : '') + (nested ? ' in-folder' : '')}
+          data-merged={(!remote && !active && merged) || undefined}
+          onContextMenu={(e) => popup(menuAt(e, shownItems ?? items))}
+        >
+          <button
+            className={active ? 'active' : ''}
+            aria-current={active || undefined}
+            title={[
+              name,
+              subject ? `${subject}${author ? ` · ${author}` : ''}` : '',
+              date ? t('最近提交 {date}', { date: fullTime(date) }) : '',
+              gone ? t('上游分支已在远程删除') : '',
+              !remote && !active && merged ? t('已合并到当前分支，可以清理') : '',
+              upstream
+                ? ahead || behind
+                  ? t('上游 {upstream}（领先 {ahead}，落后 {behind}）', { upstream, ahead, behind })
+                  : t('上游 {upstream}（已同步）', { upstream })
+                : '',
+              active
+                ? t('当前分支')
+                : elsewhere
+                  ? t('已在工作树 {path} 中检出，双击打开', { path: elsewhere.path })
+                  : here
+                    ? t('本地分支 {local} 正在跟踪它', { local: local!.name })
+                    : away
+                      ? t('跟踪它的本地分支 {local} 已在工作树 {path} 中检出，双击打开', {
+                          local: local!.name,
+                          path: away.path,
+                        })
+                      : local
+                        ? t('双击切换到跟踪它的本地分支 {local}', { local: local.name })
+                        : t(remote ? '双击创建跟踪分支' : '双击切换'),
+            ]
+              .filter(Boolean)
+              .join('\n')}
+            aria-pressed={selected || undefined}
+            onClick={(e) => selectRow(key, e)}
+            onDoubleClick={() => !active && !here && change()}
+            onKeyDown={(e) => {
+              // Space and Ctrl/⌘+Enter add or remove the row from the selection, as a Ctrl-click does.
+              if (e.key === ' ' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+                e.preventDefault()
+                selectRow(key, { shiftKey: false, ctrlKey: true, metaKey: false })
+              } else if (e.key === 'Enter' && !active && !here) {
+                e.preventDefault()
+                change()
               }
-              aria-pressed={selected || undefined}
-              onClick={(e) => selectRow(key, e)}
-              onDoubleClick={() => !active && !here && change()}
-              onKeyDown={(e) => {
-                // Space and Ctrl/⌘+Enter add or remove the row from the selection, as a Ctrl-click does.
-                if (e.key === ' ' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
-                  e.preventDefault()
-                  selectRow(key, { shiftKey: false, ctrlKey: true, metaKey: false })
-                } else if (e.key === 'Enter' && !active && !here) {
-                  e.preventDefault()
-                  change()
-                }
-              }}
-            >
-              {active ? <Check /> : elsewhere ? <FolderTree aria-label="在其他工作树中检出" /> : <GitBranch />}
-              <MiddleText text={shown} />
-              {!!ahead && (
-                <small className="track" data-dir="out" aria-label={`领先 ${ahead}`}>
-                  ↑{ahead}
-                </small>
-              )}
-              {!!behind && (
-                <small className="track" data-dir="in" aria-label={`落后 ${behind}`}>
-                  ↓{behind}
-                </small>
-              )}
-              {gone && (
-                <small className="track" data-dir="gone" aria-label="上游已删除">
-                  已删除
-                </small>
-              )}
-            </button>
-            <button
-              title="分支操作"
-              aria-label={`${name} 分支操作`}
-              onClick={(e) => popup(menuAt(e, shownItems ?? items))}
-            >
-              <Ellipsis />
-            </button>
-          </div>
-        )
+            }}
+          >
+            {active ? <Check /> : elsewhere ? <FolderTree aria-label={t('在其他工作树中检出')} /> : <GitBranch />}
+            <MiddleText text={shown} />
+            {!!ahead && (
+              <small className="track" data-dir="out" aria-label={t('领先 {count}', { count: ahead })}>
+                ↑{ahead}
+              </small>
+            )}
+            {!!behind && (
+              <small className="track" data-dir="in" aria-label={t('落后 {count}', { count: behind })}>
+                ↓{behind}
+              </small>
+            )}
+            {gone && (
+              <small className="track" data-dir="gone" aria-label={t('上游已删除')}>
+                <T>已删除</T>
+              </small>
+            )}
+          </button>
+          <button
+            title={t('分支操作')}
+            aria-label={t('{name} 分支操作', { name })}
+            onClick={(e) => popup(menuAt(e, shownItems ?? items))}
+          >
+            <Ellipsis />
+          </button>
+        </div>
+      )
     }
     // Only group display names. Actions must always receive the original ref.
     if (list[0]?.remote && !prefix) return list.map((b) => row(b, false))
@@ -587,8 +629,8 @@ export default function Sidebar({
   }
   const plus = (title: string, run: () => void) => (
     <button
-      title={title}
-      aria-label={title}
+      title={t(title)}
+      aria-label={t(title)}
       onClick={(e) => {
         e.preventDefault()
         run()
@@ -609,7 +651,7 @@ export default function Sidebar({
     <aside
       ref={boxRef}
       className="sidebar"
-      aria-label="仓库导航"
+      aria-label={t('仓库导航')}
       style={SPRING_VARS as CSSProperties}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && liveKeys.length) setSelection([])
@@ -620,35 +662,44 @@ export default function Sidebar({
         <Search />
         <input
           type="search"
-          aria-label="搜索仓库和分支"
-          placeholder="搜索仓库和分支"
+          aria-label={t('搜索仓库和分支')}
+          placeholder={t('搜索仓库和分支')}
           value={query}
           onChange={(e) => {
             search(e.target.value)
             e.currentTarget.closest('aside')?.scrollTo({ top: 0 })
           }}
         />
-        <kbd className="search-kbd" aria-hidden="true" title={`命令面板 (${keyLabel('palette')})`}>
+        <kbd className="search-kbd" aria-hidden="true" title={t('命令面板 ({keys})', { keys: keyLabel('palette') })}>
           {keyLabel('palette')}
         </kbd>
       </div>
       {liveKeys.length > 1 && (
-        <div className="sel-bar" role="toolbar" aria-label={`已选 ${liveKeys.length} 个分支`}>
-          <strong>已选 {liveKeys.length} 个</strong>
-          <button onClick={() => compareSelection(chosenBranches())}>比较</button>
-          <button onClick={() => historySelection(chosenBranches())}>历史</button>
-          <button onClick={() => void pushSelection(chosenBranches().filter((b) => !b.remote))}>推送</button>
-          {status && !status.detached && status.branch && (
-            <button onClick={() => mergeSelection(chosenBranches())}>合并</button>
-          )}
-          <button
-            className="danger"
-            onClick={() => void deleteSelection(chosenBranches().filter((b) => !b.remote))}
-          >
-            删除
+        <div className="sel-bar" role="toolbar" aria-label={t('已选 {count} 个分支', { count: liveKeys.length })}>
+          <strong>
+            <T vars={{ count: liveKeys.length }}>{'已选 {count} 个'}</T>
+          </strong>
+          <button onClick={() => compareSelection(chosenBranches())}>
+            <T>比较</T>
           </button>
-          <button onClick={() => copy(refNames(chosenBranches()).join('\n'))}>复制名称</button>
-          <button className="sel-clear" aria-label="清空选择" title="清空选择（Esc）" onClick={() => setSelection([])}>
+          <button onClick={() => historySelection(chosenBranches())}>
+            <T>历史</T>
+          </button>
+          <button onClick={() => void pushSelection(chosenBranches().filter((b) => !b.remote))}>
+            <T>推送</T>
+          </button>
+          {status && !status.detached && status.branch && (
+            <button onClick={() => mergeSelection(chosenBranches())}>
+              <T>合并</T>
+            </button>
+          )}
+          <button className="danger" onClick={() => void deleteSelection(chosenBranches().filter((b) => !b.remote))}>
+            <T>删除</T>
+          </button>
+          <button onClick={() => copy(refNames(chosenBranches()).join('\n'))}>
+            <T>复制名称</T>
+          </button>
+          <button className="sel-clear" aria-label={t('清空选择')} title={t('清空选择（Esc）')} onClick={() => setSelection([])}>
             <X />
           </button>
         </div>
@@ -658,8 +709,8 @@ export default function Sidebar({
         count={state.repos.length}
         extra={
           <button
-            title="添加仓库"
-            aria-label="添加仓库"
+            title={t('添加仓库')}
+            aria-label={t('添加仓库')}
             onClick={(e) => {
               e.preventDefault()
               popup(menuAt(e, add))
@@ -688,14 +739,20 @@ export default function Sidebar({
                 <summary>
                   <ChevronDown aria-hidden="true" />
                   {sec.key === 'star' ? <Star aria-hidden="true" /> : <Folder aria-hidden="true" />}
-                  <span>{sec.title}</span>
+                  <span>
+                    <T>{sec.title}</T>
+                  </span>
                   <small>{sec.repos.length}</small>
                 </summary>
                 {sec.repos.map((r) => repoRow(r, true))}
               </details>
             ))
           : sections.flatMap((sec) => sec.repos).map((r) => repoRow(r, false))}
-        {!repos.length && <div className="hint">{query ? '未匹配到仓库' : '暂无仓库'}</div>}
+        {!repos.length && (
+          <div className="hint">
+            <T>{query ? '未匹配到仓库' : '暂无仓库'}</T>
+          </div>
+        )}
       </Group>
       {status && (
         <>
@@ -706,15 +763,16 @@ export default function Sidebar({
               <>
                 {!!mergedNames.length && (
                   <button
-                    title={`清理已合并的分支（${mergedNames.length}）`}
-                    aria-label="清理已合并的分支"
+                    title={t('清理已合并的分支（{count}）', { count: mergedNames.length })}
+                    aria-label={t('清理已合并的分支')}
                     onClick={(e) => {
                       e.preventDefault()
                       prompt({
                         title: '清理已合并的分支',
-                        hint: `以下分支已合并到 ${status.branch}，将用安全的 -d 删除（未合并的不会被删）：\n${mergedNames.join('、')}`,
+                        vars: { branch: status.branch, names: mergedNames.join('、'), count: mergedNames.length },
+                        hint: '以下分支已合并到 {branch}，将用安全的 -d 删除（未合并的不会被删）：\n{names}',
                         fields: [],
-                        confirm: `删除 ${mergedNames.length} 个分支`,
+                        confirm: '删除 {count} 个分支',
                         submit: () => write({ op: 'pruneMerged', names: mergedNames }),
                       })
                     }}
@@ -735,11 +793,15 @@ export default function Sidebar({
             {branches(local)}
             {!local.length &&
               (needle && allLocal.length ? (
-                <div className="hint">未匹配到分支</div>
+                <div className="hint">
+                  <T>未匹配到分支</T>
+                </div>
               ) : (
                 <div className="hint hint-empty">
                   <GitBranch aria-hidden="true" />
-                  <span>首次提交后显示分支</span>
+                  <span>
+                    <T>首次提交后显示分支</T>
+                  </span>
                 </div>
               ))}
           </Group>
@@ -750,8 +812,8 @@ export default function Sidebar({
               <>
                 {worktrees.some((w) => w.prunable) && (
                   <button
-                    title="清理目录已删除的工作树记录"
-                    aria-label="清理工作树记录"
+                    title={t('清理目录已删除的工作树记录')}
+                    aria-label={t('清理工作树记录')}
                     onClick={(e) => {
                       e.preventDefault()
                       void write({ op: 'worktreePrune' })
@@ -789,13 +851,15 @@ export default function Sidebar({
                   >
                     <button
                       aria-current={w.current || undefined}
-                      title={
-                        w.path +
-                        (w.main ? '\n主工作树' : '') +
-                        (w.locked ? `\n已锁定：${w.locked}` : '') +
-                        (w.prunable ? `\n${w.prunable}，可以清理` : '') +
-                        (w.current ? '\n当前打开的工作树' : !w.prunable && !w.bare ? '\n双击打开' : '')
-                      }
+                      title={[
+                        w.path,
+                        w.main ? t('主工作树') : '',
+                        w.locked ? t('已锁定：{reason}', { reason: w.locked }) : '',
+                        w.prunable ? t('{reason}，可以清理', { reason: w.prunable }) : '',
+                        w.current ? t('当前打开的工作树') : !w.prunable && !w.bare ? t('双击打开') : '',
+                      ]
+                        .filter(Boolean)
+                        .join('\n')}
                       onDoubleClick={() => !w.current && !w.prunable && !w.bare && openWorktree(w.path)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !w.current && !w.prunable && !w.bare) {
@@ -806,15 +870,21 @@ export default function Sidebar({
                     >
                       {w.current ? <Check /> : <FolderTree />}
                       <MiddleText text={leaf(w.path)} />
-                      <small className="wt-branch">{w.branch || (w.bare ? '裸仓库' : w.head.slice(0, 7))}</small>
-                      {w.locked && <Lock className="wt-lock" aria-label="已锁定" />}
+                      <small className="wt-branch">
+                        {w.branch || (w.bare ? <T>裸仓库</T> : w.head.slice(0, 7))}
+                      </small>
+                      {w.locked && <Lock className="wt-lock" aria-label={t('已锁定')} />}
                       {w.prunable && (
                         <small className="track" data-dir="gone">
-                          已删除
+                          <T>已删除</T>
                         </small>
                       )}
                     </button>
-                    <button title="工作树操作" aria-label={`${leaf(w.path)} 工作树操作`} onClick={(e) => popup(menuAt(e, items))}>
+                    <button
+                      title={t('工作树操作')}
+                      aria-label={t('{name} 工作树操作', { name: leaf(w.path) })}
+                      onClick={(e) => popup(menuAt(e, items))}
+                    >
                       <Ellipsis />
                     </button>
                   </div>
@@ -822,19 +892,17 @@ export default function Sidebar({
               })
             ) : (
               <div className="hint hint-action">
-                <span>在另一个目录同时检出其他分支，不用来回切换或储藏。</span>
+                <span>
+                  <T>在另一个目录同时检出其他分支，不用来回切换或储藏。</T>
+                </span>
                 <button className="secondary" onClick={() => newWorktree()}>
                   <Plus />
-                  新建工作树
+                  <T>新建工作树</T>
                 </button>
               </div>
             )}
           </Group>
-          <Group
-            name="远程"
-            count={remotes.length}
-            extra={plus('添加远程仓库', () => remotePrompt(prompt, write, remotes.map((r) => r.name)))}
-          >
+          <Group name="远程" count={remotes.length} extra={plus('添加远程仓库', () => remotePrompt(prompt, write, remotes.map((r) => r.name)))}>
             {remotes.map(({ name, url }) => {
               const items: Options = [
                 ['复制地址', () => copy(url)],
@@ -842,7 +910,8 @@ export default function Sidebar({
                   '修改地址…',
                   () =>
                     prompt({
-                      title: `编辑 ${name}`,
+                      title: '编辑 {name}',
+                      vars: { name },
                       hint: urlHint,
                       fields: ['地址'],
                       initial: [url],
@@ -861,7 +930,11 @@ export default function Sidebar({
                       <span>{name}</span>
                       <small>{tracked.length || ''}</small>
                     </button>
-                    <button title="远程操作" aria-label={`${name} 远程操作`} onClick={(e) => popup(menuAt(e, items))}>
+                    <button
+                      title={t('远程操作')}
+                      aria-label={t('{name} 远程操作', { name })}
+                      onClick={(e) => popup(menuAt(e, items))}
+                    >
                       <Ellipsis />
                     </button>
                   </div>
@@ -872,10 +945,12 @@ export default function Sidebar({
             {branches(unmatched)}
             {!remotes.length && (
               <div className="hint hint-action">
-                <span>尚未配置远程，无法 Fetch、Pull 或 Push。</span>
+                <span>
+                  <T>尚未配置远程，无法 Fetch、Pull 或 Push。</T>
+                </span>
                 <button className="secondary" onClick={() => remotePrompt(prompt, write, remotes.map((r) => r.name))}>
                   <Plus />
-                  添加远程
+                  <T>添加远程</T>
                 </button>
               </div>
             )}
@@ -886,7 +961,7 @@ export default function Sidebar({
                 ['复制标签名', () => copy(name)],
                 ['复制提交哈希', () => copy(hash)],
                 ...remotes.map(
-                  (r): Options[number] => [`推送到 ${r.name}`, () => write({ op: 'pushTag', remote: r.name, name })],
+                  (r): Options[number] => [lbl('推送到 {remote}', { remote: r.name }), () => write({ op: 'pushTag', remote: r.name, name })],
                 ),
                 ['删除本地标签…', () => write({ op: 'tagDelete', name }), 'danger'],
               ]
@@ -899,7 +974,11 @@ export default function Sidebar({
                       <code>{hash.slice(0, 7)}</code>
                     </small>
                   </button>
-                  <button title="标签操作" aria-label={`${name} 标签操作`} onClick={(e) => popup(menuAt(e, items))}>
+                  <button
+                    title={t('标签操作')}
+                    aria-label={t('{name} 标签操作', { name })}
+                    onClick={(e) => popup(menuAt(e, items))}
+                  >
                     <Ellipsis />
                   </button>
                 </div>
@@ -908,7 +987,9 @@ export default function Sidebar({
             {!status.tags.length && (
               <div className="hint hint-empty">
                 <Tag aria-hidden="true" />
-                <span>右键历史提交创建标签</span>
+                <span>
+                  <T>右键历史提交创建标签</T>
+                </span>
               </div>
             )}
           </Group>
@@ -920,22 +1001,37 @@ export default function Sidebar({
                 ['应用（保留储藏）', () => write({ op: 'stashApply', index, hash })],
                 ['删除储藏…', () => write({ op: 'stashDrop', index, hash }), 'danger'],
               ]
+              // Git's own wording: "WIP on <branch>: …" for work in progress, "On <branch>: …" for a named stash.
+              const wip = /^WIP on /.test(message)
+              const text = message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: /, '')
               return (
                 <div key={hash} className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
                   <button
-                    title={`stash@{${index}} · ${message}\n${fullTime(date)}\n单击查看内容`}
+                    title={[`stash@{${index}} · ${message}`, fullTime(date), t('单击查看内容')].join('\n')}
                     onClick={() => viewStash({ index, hash, message, date })}
                     onKeyDown={(e) => {
                       if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) popup(menuAt(e as never, items))
                     }}
                   >
                     <Archive />
-                    <span>{message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: /, '进行中: ')}</span>
+                    <span>
+                      {wip && (
+                        <>
+                          <T>进行中</T>
+                          {': '}
+                        </>
+                      )}
+                      {text}
+                    </span>
                     <small>
                       <Ago date={date} />
                     </small>
                   </button>
-                  <button title="储藏操作" aria-label={`stash@{${index}} 储藏操作`} onClick={(e) => popup(menuAt(e, items))}>
+                  <button
+                    title={t('储藏操作')}
+                    aria-label={t('{ref} 储藏操作', { ref: `stash@{${index}}` })}
+                    onClick={(e) => popup(menuAt(e, items))}
+                  >
                     <Ellipsis />
                   </button>
                 </div>
@@ -943,7 +1039,7 @@ export default function Sidebar({
             })}
             {!status.stashes.length && (
               <div className="hint">
-                储藏更改 <kbd>{keyLabel('stash')}</kbd>
+                <T>储藏更改</T> <kbd>{keyLabel('stash')}</kbd>
               </div>
             )}
           </Group>

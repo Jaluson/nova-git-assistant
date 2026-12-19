@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { TriangleAlert, X } from 'lucide-react'
+import { T, useTx } from './i18n'
 
 type State = { error?: Error; copied: boolean }
 
@@ -23,19 +24,19 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       <main className="crash" role="alert">
         {/* The window has no system frame, so keep a way to move and close it. */}
         <div className="crash-bar">
-          <button aria-label="关闭" title="关闭" onClick={() => void window.nova?.windowControl('close')}>
-            <X />
-          </button>
+          <CrashClose />
         </div>
         <TriangleAlert aria-hidden="true" />
-        <h1>界面出错了</h1>
+        <h1>
+          <T>界面出错了</T>
+        </h1>
         <p>
-          Git 仓库没有受影响，正在进行的操作也会继续。重新加载界面通常就能恢复；如果反复出现，可以复制错误信息反馈。
+          <T>Git 仓库没有受影响，正在进行的操作也会继续。重新加载界面通常就能恢复；如果反复出现，可以复制错误信息反馈。</T>
         </p>
         <pre>{error.message}</pre>
         <div className="crash-actions">
           <button className="primary" onClick={() => location.reload()}>
-            重新加载界面
+            <T>重新加载界面</T>
           </button>
           <button
             className="secondary"
@@ -43,10 +44,20 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
               void navigator.clipboard.writeText(details).then(() => this.setState({ copied: true }))
             }
           >
-            {copied ? '已复制' : '复制错误信息'}
+            {copied ? <T>已复制</T> : <T>复制错误信息</T>}
           </button>
         </div>
       </main>
     )
   }
+}
+
+/** The close button of the crash page. It is a function component so it can read the language. */
+function CrashClose() {
+  const t = useTx()
+  return (
+    <button aria-label={t('关闭')} title={t('关闭')} onClick={() => void window.nova?.windowControl('close')}>
+      <X />
+    </button>
+  )
 }

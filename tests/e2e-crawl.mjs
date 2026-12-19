@@ -1,3 +1,4 @@
+import { seedProfile } from './profile.mjs'
 // Crawls the real UI against a sample repository: opens every context menu and runs every menu
 // command, clicks every toolbar and panel button, and fills and submits every dialog that opens.
 // Any page error, crash or blank window fails the run; Git's own refusals are listed for review.
@@ -24,6 +25,7 @@ Object.assign(env, {
 })
 writeFileSync(env.GIT_CONFIG_GLOBAL, '[init]\n defaultBranch=main\n[user]\n name=Developer\n email=test@example.invalid\n')
 mkdirSync(profile)
+seedProfile(profile)
 mkdirSync('.test-output', { recursive: true })
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
 const commit = (cwd, file, text, message = `${file} ${text}`) => {

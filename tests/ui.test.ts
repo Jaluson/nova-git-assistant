@@ -5,6 +5,10 @@ import { changedRanges, pairLines, whitespaceOnly } from '../src/renderer/src/wo
 import { parseDiff, splitRows } from '../src/renderer/src/diffParse'
 import { branchFolders, dayGroup, groupRemoteBranches, splitMatches, splitMiddle } from '../src/renderer/src/format'
 
+/** The Chinese text of a phrase: its template with the values filled in. */
+const zh = (p: { text: string; vars?: Record<string, string | number> }) =>
+  p.text.replace(/\{(\w+)\}/g, (whole, name: string) => String(p.vars?.[name] ?? whole))
+
 it('splits a commit body into lists, paragraphs and trailers', () => {
   const body = [
     '- first item with `code`',
@@ -116,10 +120,10 @@ it('keeps duplicate names, nested remote prefixes and unmatched refs distinct be
 
 it('groups days, splits names for middle truncation, folders and matches', () => {
   const now = new Date(2026, 11, 17, 15).getTime()
-  expect(dayGroup(new Date(2026, 11, 17, 1).toISOString(), now)).toBe('今天')
-  expect(dayGroup(new Date(2026, 11, 16, 23).toISOString(), now)).toBe('昨天')
-  expect(dayGroup(new Date(2026, 11, 12).toISOString(), now)).toBe('近 7 天')
-  expect(dayGroup(new Date(2026, 9, 3).toISOString(), now)).toBe('2026 年 10 月')
+  expect(zh(dayGroup(new Date(2026, 11, 17, 1).toISOString(), now))).toBe('今天')
+  expect(zh(dayGroup(new Date(2026, 11, 16, 23).toISOString(), now))).toBe('昨天')
+  expect(zh(dayGroup(new Date(2026, 11, 12).toISOString(), now))).toBe('近 7 天')
+  expect(zh(dayGroup(new Date(2026, 9, 3).toISOString(), now))).toBe('2026 年 10 月')
   expect(splitMiddle('main')).toEqual(['main', ''])
   expect(splitMiddle('feat/nova-git-desktop')).toEqual(['feat/nova-git', '-desktop'])
   expect(splitMiddle('feature/login')).toEqual(['feature/login', ''])

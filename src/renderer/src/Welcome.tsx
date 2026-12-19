@@ -4,6 +4,7 @@ import { byRecent } from '../../shared/repos'
 import type { Action, State } from '../../shared/ipc'
 import type { Options } from './components'
 import { keyLabel } from './shortcuts'
+import { T, useTx } from './i18n'
 import appIcon from './assets/app-icon.png'
 
 export function Logo() {
@@ -39,13 +40,14 @@ export function Welcome({
   settings: () => void
   shortcuts: () => void
 }) {
+  const t = useTx()
   const active = state?.repos.find((r) => r.id === state.active)
   if (loading && !failed)
     return (
       <div className="start">
         <div className="loading" role="status">
           <span className="spinner" aria-hidden="true" />
-          {active ? `正在读取 ${active.name}…` : '正在启动…'}
+          {active ? <T vars={{ name: active.name }}>{'正在读取 {name}…'}</T> : <T>正在启动…</T>}
         </div>
       </div>
     )
@@ -58,16 +60,20 @@ export function Welcome({
           <Logo />
           <div>
             <h1>Nova-Git 助手</h1>
-            <p>本地优先的 Git 工作台，使用系统安装的 Git。</p>
+            <p>
+              <T>本地优先的 Git 工作台，使用系统安装的 Git。</T>
+            </p>
           </div>
         </div>
         {noGit ? (
           <div className="welcome-state" data-tone="error" role="alert">
             <TriangleAlert aria-hidden="true" />
-            <span>未找到可用的 Git。请安装 Git for Windows，或在设置中指定 git.exe。</span>
+            <span>
+              <T>未找到可用的 Git。请安装 Git for Windows，或在设置中指定 git.exe。</T>
+            </span>
             <button className="secondary" onClick={settings}>
               <Settings />
-              配置 Git
+              <T>配置 Git</T>
             </button>
           </div>
         ) : (
@@ -75,9 +81,11 @@ export function Welcome({
           active && (
             <div className="welcome-state" data-tone="error" role="alert">
               <TriangleAlert aria-hidden="true" />
-              <span>无法读取 {active.name}，请检查路径是否仍存在以及 Git 配置。</span>
+              <span>
+                <T vars={{ name: active.name }}>{'无法读取 {name}，请检查路径是否仍存在以及 Git 配置。'}</T>
+              </span>
               <button className="secondary" onClick={() => manage({ op: 'locate', id: active.id })}>
-                重新定位
+                <T>重新定位</T>
               </button>
             </div>
           )
@@ -86,15 +94,21 @@ export function Welcome({
           {cards.map(({ icon: Icon, title, text, key }, i) => (
             <button key={title} onClick={add[i][1]} disabled={noGit || busy}>
               <Icon aria-hidden="true" />
-              <strong>{title}</strong>
-              <small>{text}</small>
+              <strong>
+                <T>{title}</T>
+              </strong>
+              <small>
+                <T>{text}</T>
+              </small>
               {key && <kbd>{key}</kbd>}
             </button>
           ))}
         </div>
         {recent.length > 0 && (
           <section className="welcome-recent">
-            <h2>最近的仓库</h2>
+            <h2>
+              <T>最近的仓库</T>
+            </h2>
             <div data-list>
               {recent.map((r, i) => (
                 <button
@@ -104,7 +118,7 @@ export function Welcome({
                   disabled={busy}
                   onClick={() => manage({ op: 'visit', id: r.id })}
                 >
-                  {r.star ? <Star className="star" fill="currentColor" /> : <FolderGit2 />}
+                  {r.star ? <Star className="star" fill="currentColor" aria-label={t('已收藏')} /> : <FolderGit2 />}
                   <strong>{r.name}</strong>
                   <small>{r.path}</small>
                 </button>
@@ -115,11 +129,15 @@ export function Welcome({
         <div className="welcome-foot">
           <Keyboard aria-hidden="true" />
           <span>
-            按 <kbd>{keyLabel('help')}</kbd> 查看全部快捷键
+            <T>按</T> <kbd>{keyLabel('help')}</kbd> <T>查看全部快捷键</T>
           </span>
           <span className="spacer" />
-          <button onClick={shortcuts}>快捷键</button>
-          <button onClick={settings}>设置</button>
+          <button onClick={shortcuts}>
+            <T>快捷键</T>
+          </button>
+          <button onClick={settings}>
+            <T>设置</T>
+          </button>
         </div>
       </div>
     </div>

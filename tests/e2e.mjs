@@ -1,3 +1,4 @@
+import { seedProfile } from './profile.mjs'
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
@@ -21,6 +22,7 @@ writeFileSync(
   '[init]\n defaultBranch=main\n[user]\n name=Developer\n email=test@example.invalid\n',
 )
 mkdirSync(profile)
+seedProfile(profile)
 mkdirSync('.test-output', { recursive: true })
 const git = (...args) => execFileSync('git', args, { cwd: repo, env, encoding: 'utf8' }).trim()
 for (const dir of [repo, second]) {

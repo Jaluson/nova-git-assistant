@@ -41,6 +41,7 @@ import { fileKind, splitPath, type FileKind } from './format'
 import { highlight, langOf, type State as LexState, type Token } from './highlight'
 import { changedRanges, pairLines, whitespaceOnly, type Range } from './wordDiff'
 import { Skeleton, Ui, type Option } from './components'
+import { T, useTx } from './i18n'
 import { reducedMotion } from './motion'
 import type { PatchMode } from '../../shared/patch'
 
@@ -129,7 +130,7 @@ export function useRead<C extends ReadCommand>(
       <span>{current.error.replace(/^Error: (?:Error invoking remote method '[^']+': )?(?:Error: )?/, '')}</span>
       <button className="secondary" onClick={() => retry((n) => n + 1)}>
         <RotateCw aria-hidden="true" />
-        重试
+        <T>重试</T>
       </button>
     </div>
   ) : null
@@ -166,9 +167,15 @@ export function PathLabel({ path, oldPath, bare }: { path: string; oldPath?: str
 }
 
 export function Stat({ added, removed }: { added: number; removed: number }) {
-  if (added < 0) return <span className="stat muted">二进制</span>
+  const t = useTx()
+  if (added < 0)
+    return (
+      <span className="stat muted">
+        <T>二进制</T>
+      </span>
+    )
   return (
-    <span className="stat" aria-label={`新增 ${added} 行，删除 ${removed} 行`}>
+    <span className="stat" aria-label={t('新增 {added} 行，删除 {removed} 行', { added, removed })}>
       <span className="add">+{added}</span>
       <span className="del">−{removed}</span>
     </span>
@@ -295,6 +302,7 @@ function DiffBody({
   patcher?: Patcher
   root: HTMLElement | null
 }) {
+  const t = useTx()
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set())
   const decorated = useMemo(() => decorate(parsed.hunks, path), [parsed, path])
   const big = useMemo(() => countLines(parsed.hunks) > BIG_DIFF, [parsed])
@@ -346,7 +354,11 @@ function DiffBody({
   const gutter = (h: number, i: number, n: number | undefined, label: string) => (
     <span
       className="ln"
-      title={n === undefined ? undefined : `${label} ${n} · 单击选中，Shift+单击扩展选区`}
+      title={
+        n === undefined
+          ? undefined
+          : t(label === '新' ? '新行 {n} · 单击选中，Shift+单击扩展选区' : '旧行 {n} · 单击选中，Shift+单击扩展选区', { n })
+      }
       onClick={(e) => pick(h, i, e)}
     >
       {n ?? ''}
@@ -359,16 +371,28 @@ function DiffBody({
     return (
       <div className="ws-empty">
         <File aria-hidden="true" />
-        <strong>二进制文件</strong>
-        <span>无法以文本显示差异，请在本地程序中查看。</span>
+        <strong>
+          <T>二进制文件</T>
+        </strong>
+        <span>
+          <T>无法以文本显示差异，请在本地程序中查看。</T>
+        </span>
       </div>
     )
   if (!parsed.hunks.length)
     return (
       <div className="ws-empty">
         <FileText aria-hidden="true" />
-        <strong>没有内容差异</strong>
-        <span>{parsed.notes.length ? '只有文件属性发生了变化。' : '文件为空或内容未变化，或仅有被忽略的空白变化。'}</span>
+        <strong>
+          <T>没有内容差异</T>
+        </strong>
+        <span>
+          {parsed.notes.length ? (
+            <T>只有文件属性发生了变化。</T>
+          ) : (
+            <T>文件为空或内容未变化，或仅有被忽略的空白变化。</T>
+          )}
+        </span>
       </div>
     )
   return (
@@ -380,7 +404,7 @@ function DiffBody({
         data-split={split || undefined}
         data-big={big || undefined}
         tabIndex={0}
-        aria-label="文件差异"
+        aria-label={t('文件差异')}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && selection) {
             e.stopPropagation()
@@ -395,14 +419,18 @@ function DiffBody({
             <div className="ws-hunk" key={h}>
               {!!hunk.hidden && (
                 <div className="ws-gap">
-                  <span>⋯ 隐藏了 {hunk.hidden} 行未改动的内容</span>
+                  <span>
+                    <T vars={{ count: hunk.hidden }}>{'⋯ 隐藏了 {count} 行未改动的内容'}</T>
+                  </span>
                   {expand && (
                     <>
                       <button onClick={() => expand(20)}>
                         <UnfoldVertical aria-hidden="true" />
-                        每处多显示 20 行
+                        <T>每处多显示 20 行</T>
                       </button>
-                      <button onClick={() => expand(Infinity)}>显示完整文件</button>
+                      <button onClick={() => expand(Infinity)}>
+                        <T>显示完整文件</T>
+                      </button>
                     </>
                   )}
                 </div>
@@ -411,7 +439,7 @@ function DiffBody({
                 <button
                   className="ws-hunk-head"
                   aria-expanded={!fold}
-                  title={`${hunk.header}\n${fold ? '展开此块' : '折叠此块'}`}
+                  title={`${hunk.header}\n${fold ? t('展开此块') : t('折叠此块')}`}
                   onClick={() =>
                     setFolded((prev) => {
                       const next = new Set(prev)
@@ -425,7 +453,9 @@ function DiffBody({
                   {hunk.section ? (
                     <span className="ws-clip ws-section">{hunk.section}</span>
                   ) : (
-                    <span className="ws-section-none">第 {hunk.newStart} 行</span>
+                    <span className="ws-section-none">
+                      <T vars={{ n: hunk.newStart }}>{'第 {n} 行'}</T>
+                    </span>
                   )}
                   <code>{hunk.header}</code>
                 </button>
@@ -433,23 +463,23 @@ function DiffBody({
                   <span className="ws-hunk-actions">
                     <button
                       disabled={patcher.busy}
-                      title={patcher.side === 'work' ? '暂存此块' : '取消暂存此块'}
+                      title={patcher.side === 'work' ? t('暂存此块') : t('取消暂存此块')}
                       onClick={() =>
                         patcher.run(patcher.side === 'work' ? 'stage' : 'unstage', h, 0, hunk.lines.length - 1, hunk.header)
                       }
                     >
                       {patcher.side === 'work' ? <Plus aria-hidden="true" /> : <Minus aria-hidden="true" />}
-                      {patcher.side === 'work' ? '暂存此块' : '取消暂存此块'}
+                      {patcher.side === 'work' ? <T>暂存此块</T> : <T>取消暂存此块</T>}
                     </button>
                     {patcher.side === 'work' && (
                       <button
                         className="danger"
                         disabled={patcher.busy}
-                        title="丢弃此块的未暂存修改"
+                        title={t('丢弃此块的未暂存修改')}
                         onClick={() => patcher.run('discard', h, 0, hunk.lines.length - 1, hunk.header)}
                       >
                         <Undo2 aria-hidden="true" />
-                        丢弃此块
+                        <T>丢弃此块</T>
                       </button>
                     )}
                   </span>
@@ -487,7 +517,13 @@ function DiffBody({
                           {gutter(h, i, line.old, '旧')}
                           {gutter(h, i, line.new, '新')}
                           {sign(line)}
-                          <Code text={line.text} d={lines[i]} />
+                          {line.kind === 'note' ? (
+                            <code>
+                              <T>{line.text}</T>
+                            </code>
+                          ) : (
+                            <Code text={line.text} d={lines[i]} />
+                          )}
                         </div>
                       ))}
                 </div>
@@ -508,6 +544,7 @@ function DiffBody({
  * lines and a thumb for the visible part. Clicking jumps there.
  */
 function Overview({ root, flow, marks, layout }: { root: HTMLElement | null; flow: boolean; marks: Mark[]; layout: string }) {
+  const t = useTx()
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [view, setView] = useState<{ top: number; height: number }>()
   const scrollerOf = (el: HTMLElement) =>
@@ -542,7 +579,7 @@ function Overview({ root, flow, marks, layout }: { root: HTMLElement | null; flo
     <div
       className="ws-overview"
       aria-hidden="true"
-      title="差异概览：单击跳转"
+      title={t('差异概览：单击跳转')}
       onClick={(e) => {
         const scroller = root && scrollerOf(root)
         if (!scroller) return
@@ -574,6 +611,7 @@ const mimes: Record<string, string> = {
 
 /** Before/after preview for images, which have no useful text diff: side by side, a swipe slider or an onion skin. */
 function ImagePreview(props: { id: string; status: Status; path: string; oldPath?: string; side: Side; hash?: string }) {
+  const t = useTx()
   const { id, status, path, oldPath, side, hash } = props
   const { data, message } = useRead(id, status, { op: 'blob', path, oldPath, side, hash })
   const mime = mimes[path.slice(path.lastIndexOf('.') + 1).toLowerCase()]
@@ -594,7 +632,7 @@ function ImagePreview(props: { id: string; status: Status; path: string; oldPath
   return (
     <div className="ws-preview-wrap">
       {both && (
-        <div className="ws-preview-modes" role="group" aria-label="对比方式">
+        <div className="ws-preview-modes" role="group" aria-label={t('对比方式')}>
           {(
             [
               ['side', '并排'],
@@ -603,7 +641,7 @@ function ImagePreview(props: { id: string; status: Status; path: string; oldPath
             ] as const
           ).map(([value, label]) => (
             <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>
-              {label}
+              <T>{label}</T>
             </button>
           ))}
           {mode !== 'side' && (
@@ -612,7 +650,7 @@ function ImagePreview(props: { id: string; status: Status; path: string; oldPath
               min={0}
               max={100}
               value={amount}
-              aria-label={mode === 'swipe' ? '滑动位置' : '叠加透明度'}
+              aria-label={mode === 'swipe' ? t('滑动位置') : t('叠加透明度')}
               onChange={(e) => setAmount(Number(e.target.value))}
             />
           )}
@@ -620,21 +658,23 @@ function ImagePreview(props: { id: string; status: Status; path: string; oldPath
       )}
       {both && mode !== 'side' ? (
         <div className="ws-preview-stack" data-mode={mode} style={{ '--amount': amount + '%' } as React.CSSProperties}>
-          <img className="back" alt={`之前：${path}`} src={src(data.before!)} />
-          <img className="front" alt={`之后：${path}`} src={src(data.after!)} />
+          <img className="back" alt={t('{label}：{path}', { label: '之前', path })} src={src(data.before!)} />
+          <img className="front" alt={t('{label}：{path}', { label: '之后', path })} src={src(data.after!)} />
         </div>
       ) : (
         <div className="ws-preview">
           {panes.map(([key, label, base64]) => (
             <figure key={key} data-side={key}>
               <figcaption>
-                {label}
+                <T>{label}</T>
                 {sizes[key] && <small>{sizes[key]}</small>}
               </figcaption>
               {base64 ? (
-                <img alt={`${label}：${path}`} src={src(base64)} onLoad={size(key)} />
+                <img alt={t('{label}：{path}', { label, path })} src={src(base64)} onLoad={size(key)} />
               ) : (
-                <span className="ws-preview-none">{key === 'before' ? '新文件' : '已删除或过大'}</span>
+                <span className="ws-preview-none">
+                  {key === 'before' ? <T>新文件</T> : <T>已删除或过大</T>}
+                </span>
               )}
             </figure>
           ))}
@@ -675,6 +715,7 @@ export function WorkspaceDiff({
   write?: (c: Command) => Promise<string | null>
   busy?: boolean
 }) {
+  const t = useTx()
   const ui = useContext(Ui)!
   const { wrap, split } = ui.prefs
   const [space, setSpace] = useState(false)
@@ -701,7 +742,7 @@ export function WorkspaceDiff({
     !space &&
     !!parsed &&
     !parsed.binary &&
-    !parsed.notes.some((n) => /^(新文件|已删除|重命名|复制)/.test(n)) &&
+    !parsed.notes.some((n) => /^(新文件|已删除|重命名|复制)/.test(n.text)) &&
     !oldPath &&
     !status.changes.find((c) => c.path === path)?.conflict
   const patcher: Patcher | undefined = patchable
@@ -716,9 +757,9 @@ export function WorkspaceDiff({
     : undefined
   const pickedChange = current && picked?.some((l) => l.kind === 'add' || l.kind === 'del')
   const actions: Option[] = [
-    [`${split ? '统一视图' : '并排视图'}`, () => ui.save({ split: !split })],
-    [`${wrap ? '关闭' : '开启'}自动换行`, () => ui.save({ wrap: !wrap })],
-    [`${space ? '显示' : '忽略'}空白变化`, () => setSpace(!space)],
+    [split ? '统一视图' : '并排视图', () => ui.save({ split: !split })],
+    [wrap ? '关闭自动换行' : '开启自动换行', () => ui.save({ wrap: !wrap })],
+    [space ? '显示空白变化' : '忽略空白变化', () => setSpace(!space)],
     ...(context < FULL ? ([['显示完整文件', () => expand(Infinity)]] as Option[]) : []),
     ...(context !== 3 ? ([['恢复默认上下文', () => setExtra({ path, context: 3 })]] as Option[]) : []),
     ['复制相对路径', () => ui.copy(path)],
@@ -732,7 +773,15 @@ export function WorkspaceDiff({
         <PathLabel path={path} oldPath={oldPath} />
         {parsed && !parsed.binary && <Stat added={parsed.added} removed={parsed.removed} />}
         <span className="chip" data-side={side}>
-          {range ? `${range.base}...${range.head}` : side === 'index' ? '已暂存' : side === 'work' ? '未暂存' : hash?.slice(0, 8)}
+          {range ? (
+            `${range.base}...${range.head}`
+          ) : side === 'index' ? (
+            <T>已暂存</T>
+          ) : side === 'work' ? (
+            <T>未暂存</T>
+          ) : (
+            hash?.slice(0, 8)
+          )}
         </span>
         {pickedChange && patcher && !split && (
           <span className="ws-line-actions">
@@ -749,7 +798,7 @@ export function WorkspaceDiff({
               }
             >
               {side === 'work' ? <Plus aria-hidden="true" /> : <Minus aria-hidden="true" />}
-              {side === 'work' ? '暂存选中行' : '取消暂存选中行'}
+              {side === 'work' ? <T>暂存选中行</T> : <T>取消暂存选中行</T>}
             </button>
             {side === 'work' && (
               <button
@@ -760,7 +809,7 @@ export function WorkspaceDiff({
                 }
               >
                 <Undo2 aria-hidden="true" />
-                丢弃选中行
+                <T>丢弃选中行</T>
               </button>
             )}
           </span>
@@ -768,19 +817,19 @@ export function WorkspaceDiff({
         {picked && (
           <button
             className="ws-tool ws-copy-lines"
-            title="复制选中的行（Esc 取消选择）"
+            title={t('复制选中的行（Esc 取消选择）')}
             onClick={() => ui.copy(picked.map((l) => l.text).join('\n'))}
           >
             <Copy aria-hidden="true" />
-            复制 {picked.length} 行
+            <T vars={{ count: picked.length }}>{'复制 {count} 行'}</T>
           </button>
         )}
         <span className="ws-diff-tools">
           <button
             className="ws-tool"
             aria-pressed={space}
-            title={space ? '显示空白变化' : '忽略空白变化'}
-            aria-label="忽略空白变化"
+            title={space ? t('显示空白变化') : t('忽略空白变化')}
+            aria-label={t('忽略空白变化')}
             onClick={() => setSpace(!space)}
           >
             <Pilcrow />
@@ -789,8 +838,8 @@ export function WorkspaceDiff({
             className="ws-tool"
             aria-pressed={wrap || split}
             disabled={split}
-            title={split ? '并排视图总是自动换行' : wrap ? '关闭自动换行' : '自动换行'}
-            aria-label="自动换行"
+            title={split ? t('并排视图总是自动换行') : wrap ? t('关闭自动换行') : t('自动换行')}
+            aria-label={t('自动换行')}
             onClick={() => ui.save({ wrap: !wrap })}
           >
             <WrapText />
@@ -798,19 +847,24 @@ export function WorkspaceDiff({
           <button
             className="ws-tool"
             aria-pressed={split}
-            title={split ? '切换为统一视图' : '切换为并排视图'}
-            aria-label="并排视图"
+            title={split ? t('切换为统一视图') : t('切换为并排视图')}
+            aria-label={t('并排视图')}
             onClick={() => ui.save({ split: !split })}
           >
             {split ? <Columns2 /> : <Rows3 />}
           </button>
           {context !== 3 && (
-            <button className="ws-tool" title="恢复默认上下文" aria-label="恢复默认上下文" onClick={() => setExtra({ path, context: 3 })}>
+            <button
+              className="ws-tool"
+              title={t('恢复默认上下文')}
+              aria-label={t('恢复默认上下文')}
+              onClick={() => setExtra({ path, context: 3 })}
+            >
               <FoldVertical />
             </button>
           )}
         </span>
-        <button className="ws-tool" title="更多操作" aria-label="差异更多操作" onClick={(e) => menu(e, actions)}>
+        <button className="ws-tool" title={t('更多操作')} aria-label={t('差异更多操作')} onClick={(e) => menu(e, actions)}>
           <Ellipsis />
         </button>
       </div>
@@ -833,13 +887,13 @@ export function WorkspaceDiff({
                 {(!!parsed.notes.length || parsed.hunks.reduce((n, h) => n + h.lines.length, 0) > BIG_DIFF) && (
                   <div className="ws-notes">
                     {parsed.hunks.reduce((n, h) => n + h.lines.length, 0) > BIG_DIFF && (
-                      <span className="chip" title="差异超过 4000 行，为保持流畅已关闭语法高亮和行内差异">
-                        大文件：已简化显示
+                      <span className="chip" title={t('差异超过 4000 行，为保持流畅已关闭语法高亮和行内差异')}>
+                        <T>大文件：已简化显示</T>
                       </span>
                     )}
                     {parsed.notes.map((n) => (
-                      <span key={n} className="chip">
-                        {n}
+                      <span key={n.text + JSON.stringify(n.vars ?? {})} className="chip">
+                        <T vars={n.vars}>{n.text}</T>
                       </span>
                     ))}
                   </div>

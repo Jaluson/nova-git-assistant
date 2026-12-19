@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
+import type { Vars } from '../../shared/i18n'
 
 /**
  * Operation log and live progress, kept outside React state so a stream of Git progress lines
  * re-renders only the components that show them, not the whole window.
  */
-export type LogEntry = { time: string; text: string; level: 'info' | 'error' }
+/** `text` is a Chinese template when `vars` is given (shown with `T`); otherwise it is shown as it is, such as Git's output. */
+export type LogEntry = { time: string; text: string; level: 'info' | 'error'; vars?: Vars }
 type Progress = { text: string; percent: number }
 
 let logs: LogEntry[] = []
@@ -21,8 +23,8 @@ const subscribe = (fn: () => void) => {
 /** Percentage lines ("Receiving objects: 45%") are progress, not history: only the final one is worth keeping. */
 export const isProgressLine = (line: string) => /\d{1,3}%/.test(line) && !/done\.?$/i.test(line.trim())
 
-export function addLog(text: string, level: LogEntry['level'] = 'info') {
-  const entry = { time: new Date().toLocaleTimeString(), text: text.slice(0, 6000), level }
+export function addLog(text: string, level: LogEntry['level'] = 'info', vars?: Vars) {
+  const entry: LogEntry = { time: new Date().toLocaleTimeString(), text: text.slice(0, 6000), level, vars }
   logs = [entry, ...logs.slice(0, 199)]
   emit()
 }

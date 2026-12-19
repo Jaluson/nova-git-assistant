@@ -30,6 +30,8 @@ test('a preference update carries only the fields sent; old configs gain the new
   expect(config.parse({ prefs: old, git: '', repos: [], width: 1, height: 1 }).prefs).toEqual({
     ...old,
     accent: 'violet',
+    primaryLang: 'zh',
+    secondaryLang: 'en',
     density: 'comfortable',
     wrap: false,
     split: false,

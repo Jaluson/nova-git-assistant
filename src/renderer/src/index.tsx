@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
-import { useState, useRef, useEffect, useCallback, type CSSProperties } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo, type CSSProperties } from 'react'
 import {
   PanelLeft,
   GitBranch,
@@ -25,6 +25,7 @@ import {
   LayoutGrid,
 } from 'lucide-react'
 import type { Action, AskRequest, Command, Prefs, Repo, ScanResult, State, Status } from '../../shared/ipc'
+import { tx, type LangPrefs, type Vars } from '../../shared/i18n'
 import {
   Menu,
   Ask,
@@ -40,7 +41,8 @@ import {
   type Popup,
   type Toasted,
 } from './components'
-import Sidebar, { branchPrompt, remotePrompt, switchBranch, urlHint } from './Sidebar'
+import { LangProvider, T } from './i18n'
+import Sidebar, { branchPrompt, remotePrompt, switchBranch } from './Sidebar'
 import Workspace, { stashPrompt, type View } from './Workspace'
 import { Logo, Welcome } from './Welcome'
 import RepoSwitcher, { type SwitcherAction, type SwitcherAnchor } from './RepoSwitcher'
@@ -63,6 +65,7 @@ import { isWindows11 } from './platform'
 import { applyAccent } from './accent'
 import { duration, MOTION, trackPressOrigin } from './motion'
 import './styles/tokens.css'
+import './styles/i18n.css'
 // Loaded last on purpose: its reduced-motion keyframes replace the same-named ones in the other sheets.
 import './styles/motion.css'
 const api = window.nova
@@ -72,6 +75,14 @@ const nav = (kind: 'file' | 'hunk', step: number) =>
 /** A run of merges into one branch. `branches[0]` is the one being chosen now; `done` went in before it. */
 type MergeRun = { id: string; into: string; branches: string[]; done: number; total: number }
 const none: never[] = []
+/** The batch summary line: one template per combination, so every part translates as a whole. */
+function batchText(auto: boolean, bad: number, skipped: number): string {
+  const mode = auto ? '自动' : '批量'
+  if (bad && skipped) return `${mode} {op}：成功 {ok} 个，失败 {bad} 个，跳过 {skipped} 个`
+  if (bad) return `${mode} {op}：成功 {ok} 个，失败 {bad} 个`
+  if (skipped) return `${mode} {op}：成功 {ok} 个，跳过 {skipped} 个`
+  return `${mode} {op}：成功 {ok} 个`
+}
 function App() {
   const [state, set] = useState<State>(),
     [snap, snapshot] = useState<{ id: string; status: Status }>(),
@@ -104,7 +115,7 @@ function App() {
   /** Shows a notice. A repeat of the same message replaces it; the newest three stay, so an Undo is not pushed out by a copy confirmation. */
   const notify = useCallback((n: Notice) => {
     setNotices((prev) => [
-      ...prev.filter((p) => p.message !== n.message),
+      ...prev.filter((p) => p.message !== n.message || JSON.stringify(p.vars) !== JSON.stringify(n.vars)),
       { ...n, key: ++noticeKey.current },
     ])
   }, [])
@@ -141,6 +152,12 @@ function App() {
     busy = managing || running[id] || '',
     tasks = useTasks(),
     sums = useSummaries(state?.repos ?? none, state?.missing ?? none)
+  /** The window's language choice, and the translator for attributes and plain strings made in this component. */
+  const lang = useMemo<LangPrefs>(
+    () => ({ primaryLang: prefs?.primaryLang ?? 'zh', secondaryLang: prefs?.secondaryLang ?? 'en' }),
+    [prefs?.primaryLang, prefs?.secondaryLang],
+  )
+  const t = useCallback((template: string, vars?: Vars) => tx(template, lang, vars), [lang])
   // The merge picker belongs to the repository it was opened in; switching away closes it for good.
   useEffect(() => setMerging(undefined), [id])
   const sidebarDragOrigin = useRef(0)
@@ -228,7 +245,10 @@ function App() {
   async function manage(a: Action): Promise<State | undefined> {
     if (manageLock.current) return
     if ((a.op === 'forget' || a.op === 'locate') && locks.current[a.id]) {
-      notify({ message: `${nameOf(a.id)} 正在${opName(locks.current[a.id])}，请等它完成后再试` })
+      notify({
+        message: '{repo} 正在{op}，请等它完成后再试',
+        vars: { repo: nameOf(a.id), op: opName(locks.current[a.id]) },
+      })
       return
     }
     const quiet =
@@ -251,9 +271,10 @@ function App() {
       if (scan) setScanned(scan)
       if (added) {
         const bad = added.filter((x) => x.error)
-        for (const x of bad) addLog(`添加 ${x.path} 失败\n${x.error}`, 'error')
+        for (const x of bad) addLog('添加 {path} 失败\n{error}', 'error', { path: x.path, error: x.error ?? '' })
         notify({
-          message: `已添加 ${added.length - bad.length} 个仓库` + (bad.length ? `，${bad.length} 个未添加` : ''),
+          message: bad.length ? '已添加 {count} 个仓库，{bad} 个未添加' : '已添加 {count} 个仓库',
+          vars: { count: added.length - bad.length, bad: bad.length },
           tone: bad.length ? 'error' : undefined,
           action: bad.length ? ['查看日志', () => show('操作日志')] : undefined,
         })
@@ -287,6 +308,7 @@ function App() {
       root.dataset.theme = prefs.theme
       root.dataset.accent = prefs.accent
       root.dataset.density = prefs.density
+      root.lang = prefs.primaryLang === 'en' ? 'en' : 'zh-CN'
       // Mica is drawn by the window only on Windows 11, so the translucent surfaces follow that.
       root.dataset.mica = prefs.mica && win11 ? 'on' : 'off'
       root.style.fontSize = prefs.font + 'px'
@@ -303,9 +325,9 @@ function App() {
     const repo = nameOf(rid),
       label = opName(c.op)
     if (locks.current[rid]) {
-      const message = `正在${opName(locks.current[rid])}，请等它完成后再试`
-      if (!quiet) notify({ message: `${repo} ${message}` })
-      return { error: message }
+      const vars = { op: opName(locks.current[rid]) }
+      if (!quiet) notify({ message: '{repo} 正在{op}，请等它完成后再试', vars: { repo, ...vars } })
+      return { error: t('{repo} 正在{op}，请等它完成后再试', { repo, ...vars }) }
     }
     locks.current[rid] = c.op
     setRunning((r) => ({ ...r, [rid]: label }))
@@ -316,11 +338,11 @@ function App() {
       if (!quiet) fail('')
     }
     clearProgress(rid)
-    log(`${repo} · ${label}`)
+    log('{repo} · {label}', 'info', { repo, label })
     try {
       const result = await api.run(rid, c)
       const output = typeof result === 'string' ? result : ''
-      log(`${repo} · ${label} 完成 ${output}`)
+      log('{repo} · {label} 完成 {output}', 'info', { repo, label, output })
       if (c.op === 'fetch' || c.op === 'pull')
         setFetched((f) => {
           const next = { ...f, [rid]: Date.now() }
@@ -330,12 +352,17 @@ function App() {
       return { output }
     } catch (e) {
       const error = errorText(e)
-      if (quiet) addLog(`${repo} · ${label} 失败\n${error}`, 'error')
+      if (quiet) addLog('{repo} · {label} 失败\n{error}', 'error', { repo, label, error })
       else if (rid === current.current) problem(e)
       else {
         // A repository in the background: a notice, not the banner that belongs to the open one.
-        addLog(`${repo} · ${label} 失败\n${error}`, 'error')
-        notify({ message: `${repo} · ${label} 失败`, tone: 'error', action: ['查看日志', () => show('操作日志')] })
+        addLog('{repo} · {label} 失败\n{error}', 'error', { repo, label, error })
+        notify({
+          message: '{repo} · {label} 失败',
+          vars: { repo, label },
+          tone: 'error',
+          action: ['查看日志', () => show('操作日志')],
+        })
       }
       return { error }
     } finally {
@@ -350,9 +377,12 @@ function App() {
       if (summaryIds.current.has(rid)) void sums.reload([rid])
     }
   }
-  const pullHint = { ff: '快进拉取上游提交', merge: '拉取上游提交，分叉时合并', rebase: '拉取上游提交，分叉时变基' }[
-    prefs?.pullMode ?? 'ff'
-  ]
+  const pullHints = {
+    ff: '快进拉取上游提交',
+    merge: '拉取上游提交，分叉时合并',
+    rebase: '拉取上游提交，分叉时变基',
+  }
+  const pullHint = pullHints[prefs?.pullMode ?? 'ff']
   const prefsRef = useRef(prefs)
   prefsRef.current = prefs
   slowRef.current = (rid, ms, s) => {
@@ -360,7 +390,8 @@ function App() {
     offered.current.add(rid)
     const name = state?.repos.find((r) => r.id === rid)?.name ?? '这个仓库'
     notify({
-      message: `读取 ${name} 的状态用了 ${(ms / 1000).toFixed(1)} 秒，开启 Git 加速后会快很多`,
+      message: '读取 {name} 的状态用了 {seconds} 秒，开启 Git 加速后会快很多',
+      vars: { name, seconds: (ms / 1000).toFixed(1) },
       action: ['开启加速', () => void write({ op: 'speedup', enable: true }, rid)],
     })
   }
@@ -381,11 +412,13 @@ function App() {
     if (m.total < 2) return
     if (stop === 'failed')
       notify({
-        message: `已合并 ${m.done} 个；${m.branches[0]} 失败，未处理：${m.branches.slice(1).join('、') || '无'}`,
+        message: '已合并 {done} 个；{branch} 失败，未处理：{rest}',
+        vars: { done: m.done, branch: m.branches[0]!, rest: m.branches.slice(1).join('、') || '无' },
         tone: 'error',
       })
-    else if (stop === 'cancelled') notify({ message: `已合并 ${m.done} 个；已取消其余 ${m.branches.length} 个` })
-    else notify({ message: `已合并 ${m.done} 个分支到 ${m.into}` })
+    else if (stop === 'cancelled')
+      notify({ message: '已合并 {done} 个；已取消其余 {count} 个', vars: { done: m.done, count: m.branches.length } })
+    else notify({ message: '已合并 {done} 个分支到 {into}', vars: { done: m.done, into: m.into } })
   }
   /** Runs the merge the picker confirmed. A batch opens the next branch's picker once one goes in; a failure stops it. */
   async function mergeConfirmed(c: Command) {
@@ -397,7 +430,10 @@ function App() {
     if (!next.branches.length) return endMerge({ ...m, done: m.done + 1 })
     if (current.current === m.id) return setMerging(next)
     // The user went to another repository while this merge ran: the rest is not started there, and the notice says so.
-    notify({ message: `已合并 ${next.done} 个；已切换仓库，未处理：${next.branches.join('、')}` })
+    notify({
+      message: '已合并 {done} 个；已切换仓库，未处理：{rest}',
+      vars: { done: next.done, rest: next.branches.join('、') },
+    })
   }
   /** Moves past the branch whose picker is open, without merging it. */
   function mergeSkip() {
@@ -420,7 +456,7 @@ function App() {
       return next
     })
     if (!go.length) {
-      if (!auto) notify({ message: `没有可以 ${opName(op)} 的仓库` })
+      if (!auto) notify({ message: '没有可以 {op} 的仓库', vars: { op: opName(op) } })
       return
     }
     const outcomes = await Promise.all(
@@ -439,10 +475,8 @@ function App() {
     const skipped = steps.length - go.length
     if (!auto || bad)
       notify({
-        message:
-          `${auto ? '自动 ' : '批量 '}${opName(op)}：成功 ${go.length - bad} 个` +
-          (bad ? `，失败 ${bad} 个` : '') +
-          (skipped && !auto ? `，跳过 ${skipped} 个` : ''),
+        message: batchText(auto, bad, skipped && !auto ? skipped : 0),
+        vars: { op: opName(op), ok: go.length - bad, bad, skipped },
         tone: bad ? 'error' : undefined,
         action: bad ? ['查看总览', () => setOverview(true)] : undefined,
       })
@@ -562,7 +596,7 @@ function App() {
       await navigator.clipboard.writeText(text)
       notify({ message: '已复制到剪贴板' })
     } catch (e) {
-      notify({ message: `复制失败 ${e}`, tone: 'error' })
+      notify({ message: '复制失败 {error}', vars: { error: String(e) }, tone: 'error' })
     }
   }
   function doRefresh() {
@@ -579,7 +613,7 @@ function App() {
       run: () =>
         prompt({
           title: '克隆仓库',
-          fields: [{ label: '远程地址', hint: urlHint + ' 下一步选择空目录。' }],
+          fields: [{ label: '远程地址', hint: '{hint} 下一步选择空目录。' }],
           confirm: '选择目录',
           submit: ([url]) => manage({ op: 'clone', url }),
         }),
@@ -661,7 +695,7 @@ function App() {
       fontRef.current = next
       document.documentElement.style.fontSize = next + 'px'
       save({ font: next })
-      notify({ message: `界面字号 ${next}px` })
+      notify({ message: '界面字号 {px}px', vars: { px: next } })
     }
     window.addEventListener('nova:zoom', onZoom)
     return () => window.removeEventListener('nova:zoom', onZoom)
@@ -748,17 +782,28 @@ function App() {
               const elsewhere = status.worktrees.find((w) => !w.current && w.branch === b.name)
               return elsewhere
                 ? {
-                    label: '打开工作树 ' + b.name,
+                    label: '打开工作树 {branch}',
+                    labelVars: { branch: b.name },
                     hint: elsewhere.path,
                     run: () => void manage({ op: 'openWorktree', id, path: elsewhere.path }),
                   }
-                : { label: '切换分支 ' + b.name, hint: '分支', run: () => switchBranch(prompt, write, status, b.name) }
+                : {
+                    label: '切换分支 {branch}',
+                    labelVars: { branch: b.name },
+                    hint: '分支',
+                    run: () => switchBranch(prompt, write, status, b.name),
+                  }
             }),
         ] satisfies PaletteCommand[])
       : []),
     ...byRecent(state?.repos ?? [])
       .filter((r) => r.id !== id)
-      .map((r) => ({ label: '切换仓库 ' + r.name, hint: r.path, run: () => void manage({ op: 'visit', id: r.id }) })),
+      .map((r) => ({
+        label: '切换仓库 {name}',
+        labelVars: { name: r.name },
+        hint: r.path,
+        run: () => void manage({ op: 'visit', id: r.id }),
+      })),
   ]
   const remoteOps = [
     { op: 'fetch', label: 'Fetch', icon: CloudDownload, count: 0, hint: '获取远程更新，不修改工作区' },
@@ -766,388 +811,414 @@ function App() {
     { op: 'push', label: 'Push', icon: ArrowUpFromLine, count: status?.ahead ?? 0, hint: '推送当前分支' },
   ] as const
   return (
-    <Ui.Provider value={ui}>
-      <header className="bar" aria-label="仓库工具栏">
-        <Logo />
-        <button
-          title={`切换侧栏 (${keyLabel('sidebar')})`}
-          aria-label="切换侧栏"
-          aria-pressed={width > 0}
-          onClick={() => save({ left: width ? 0 : 240 })}
-        >
-          <PanelLeft />
-        </button>
-        <button
-          className="repo"
-          title={active?.path ?? '选择仓库'}
-          aria-label={`当前仓库 ${active?.name ?? '未选择'}，切换仓库`}
-          data-switcher-trigger
-          aria-haspopup="dialog"
-          aria-expanded={!!switcher}
-          onClick={toggleSwitcher}
-        >
-          {active && <Avatar name={active.name} small />}
-          <strong>{active?.name ?? '选择仓库'}</strong>
-          {status && (
-            <span className="chip" data-kind="local" title={status.branch || undefined}>
-              <GitBranch />
-              <span>{status.branch || '未提交'}</span>
-            </span>
-          )}
-          <ChevronDown />
-        </button>
-        <button title="添加或克隆仓库" aria-label="添加或克隆仓库" onClick={(e) => menu(menuAt(e, add))}>
-          <Plus />
-        </button>
-        <button
-          title={`仓库总览 (${keyLabel('overview')})`}
-          aria-label="仓库总览"
-          aria-pressed={overview}
-          disabled={!state?.version}
-          onClick={() => setOverview((o) => !o)}
-        >
-          <LayoutGrid />
-        </button>
-        <span className="separator" aria-hidden="true" />
-        {status && !status.remotes.length ? (
+    <LangProvider value={lang}>
+      <Ui.Provider value={ui}>
+        <header className="bar" aria-label={t('仓库工具栏')}>
+          <Logo />
           <button
-            className="sync add-remote"
-            disabled={!!busy}
-            title="尚未配置远程仓库：添加后即可 Fetch、Pull、Push"
-            onClick={() => remotePrompt(prompt, write, status?.remotes.map((r) => r.name))}
+            title={t('切换侧栏 ({keys})', { keys: keyLabel('sidebar') })}
+            aria-label={t('切换侧栏')}
+            aria-pressed={width > 0}
+            onClick={() => save({ left: width ? 0 : 240 })}
           >
-            <Globe />
-            <span className="remote-label">添加远程</span>
+            <PanelLeft />
           </button>
-        ) : (
-        <div className="sync-group" role="group" aria-label="远程同步">
-          {remoteOps.map(({ op, label, icon: Icon, count, hint }) => (
-            <button
-              key={op}
-              className={'sync' + (op === 'push' && count ? ' ready' : '') + (busy === label ? ' running' : '')}
-              disabled={!!busy || !status?.remotes.length}
-              aria-label={label + (count ? `，${count} 个提交` : '')}
-              title={`${label} · ${status?.remotes.length ? hint : '请先添加远程仓库'}`}
-              onClick={(e) =>
-                status!.remotes.length === 1
-                  ? void write({ op, remote: status!.remotes[0].name })
-                  : menu(
-                      menuAt(
-                        e,
-                        status!.remotes.map(({ name }) => [`${label} · ${name}`, () => void write({ op, remote: name })]),
-                      ),
-                    )
-              }
-            >
-              {busy === label ? <RefreshCw className="spin" /> : <Icon />}
-              <span className="remote-label">{label}</span>
-              {!!count && <span className="badge accent">{count}</span>}
-            </button>
-        ))}
-        </div>
-        )}
-        <div className="spacer" />
-        <span className="separator" aria-hidden="true" />
-        <button
-          title={`刷新 (${keyLabel('refresh')})`}
-          aria-label="刷新"
-          disabled={!!busy || loading}
-          onClick={doRefresh}
-        >
-          <RefreshCw />
-        </button>
-        <button title={`命令面板 (${keyLabel('palette')})`} aria-label="命令面板" onClick={() => setPalette(true)}>
-          <Search />
-        </button>
-        <button title={`快捷键 (${keyLabel('help')})`} aria-label="快捷键" onClick={() => show('快捷键')}>
-          <Keyboard />
-        </button>
-        <button title={`设置 (${keyLabel('settings')})`} aria-label="设置" onClick={() => show('设置')}>
-          <SettingsIcon />
-        </button>
-        <WindowControls onError={fail} />
-      </header>
-      <ProgressLine busy={!!busy} id={managing ? '' : id} />
-      {(error || state?.warning) && (
-        <div className="alert" role="alert" data-shake={error ? error : undefined}>
-          <AlertCircle />
-          <span className="selectable">{error || state?.warning}</span>
-          {error && (
-            <button className="secondary" onClick={() => show('操作日志')}>
-              查看日志
-            </button>
-          )}
-          {id && !status && /safe\.directory|dubious ownership/i.test(error) && (
-            <button className="secondary" onClick={() => manage({ op: 'trust', id })}>
-              信任此目录
-            </button>
-          )}
-          {id && !status && (
-            <button className="secondary" onClick={() => manage({ op: 'locate', id })}>
-              重新定位
-            </button>
-          )}
           <button
-            className="secondary"
-            onClick={() => {
-              show('')
-              void manage({ op: 'load' })
-            }}
+            className="repo"
+            title={active?.path ?? t('选择仓库')}
+            aria-label={t('当前仓库 {name}，切换仓库', { name: active?.name ?? '未选择' })}
+            data-switcher-trigger
+            aria-haspopup="dialog"
+            aria-expanded={!!switcher}
+            onClick={toggleSwitcher}
           >
-            重试
-          </button>
-          {error && (
-            <button title="关闭错误" aria-label="关闭错误" onClick={() => fail('')}>
-              <X />
-            </button>
-          )}
-        </div>
-      )}
-      <div className="desk">
-        {state && (
-          <>
-            <nav
-              className="nav"
-              style={{ width }}
-              data-collapsed={width === 0 || undefined}
-              data-dragging={left !== undefined || undefined}
-              inert={width === 0 ? true : undefined}
-            >
-              <div className="nav-body" style={{ '--open-w': openWidth.current + 'px' } as CSSProperties}>
-                <Sidebar
-                  state={state}
-                  status={status}
-                  manage={manage}
-                  write={write}
-                  popup={menu}
-                  prompt={prompt}
-                  add={add}
-                  copy={copy}
-                  compare={compare}
-                  openHistory={openHistory}
-                  merge={(branches) =>
-                    setMerging({ id, into: status?.branch ?? '', branches, done: 0, total: branches.length })
-                  }
-                  notify={notify}
-                />
-              </div>
-            </nav>
-            {width > 0 && (
-              <div
-                className="divider"
-                tabIndex={0}
-                role="separator"
-                aria-label="调整侧栏"
-                aria-orientation="vertical"
-                onKeyDown={(e) => {
-                  if (['ArrowLeft', 'ArrowRight'].includes(e.key))
-                    save({ left: Math.max(180, Math.min(500, width + (e.key === 'ArrowLeft' ? -10 : 10))) })
-                }}
-                onPointerDown={(e) => {
-                  const nav = e.currentTarget.previousElementSibling!
-                  sidebarDragOrigin.current = e.clientX - nav.getBoundingClientRect().width
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                }}
-                onPointerMove={(e) => {
-                  if (e.currentTarget.hasPointerCapture(e.pointerId))
-                    drag(Math.max(180, Math.min(500, Math.round(e.clientX - sidebarDragOrigin.current))))
-                }}
-                onLostPointerCapture={() => {
-                  if (left) {
-                    save({ left })
-                    drag(undefined)
-                  }
-                }}
-              />
-            )}
-          </>
-        )}
-        {state && width === 0 && (
-          <nav className="rail" aria-label="快捷导航">
-            <button title={`展开侧栏 (${keyLabel('sidebar')})`} aria-label="展开侧栏" onClick={() => save({ left: 240 })}>
-              <PanelLeft />
-            </button>
+            {active && <Avatar name={active.name} small />}
+            <strong>
+              <T>{active?.name ?? '选择仓库'}</T>
+            </strong>
             {status && (
-              <>
-                <span className="rail-line" aria-hidden="true" />
-                <button
-                  title={`工作区 (${keyLabel('changes')})`}
-                  aria-label="工作区视图"
-                  aria-pressed={view === 'changes'}
-                  onClick={() => switchView('changes')}
-                >
-                  <Files />
-                  {!!status.changes.length && <span className="dot" aria-hidden="true" />}
-                </button>
-                <button
-                  title={`历史 (${keyLabel('history')})`}
-                  aria-label="历史视图"
-                  aria-pressed={view === 'history'}
-                  onClick={() => switchView('history')}
-                >
-                  <History />
-                </button>
-                <span className="rail-line" aria-hidden="true" />
-                <button
-                  title={`新建分支 (${keyLabel('newBranch')})`}
-                  aria-label="新建分支…"
-                  disabled={!ready}
-                  onClick={() => branchPrompt(prompt, write, localNames)}
-                >
-                  <GitBranchPlus />
-                </button>
-                <button
-                  title={`储藏全部更改 (${keyLabel('stash')})`}
-                  aria-label="储藏全部更改…"
-                  disabled={!ready || !status.changes.length}
-                  onClick={() => stashPrompt(prompt, write, true)}
-                >
-                  <Archive />
-                </button>
-              </>
+              <span className="chip" data-kind="local" title={status.branch || undefined}>
+                <GitBranch />
+                <span>{status.branch || <T>未提交</T>}</span>
+              </span>
             )}
-          </nav>
-        )}
-        {overview && state ? (
-          <Overview
-            state={state}
-            current={id}
-            summaries={sums.summaries}
-            errors={sums.errors}
-            loading={sums.loading}
-            reload={() => void sums.reload()}
-            results={results}
-            running={running}
-            fetched={fetched}
-            runBatch={(op, steps) => void runBatch(op, steps)}
-            onError={(message) => notify({ message, tone: 'error' })}
-            cancel={(ids) => ids.forEach((rid) => api.cancel(rid).catch(problem))}
-            manage={(a) => void manage(a)}
-            prompt={prompt}
-            open={openRepo}
-            close={() => setOverview(false)}
-          />
-        ) : comparing?.id === id && status ? (
-          <Compare
-            id={id}
-            status={status}
-            base={comparing.base}
-            heads={comparing.heads}
-            pick={(base, heads) => setComparing({ id, base, heads })}
-            close={() => setComparing(undefined)}
-            menu={(e, actions) => menu(menuAt(e, actions))}
-          />
-        ) : status && prefs ? (
-          <Workspace
-            key={id}
-            id={id}
-            status={status}
-            busy={!!busy}
-            write={write}
-            manage={manage}
-            middle={prefs.middle}
-            resize={(middle) => save({ middle: Math.round(middle) })}
-            view={view}
-            setView={switchView}
-            historyScope={historyScope}
-            setHistoryScope={setHistoryScope}
-            prompt={prompt}
-            notify={notify}
-            problem={problem}
-          />
-        ) : (
-          <Welcome
-            state={state}
-            failed={!!id && !!error}
-            loading={!state || ((loading || !!busy) && !!id)}
-            busy={!!busy}
-            add={add}
-            manage={manage}
-            settings={() => show('设置')}
-            shortcuts={() => show('快捷键')}
-          />
-        )}
-      </div>
-      <StatusBar
-        {...{ status, id, busy, loading, error, fetched }}
-        openChanges={() => switchView('changes')}
-        cancel={() => api.cancel(manageLock.current === 'clone' ? '' : id).catch(problem)}
-        openLogs={() => show('操作日志')}
-        progressKey={managing ? '' : id}
-        tasks={<TaskCenter tasks={tasks} repos={state?.repos ?? []} current={id} onError={fail} />}
-      />
-      {switcher && state && (
-        <RepoSwitcher
-          anchor={switcher}
-          repos={byRecent(state.repos)}
-          missing={state.missing}
-          current={{ id, status }}
-          actions={addActions}
-          load={(rid) => api.run(rid, { op: 'summary' })}
-          close={() => openSwitcher(undefined)}
-          onSwitch={(r) => manage({ op: 'visit', id: r.id })}
-          onStar={(r) => manage({ op: 'star', id: r.id })}
-          onLocate={(r) => manage({ op: 'locate', id: r.id })}
-          onForget={(r) => manage({ op: 'forget', id: r.id })}
-          onMore={repoActions}
-        />
-      )}
-      {scanned && (
-        <ScanDialog
-          scan={scanned}
-          groups={state?.repos ?? []}
-          close={() => setScanned(undefined)}
-          add={(paths, group) => {
-            setScanned(undefined)
-            void manage({ op: 'addMany', paths, group })
-          }}
-        />
-      )}
-      {popup && <Menu popup={popup} close={close} />}
-      {form && <Prompt form={form} close={() => prompt(undefined)} />}
-      {merging?.id === id && status && (
-        <MergePicker
-          key={`${merging.done}:${merging.branches[0]}`}
-          id={id}
-          status={status}
-          branch={merging.branches[0]}
-          // Merged and skipped branches both count as passed, so the position follows the queue, not `done`.
-          position={merging.total > 1 ? { index: merging.total - merging.branches.length + 1, total: merging.total } : undefined}
-          submit={mergeConfirmed}
-          skip={merging.branches.length > 1 ? mergeSkip : undefined}
-          close={mergeCancel}
-        />
-      )}
-      {ask && (
-        <Ask key={ask.id} ask={ask} answer={(ok) => answerAsk(ask.id, ok)} />
-      )}
-      <Toasts items={notices} close={dismiss} />
-      {palette && <Palette commands={paletteCommands} close={() => setPalette(false)} />}
-      {modal && (
-        <Dialog title={modal} close={() => show('')} backdropClose={modal === '设置'}>
-          {modal === '操作日志' ? (
-            <LogPanel copy={(t) => void copy(t)} />
-          ) : modal === '快捷键' ? (
-            <ShortcutList
-              replay={() => {
-                writeStored('onboarding', true)
+            <ChevronDown />
+          </button>
+          <button
+            title={t('添加或克隆仓库')}
+            aria-label={t('添加或克隆仓库')}
+            onClick={(e) => menu(menuAt(e, add))}
+          >
+            <Plus />
+          </button>
+          <button
+            title={t('仓库总览 ({keys})', { keys: keyLabel('overview') })}
+            aria-label={t('仓库总览')}
+            aria-pressed={overview}
+            disabled={!state?.version}
+            onClick={() => setOverview((o) => !o)}
+          >
+            <LayoutGrid />
+          </button>
+          <span className="separator" aria-hidden="true" />
+          {status && !status.remotes.length ? (
+            <button
+              className="sync add-remote"
+              disabled={!!busy}
+              title={t('尚未配置远程仓库：添加后即可 Fetch、Pull、Push')}
+              onClick={() => remotePrompt(prompt, write, status?.remotes.map((r) => r.name))}
+            >
+              <Globe />
+              <span className="remote-label">
+                <T>添加远程</T>
+              </span>
+            </button>
+          ) : (
+            <div className="sync-group" role="group" aria-label={t('远程同步')}>
+              {remoteOps.map(({ op, label, icon: Icon, count, hint }) => (
+                <button
+                  key={op}
+                  className={'sync' + (op === 'push' && count ? ' ready' : '') + (busy === label ? ' running' : '')}
+                  disabled={!!busy || !status?.remotes.length}
+                  aria-label={
+                    count ? t('{label}，{count} 个提交', { label, count }) : label
+                  }
+                  title={`${label} · ${status?.remotes.length ? t(hint) : t('请先添加远程仓库')}`}
+                  onClick={(e) =>
+                    status!.remotes.length === 1
+                      ? void write({ op, remote: status!.remotes[0].name })
+                      : menu(
+                          menuAt(
+                            e,
+                            status!.remotes.map(({ name }) => [`${label} · ${name}`, () => void write({ op, remote: name })]),
+                          ),
+                        )
+                  }
+                >
+                  {busy === label ? <RefreshCw className="spin" /> : <Icon />}
+                  <span className="remote-label">{label}</span>
+                  {!!count && <span className="badge accent">{count}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="spacer" />
+          <span className="separator" aria-hidden="true" />
+          <button
+            title={t('刷新 ({keys})', { keys: keyLabel('refresh') })}
+            aria-label={t('刷新')}
+            disabled={!!busy || loading}
+            onClick={doRefresh}
+          >
+            <RefreshCw />
+          </button>
+          <button
+            title={t('命令面板 ({keys})', { keys: keyLabel('palette') })}
+            aria-label={t('命令面板')}
+            onClick={() => setPalette(true)}
+          >
+            <Search />
+          </button>
+          <button
+            title={t('快捷键 ({keys})', { keys: keyLabel('help') })}
+            aria-label={t('快捷键')}
+            onClick={() => show('快捷键')}
+          >
+            <Keyboard />
+          </button>
+          <button
+            title={t('设置 ({keys})', { keys: keyLabel('settings') })}
+            aria-label={t('设置')}
+            onClick={() => show('设置')}
+          >
+            <SettingsIcon />
+          </button>
+          <WindowControls onError={fail} />
+        </header>
+        <ProgressLine busy={!!busy} id={managing ? '' : id} />
+        {(error || state?.warning) && (
+          <div className="alert" role="alert" data-shake={error ? error : undefined}>
+            <AlertCircle />
+            <span className="selectable">
+              <T>{error || state?.warning || ''}</T>
+            </span>
+            {error && (
+              <button className="secondary" onClick={() => show('操作日志')}>
+                <T>查看日志</T>
+              </button>
+            )}
+            {id && !status && /safe\.directory|dubious ownership/i.test(error) && (
+              <button className="secondary" onClick={() => manage({ op: 'trust', id })}>
+                <T>信任此目录</T>
+              </button>
+            )}
+            {id && !status && (
+              <button className="secondary" onClick={() => manage({ op: 'locate', id })}>
+                <T>重新定位</T>
+              </button>
+            )}
+            <button
+              className="secondary"
+              onClick={() => {
                 show('')
-                if (status) switchView('changes')
-                else notify({ message: '打开仓库后可在工作区查看新手引导' })
-                dispatchEvent(new Event('nova:onboarding'))
+                void manage({ op: 'load' })
               }}
+            >
+              <T>重试</T>
+            </button>
+            {error && (
+              <button title={t('关闭错误')} aria-label={t('关闭错误')} onClick={() => fail('')}>
+                <X />
+              </button>
+            )}
+          </div>
+        )}
+        <div className="desk">
+          {state && (
+            <>
+              <nav
+                className="nav"
+                style={{ width }}
+                data-collapsed={width === 0 || undefined}
+                data-dragging={left !== undefined || undefined}
+                inert={width === 0 ? true : undefined}
+              >
+                <div className="nav-body" style={{ '--open-w': openWidth.current + 'px' } as CSSProperties}>
+                  <Sidebar
+                    state={state}
+                    status={status}
+                    manage={manage}
+                    write={write}
+                    popup={menu}
+                    prompt={prompt}
+                    add={add}
+                    copy={copy}
+                    compare={compare}
+                    openHistory={openHistory}
+                    merge={(branches) =>
+                      setMerging({ id, into: status?.branch ?? '', branches, done: 0, total: branches.length })
+                    }
+                    notify={notify}
+                  />
+                </div>
+              </nav>
+              {width > 0 && (
+                <div
+                  className="divider"
+                  tabIndex={0}
+                  role="separator"
+                  aria-label={t('调整侧栏')}
+                  aria-orientation="vertical"
+                  onKeyDown={(e) => {
+                    if (['ArrowLeft', 'ArrowRight'].includes(e.key))
+                      save({ left: Math.max(180, Math.min(500, width + (e.key === 'ArrowLeft' ? -10 : 10))) })
+                  }}
+                  onPointerDown={(e) => {
+                    const nav = e.currentTarget.previousElementSibling!
+                    sidebarDragOrigin.current = e.clientX - nav.getBoundingClientRect().width
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                  }}
+                  onPointerMove={(e) => {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId))
+                      drag(Math.max(180, Math.min(500, Math.round(e.clientX - sidebarDragOrigin.current))))
+                  }}
+                  onLostPointerCapture={() => {
+                    if (left) {
+                      save({ left })
+                      drag(undefined)
+                    }
+                  }}
+                />
+              )}
+            </>
+          )}
+          {state && width === 0 && (
+            <nav className="rail" aria-label={t('快捷导航')}>
+              <button
+                title={t('展开侧栏 ({keys})', { keys: keyLabel('sidebar') })}
+                aria-label={t('展开侧栏')}
+                onClick={() => save({ left: 240 })}
+              >
+                <PanelLeft />
+              </button>
+              {status && (
+                <>
+                  <span className="rail-line" aria-hidden="true" />
+                  <button
+                    title={t('工作区 ({keys})', { keys: keyLabel('changes') })}
+                    aria-label={t('工作区视图')}
+                    aria-pressed={view === 'changes'}
+                    onClick={() => switchView('changes')}
+                  >
+                    <Files />
+                    {!!status.changes.length && <span className="dot" aria-hidden="true" />}
+                  </button>
+                  <button
+                    title={t('历史 ({keys})', { keys: keyLabel('history') })}
+                    aria-label={t('历史视图')}
+                    aria-pressed={view === 'history'}
+                    onClick={() => switchView('history')}
+                  >
+                    <History />
+                  </button>
+                  <span className="rail-line" aria-hidden="true" />
+                  <button
+                    title={t('新建分支 ({keys})', { keys: keyLabel('newBranch') })}
+                    aria-label={t('新建分支…')}
+                    disabled={!ready}
+                    onClick={() => branchPrompt(prompt, write, localNames)}
+                  >
+                    <GitBranchPlus />
+                  </button>
+                  <button
+                    title={t('储藏全部更改 ({keys})', { keys: keyLabel('stash') })}
+                    aria-label={t('储藏全部更改…')}
+                    disabled={!ready || !status.changes.length}
+                    onClick={() => stashPrompt(prompt, write, true)}
+                  >
+                    <Archive />
+                  </button>
+                </>
+              )}
+            </nav>
+          )}
+          {overview && state ? (
+            <Overview
+              state={state}
+              current={id}
+              summaries={sums.summaries}
+              errors={sums.errors}
+              loading={sums.loading}
+              reload={() => void sums.reload()}
+              results={results}
+              running={running}
+              fetched={fetched}
+              runBatch={(op, steps) => void runBatch(op, steps)}
+              onError={(message) => notify({ message, tone: 'error' })}
+              cancel={(ids) => ids.forEach((rid) => api.cancel(rid).catch(problem))}
+              manage={(a) => void manage(a)}
+              prompt={prompt}
+              open={openRepo}
+              close={() => setOverview(false)}
+            />
+          ) : comparing?.id === id && status ? (
+            <Compare
+              id={id}
+              status={status}
+              base={comparing.base}
+              heads={comparing.heads}
+              pick={(base, heads) => setComparing({ id, base, heads })}
+              close={() => setComparing(undefined)}
+              menu={(e, actions) => menu(menuAt(e, actions))}
+            />
+          ) : status && prefs ? (
+            <Workspace
+              key={id}
+              id={id}
+              status={status}
+              busy={!!busy}
+              write={write}
+              manage={manage}
+              middle={prefs.middle}
+              resize={(middle) => save({ middle: Math.round(middle) })}
+              view={view}
+              setView={switchView}
+              historyScope={historyScope}
+              setHistoryScope={setHistoryScope}
+              prompt={prompt}
+              notify={notify}
+              problem={problem}
             />
           ) : (
-            prefs &&
-            state && (
-              <Settings
-                {...{ state, prefs, error, saveState, save, switchTheme, switchAccent, manage }}
-              />
-            )
+            <Welcome
+              state={state}
+              failed={!!id && !!error}
+              loading={!state || ((loading || !!busy) && !!id)}
+              busy={!!busy}
+              add={add}
+              manage={manage}
+              settings={() => show('设置')}
+              shortcuts={() => show('快捷键')}
+            />
           )}
-        </Dialog>
-      )}
-    </Ui.Provider>
+        </div>
+        <StatusBar
+          {...{ status, id, busy, loading, error, fetched }}
+          openChanges={() => switchView('changes')}
+          cancel={() => api.cancel(manageLock.current === 'clone' ? '' : id).catch(problem)}
+          openLogs={() => show('操作日志')}
+          progressKey={managing ? '' : id}
+          tasks={<TaskCenter tasks={tasks} repos={state?.repos ?? []} current={id} onError={fail} />}
+        />
+        {switcher && state && (
+          <RepoSwitcher
+            anchor={switcher}
+            repos={byRecent(state.repos)}
+            missing={state.missing}
+            current={{ id, status }}
+            actions={addActions}
+            load={(rid) => api.run(rid, { op: 'summary' })}
+            close={() => openSwitcher(undefined)}
+            onSwitch={(r) => manage({ op: 'visit', id: r.id })}
+            onStar={(r) => manage({ op: 'star', id: r.id })}
+            onLocate={(r) => manage({ op: 'locate', id: r.id })}
+            onForget={(r) => manage({ op: 'forget', id: r.id })}
+            onMore={repoActions}
+          />
+        )}
+        {scanned && (
+          <ScanDialog
+            scan={scanned}
+            groups={state?.repos ?? []}
+            close={() => setScanned(undefined)}
+            add={(paths, group) => {
+              setScanned(undefined)
+              void manage({ op: 'addMany', paths, group })
+            }}
+          />
+        )}
+        {popup && <Menu popup={popup} close={close} />}
+        {form && <Prompt form={form} close={() => prompt(undefined)} />}
+        {merging?.id === id && status && (
+          <MergePicker
+            key={`${merging.done}:${merging.branches[0]}`}
+            id={id}
+            status={status}
+            branch={merging.branches[0]}
+            // Merged and skipped branches both count as passed, so the position follows the queue, not `done`.
+            position={merging.total > 1 ? { index: merging.total - merging.branches.length + 1, total: merging.total } : undefined}
+            submit={mergeConfirmed}
+            skip={merging.branches.length > 1 ? mergeSkip : undefined}
+            close={mergeCancel}
+          />
+        )}
+        {ask && <Ask key={ask.id} ask={ask} answer={(ok) => answerAsk(ask.id, ok)} />}
+        <Toasts items={notices} close={dismiss} />
+        {palette && <Palette commands={paletteCommands} close={() => setPalette(false)} />}
+        {modal && (
+          <Dialog title={modal} close={() => show('')} backdropClose={modal === '设置'}>
+            {modal === '操作日志' ? (
+              <LogPanel copy={(t) => void copy(t)} />
+            ) : modal === '快捷键' ? (
+              <ShortcutList
+                replay={() => {
+                  writeStored('onboarding', true)
+                  show('')
+                  if (status) switchView('changes')
+                  else notify({ message: '打开仓库后可在工作区查看新手引导' })
+                  dispatchEvent(new Event('nova:onboarding'))
+                }}
+              />
+            ) : (
+              prefs &&
+              state && (
+                <Settings {...{ state, prefs, error, saveState, save, switchTheme, switchAccent, manage }} />
+              )
+            )}
+          </Dialog>
+        )}
+      </Ui.Provider>
+    </LangProvider>
   )
 }
 window.addEventListener('dragstart', (e) => {

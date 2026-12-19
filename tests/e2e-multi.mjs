@@ -1,3 +1,4 @@
+import { seedProfile } from './profile.mjs'
 // End-to-end check of working with many repositories: folder scan, overview, groups and safe batch operations.
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
@@ -21,6 +22,7 @@ Object.assign(env, {
 })
 writeFileSync(env.GIT_CONFIG_GLOBAL, '[init]\n defaultBranch=main\n[user]\n name=Developer\n email=test@example.invalid\n')
 mkdirSync(profile)
+seedProfile(profile)
 mkdirSync(projects)
 mkdirSync('.test-output', { recursive: true })
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()

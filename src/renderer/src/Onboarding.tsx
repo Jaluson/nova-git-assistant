@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronRight, X } from 'lucide-react'
 import type { Status } from '../../shared/ipc'
 import { usePersisted } from './persist'
+import { T, useTx } from './i18n'
 
 /** Three-step first-use guide; each step ticks itself off from the repository's real state. */
 export function Onboarding({ status, staged }: { status: Status; staged: number }) {
+  const t = useTx()
   const [shown, show] = usePersisted('onboarding', true)
   const [open, setOpen] = useState<boolean>()
   const header = useRef<HTMLElement>(null)
@@ -32,19 +34,19 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
   const next = steps.findIndex((s) => !s.done)
   const expanded = open ?? !committed
   return (
-    <section className="onboard" aria-label="新手引导">
+    <section className="onboard" aria-label={t('新手引导')}>
       <header ref={header}>
         <button aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
           <ChevronRight />{/* Turns to point down when open: see .onboard header button[aria-expanded]. */}
-          三步开始
+          <T>三步开始</T>
           {next === -1 && (
             <small>
               <Check />
-              已完成
+              <T>已完成</T>
             </small>
           )}
         </button>
-        <button title="不再显示" aria-label="关闭新手引导" onClick={() => show(false)}>
+        <button title={t('不再显示')} aria-label={t('关闭新手引导')} onClick={() => show(false)}>
           <X />
         </button>
       </header>
@@ -58,8 +60,12 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
                   {s.done ? <Check /> : i + 1}
                 </span>
                 <div>
-                  <strong>{s.title}</strong>
-                  <small>{s.text}</small>
+                  <strong>
+                    <T>{s.title}</T>
+                  </strong>
+                  <small>
+                    <T>{s.text}</T>
+                  </small>
                 </div>
               </li>
             ))}

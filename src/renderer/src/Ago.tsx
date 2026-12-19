@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { relativeTime } from './format'
+import { T } from './i18n'
 
 /** One shared minute clock: only the relative times on screen re-render when it ticks. */
 let minute = Math.floor(Date.now() / 60000)
@@ -24,5 +25,6 @@ export const useMinute = () => useSyncExternalStore(subscribe, () => minute)
 /** "3 分钟前", kept current without re-rendering its parents. */
 export function Ago({ date }: { date: string }) {
   useMinute()
-  return <>{relativeTime(date)}</>
+  const phrase = relativeTime(date)
+  return <T vars={phrase.vars}>{phrase.text}</T>
 }

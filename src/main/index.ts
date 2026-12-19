@@ -39,6 +39,7 @@ import {
   within,
 } from './platform'
 import { scanRepos } from './scan'
+import { mt, setMainLang } from './lang'
 
 const tasks = new Tasks()
 /**
@@ -193,6 +194,7 @@ async function manage(a: Action): Promise<State> {
   if (a.op === 'load') await detect(store.value.git)
   if (a.op === 'prefs') {
     await store.update((v) => Object.assign(v.prefs, a.prefs))
+    setMainLang(store.value.prefs)
     applyBackdrop()
   }
   if (a.op === 'openLogs') {
@@ -218,7 +220,7 @@ async function manage(a: Action): Promise<State> {
     })
   }
   if (a.op === 'chooseGit' || a.op === 'resetGit') {
-    const path = a.op === 'chooseGit' ? await choose(win, '选择受信任的 Git 程序', true) : ''
+    const path = a.op === 'chooseGit' ? await choose(win, mt('选择受信任的 Git 程序'), true) : ''
     if (path !== undefined) {
       if (path) await confirm(win, '允许执行此程序作为 Git？', path)
       const next = await service('', new AbortController().signal, path).version()
@@ -276,10 +278,10 @@ async function manage(a: Action): Promise<State> {
         : await choose(
             win,
             {
-              add: '选择可信的本地 Git 仓库',
-              init: '选择要初始化的目录',
-              clone: '选择克隆目标目录（非空时会在其中新建子目录）',
-              locate: '重新选择仓库目录',
+              add: mt('选择可信的本地 Git 仓库'),
+              init: mt('选择要初始化的目录'),
+              clone: mt('选择克隆目标目录（非空时会在其中新建子目录）'),
+              locate: mt('重新选择仓库目录'),
             }[a.op],
           )
     if (chosen && a.op === 'addPath') {
@@ -340,7 +342,7 @@ async function manage(a: Action): Promise<State> {
     })
   }
   if (a.op === 'scan') {
-    const root = await choose(win, '选择要扫描的父目录（例如存放所有项目的文件夹）')
+    const root = await choose(win, mt('选择要扫描的父目录（例如存放所有项目的文件夹）'))
     if (root)
       await tasks.run(
         '',
@@ -552,7 +554,7 @@ function register() {
   })
   handle('badge', async (count) => {
     if (typeof count !== 'number' || process.platform !== 'win32') return
-    win.setOverlayIcon(count > 0 ? badgeIcon() : null, count > 0 ? `${count} 个未提交的改动` : '')
+    win.setOverlayIcon(count > 0 ? badgeIcon() : null, count > 0 ? mt('{count} 个未提交的改动', { count }) : '')
   })
   listen('log-error', (message) => {
     if (typeof message === 'string') void logger.write('renderer', message)
@@ -805,7 +807,7 @@ function finished(id: string, op: string, started: number, error: unknown) {
     const name = store.value.repos.find((r) => r.id === id)?.name ?? ''
     new Notification({
       title: 'Nova-Git 助手',
-      body: `${name} · ${op} ${error ? '失败' : '已完成'}`,
+      body: `${name} · ${mt(error ? '{op} 失败' : '{op} 已完成', { op })}`,
       silent: true,
     }).show()
   }
@@ -998,6 +1000,7 @@ else {
       process.on('uncaughtException', (e) => void logger.write('main', String(e?.stack ?? e)))
       process.on('unhandledRejection', (e) => void logger.write('main', String((e as Error)?.stack ?? e)))
       await store.load()
+      setMainLang(store.value.prefs)
       const wanted = visitArg(process.argv)
       if (wanted && store.value.repos.some((r) => r.id === wanted))
         await store.update((v) => visitRepo(v, wanted, Date.now()))
@@ -1012,7 +1015,7 @@ else {
       })
     })
     .catch((e) => {
-      dialog.showErrorBox('启动失败', String(e))
+      dialog.showErrorBox(mt('启动失败'), String(e))
       app.quit()
     })
   app.on('window-all-closed', () => {

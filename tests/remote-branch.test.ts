@@ -108,7 +108,7 @@ test('the error boundary shows the error and a way back instead of a blank windo
   expect(html).toContain('界面出错了')
   expect(html).toContain('boom')
   expect(html).toContain('重新加载界面')
-  expect(html).toContain('aria-label="关闭"')
+  expect(html).toContain('aria-label="关闭 · Close"')
 })
 
 test('pulling a branch the remote does not have says what to do instead of a raw Git error', async () => {

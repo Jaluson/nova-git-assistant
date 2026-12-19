@@ -4,6 +4,7 @@ import type { Repo, TaskInfo } from '../../shared/ipc'
 import { useFlip } from './flip'
 import { opName } from './ops'
 import { errorText } from './session'
+import { T, useTx } from './i18n'
 import './multi.css'
 
 const api = window.nova
@@ -15,9 +16,10 @@ export function useTasks() {
   return tasks
 }
 
-function elapsed(ms: number) {
+/** Elapsed time as a Chinese template with its values, so each language can word it. */
+function elapsed(ms: number): { text: string; vars: Record<string, number> } {
   const s = Math.max(0, Math.round(ms / 1000))
-  return s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`
+  return s < 60 ? { text: '{s} 秒', vars: { s } } : { text: '{m} 分 {s} 秒', vars: { m: Math.floor(s / 60), s: s % 60 } }
 }
 
 /**
@@ -35,6 +37,7 @@ export function TaskCenter({
   current: string
   onError: (message: string) => void
 }) {
+  const t = useTx()
   const id = useId()
   const list = useRef<HTMLDivElement>(null)
   // A task that finishes slides the rest up rather than leaving a gap that jumps.
@@ -60,42 +63,58 @@ export function TaskCenter({
   }, [tasks.length])
   const name = (t: TaskInfo) => repos.find((r) => r.id === t.repo)?.name ?? (t.op === 'clone' ? '新仓库' : '应用')
   const queued = tasks.filter((t) => t.state === 'queued').length
+  const label = queued
+    ? t('后台任务 {count} 个，{queued} 个排队中', { count: tasks.length, queued })
+    : t('后台任务 {count} 个', { count: tasks.length })
   return (
     <>
-      <button
-        className="task-center"
-        popoverTarget={id}
-        hidden={!background.length}
-        aria-label={`后台任务 ${tasks.length} 个${queued ? `，${queued} 个排队中` : ''}`}
-        title="正在进行和排队中的 Git 任务"
-      >
+      <button className="task-center" popoverTarget={id} hidden={!background.length} aria-label={label} title={t('正在进行和排队中的 Git 任务')}>
         <ListTodo />
         <span className="num">{tasks.length}</span>
-        {!!queued && <small>排队 {queued}</small>}
+        {!!queued && (
+          <small>
+            <T vars={{ count: queued }}>{'排队 {count}'}</T>
+          </small>
+        )}
       </button>
-      <div ref={list} id={id} popover="auto" className="task-list" role="dialog" aria-label="后台任务">
+      <div ref={list} id={id} popover="auto" className="task-list" role="dialog" aria-label={t('后台任务')}>
         <header>
-          <strong>后台任务</strong>
-          <small>同时最多 4 个网络操作，其余排队</small>
+          <strong>
+            <T>后台任务</T>
+          </strong>
+          <small>
+            <T>同时最多 4 个网络操作，其余排队</T>
+          </small>
         </header>
-        {tasks.map((t) => (
-          <div key={t.id} className="task-row" data-state={t.state} data-current={t.repo === current || undefined}>
-            <span className="task-dot" aria-hidden="true" />
-            <span className="task-repo" title={repos.find((r) => r.id === t.repo)?.path}>
-              {name(t)}
-            </span>
-            <span className="task-op">{opName(t.op)}</span>
-            <small className="task-time">{t.state === 'queued' ? '排队中' : elapsed(now - t.started)}</small>
-            <button
-              title="取消此任务"
-              aria-label={`取消 ${name(t)} 的 ${opName(t.op)}`}
-              onClick={() => api.cancelTask(t.id).catch((e) => onError(errorText(e)))}
-            >
-              <X />
-            </button>
+        {tasks.map((task) => {
+          const time = elapsed(now - task.started)
+          return (
+            <div key={task.id} className="task-row" data-state={task.state} data-current={task.repo === current || undefined}>
+              <span className="task-dot" aria-hidden="true" />
+              <span className="task-repo" title={repos.find((r) => r.id === task.repo)?.path}>
+                <T>{name(task)}</T>
+              </span>
+              <span className="task-op">
+                <T>{opName(task.op)}</T>
+              </span>
+              <small className="task-time">
+                {task.state === 'queued' ? <T>排队中</T> : <T vars={time.vars}>{time.text}</T>}
+              </small>
+              <button
+                title={t('取消此任务')}
+                aria-label={t('取消 {name} 的 {op}', { name: name(task), op: opName(task.op) })}
+                onClick={() => api.cancelTask(task.id).catch((e) => onError(errorText(e)))}
+              >
+                <X />
+              </button>
+            </div>
+          )
+        })}
+        {!tasks.length && (
+          <div className="hint">
+            <T>没有进行中的任务</T>
           </div>
-        ))}
-        {!tasks.length && <div className="hint">没有进行中的任务</div>}
+        )}
       </div>
     </>
   )

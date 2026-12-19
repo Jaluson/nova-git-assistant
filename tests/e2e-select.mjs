@@ -1,3 +1,4 @@
+import { seedProfile } from './profile.mjs'
 // End-to-end check of selecting several branches in the sidebar: Ctrl/Shift selection, comparing
 // two or more branches, history limited to the selection, and batch delete.
 import { _electron as electron } from 'playwright'
@@ -20,6 +21,7 @@ Object.assign(env, {
 })
 writeFileSync(env.GIT_CONFIG_GLOBAL, '[init]\n defaultBranch=main\n[user]\n name=Developer\n email=test@example.invalid\n')
 mkdirSync(profile)
+seedProfile(profile)
 mkdirSync(repo)
 mkdirSync('.test-output', { recursive: true })
 const git = (...args) => execFileSync('git', args, { cwd: repo, env, encoding: 'utf8' }).trim()

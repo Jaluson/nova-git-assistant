@@ -313,6 +313,10 @@ const preferenceFields = {
   notify: z.boolean(),
   /** Windows 11 Mica backdrop. */
   mica: z.boolean(),
+  /** Interface language shown as the main text. */
+  primaryLang: z.enum(['zh', 'en']),
+  /** Language shown muted beside the main one; off shows the main language only. */
+  secondaryLang: z.enum(['zh', 'en', 'off']),
 }
 /** Stored preferences. Fields added after the first release default, so older config files still load. */
 export const preferences = z.strictObject({
@@ -328,6 +332,8 @@ export const preferences = z.strictObject({
   prune: preferenceFields.prune.default(false),
   notify: preferenceFields.notify.default(true),
   mica: preferenceFields.mica.default(true),
+  primaryLang: preferenceFields.primaryLang.default('zh'),
+  secondaryLang: preferenceFields.secondaryLang.default('en'),
 })
 /** A preference update: only the fields sent. (A partial of `preferences` would fill in its defaults.) */
 export const preferenceUpdate = z.strictObject(preferenceFields).partial()

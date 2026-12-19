@@ -24,6 +24,7 @@ import { Dialog, type Form } from './components'
 import { Ago } from './Ago'
 import { opName } from './ops'
 import { errorText } from './session'
+import { T, useTx } from './i18n'
 import './multi.css'
 
 const api = window.nova
@@ -78,6 +79,7 @@ type Props = {
  * a confirmation; one repository failing never stops the others.
  */
 export function Overview(p: Props) {
+  const t = useTx()
   const [filter, setFilter] = useState<Filter>('all')
   const [group, setGroup] = useState('')
   const [query, setQuery] = useState('')
@@ -135,65 +137,79 @@ export function Overview(p: Props) {
   }
   const allPicked = shown.length > 0 && shown.every((r) => picked.has(r.id))
   return (
-    <section className="overview" aria-label="仓库总览">
+    <section className="overview" aria-label={t('仓库总览')}>
       <header className="ov-head">
         <span className="ov-icon" aria-hidden="true">
           <LayoutGrid />
         </span>
         <div className="ov-title">
-          <h2>仓库总览</h2>
+          <h2>
+            <T>仓库总览</T>
+          </h2>
           <small>
-            {p.state.repos.length} 个仓库 · {totals.changes} 个有改动 · {totals.ahead} 个待推送 · {totals.behind} 个落后
+            <T vars={{ repos: p.state.repos.length, changes: totals.changes, ahead: totals.ahead, behind: totals.behind }}>
+              {'{repos} 个仓库 · {changes} 个有改动 · {ahead} 个待推送 · {behind} 个落后'}
+            </T>
           </small>
         </div>
         <div className="ov-search">
           <Search aria-hidden="true" />
           <input
             type="search"
-            aria-label="搜索仓库、路径或分组"
-            placeholder="搜索仓库、路径或分组"
+            aria-label={t('搜索仓库、路径或分组')}
+            placeholder={t('搜索仓库、路径或分组')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <button className="secondary" title="重新读取所有仓库的状态" onClick={p.reload} disabled={p.loading}>
+        <button className="secondary" title={t('重新读取所有仓库的状态')} onClick={p.reload} disabled={p.loading}>
           <RefreshCw className={p.loading ? 'spin' : undefined} />
-          刷新
+          <T>刷新</T>
         </button>
-        <button className="secondary" title="选择一个父目录，找出其中的 Git 仓库并批量添加" onClick={() => p.manage({ op: 'scan' })}>
+        <button
+          className="secondary"
+          title={t('选择一个父目录，找出其中的 Git 仓库并批量添加')}
+          onClick={() => p.manage({ op: 'scan' })}
+        >
           <FolderSearch />
-          扫描添加
+          <T>扫描添加</T>
         </button>
-        <button title="关闭总览" aria-label="关闭总览" onClick={p.close}>
+        <button title={t('关闭总览')} aria-label={t('关闭总览')} onClick={p.close}>
           <X />
         </button>
       </header>
-      <div className="ov-filters" role="toolbar" aria-label="筛选">
+      <div className="ov-filters" role="toolbar" aria-label={t('筛选')}>
         {filters.map(([f, label]) => (
           <button key={f} className="ov-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-            {label}
+            <T>{label}</T>
             <span className="ov-count">{count(f)}</span>
           </button>
         ))}
         {!!groups.length && (
-          <select className="ov-group" aria-label="按分组筛选" value={group} onChange={(e) => setGroup(e.target.value)}>
-            <option value="">所有分组</option>
+          <select className="ov-group" aria-label={t('按分组筛选')} value={group} onChange={(e) => setGroup(e.target.value)}>
+            <option value="">{t('所有分组')}</option>
             {groups.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
             ))}
-            <option value={'\0'}>未分组</option>
+            <option value={'\0'}>{t('未分组')}</option>
           </select>
         )}
       </div>
-      <div className="ov-actions" role="toolbar" aria-label="批量操作">
-        <span className="ov-scope">{selected.length ? `已选 ${selected.length} 个` : `对当前列表 ${shown.length} 个`}</span>
+      <div className="ov-actions" role="toolbar" aria-label={t('批量操作')}>
+        <span className="ov-scope">
+          {selected.length ? (
+            <T vars={{ count: selected.length }}>{'已选 {count} 个'}</T>
+          ) : (
+            <T vars={{ count: shown.length }}>{'对当前列表 {count} 个'}</T>
+          )}
+        </span>
         {batchOps.map(({ op, label, icon: Icon, hint }) => (
           <button
             key={op}
             className="secondary"
-            title={hint}
+            title={t(hint)}
             disabled={!targets.length || p.loading}
             onClick={() => void start(op, targets)}
           >
@@ -204,17 +220,17 @@ export function Overview(p: Props) {
         <button
           className="secondary"
           disabled={!selected.length}
-          title="把选中的仓库放进一个分组；留空则移出分组"
+          title={t('把选中的仓库放进一个分组；留空则移出分组')}
           onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
         >
           <Tags />
-          分组…
+          <T>分组…</T>
         </button>
         <div className="spacer" />
         {!!runningIds.length && (
           <button className="secondary" onClick={() => p.cancel(runningIds)}>
             <X />
-            取消批量操作（{runningIds.length}）
+            <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
           </button>
         )}
       </div>
@@ -226,7 +242,7 @@ export function Overview(p: Props) {
                 <th className="ov-check">
                   <input
                     type="checkbox"
-                    aria-label="全选当前列表"
+                    aria-label={t('全选当前列表')}
                     checked={allPicked}
                     ref={(el) => {
                       if (el) el.indeterminate = !allPicked && shown.some((r) => picked.has(r.id))
@@ -234,13 +250,25 @@ export function Overview(p: Props) {
                     onChange={() => pick(allPicked ? new Set() : new Set(shown.map((r) => r.id)))}
                   />
                 </th>
-                <th>仓库</th>
-                <th>分支</th>
-                <th className="ov-num">改动</th>
-                <th className="ov-num">同步</th>
-                <th>上次 Fetch</th>
-                <th>状态</th>
-                <th aria-label="操作" />
+                <th>
+                  <T>仓库</T>
+                </th>
+                <th>
+                  <T>分支</T>
+                </th>
+                <th className="ov-num">
+                  <T>改动</T>
+                </th>
+                <th className="ov-num">
+                  <T>同步</T>
+                </th>
+                <th>
+                  <T>上次 Fetch</T>
+                </th>
+                <th>
+                  <T>状态</T>
+                </th>
+                <th aria-label={t('操作')} />
               </tr>
             </thead>
             <tbody>
@@ -273,14 +301,18 @@ export function Overview(p: Props) {
         ) : (
           <div className="ov-empty">
             {p.state.repos.length ? (
-              '没有符合筛选条件的仓库'
+              <T>没有符合筛选条件的仓库</T>
             ) : (
               <>
-                <strong>还没有仓库</strong>
-                <span>扫描一个存放项目的文件夹，可以一次添加其中所有的 Git 仓库。</span>
+                <strong>
+                  <T>还没有仓库</T>
+                </strong>
+                <span>
+                  <T>扫描一个存放项目的文件夹，可以一次添加其中所有的 Git 仓库。</T>
+                </span>
                 <button className="primary" onClick={() => p.manage({ op: 'scan' })}>
                   <FolderSearch />
-                  扫描添加
+                  <T>扫描添加</T>
                 </button>
               </>
             )}
@@ -330,21 +362,22 @@ function Row({
   retry: (op: BatchOp) => void
   locate: () => void
 }) {
+  const t = useTx()
   let status: ReactNode
   if (running || result?.state === 'running')
     status = (
       <span className="ov-state" data-tone="running">
         <span className="task-dot" aria-hidden="true" />
-        {running || opName(result!.op)}中
+        <T vars={{ op: running ?? opName(result!.op) }}>{'{op}中'}</T>
       </span>
     )
   else if (missing)
     status = (
       <span className="ov-state" data-tone="error">
         <TriangleAlert />
-        目录已移动或删除
+        <T>目录已移动或删除</T>
         <button className="link" onClick={locate}>
-          重新定位
+          <T>重新定位</T>
         </button>
       </span>
     )
@@ -353,11 +386,11 @@ function Row({
       <span className="ov-state" data-tone="error" title={result.message}>
         <CircleAlert />
         <span className="ov-msg">
-          {opName(result.op)} 失败：{result.message}
+          <T vars={{ op: opName(result.op), message: result.message ?? '' }}>{'{op} 失败：{message}'}</T>
         </span>
         <button className="link" onClick={() => retry(result.op)}>
           <RotateCcw />
-          重试
+          <T>重试</T>
         </button>
       </span>
     )
@@ -372,7 +405,7 @@ function Row({
     status = (
       <span className="ov-state" data-tone="ok">
         <Check />
-        {opName(result.op)} 完成
+        <T vars={{ op: opName(result.op) }}>{'{op} 完成'}</T>
       </span>
     )
   else if (result?.state === 'skipped')
@@ -380,7 +413,7 @@ function Row({
       <span className="ov-state" title={result.message}>
         <Minus />
         <span className="ov-msg">
-          跳过 {opName(result.op)}：{result.message}
+          <T vars={{ op: opName(result.op), message: result.message ?? '' }}>{'跳过 {op}：{message}'}</T>
         </span>
       </span>
     )
@@ -388,55 +421,90 @@ function Row({
     status = (
       <span className="ov-state" data-tone="error">
         <CircleAlert />
-        {s.conflicts} 个冲突
+        <T vars={{ count: s.conflicts }}>{'{count} 个冲突'}</T>
       </span>
     )
   else if (s && !s.changes && !s.ahead && !s.behind)
     status = (
       <span className="ov-state" data-tone="ok">
         <Check />
-        干净
+        <T>干净</T>
       </span>
     )
   return (
     <tr data-current={current || undefined} data-picked={picked || undefined} onDoubleClick={() => !missing && open()}>
       <td className="ov-check">
-        <input type="checkbox" aria-label={`选择 ${repo.name}`} checked={picked} onChange={toggle} />
+        <input type="checkbox" aria-label={t('选择 {name}', { name: repo.name })} checked={picked} onChange={toggle} />
       </td>
       <td className="ov-repo">
         <div>
-          {repo.star && <Star className="star" fill="currentColor" aria-label="已收藏" />}
+          {repo.star && <Star className="star" fill="currentColor" aria-label={t('已收藏')} />}
           <strong>{repo.name}</strong>
-          {current && <span className="badge">当前</span>}
+          {current && (
+            <span className="badge">
+              <T>当前</T>
+            </span>
+          )}
           {repo.group && <span className="ov-tag">{repo.group}</span>}
         </div>
         <small title={repo.path}>{repo.path}</small>
       </td>
       <td>
         {s ? (
-          <span className="chip" data-kind="local" title={s.upstream ? `上游 ${s.upstream}` : '没有上游分支'}>
+          <span
+            className="chip"
+            data-kind="local"
+            title={s.upstream ? t('上游 {upstream}', { upstream: s.upstream }) : t('没有上游分支')}
+          >
             <GitBranch />
-            <span>{s.detached ? `分离于 ${s.head?.slice(0, 7) ?? ''}` : s.branch || '未提交'}</span>
+            <span>
+              {s.detached ? (
+                <T vars={{ hash: s.head?.slice(0, 7) ?? '' }}>{'分离于 {hash}'}</T>
+              ) : s.branch ? (
+                s.branch
+              ) : (
+                <T>未提交</T>
+              )}
+            </span>
           </span>
         ) : (
-          <span className="ov-faint">{missing || error ? '—' : '读取中…'}</span>
+          <span className="ov-faint">{missing || error ? '—' : <T>读取中…</T>}</span>
         )}
       </td>
       <td className="ov-num">{s ? s.changes || <span className="ov-faint">0</span> : ''}</td>
       <td className="ov-num">
         {s && (s.ahead || s.behind) ? (
           <span className="ov-sync">
-            {!!s.ahead && <span data-dir="ahead" title={`领先上游 ${s.ahead} 个提交`}>↑{s.ahead}</span>}
-            {!!s.behind && <span data-dir="behind" title={`落后上游 ${s.behind} 个提交`}>↓{s.behind}</span>}
+            {!!s.ahead && (
+              <span data-dir="ahead" title={t('领先上游 {count} 个提交', { count: s.ahead })}>
+                ↑{s.ahead}
+              </span>
+            )}
+            {!!s.behind && (
+              <span data-dir="behind" title={t('落后上游 {count} 个提交', { count: s.behind })}>
+                ↓{s.behind}
+              </span>
+            )}
           </span>
         ) : (
-          s && <span className="ov-faint">{s.upstream ? '同步' : '无上游'}</span>
+          s && (
+            <span className="ov-faint">
+              {s.upstream ? <T>同步</T> : <T>无上游</T>}
+            </span>
+          )
         )}
       </td>
-      <td className="ov-time">{fetched ? <Ago date={new Date(fetched).toISOString()} /> : <span className="ov-faint">从未</span>}</td>
+      <td className="ov-time">
+        {fetched ? <Ago date={new Date(fetched).toISOString()} /> : <span className="ov-faint"><T>从未</T></span>}
+      </td>
       <td className="ov-status">{status}</td>
       <td className="ov-open">
-        <button title={current ? '回到工作台' : '打开此仓库'} aria-label={`打开 ${repo.name}`} disabled={missing} onClick={open}>
+        <button
+          title={current ? t('回到工作台') : t('打开此仓库')}
+          aria-label={t('打开 {name}', { name: repo.name })}
+          disabled={missing}
+          onClick={open}
+        >
           <ArrowRight />
         </button>
       </td>
@@ -450,12 +518,13 @@ export function groupPrompt(prompt: (f: Form) => void, manage: (a: Action) => vo
   const groups = groupNames(all)
   const same = repos.every((r) => r.group === repos[0].group)
   prompt({
-    title: repos.length === 1 ? `设置分组：${repos[0].name}` : `设置分组（${repos.length} 个仓库）`,
+    title: repos.length === 1 ? '设置分组：{name}' : '设置分组（{count} 个仓库）',
+    vars: repos.length === 1 ? { name: repos[0].name } : { count: repos.length },
     fields: [
       {
         label: '分组名称',
         optional: true,
-        hint: (groups.length ? '已有分组：' + groups.join('、') + '。' : '') + '留空表示移出分组。',
+        hint: groups.length ? '已有分组：{groups}。留空表示移出分组。' : '留空表示移出分组。',
         validate: (v) => (v.length > 40 ? '最多 40 个字符' : [...v].some((ch) => ch.charCodeAt(0) < 32) ? '不能包含控制字符' : ''),
       },
     ],
@@ -486,13 +555,24 @@ export function ScanDialog({
   const names = groupNames(groups)
   const list = Array.from(picked)
   const badGroup = group.trim().length > 40
+  const known = scan.found.length - fresh.length
   return (
     <Dialog title="扫描添加仓库" close={close}>
       <div className="pad ov-confirm ov-scan">
         <p>
-          在 <span className="selectable ov-path">{scan.root}</span> 中找到 {scan.found.length} 个仓库
-          {scan.found.length > fresh.length && `，其中 ${scan.found.length - fresh.length} 个已在列表中`}。
-          {scan.partial && ' 文件夹太多，只扫描了一部分；可以选更深一层的目录再扫描。'}
+          <span className="selectable ov-path">{scan.root}</span>
+          <br />
+          {known ? (
+            <T vars={{ count: scan.found.length, known }}>{'找到 {count} 个仓库，其中 {known} 个已在列表中。'}</T>
+          ) : (
+            <T vars={{ count: scan.found.length }}>{'找到 {count} 个仓库。'}</T>
+          )}
+          {scan.partial && (
+            <>
+              {' '}
+              <T>文件夹太多，只扫描了一部分；可以选更深一层的目录再扫描。</T>
+            </>
+          )}
         </p>
         {fresh.length ? (
           <>
@@ -505,7 +585,7 @@ export function ScanDialog({
                 }}
                 onChange={() => pick(picked.size === fresh.length ? new Set() : new Set(fresh.map((f) => f.path)))}
               />
-              全选（{picked.size}/{fresh.length}）
+              <T vars={{ picked: picked.size, total: fresh.length }}>{'全选（{picked}/{total}）'}</T>
             </label>
             <ul className="ov-plan ov-found">
               {scan.found.map((f) => (
@@ -524,14 +604,16 @@ export function ScanDialog({
                       }
                     />
                     <strong>{f.name}</strong>
-                    <span title={f.path}>{f.known ? '已在列表中' : f.path}</span>
+                    <span title={f.path}>{f.known ? <T>已在列表中</T> : f.path}</span>
                   </label>
                 </li>
               ))}
             </ul>
             <label className="ov-field">
               <span>
-                放入分组 <small>（可选）</small>
+                <T>放入分组</T> <small>
+                  <T>（可选）</T>
+                </small>
               </span>
               <input
                 list="ov-groups"
@@ -546,16 +628,18 @@ export function ScanDialog({
                 ))}
               </datalist>
               <small className={badGroup ? 'field-error' : undefined}>
-                {badGroup ? '最多 40 个字符' : 'Git 可能执行仓库中的钩子和过滤器，请只添加可信的仓库。'}
+                {badGroup ? <T>最多 40 个字符</T> : <T>Git 可能执行仓库中的钩子和过滤器，请只添加可信的仓库。</T>}
               </small>
             </label>
           </>
         ) : (
-          <p className="ov-faint">{scan.found.length ? '找到的仓库都已在列表中。' : '没有找到 Git 仓库。'}</p>
+          <p className="ov-faint">
+            {scan.found.length ? <T>找到的仓库都已在列表中。</T> : <T>没有找到 Git 仓库。</T>}
+          </p>
         )}
         <footer>
           <button type="button" className="secondary" onClick={close}>
-            {fresh.length ? '取消' : '关闭'}
+            {fresh.length ? <T>取消</T> : <T>关闭</T>}
           </button>
           {!!fresh.length && (
             <button
@@ -564,7 +648,7 @@ export function ScanDialog({
               disabled={!list.length || badGroup}
               onClick={() => add(list as [string, ...string[]], group.trim())}
             >
-              添加 {list.length} 个仓库
+              <T vars={{ count: list.length }}>{'添加 {count} 个仓库'}</T>
             </button>
           )}
         </footer>
@@ -579,12 +663,14 @@ function Confirm({ op, steps, close, run }: { op: BatchOp; steps: Step[]; close:
   const skip = steps.filter((s) => !s.command)
   const label = op === 'push' ? 'Push' : 'Pull'
   return (
-    <Dialog title={`批量 ${label}`} close={close}>
+    <Dialog title="批量 {op}" vars={{ op: label }} close={close}>
       <div className="pad ov-confirm">
         <p>
-          {op === 'push'
-            ? `将把下列 ${go.length} 个仓库的当前分支推送到各自的上游。`
-            : `将在下列 ${go.length} 个仓库快进拉取上游提交，不会产生合并提交。`}
+          {op === 'push' ? (
+            <T vars={{ count: go.length }}>{'将把下列 {count} 个仓库的当前分支推送到各自的上游。'}</T>
+          ) : (
+            <T vars={{ count: go.length }}>{'将在下列 {count} 个仓库快进拉取上游提交，不会产生合并提交。'}</T>
+          )}
         </p>
         <ul className="ov-plan">
           {go.map((s) => (
@@ -596,7 +682,9 @@ function Confirm({ op, steps, close, run }: { op: BatchOp; steps: Step[]; close:
         </ul>
         {!!skip.length && (
           <details>
-            <summary>跳过 {skip.length} 个仓库</summary>
+            <summary>
+              <T vars={{ count: skip.length }}>{'跳过 {count} 个仓库'}</T>
+            </summary>
             <ul className="ov-plan">
               {skip.map((s) => (
                 <li key={s.repo.id}>
@@ -609,10 +697,10 @@ function Confirm({ op, steps, close, run }: { op: BatchOp; steps: Step[]; close:
         )}
         <footer>
           <button type="button" className="secondary" onClick={close}>
-            取消
+            <T>取消</T>
           </button>
           <button type="button" className="primary" onClick={run}>
-            {label} {go.length} 个仓库
+            <T vars={{ op: label, count: go.length }}>{'{op} {count} 个仓库'}</T>
           </button>
         </footer>
       </div>

@@ -20,4 +20,6 @@ export const defaultPrefs: Prefs = {
   prune: false,
   notify: true,
   mica: true,
+  primaryLang: 'zh',
+  secondaryLang: 'en',
 }

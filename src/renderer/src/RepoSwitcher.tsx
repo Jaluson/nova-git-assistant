@@ -12,6 +12,7 @@ import { CircleAlert, Ellipsis, FolderGit2, GitBranch, Search, Star, TriangleAle
 import type { Repo, Status, Summary } from '../../shared/ipc'
 import { MiddleText } from './components'
 import { exitMs } from './motion'
+import { T, useTx } from './i18n'
 import {
   arrange,
   duplicateNames,
@@ -55,6 +56,7 @@ const PARALLEL = 3
 const SEARCH_FROM = 6
 
 function Meta({ info, current }: { info: RepoInfoState; current: boolean }) {
+  const t = useTx()
   if (!info)
     return (
       <span className="sw-meta" aria-busy="true">
@@ -63,31 +65,32 @@ function Meta({ info, current }: { info: RepoInfoState; current: boolean }) {
     )
   if (isError(info))
     return (
-      <span className="sw-meta sw-bad" title={info.error}>
+      <span className="sw-meta sw-bad" title={t(info.error)}>
         <TriangleAlert aria-hidden="true" />
-        <span>{current ? '无法读取状态' : '未找到或无法读取'}</span>
+        <span>{current ? <T>无法读取状态</T> : <T>未找到或无法读取</T>}</span>
       </span>
     )
+  const branch = info.detached ? t('分离 HEAD') : info.branch || t('未提交')
   return (
     <span className="sw-meta">
-      <span className="chip" data-kind="local" title={info.detached ? '分离 HEAD' : info.branch || '尚无提交'}>
+      <span className="chip" data-kind="local" title={info.detached ? t('分离 HEAD') : info.branch || t('尚无提交')}>
         <GitBranch aria-hidden="true" />
-        <MiddleText text={info.detached ? '分离 HEAD' : info.branch || '未提交'} />
+        <MiddleText text={branch} />
       </span>
       {info.ahead > 0 && (
-        <span className="sw-sync" title={`领先上游 ${info.ahead} 个提交，可推送`}>
+        <span className="sw-sync" title={t('领先上游 {count} 个提交，可推送', { count: info.ahead })}>
           ↑{info.ahead}
         </span>
       )}
       {info.behind > 0 && (
-        <span className="sw-sync" title={`落后上游 ${info.behind} 个提交，可拉取`}>
+        <span className="sw-sync" title={t('落后上游 {count} 个提交，可拉取', { count: info.behind })}>
           ↓{info.behind}
         </span>
       )}
       {info.conflicts > 0 && (
-        <span className="sw-conflict" title={`${info.conflicts} 个文件存在冲突`}>
+        <span className="sw-conflict" title={t('{count} 个文件存在冲突', { count: info.conflicts })}>
           <CircleAlert aria-hidden="true" />
-          {info.conflicts} 冲突
+          <T vars={{ count: info.conflicts }}>{'{count} 个冲突'}</T>
         </span>
       )}
     </span>
@@ -95,6 +98,7 @@ function Meta({ info, current }: { info: RepoInfoState; current: boolean }) {
 }
 
 export default function RepoSwitcher(p: Props) {
+  const t = useTx()
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -282,7 +286,7 @@ export default function RepoSwitcher(p: Props) {
       ref={root}
       className="switcher"
       role="dialog"
-      aria-label="切换仓库"
+      aria-label={t('切换仓库')}
       style={{ left, top, maxHeight: Math.max(240, innerHeight - top - 12), minWidth: Math.min(300, innerWidth - 16) }}
       onKeyDown={onKeyDown}
     >
@@ -292,8 +296,8 @@ export default function RepoSwitcher(p: Props) {
           <input
             ref={input}
             value={query}
-            placeholder="搜索仓库名称或路径"
-            aria-label="搜索仓库"
+            placeholder={t('搜索仓库名称或路径')}
+            aria-label={t('搜索仓库')}
             autoComplete="off"
             spellCheck={false}
             maxLength={200}
@@ -301,13 +305,21 @@ export default function RepoSwitcher(p: Props) {
           />
         </label>
       )}
-      <div className="sw-list" ref={list} role="menu" aria-label="仓库">
-        {!p.repos.length && <div className="sw-empty">还没有仓库。打开、初始化或克隆一个，即可开始使用。</div>}
-        {!!p.repos.length && !sections.length && <div className="sw-empty">未匹配到仓库</div>}
+      <div className="sw-list" ref={list} role="menu" aria-label={t('仓库')}>
+        {!p.repos.length && (
+          <div className="sw-empty">
+            <T>还没有仓库。打开、初始化或克隆一个，即可开始使用。</T>
+          </div>
+        )}
+        {!!p.repos.length && !sections.length && (
+          <div className="sw-empty">
+            <T>未匹配到仓库</T>
+          </div>
+        )}
         {sections.map((s) => (
-          <div key={s.key} role="group" aria-label={s.title}>
+          <div key={s.key} role="group" aria-label={t(s.title)}>
             <div className="sw-title" aria-hidden="true">
-              {s.title}
+              <T>{s.title}</T>
               <span className="badge">{s.repos.length}</span>
             </div>
             {s.repos.map((r) => {
@@ -329,7 +341,7 @@ export default function RepoSwitcher(p: Props) {
                     role="menuitemradio"
                     aria-checked={isCurrent}
                     className="sw-main"
-                    title={`${r.path}${n <= 9 ? `\n按 ${n} 切换` : ''}`}
+                    title={n <= 9 ? `${r.path}\n${t('按 {n} 切换', { n })}` : r.path}
                     onClick={() => choose(r)}
                   >
                     <span className="sw-mark" aria-hidden="true">
@@ -343,7 +355,7 @@ export default function RepoSwitcher(p: Props) {
                       <Meta info={info} current={isCurrent} />
                     </span>
                     {!!info && !isError(info) && info.changes > 0 && (
-                      <span className="badge accent" title={`${info.changes} 个未提交改动`}>
+                      <span className="badge accent" title={t('{count} 个未提交改动', { count: info.changes })}>
                         {info.changes}
                       </span>
                     )}
@@ -357,17 +369,17 @@ export default function RepoSwitcher(p: Props) {
                           p.onLocate(r)
                         }}
                       >
-                        重新定位
+                        <T>重新定位</T>
                       </button>
                       <button
                         className="danger"
-                        title="仅从列表移除，不删除文件"
+                        title={t('仅从列表移除，不删除文件')}
                         onClick={() => {
                           memory.delete(r.id)
                           p.onForget(r)
                         }}
                       >
-                        移除
+                        <T>移除</T>
                       </button>
                     </span>
                   )}
@@ -375,8 +387,8 @@ export default function RepoSwitcher(p: Props) {
                     className="sw-star"
                     role="menuitemcheckbox"
                     aria-checked={r.star}
-                    title={r.star ? '取消收藏' : '收藏（置顶）'}
-                    aria-label={`${r.star ? '取消收藏' : '收藏'} ${r.name}`}
+                    title={r.star ? t('取消收藏') : t('收藏（置顶）')}
+                    aria-label={t(r.star ? '取消收藏 {name}' : '收藏 {name}', { name: r.name })}
                     data-on={r.star || undefined}
                     onClick={() => p.onStar(r)}
                   >
@@ -386,8 +398,8 @@ export default function RepoSwitcher(p: Props) {
                     className="sw-more"
                     role="menuitem"
                     aria-haspopup="menu"
-                    title="更多操作"
-                    aria-label={`${r.name} 更多操作`}
+                    title={t('更多操作')}
+                    aria-label={t('{name} 更多操作', { name: r.name })}
                     onClick={(e) => more(r, e)}
                   >
                     <Ellipsis />
@@ -399,7 +411,7 @@ export default function RepoSwitcher(p: Props) {
         ))}
       </div>
       <hr />
-      <div className="sw-actions" role="group" aria-label="添加仓库">
+      <div className="sw-actions" role="group" aria-label={t('添加仓库')}>
         {p.actions.map(({ label, icon: Icon, keys, run }) => (
           <button
             key={label}
@@ -411,14 +423,16 @@ export default function RepoSwitcher(p: Props) {
             }}
           >
             <Icon />
-            <span>{label}</span>
+            <span>
+              <T>{label}</T>
+            </span>
             {keys && <kbd>{keys}</kbd>}
           </button>
         ))}
       </div>
       {!!p.repos.length && (
         <div className="sw-hint" aria-hidden="true">
-          ↑↓ 选择 · Enter 打开 · 1–9 快速切换 · Esc 关闭
+          {t('↑↓ 选择 · Enter 打开 · 1–9 快速切换 · Esc 关闭')}
         </div>
       )}
     </div>

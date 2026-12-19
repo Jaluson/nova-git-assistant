@@ -12,13 +12,25 @@ import {
 } from 'react'
 import { Check, CircleAlert, CircleCheck, ChevronDown, Cloud, Tag, Trash2, X } from 'lucide-react'
 import type { AskRequest, Prefs } from '../../shared/ipc'
+import type { Vars } from '../../shared/i18n'
 import { avatarHue, initials, splitMiddle, type Ref } from './format'
 import { useFlip } from './flip'
 import { SPRING_VARS, exitMs } from './motion'
 import { usePersisted } from './persist'
+import { T, useTx } from './i18n'
 
+/** A menu label: Chinese source text, with values for its placeholders when it has any (see `lbl`). */
+export type Label = string | { text: string; vars: Vars }
+export const lbl = (text: string, vars: Vars): Label => ({ text, vars })
+/** A label in JSX text (a `T` with its values). */
+export function Lbl({ label }: { label: Label }) {
+  return typeof label === 'string' ? <T>{label}</T> : <T vars={label.vars}>{label.text}</T>
+}
+/** The plain-string form of a label, for attributes such as title and aria-label. */
+export const plainLabel = (label: Label, t: (template: string, vars?: Vars) => string): string =>
+  typeof label === 'string' ? t(label) : t(label.text, label.vars)
 /** Menu entry: label, action, and an optional 'danger' flag (drawn in red after a separator). */
-export type Option = [string, () => void] | [string, () => void, 'danger']
+export type Option = [Label, () => void] | [Label, () => void, 'danger']
 export type Options = Option[]
 export type Popup = { x: number; y: number; items: Options }
 export function menuAt(e: MouseEvent, items: Options): Popup {
@@ -88,13 +100,15 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
           buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
         } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
           // Type-ahead: letters typed in quick succession jump to the next label that starts with them.
+          // Either language counts: the secondary line is matched too.
           const now = Date.now()
           const t = typed.current
           t.text = (now - t.at < 700 ? t.text : '') + e.key.toLowerCase()
           t.at = now
           const from = buttons.indexOf(document.activeElement as HTMLElement)
           const order = [...buttons.slice(from + 1), ...buttons.slice(0, from + 1)]
-          const hit = order.find((b) => b.textContent?.trim().toLowerCase().startsWith(t.text))
+          const starts = (el: Element | null) => !!el?.textContent?.trim().toLowerCase().startsWith(t.text)
+          const hit = order.find((b) => starts(b) || starts(b.querySelector('.bi-sub')))
           if (hit) {
             e.preventDefault()
             hit.focus()
@@ -115,7 +129,9 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
             }}
           >
             {tone === 'danger' && <Trash2 aria-hidden="true" />}
-            <span>{label}</span>
+            <span>
+              <Lbl label={label} />
+            </span>
           </button>
         </div>
       ))}
@@ -168,6 +184,8 @@ export type Field =
     }
 export type Form = {
   title: string
+  /** Values for the placeholders in the title, hint, labels and button texts. */
+  vars?: Vars
   fields: Field[]
   initial?: string[]
   submit: (values: string[]) => void
@@ -198,6 +216,7 @@ export function Segmented<T extends string>({
   disabled?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const t = useTx()
   const [thumb, setThumb] = useState<CSSProperties>()
   useLayoutEffect(() => {
     const el = ref.current!
@@ -220,7 +239,7 @@ export function Segmented<T extends string>({
     <div
       className="segmented sliding"
       role="group"
-      aria-label={label}
+      aria-label={t(label)}
       ref={ref}
       data-ready={ready || undefined}
       data-disabled={disabled || undefined}
@@ -231,7 +250,7 @@ export function Segmented<T extends string>({
         <button
           key={v}
           type="button"
-          title={title}
+          title={title && t(title)}
           disabled={disabled}
           aria-pressed={value === v}
           onClick={(e) => value !== v && onChange(v, e.currentTarget)}
@@ -257,13 +276,14 @@ export function Switch({
   disabled?: boolean
   describedBy?: string
 }) {
+  const t = useTx()
   return (
     <button
       type="button"
       role="switch"
       className="switch"
       style={SPRING_VARS as CSSProperties}
-      aria-label={label}
+      aria-label={t(label)}
       aria-checked={checked}
       aria-describedby={describedBy}
       disabled={disabled}
@@ -300,6 +320,7 @@ export function Select<T extends string | number>({
   onPreview?: (value: T | undefined) => void
 }) {
   const id = useId()
+  const t = useTx()
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const picked = useRef(false)
@@ -350,7 +371,7 @@ export function Select<T extends string | number>({
         className="select-trigger"
         popoverTarget={id}
         aria-haspopup="listbox"
-        aria-label={`${label}：${current?.label ?? ''}`}
+        aria-label={`${t(label)}：${current ? t(current.label) : ''}`}
         data-value={value}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -360,8 +381,14 @@ export function Select<T extends string | number>({
           }
         }}
       >
-        <span>{current?.label}</span>
-        {current?.tag && <small>{current.tag}</small>}
+        <span>
+          <T>{current?.label ?? ''}</T>
+        </span>
+        {current?.tag && (
+          <small>
+            <T>{current.tag}</T>
+          </small>
+        )}
         <ChevronDown aria-hidden="true" />
       </button>
       <div
@@ -369,7 +396,7 @@ export function Select<T extends string | number>({
         id={id}
         popover="auto"
         role="listbox"
-        aria-label={label}
+        aria-label={t(label)}
         className="select-list"
         onKeyDown={(e) => {
           const items = Array.from(list.current!.querySelectorAll<HTMLElement>('[role=option]'))
@@ -398,8 +425,14 @@ export function Select<T extends string | number>({
             onClick={() => pick(o.value)}
           >
             <Check aria-hidden="true" />
-            <span>{o.label}</span>
-            {o.tag && <small>{o.tag}</small>}
+            <span>
+              <T>{o.label}</T>
+            </span>
+            {o.tag && (
+              <small>
+                <T>{o.tag}</T>
+              </small>
+            )}
           </div>
         ))}
       </div>
@@ -411,11 +444,13 @@ export function Select<T extends string | number>({
 export const Leave = createContext<(then: () => void) => void>((then) => then())
 export function Dialog({
   title,
+  vars,
   close,
   children,
   backdropClose,
 }: {
   title: string
+  vars?: Vars
   close: () => void
   children: ReactNode
   /** Closes on a click on the backdrop. Only for dialogs without unsaved input. */
@@ -423,6 +458,7 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const leaving = useRef(false)
+  const t = useTx()
   // Where the pointer went down: a drag that starts inside and ends on the backdrop must not close.
   const pressedOnBackdrop = useRef(false)
   useEffect(() => {
@@ -443,7 +479,7 @@ export function Dialog({
   return (
     <Leave.Provider value={leave}>
       <dialog
-        aria-label={title}
+        aria-label={t(title, vars)}
         ref={ref}
         onCancel={(e) => {
           e.preventDefault()
@@ -457,8 +493,10 @@ export function Dialog({
         }}
       >
         <header className="strip">
-          <strong>{title}</strong>
-          <button title="关闭" aria-label="关闭" onClick={() => leave(close)}>
+          <strong>
+            <T vars={vars}>{title}</T>
+          </strong>
+          <button title={t('关闭')} aria-label={t('关闭')} onClick={() => leave(close)}>
             <X />
           </button>
         </header>
@@ -480,7 +518,7 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
   })
   const bad = errors.some(Boolean) || fields.some((f, i) => !f.optional && !values[i].trim())
   return (
-    <Dialog title={form.title} close={close}>
+    <Dialog title={form.title} vars={form.vars} close={close}>
       <form
         className="pad"
         noValidate
@@ -500,7 +538,11 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
           })
         }}
       >
-        {form.hint && <p>{form.hint}</p>}
+        {form.hint && (
+          <p>
+            <T vars={form.vars}>{form.hint}</T>
+          </p>
+        )}
         {fields.map((f, i) => {
           const props = {
             name: f.label,
@@ -527,30 +569,34 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
           return (
             <label key={f.label}>
               <span>
-                {f.label} {f.optional && <small>（可选）</small>}
+                <T vars={form.vars}>{f.label}</T> {f.optional && <small><T>{'（可选）'}</T></small>}
               </span>
               {f.multiline ? <textarea rows={3} {...props} /> : <input {...props} />}
               {errors[i] ? (
                 <small id={'err-' + i} className="field-error" role="alert">
-                  {errors[i]}
+                  <T>{errors[i]}</T>
                 </small>
               ) : (
-                f.hint && <small>{f.hint}</small>
+                f.hint && (
+                  <small>
+                    <T vars={form.vars}>{f.hint}</T>
+                  </small>
+                )
               )}
             </label>
           )
         })}
         <footer>
           <button type="button" className="secondary" onClick={() => leave(close)}>
-            取消
+            <T>取消</T>
           </button>
           {form.alternative && (
             <button className="secondary" data-alternative disabled={touched && bad}>
-              {form.alternative.label}
+              <T vars={form.vars}>{form.alternative.label}</T>
             </button>
           )}
           <button className="primary" disabled={touched && bad}>
-            {form.confirm ?? '确认'}
+            <T vars={form.vars}>{form.confirm ?? '确认'}</T>
           </button>
         </footer>
       </form>
@@ -574,37 +620,46 @@ function AskBody({ ask, answer }: { ask: AskRequest; answer: (ok: boolean) => vo
     <div className="pad ask">
       <p className={'ask-head' + (ask.danger ? ' danger' : '')}>
         <CircleAlert aria-hidden="true" />
-        <span>{ask.message}</span>
+        <span>
+          <T>{ask.message}</T>
+        </span>
       </p>
-      {ask.detail && <p className="ask-detail">{ask.detail}</p>}
+      {ask.detail && (
+        <p className="ask-detail">
+          <T>{ask.detail}</T>
+        </p>
+      )}
       <footer>
         <button type="button" className="secondary" data-autofocus onClick={() => leave(() => answer(false))}>
-          {ask.cancel}
+          <T>{ask.cancel}</T>
         </button>
         <button type="button" className={ask.danger ? 'danger' : 'primary'} onClick={() => leave(() => answer(true))}>
-          {ask.ok}
+          <T>{ask.ok}</T>
         </button>
       </footer>
     </div>
   )
 }
 export type Notice = {
+  /** Chinese source text; `{name}` placeholders are filled from `vars`. */
   message: string
+  vars?: Vars
   action?: [string, () => void]
   /** Errors stay longer and are announced assertively. */
   tone?: 'error'
 }
 export type Toasted = Notice & { key: number }
-/** Up to three notices stacked; each pauses its timer while hovered or focused. */
 /** At most this many toasts show; the oldest ones fade out when a newer one arrives. */
 const MAX_TOASTS = 4
+/** Up to four notices stacked; each pauses its timer while hovered or focused. */
 export function Toasts({ items, close }: { items: Toasted[]; close: (key: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
+  const t = useTx()
   // A toast that appears or leaves slides the others into place rather than letting them jump.
   useFlip(box)
   const overflow = Math.max(0, items.length - MAX_TOASTS)
   return (
-    <div className="toasts" ref={box} role="region" aria-label="通知">
+    <div className="toasts" ref={box} role="region" aria-label={t('通知')}>
       {items.map((n, i) => (
         <Toast key={n.key} notice={n} retiring={i < overflow} close={() => close(n.key)} />
       ))}
@@ -614,6 +669,7 @@ export function Toasts({ items, close }: { items: Toasted[]; close: (key: number
 function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean; close: () => void }) {
   const [paused, pause] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const t = useTx()
   const closer = useRef(close)
   closer.current = close
   const leaving = useRef(false)
@@ -648,7 +704,9 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
       onBlur={() => pause(false)}
     >
       {notice.tone ? <CircleAlert aria-hidden="true" /> : <CircleCheck aria-hidden="true" className="check" />}
-      <span>{notice.message}</span>
+      <span>
+        <T vars={notice.vars}>{notice.message}</T>
+      </span>
       {notice.action && (
         <button
           className="toast-action"
@@ -657,10 +715,10 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
             notice.action![1]()
           }}
         >
-          {notice.action[0]}
+          <T>{notice.action[0]}</T>
         </button>
       )}
-      <button title="关闭提示" aria-label="关闭提示" onClick={() => dismiss.current()}>
+      <button title={t('关闭提示')} aria-label={t('关闭提示')} onClick={() => dismiss.current()}>
         <X />
       </button>
     </div>
@@ -700,8 +758,9 @@ export function MiddleText({ text }: { text: string }) {
 
 /** Loading placeholder; becomes visible only if loading takes longer than 150ms. */
 export function Skeleton({ kind = 'text', lines = 5 }: { kind?: 'text' | 'rows' | 'code'; lines?: number }) {
+  const t = useTx()
   return (
-    <div className={'skeleton ' + kind} role="status" aria-label="加载中">
+    <div className={'skeleton ' + kind} role="status" aria-label={t('加载中')}>
       {Array.from({ length: lines }, (_, i) => (
         <i key={i} />
       ))}
@@ -714,13 +773,14 @@ export function Skeleton({ kind = 'text', lines = 5 }: { kind?: 'text' | 'rows' 
  * into a "+N" chip whose tooltip lists them.
  */
 export function RefChips({ refs, limit }: { refs: Ref[]; limit?: number }) {
+  const t = useTx()
   const chips: { kind: string; name: string; title: string }[] = []
   for (let i = 0; i < refs.length; i++) {
     const r = refs[i]
     if (r.kind === 'head' && refs[i + 1]?.kind === 'local') {
       const branch = refs[++i].name
-      chips.push({ kind: 'head', name: branch, title: `HEAD → ${branch}（当前分支）` })
-    } else chips.push({ kind: r.kind, name: r.name, title: r.kind === 'head' ? 'HEAD（分离）' : r.name })
+      chips.push({ kind: 'head', name: branch, title: t('HEAD → {branch}（当前分支）', { branch }) })
+    } else chips.push({ kind: r.kind, name: r.name, title: r.kind === 'head' ? t('HEAD（分离）') : r.name })
   }
   const shown = limit && chips.length > limit + 1 ? chips.slice(0, limit) : chips
   const rest = chips.slice(shown.length)

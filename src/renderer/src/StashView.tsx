@@ -3,6 +3,7 @@ import type { Command, Status } from '../../shared/ipc'
 import { nameError } from '../../shared/names'
 import { Dialog, type Form } from './components'
 import { PathLabel, Stat, useRead, WorkspaceDiff } from './WorkspaceDiff'
+import { T } from './i18n'
 
 export type Stash = Status['stashes'][number]
 
@@ -28,12 +29,18 @@ export function StashView({
   const files = data?.files ?? []
   const path = files.some((f) => f.path === picked) ? picked : (files[0]?.path ?? '')
   const file = files.find((f) => f.path === path)
-  const label = stash.message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: /, '进行中: ')
+  // Git words a work-in-progress stash as "WIP on <branch>: <commit>"; the prefix is translated, the rest is kept.
+  const wip = /^WIP on [^:]+: /.test(stash.message)
+  const label = stash.message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: /, '')
   return (
-    <Dialog title={`储藏 · ${label}`} close={close}>
+    <Dialog title={wip ? '储藏 · 进行中: {label}' : '储藏 · {label}'} vars={{ label }} close={close}>
       <div className="pad stash-view">
         {message}
-        {data && !files.length && <p>这条储藏没有可显示的文件变化（可能只含未跟踪文件）。</p>}
+        {data && !files.length && (
+          <p>
+            <T>这条储藏没有可显示的文件变化（可能只含未跟踪文件）。</T>
+          </p>
+        )}
         {!!files.length && (
           <div className="stash-body">
             <div data-list className="ws-files">
@@ -75,7 +82,7 @@ export function StashView({
               write({ op: 'stashApply', index: stash.index, hash: stash.hash })
             }}
           >
-            应用（保留）
+            <T>应用（保留）</T>
           </button>
           <button
             className="secondary"
@@ -96,7 +103,7 @@ export function StashView({
               })
             }}
           >
-            创建分支…
+            <T>创建分支…</T>
           </button>
           <button
             className="primary"
@@ -105,7 +112,7 @@ export function StashView({
               write({ op: 'stashPop', index: stash.index, hash: stash.hash })
             }}
           >
-            弹出（恢复并删除）
+            <T>弹出（恢复并删除）</T>
           </button>
         </footer>
       </div>

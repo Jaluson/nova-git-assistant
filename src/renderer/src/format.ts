@@ -1,3 +1,5 @@
+import type { Vars } from '../../shared/i18n'
+
 export type RefKind = 'head' | 'local' | 'remote' | 'tag'
 export type Ref = { kind: RefKind; name: string }
 
@@ -19,21 +21,24 @@ export function parseRefs(refs: string, remotes: string[] = []): Ref[] {
   return result
 }
 
-/** Short, human relative time in Chinese; falls back to a date after a week. */
-export function relativeTime(iso: string, now = Date.now()): string {
+/** A Chinese source text with values for its `{name}` placeholders, translated at display time. */
+export type Phrase = { text: string; vars?: Vars }
+
+/** Short, human relative time; falls back to a date after a week. */
+export function relativeTime(iso: string, now = Date.now()): Phrase {
   const time = Date.parse(iso)
-  if (Number.isNaN(time)) return iso
+  if (Number.isNaN(time)) return { text: iso }
   const seconds = Math.round((now - time) / 1000)
-  if (seconds < 0) return iso.slice(0, 10)
-  if (seconds < 60) return '刚刚'
+  if (seconds < 0) return { text: iso.slice(0, 10) }
+  if (seconds < 60) return { text: '刚刚' }
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 60) return { text: '{n} 分钟前', vars: { n: minutes } }
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
+  if (hours < 24) return { text: '{n} 小时前', vars: { n: hours } }
   const days = Math.floor(hours / 24)
-  if (days === 1) return '昨天'
-  if (days < 7) return `${days} 天前`
-  return iso.slice(0, 10)
+  if (days === 1) return { text: '昨天' }
+  if (days < 7) return { text: '{n} 天前', vars: { n: days } }
+  return { text: iso.slice(0, 10) }
 }
 
 /** Full local time for tooltips. */
@@ -86,16 +91,16 @@ export function splitPath(path: string): [string, string] {
 }
 
 /** Day bucket for grouping history: 今天, 昨天, 近 7 天, then the calendar month. */
-export function dayGroup(iso: string, now = Date.now()): string {
+export function dayGroup(iso: string, now = Date.now()): Phrase {
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '更早'
+  if (Number.isNaN(date.getTime())) return { text: '更早' }
   const start = new Date(now)
   start.setHours(0, 0, 0, 0)
   const days = Math.floor((start.getTime() - new Date(date).setHours(0, 0, 0, 0)) / 86400000)
-  if (days <= 0) return '今天'
-  if (days === 1) return '昨天'
-  if (days < 7) return '近 7 天'
-  return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`
+  if (days <= 0) return { text: '今天' }
+  if (days === 1) return { text: '昨天' }
+  if (days < 7) return { text: '近 7 天' }
+  return { text: '{year} 年 {month} 月', vars: { year: date.getFullYear(), month: date.getMonth() + 1 } }
 }
 
 /**

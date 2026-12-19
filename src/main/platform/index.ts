@@ -1,6 +1,7 @@
 import { dialog, shell, type BrowserWindow } from 'electron'
 import { realpath } from 'node:fs/promises'
 import { basename, isAbsolute, relative } from 'node:path'
+import { mt } from '../lang'
 export function samePath(a: string, b: string) {
   return relative(a, b) === ''
 }
@@ -110,11 +111,11 @@ async function system(win: BrowserWindow, q: Asked): Promise<boolean> {
   if (win.isDestroyed()) return false
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning',
-    buttons: [q.cancel, q.ok],
+    buttons: [mt(q.cancel), mt(q.ok)],
     defaultId: 0,
     cancelId: 0,
-    message: q.message,
-    detail: q.detail,
+    message: mt(q.message),
+    detail: mt(q.detail),
   })
   return response === 1
 }

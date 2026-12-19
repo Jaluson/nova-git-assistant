@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Copy, GitBranch, Terminal } from 'lucide-react'
 import type { Status } from '../../shared/ipc'
+import { tx } from '../../shared/i18n'
 import { shortcuts } from './shortcuts'
 import { Ago } from './Ago'
 import { errorText, useLogs, useProgress, type LogEntry } from './session'
+import { T, useLangPrefs, useTx } from './i18n'
 
 const api = window.nova
 
 export function WindowControls({ onError }: { onError: (message: string) => void }) {
+  const t = useTx()
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
     let pending = true
@@ -28,19 +31,21 @@ export function WindowControls({ onError }: { onError: (message: string) => void
   }, [onError])
   const control = (op: Parameters<typeof api.windowControl>[0]) =>
     api.windowControl(op).catch((e) => onError(errorText(e)))
+  const restore = t('还原窗口')
+  const maximize = t('最大化')
   return (
-    <div className="window-controls" role="group" aria-label="窗口控制">
-      <button title="最小化" aria-label="最小化" onClick={() => control('minimize')}>
+    <div className="window-controls" role="group" aria-label={t('窗口控制')}>
+      <button title={t('最小化')} aria-label={t('最小化')} onClick={() => control('minimize')}>
         <span className="caption caption-min" aria-hidden="true" />
       </button>
       <button
-        title={maximized ? '还原窗口' : '最大化'}
-        aria-label={maximized ? '还原窗口' : '最大化'}
+        title={maximized ? restore : maximize}
+        aria-label={maximized ? restore : maximize}
         onClick={() => control('toggleMaximize')}
       >
         <span className={'caption ' + (maximized ? 'caption-restore' : 'caption-max')} aria-hidden="true" />
       </button>
-      <button className="window-close" title="关闭窗口" aria-label="关闭窗口" onClick={() => control('close')}>
+      <button className="window-close" title={t('关闭窗口')} aria-label={t('关闭窗口')} onClick={() => control('close')}>
         <span className="caption caption-close" aria-hidden="true" />
       </button>
     </div>
@@ -53,7 +58,9 @@ export function ShortcutList({ replay }: { replay: () => void }) {
       <dl className="pad keys">
         {Object.values(shortcuts).map(({ keys, label }) => (
           <div key={label}>
-            <dt>{label}</dt>
+            <dt>
+              <T>{label}</T>
+            </dt>
             <dd>
               {keys.map((k) => (
                 <kbd key={k}>{k}</kbd>
@@ -64,7 +71,7 @@ export function ShortcutList({ replay }: { replay: () => void }) {
       </dl>
       <footer className="pad keys-foot">
         <button className="secondary" onClick={replay}>
-          重新显示新手引导
+          <T>重新显示新手引导</T>
         </button>
       </footer>
     </>
@@ -83,14 +90,15 @@ function Outcome({ busy, loading, error, id }: { busy: string; loading: boolean;
       {busy ? (
         <>
           <span className="spinner" aria-hidden="true" />
-          {`${busy} ${progress.text}`}
+          <T vars={{ op: busy }}>{'{op}'}</T>
+          {progress.text ? ` ${progress.text}` : ''}
         </>
       ) : loading ? (
-        '刷新中…'
+        <T>刷新中…</T>
       ) : error ? (
         <>
           <CircleAlert />
-          操作失败
+          <T>操作失败</T>
         </>
       ) : null}
     </span>
@@ -98,13 +106,14 @@ function Outcome({ busy, loading, error, id }: { busy: string; loading: boolean;
 }
 /** Thin bar under the title bar while a Git task of the open repository (`id`) reports a percentage. */
 export function ProgressLine({ busy, id }: { busy: boolean; id: string }) {
+  const t = useTx()
   const { percent } = useProgress(id)
   // Stays mounted so the bar can fade and collapse instead of popping out when a task ends.
   return (
     <div
       className="progress-line"
       role="progressbar"
-      aria-label="任务进度"
+      aria-label={t('任务进度')}
       aria-hidden={!busy || undefined}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -144,8 +153,10 @@ export function StatusBar({
   /** Whose progress the end of the bar shows: the open repository, or '' while cloning. */
   progressKey?: string
 }) {
+  const t = useTx()
   const count = status?.changes.length ?? 0
-  const branch = status ? `${status.detached ? '分离 HEAD · ' : ''}${status.branch || '未提交'}` : '未打开仓库'
+  const branchName = status ? (status.branch || t('未提交')) : ''
+  const branch = status ? (status.detached ? `${t('分离 HEAD')} · ${branchName}` : branchName) : t('未打开仓库')
   return (
     <footer className="statusbar">
       <span className="branch" title={branch}>
@@ -153,15 +164,18 @@ export function StatusBar({
         <span className="ref-name">{branch}</span>
       </span>
       {status && (
-        <span className="upstream" title={status.upstream ? `上游 ${status.upstream}` : '当前分支没有上游'}>
-          <span className="ref-name">{status.upstream || '无上游'}</span>
+        <span
+          className="upstream"
+          title={status.upstream ? t('上游 {upstream}', { upstream: status.upstream }) : t('当前分支没有上游')}
+        >
+          <span className="ref-name">{status.upstream || t('无上游')}</span>
           {status.upstream &&
             (status.ahead || status.behind ? (
               <span className="sync-state">{`↑${status.ahead} ↓${status.behind}`}</span>
             ) : (
               <span className="sync-state" data-clean>
                 <CircleCheck aria-hidden="true" />
-                已同步
+                <T>已同步</T>
               </span>
             ))}
         </span>
@@ -171,35 +185,39 @@ export function StatusBar({
         <button
           className="summary"
           data-dirty={!!count}
-          aria-label="查看工作区更改"
-          title={count ? `${count} 个文件有改动，单击查看` : '工作区没有改动'}
+          aria-label={t('查看工作区更改')}
+          title={count ? t('{count} 个文件有改动，单击查看', { count }) : t('工作区没有改动')}
           onClick={openChanges}
         >
           {count ? <span className="dot" aria-hidden="true" /> : <CircleCheck />}
-          <span className="num">{count ? `${count} 个改动` : '干净'}</span>
+          <span className="num">{count ? <T vars={{ count }}>{'{count} 个改动'}</T> : <T>干净</T>}</span>
         </button>
       )}
       {/* Announces the count to screen readers when staging or a refresh changes it. */}
       <span className="sr-only" role="status" aria-live="polite">
-        {status ? (count ? `${count} 个文件有改动` : '工作区干净') : ''}
+        {status ? (count ? t('{count} 个文件有改动', { count }) : t('工作区干净')) : ''}
       </span>
       {status && !!status.remotes.length && (
-        <span className="last-fetch" title="最近一次 Fetch 或 Pull 的时间">
+        <span className="last-fetch" title={t('最近一次 Fetch 或 Pull 的时间')}>
           {fetched[id] ? (
             <>
-              上次获取 <Ago date={new Date(fetched[id]).toISOString()} />
+              <T>上次获取</T> <Ago date={new Date(fetched[id]).toISOString()} />
             </>
           ) : (
-            '尚未获取'
+            <T>尚未获取</T>
           )}
         </span>
       )}
       {tasks}
       <Outcome busy={busy} loading={loading} error={error} id={progressKey} />
-      {busy && <button onClick={cancel}>取消任务</button>}
-      <button title="操作日志" onClick={openLogs}>
+      {busy && (
+        <button onClick={cancel}>
+          <T>取消任务</T>
+        </button>
+      )}
+      <button title={t('操作日志')} onClick={openLogs}>
         <Terminal />
-        日志
+        <T>日志</T>
       </button>
     </footer>
   )
@@ -207,50 +225,54 @@ export function StatusBar({
 
 /** The session log: newest first, filterable, one entry copyable at a time. */
 export function LogPanel({ copy }: { copy: (text: string) => void }) {
+  const t = useTx()
+  const prefs = useLangPrefs()
   const logs = useLogs()
   const [query, setQuery] = useState('')
   const [errorsOnly, setErrorsOnly] = useState(false)
+  // Logs keep their Chinese source with variables; each one is rendered in the current languages.
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return logs.filter((l) => (!errorsOnly || l.level === 'error') && (!q || l.text.toLowerCase().includes(q)))
-  }, [logs, query, errorsOnly])
-  const line = (l: LogEntry) => `${l.time}  ${l.text}`
+    return logs.filter(
+      (l) => (!errorsOnly || l.level === 'error') && (!q || tx(l.text, prefs, l.vars).toLowerCase().includes(q)),
+    )
+  }, [logs, query, errorsOnly, prefs])
+  const plain = (l: LogEntry) => tx(l.text, prefs, l.vars)
+  const line = (l: LogEntry) => `${l.time}  ${plain(l)}`
   return (
     <div className="pad logpanel">
       <div className="log-tools">
         <input
           type="search"
-          aria-label="筛选日志"
-          placeholder="筛选日志"
+          aria-label={t('筛选日志')}
+          placeholder={t('筛选日志')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <label className="ws-check">
           <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
-          只看错误
+          <T>只看错误</T>
         </label>
-        <button
-          className="secondary"
-          disabled={!shown.length}
-          onClick={() => copy(shown.map(line).join('\n\n'))}
-        >
+        <button className="secondary" disabled={!shown.length} onClick={() => copy(shown.map(line).join('\n\n'))}>
           <Copy />
-          复制全部
+          <T>复制全部</T>
         </button>
       </div>
-      <div className="logs selectable" tabIndex={0} aria-label="日志内容">
+      <div className="logs selectable" tabIndex={0} aria-label={t('日志内容')}>
         {shown.length ? (
           shown.map((l, i) => (
             <div key={i} className="log-entry" data-level={l.level}>
               <time>{l.time}</time>
-              <pre>{l.text}</pre>
-              <button title="复制此条" aria-label="复制此条日志" onClick={() => copy(l.text)}>
+              <pre>
+                <T vars={l.vars}>{l.text}</T>
+              </pre>
+              <button title={t('复制此条')} aria-label={t('复制此条日志')} onClick={() => copy(plain(l))}>
                 <Copy />
               </button>
             </div>
           ))
         ) : (
-          <div className="hint">{logs.length ? '没有匹配的日志' : '本次会话暂无操作'}</div>
+          <div className="hint">{logs.length ? <T>没有匹配的日志</T> : <T>本次会话暂无操作</T>}</div>
         )}
       </div>
     </div>

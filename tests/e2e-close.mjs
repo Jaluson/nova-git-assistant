@@ -1,3 +1,4 @@
+import { seedProfile } from './profile.mjs'
 // End-to-end check of closing the window while Git writes run. A pre-commit hook keeps a commit
 // running, so closing asks about it. Scenario 1: the app's own question, continuing, a second close,
 // a reload with the question open, then quitting. Scenario 2: a page that stops answering, so the
@@ -27,6 +28,7 @@ function setup(name) {
   }
   writeFileSync(config, '[init]\n defaultBranch=main\n[user]\n name=Developer\n email=test@example.invalid\n')
   mkdirSync(profile)
+  seedProfile(profile)
   mkdirSync(repo)
   const git = (...args) => execFileSync('git', args, { cwd: repo, env: scoped, encoding: 'utf8' }).trim()
   git('init', '-q')
