@@ -25,6 +25,7 @@ import { readStored, writeStored } from './persist'
 import { nameError, newTagError } from '../../shared/names'
 import { tagActions } from './tagActions'
 import { ipcError, remoteStates, remoteStateText, type TagRemotes } from './useTagRemotes'
+import { reachable } from './commitReach'
 import { blockStarts, visibleRange, WINDOW_MIN } from './historyWindow'
 import { dayGroup, fullTime, parseRefs, splitMatches, splitPath, type Phrase } from './format'
 
@@ -51,7 +52,12 @@ type Shared = {
   prompt: (f: Form) => void
   /** What the remotes were last found to have of the tags. */
   tagRemotes: TagRemotes
+  /** Asks where to check a commit out in a new worktree. */
+  worktree?: (from: string) => void
+  /** The loaded commits that HEAD reaches (HEAD included); a branch can only be reset to one of these. */
+  reach?: Set<string>
 }
+
 export const short = (hash: string) => hash.slice(0, 8)
 const lane = (n: number) => `var(--lane-${n % 6})`
 
@@ -103,48 +109,80 @@ function branchFromPrompt({ prompt, write, status }: Shared, c: Commit) {
   })
 }
 
+function checkoutPrompt({ prompt, write }: Shared, c: Commit) {
+  prompt({
+    title: '检出 {hash}',
+    vars: { hash: short(c.hash) },
+    hint:
+      '检出后 HEAD 会脱离分支：之后在这里做的提交不属于任何分支，切回分支后可能找不到。要在这里继续开发，请先从它新建分支。有改动会被覆盖时，Git 会拒绝切换。',
+    fields: [],
+    confirm: '检出',
+    submit: () => void write({ op: 'checkout', hash: c.hash }),
+  })
+}
+
 /** Menu entries shared by a history row and the commit detail. */
 function commitActions(shared: Shared, c: Commit): Option[] {
   const { status, copy, write } = shared
+  const dirty = status.changes.length > 0
+  const here = !status.detached && !!status.branch
+  const isHead = c.hash === status.head
   const items: Option[] = [
     ['复制提交哈希', copy(c.hash, '复制提交哈希').run],
+    ['复制短哈希', copy(short(c.hash), '复制短哈希').run],
     ['复制标题', copy(c.subject, '复制标题').run],
     ['在此创建标签…', () => tagPrompt(shared, c)],
   ]
   items.push(['从此提交新建分支…', () => branchFromPrompt(shared, c)])
-  if (c.parents.length <= 1) {
-    const dirty = status.changes.length > 0
-    items.push([
-      'Cherry-pick 到当前分支…',
-      () =>
-        shared.prompt({
-          title: 'Cherry-pick 提交',
-          hint: dirty
-            ? '工作区有未提交的更改，请先提交或储藏后再试。'
+  if (shared.worktree) items.push(['在新工作树中检出…', () => shared.worktree!(c.hash)])
+  if (!isHead) items.push(['检出此提交（分离 HEAD）…', () => checkoutPrompt(shared, c)])
+  // A merge commit is picked or reverted relative to its first parent.
+  const merge = c.parents.length > 1
+  const mainline = merge ? { mainline: 1 } : {}
+  items.push([
+    merge ? 'Cherry-pick 合并提交到当前分支…' : 'Cherry-pick 到当前分支…',
+    () =>
+      shared.prompt({
+        title: 'Cherry-pick 提交',
+        hint: dirty
+          ? '工作区有未提交的更改，请先提交或储藏后再试。'
+          : merge
+            ? '把合并提交 {hash} {subject} 相对第一父提交的更改作为新提交应用到 {branch}。遇到冲突时可在工作区中止。'
             : '把 {hash} {subject} 的更改作为新提交应用到 {branch}。遇到冲突时可在工作区中止。',
-          vars: { hash: short(c.hash), subject: c.subject, branch: status.branch ?? '' },
-          fields: [],
-          confirm: '拣选',
-          submit: () => void write({ op: 'cherryPick', hash: c.hash }),
-        }),
-    ])
-    items.push([
-      'Revert 此提交…',
-      () =>
-        shared.prompt({
-          title: 'Revert 提交',
-          hint: dirty ? '工作区有未提交的更改，请先提交或储藏后再试。' : '创建一个新提交来撤销 {hash} 的更改，历史不会被改写。',
-          vars: { hash: short(c.hash) },
-          fields: [],
-          confirm: '还原',
-          submit: () => void write({ op: 'revert', hash: c.hash }),
-        }),
-    ])
+        vars: { hash: short(c.hash), subject: c.subject, branch: status.branch ?? '' },
+        fields: [],
+        confirm: '拣选',
+        submit: () => void write({ op: 'cherryPick', hash: c.hash, ...mainline }),
+      }),
+  ])
+  items.push([
+    merge ? 'Revert 合并提交…' : 'Revert 此提交…',
+    () =>
+      shared.prompt({
+        title: 'Revert 提交',
+        hint: dirty
+          ? '工作区有未提交的更改，请先提交或储藏后再试。'
+          : merge
+            ? '创建一个新提交来撤销合并提交 {hash} 带进来的更改（以第一父提交为主线），历史不会被改写。之后再合并同一个分支时，需要先还原这次 Revert。'
+            : '创建一个新提交来撤销 {hash} 的更改，历史不会被改写。',
+        vars: { hash: short(c.hash) },
+        fields: [],
+        confirm: '还原',
+        submit: () => void write({ op: 'revert', hash: c.hash, ...mainline }),
+      }),
+  ])
+  if (here && !isHead && !status.operation) {
+    items.push([lbl('将 {branch} 变基到此提交…', { branch: status.branch }), () => void write({ op: 'rebase', onto: c.hash })])
+    // Only commits no remote has can be left behind; the main process checks every remote.
+    if (shared.reach?.has(c.hash) !== false && (!status.upstream || status.outgoing.length)) {
+      items.push(['重置到此提交，更改保留在暂存区…', () => void write({ op: 'resetTo', hash: c.hash, mode: 'soft' }), 'danger'])
+      items.push(['重置到此提交，更改保留在工作区…', () => void write({ op: 'resetTo', hash: c.hash, mode: 'mixed' }), 'danger'])
+    }
   }
   // A commit the upstream already has can't be undone (the main process checks every remote too).
   // Not during a merge or rebase either, where Git refuses to reset.
   const pushed = !!status.upstream && !status.outgoing.includes(c.hash)
-  if (c.hash === status.head && c.parents.length === 1 && !pushed && !status.operation)
+  if (isHead && c.parents.length === 1 && !pushed && !status.operation)
     items.push(['撤销此提交（保留更改）', () => void write({ op: 'undoCommit', hash: c.hash }), 'danger'])
   return items
 }
@@ -910,6 +948,8 @@ export function HistoryView({
     [page.previous, data],
   )
   const loaded = useMemo(() => new Set(list.map((c) => c.hash)), [list])
+  const reach = useMemo(() => reachable(list, status.head), [list, status.head])
+  const shown = { ...shared, reach }
   const commit = list.find((c) => c.hash === selected) ?? (single?.hash === selected ? single : undefined) ?? list[0]
   // A revealed commit is selected, and its row scrolled into view once it is on the page (it may arrive late).
   const revealed = useRef<{ hash: string }>(undefined)
@@ -1090,7 +1130,7 @@ export function HistoryView({
           list={list}
           selected={commit?.hash}
           choose={choose}
-          shared={shared}
+          shared={shown}
           needle={filters.query}
           scrollTo={scrollTo}
           scrolled={scrolled}
@@ -1136,7 +1176,7 @@ export function HistoryView({
         commit={commit}
         loaded={loaded}
         choose={choose}
-        shared={shared}
+        shared={shown}
         byAuthor={(author) => apply({ ...filters, author })}
       />
     ) : (

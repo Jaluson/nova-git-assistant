@@ -399,10 +399,23 @@ export class Git {
         more: commits.length > LIMIT,
       }
     }
+    /** Whether this full hash names a commit here (a tree, a blob or a hash that is not there is not one). */
+    const isCommit = async (hash: string) => (await git(['cat-file', '-t', hash]).catch(() => '')).trim() === 'commit'
+    /** The commits of `range` (such as "a..HEAD"), and whether none of them is on a remote. */
+    const unpushedRange = async (range: string) => {
+      const all = lines(await git(['rev-list', range, '--']))
+      const unpushed = lines(await git(['rev-list', range, '--not', '--remotes', '--']))
+      return { count: all.length, unpushed: unpushed.length === all.length }
+    }
     /** The one branch or tag a name means, as a full ref; HEAD stays HEAD. */
     const ref = async (name: string) => {
       if (name === 'HEAD') return name
       checkName(name)
+      // A full commit hash names itself, as long as it is a commit here.
+      if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(name)) {
+        if (!(await isCommit(name))) throw new Error(`找不到 ${name.slice(0, 8)}`)
+        return name
+      }
       const candidates = [`refs/heads/${name}`, `refs/remotes/${name}`, `refs/tags/${name}`]
       const found = lines(await git(['for-each-ref', '--format=%(refname)', ...candidates])).filter((r) =>
         candidates.includes(r),
@@ -781,9 +794,61 @@ export class Git {
         if (s.changes.length) throw new Error('请先提交或储藏本地更改')
         if (!(await hasHead())) throw new Error('还没有提交')
         const [, ...parents] = (await git(['rev-list', '--parents', '-n', '1', c.hash])).trim().split(' ')
-        if (parents.length > 1) throw new Error('合并提交需要指定主线，暂不支持')
-        return write([c.op === 'cherryPick' ? 'cherry-pick' : 'revert', '--no-edit', c.hash])
+        if (parents.length > 1 && !c.mainline) throw new Error('合并提交需要指定主线')
+        if (c.mainline && c.mainline > parents.length) throw new Error('这个提交没有这个父提交')
+        if (c.mainline && parents.length < 2) throw new Error('只有合并提交需要指定主线')
+        return write([
+          c.op === 'cherryPick' ? 'cherry-pick' : 'revert',
+          '--no-edit',
+          ...(c.mainline ? ['-m', String(c.mainline)] : []),
+          c.hash,
+        ])
       }
+      case 'checkout': {
+        if (await operation()) throw new Error('请先完成或中止进行中的合并、变基、拣选或还原')
+        if (!(await isCommit(c.hash))) throw new Error('找不到该提交')
+        return write(['switch', '--detach', '--no-overwrite-ignore', '--', c.hash])
+      }
+      case 'rebase': {
+        if (s.detached) throw new Error('请先切换到本地分支')
+        if (s.changes.some((f) => f.x !== '?')) throw new Error('变基前请先提交或储藏已跟踪文件的更改')
+        if (await operation()) throw new Error('请先完成或中止进行中的合并、变基、拣选或还原')
+        const onto = await ref(c.onto)
+        if (onto === `refs/heads/${s.branch}`) throw new Error('不能变基到自己')
+        // Commits a remote has are never rewritten: only what is not on any remote may be replayed.
+        if (!(await unpushedRange(`${onto}..HEAD`)).unpushed) throw new Error('要变基的提交中有已推送到远程的，不能变基')
+        return write(['rebase', '--no-autostash', onto])
+      }
+      case 'resetTo': {
+        if (s.detached) throw new Error('请先切换到本地分支')
+        if (await operation()) throw new Error('请先完成或中止进行中的合并、变基、拣选或还原')
+        if (c.hash === s.head) throw new Error('当前分支已经在这个提交')
+        if ((await git(['merge-base', c.hash, 'HEAD'], { allowOne: true })).trim() !== c.hash)
+          throw new Error('只能回到当前分支上更早的提交')
+        const between = await unpushedRange(`${c.hash}..HEAD`)
+        if (between.count > 500) throw new Error('要回退的提交超过 500 个')
+        if (lines(await git(['rev-list', '--merges', `${c.hash}..HEAD`, '--'])).length)
+          throw new Error('要回退的提交中有合并提交，不支持重置')
+        if (!between.unpushed) throw new Error('要回退的提交中有已推送到远程的，不能重置')
+        return write(['reset', c.mode === 'soft' ? '--soft' : '--mixed', c.hash, '--'])
+      }
+      case 'setUpstream': {
+        checkName(c.upstream)
+        const found = lines(await git(['for-each-ref', '--format=%(refname)', `refs/heads/${c.name}`, `refs/remotes/${c.upstream}`]))
+        if (!found.includes(`refs/heads/${c.name}`)) throw new Error('本地分支不存在')
+        if (!found.includes(`refs/remotes/${c.upstream}`)) throw new Error('远程分支不存在，请先 Fetch')
+        return write(['branch', `--set-upstream-to=refs/remotes/${c.upstream}`, '--', c.name])
+      }
+      case 'unsetUpstream': {
+        const [, upstream = ''] = lines(await git(['for-each-ref', '--format=%(refname)%00%(upstream)', `refs/heads/${c.name}`]))
+          .map((l) => l.split('\0'))
+          .find(([name]) => name === `refs/heads/${c.name}`) ?? []
+        if (!upstream) throw new Error('这个分支没有上游')
+        return write(['branch', '--unset-upstream', '--', c.name])
+      }
+      case 'renameRemote':
+        checkName(c.next)
+        return write(['remote', 'rename', '--', c.name, c.next])
       case 'stashBranch': {
         const ref = `stash@{${c.index}}`
         const actual = (await git(['rev-parse', '--verify', '--quiet', ref], { allowOne: true })).trim()
@@ -1037,6 +1102,34 @@ export class Git {
       }
       case 'worktreePrune':
         return write(['worktree', 'prune', '--verbose'])
+      case 'worktreeLock':
+      case 'worktreeUnlock':
+      case 'worktreeMove': {
+        const target = (await worktrees()).find((w) => relative(w.path, resolve(c.path)) === '')
+        if (!target) throw new Error('找不到该工作树，请刷新')
+        if (target.main) throw new Error('不能对主工作树执行这个操作')
+        if (c.op === 'worktreeLock') {
+          if (target.locked) throw new Error('工作树已经锁定')
+          const reason = c.reason?.trim()
+          if (reason && /\p{Cc}/u.test(reason)) throw new Error('原因不能包含控制字符')
+          return write(['worktree', 'lock', ...(reason ? ['--reason', reason] : []), '--', target.path])
+        }
+        if (c.op === 'worktreeUnlock') {
+          if (!target.locked) throw new Error('工作树没有锁定')
+          return write(['worktree', 'unlock', '--', target.path])
+        }
+        if (target.current) throw new Error('不能移动正在使用的工作树，请从其他工作树操作')
+        if (target.locked) throw new Error(`工作树已锁定：${target.locked}`)
+        if (target.prunable) throw new Error('这个工作树的目录已不存在，请用“重新定位”')
+        return write(['worktree', 'move', '--', target.path, await checkWorktreePath(c.to, cwd)])
+      }
+      case 'worktreeRepair': {
+        if (!c.path) return write(['worktree', 'repair'])
+        if (!isAbsolute(c.path) || /\p{Cc}/u.test(c.path)) throw new Error('请填写工作树的完整路径')
+        const dir = await stat(c.path).catch(() => undefined)
+        if (!dir?.isDirectory()) throw new Error('这个目录不存在')
+        return write(['worktree', 'repair', '--', resolve(c.path)])
+      }
       case 'pushBranch': {
         const branches = lines(
           await git(['for-each-ref', '--format=%(refname:short)%00%(upstream:short)%00%(objectname)', `refs/heads/${c.name}`]),

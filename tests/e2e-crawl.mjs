@@ -257,13 +257,24 @@ async function crawlMenus(scope, danger = false) {
         await step(`${scope}：${kind} → ${label}`, async () => {
           // An earlier command can move or remove this row (staging a file changes its group): then there is
           // no menu to open and the command is skipped, as when the menu was first read above.
-          await page.locator(target).click({ button: 'right', timeout: 3000 }).catch(() => {})
-          // Labels can change after an earlier command (another current branch); match by shape.
-          const items = page.getByRole('menuitem')
-          const now = (await items.allInnerTexts()).map((t) => t.trim())
-          const at = now.findIndex((t) => shape(t) === shape(label))
-          if (at < 0) return void (await page.keyboard.press('Escape'))
-          await items.nth(at).click()
+          // A menu belongs to the status it was opened on and closes when a refresh replaces it; a refresh the previous
+          // command started can land right after the menu opened, so a menu that vanished is opened again.
+          for (let attempt = 1; ; attempt++) {
+            await page.locator(target).click({ button: 'right', timeout: 3000 }).catch(() => {})
+            // Labels can change after an earlier command (another current branch); match by shape.
+            const items = page.getByRole('menuitem')
+            const now = (await items.allInnerTexts()).map((t) => t.trim())
+            const at = now.findIndex((t) => shape(t) === shape(label))
+            if (at < 0) return void (await page.keyboard.press('Escape'))
+            try {
+              await items.nth(at).click({ timeout: 3000 })
+              return
+            } catch (e) {
+              if (attempt >= 3) throw e
+              await page.keyboard.press('Escape')
+              await idle()
+            }
+          }
         })
       }
     }
@@ -418,16 +429,21 @@ try {
   await home()
   // Overview: rows, groups and batch buttons; removing repositories is left out.
   // The shortcut toggles, so open it from the palette, which only ever opens it.
-  if (!(await page.locator('section.overview').count())) {
-    await page.keyboard.press('Control+K')
-    await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: /^仓库总览/ }).click()
+  const showOverview = async () => {
+    if (!(await page.locator('section.overview').count())) {
+      await page.keyboard.press('Control+K')
+      await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: /^仓库总览/ }).click()
+    }
+    await page.locator('section.overview').waitFor()
   }
-  await page.locator('section.overview').waitFor()
+  await showOverview()
   // Wait for the first read of every repository; batch buttons stay disabled until then.
   await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 30000 })
   await crawlMenus('section.overview')
   await crawlButtons('section.overview', /移除|关闭|Push/, true)
   // Batch operations on a selection: tick every row, run each, then clear the selection.
+  // A row's "open" button leaves the overview for that repository; come back before the next part.
+  await showOverview()
   // The filter chips just clicked may have left an empty list; show every repository again.
   await page.locator('section.overview .ov-chip').first().click()
   await step('总览 全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).check(), true)

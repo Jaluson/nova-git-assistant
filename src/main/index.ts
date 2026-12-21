@@ -52,7 +52,7 @@ const pushList = z.array(z.object({ id: z.string().min(1).max(4096), remote: z.s
 let scanned = new Set<string>()
 /** Git commands that only read; everything else takes the repository's write lock. */
 /** Writes that rewrite files in the working tree, which a development build may be running from. */
-const rewrites = new Set(['switch', 'track', 'merge', 'pull', 'cherryPick', 'revert', 'stashApply', 'stashPop', 'stashPush', 'undoCommit'])
+const rewrites = new Set(['switch', 'track', 'merge', 'pull', 'cherryPick', 'revert', 'stashApply', 'stashPop', 'stashPush', 'undoCommit', 'checkout', 'rebase', 'resetTo'])
 /** Repositories whose development-build warning was confirmed this session. */
 const devWarned = new Set<string>()
 const reads = new Set([
@@ -397,6 +397,17 @@ async function manage(a: Action): Promise<State> {
       { op: 'addMany' },
     )
   }
+  if (a.op === 'revealWorktree') {
+    // Only a folder that the registered repository itself lists as a worktree; never an arbitrary path.
+    const source = repository(a.id)
+    const found = await tasks.run(a.id, false, async (signal) => {
+      const s = await service(a.id, signal).execute(source.path, { op: 'status' })
+      const list = typeof s === 'object' && 'worktrees' in s ? s.worktrees : []
+      return list.find((w) => samePath(w.path, a.path) && !w.prunable && !w.bare)?.path
+    })
+    if (!found || !(await stat(found).catch(() => undefined))?.isDirectory()) throw Error('找不到该工作树，请刷新')
+    await reveal(found)
+  }
   if (a.op === 'openWorktree') {
     // Only a worktree that the registered repository itself lists can be opened this way.
     const source = repository(a.id)
@@ -692,6 +703,33 @@ function register() {
           win,
           '撤销最近一次提交？',
           `${path}\n${c.hash.slice(0, 8)}\n提交内的更改会保留在暂存区。`,
+        )
+      if (c.op === 'rebase') {
+        const before = await git.execute(path, { op: 'status' })
+        const on = typeof before === 'object' && 'branch' in before ? before : undefined
+        await confirm(
+          win,
+          '变基当前分支？',
+          [
+            path,
+            `${on?.branch ?? ''} → ${c.onto}`,
+            '当前分支上的提交会在目标之后重新应用，提交哈希会改变。已推送到远程的提交不能变基。遇到冲突时变基会停在中途，可在工作区继续或中止。',
+          ].join('\n'),
+        )
+      }
+      if (c.op === 'resetTo')
+        await confirm(
+          win,
+          '把当前分支重置到这个提交？',
+          [
+            path,
+            c.hash.slice(0, 8),
+            c.mode === 'soft'
+              ? '之后的提交会被撤掉，它们的更改保留在暂存区。'
+              : '之后的提交会被撤掉，它们的更改保留在工作区，但不再暂存。',
+            '只有没推送过的提交可以这样重置。',
+          ].join('\n'),
+          true,
         )
       if (c.op === 'pushTag')
         await confirm(win, '推送标签到远程？', `${path}\n${c.name} → ${c.remote}`)

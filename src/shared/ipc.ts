@@ -76,7 +76,24 @@ export const command = z.discriminatedUnion('op', [
   /** Carries on with the rebase, merge, cherry-pick or revert in progress once conflicts are resolved. */
   z.object({ op: z.literal('continue') }),
   z.object({ op: z.literal('setIdentity'), name: text, email: text }),
-  z.object({ op: z.enum(['cherryPick', 'revert']), hash }),
+  /** `mainline` (1 = first parent) is required to pick or revert a merge commit. */
+  z.object({ op: z.enum(['cherryPick', 'revert']), hash, mainline: z.int().min(1).max(8).optional() }),
+  /** Checks a commit out with a detached HEAD. */
+  z.object({ op: z.literal('checkout'), hash }),
+  /**
+   * Replays the current branch's commits on top of a branch, tag or commit (git rebase). The main process
+   * confirms first; conflicts leave the rebase in progress, to continue or abort from the workspace.
+   */
+  z.object({ op: z.literal('rebase'), onto: text }),
+  /**
+   * Moves the current branch back to one of its own commits, keeping every change (`soft`: staged; `mixed`: unstaged).
+   * Only commits no remote has can be left behind, and never a hard reset.
+   */
+  z.object({ op: z.literal('resetTo'), hash, mode: z.enum(['soft', 'mixed']) }),
+  /** Makes a local branch track a remote branch ("origin/feature"). */
+  z.object({ op: z.literal('setUpstream'), name: text, upstream: text }),
+  z.object({ op: z.literal('unsetUpstream'), name: text }),
+  z.object({ op: z.literal('renameRemote'), name: text, next: text }),
   z.object({ op: z.literal('stashBranch'), name: text, index: z.int().min(0).max(100000), hash }),
   z.object({ op: z.literal('pruneMerged'), names: z.array(text).nonempty().max(500) }),
   z.object({ op: z.literal('commit'), message: text, amend: z.boolean().optional() }),
@@ -139,6 +156,16 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('worktreeRemove'), path: text, force: z.boolean().optional() }),
   /** Forgets worktrees whose folders are gone. */
   z.object({ op: z.literal('worktreePrune') }),
+  /** Locks a linked worktree so it is neither pruned nor removed; `reason` is kept with the lock. */
+  z.object({ op: z.literal('worktreeLock'), path: text, reason: z.string().max(256).optional() }),
+  z.object({ op: z.literal('worktreeUnlock'), path: text }),
+  /** Moves a linked worktree's folder to `to` (absolute; missing or an empty folder). */
+  z.object({ op: z.literal('worktreeMove'), path: text, to: text }),
+  /**
+   * Repairs the links between the repository and its worktrees. With `path`, a worktree whose folder was
+   * moved by hand to that absolute path is found again.
+   */
+  z.object({ op: z.literal('worktreeRepair'), path: text.optional() }),
   /** Deletes a branch on its remote, named as in the remote branch list ("origin/feature"). */
   z.object({ op: z.literal('deleteRemoteBranch'), name: text }),
   /** Commits on each side of two branches since they split, and the files changed on `head` since then. */
@@ -441,6 +468,8 @@ export const action = z.discriminatedUnion('op', [
   }),
   /** Opens a worktree of the repository `id` as a repository entry (added to the list when new). */
   z.object({ op: z.literal('openWorktree'), id: text, path: text }),
+  /** Shows the folder of a worktree that the repository `id` lists in Explorer. */
+  z.object({ op: z.literal('revealWorktree'), id: text, path: text }),
 ])
 export type Action = z.infer<typeof action>
 export type State = Settings & {

@@ -27,6 +27,7 @@ import { PathLabel, Stat, WorkspaceDiff, useRead } from './WorkspaceDiff'
 import { createPortal } from 'react-dom'
 import { Menu, MiddleText, Segmented, lbl, menuAt, type Form, type Notice, type Option, type Popup } from './components'
 import { ActionButton, HistoryView, type Action, type Context } from './History'
+import { worktreePrompt } from './Sidebar'
 import type { TagRemotes } from './useTagRemotes'
 import { keyLabel } from './shortcuts'
 import { Onboarding } from './Onboarding'
@@ -1037,6 +1038,7 @@ export default function Workspace(props: Props) {
         <div className="ws-view" data-leaving={leaving === 'history' || undefined} inert={leaving === 'history' || undefined}>
           <HistoryView
             {...{ id, status, layout, context, copy, write, prompt, tagRemotes }}
+            worktree={(from) => worktreePrompt(prompt, write, (path) => manage({ op: 'openWorktree', id, path }), status, '', '', from)}
             scope={historyScope}
             setScope={setHistoryScope}
             reveal={historyReveal}
