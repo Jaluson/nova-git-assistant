@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { Group, MiddleText, lbl, menuAt, type Options, type Form, type Notice, type Popup } from './components'
-import { T, useTx } from './i18n'
+import { T, useTx, useTxPrimary } from './i18n'
 import { useSharedIndicator } from './indicator'
 import { SPRING_VARS } from './motion'
 import { branchFolders, fullTime, groupRemoteBranches } from './format'
@@ -185,6 +185,7 @@ export default function Sidebar({
 }: Props) {
   const [query, search] = useState('')
   const t = useTx()
+  const tp = useTxPrimary()
   const needle = query.trim().toLowerCase()
   // Branch rows chosen with Ctrl/⌘ or Shift; keys are 'l' + name (local) or 'r' + name (remote).
   const [selection, setSelection] = useState<string[]>([])
@@ -663,7 +664,7 @@ export default function Sidebar({
         <input
           type="search"
           aria-label={t('搜索仓库和分支')}
-          placeholder={t('搜索仓库和分支')}
+          placeholder={tp('搜索仓库和分支')}
           value={query}
           onChange={(e) => {
             search(e.target.value)
@@ -1007,7 +1008,7 @@ export default function Sidebar({
               return (
                 <div key={hash} className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
                   <button
-                    title={[`stash@{${index}} · ${message}`, fullTime(date), t('单击查看内容')].join('\n')}
+                    title={[`stash@{${index}} · ${t(message)}`, fullTime(date), t('单击查看内容')].join('\n')}
                     onClick={() => viewStash({ index, hash, message, date })}
                     onKeyDown={(e) => {
                       if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) popup(menuAt(e as never, items))
@@ -1021,7 +1022,7 @@ export default function Sidebar({
                           {': '}
                         </>
                       )}
-                      {text}
+                      <T>{text}</T>
                     </span>
                     <small>
                       <Ago date={date} />

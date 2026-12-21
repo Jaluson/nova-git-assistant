@@ -24,7 +24,7 @@ import { Dialog, type Form } from './components'
 import { Ago } from './Ago'
 import { opName } from './ops'
 import { errorText } from './session'
-import { T, useTx } from './i18n'
+import { T, useTx, useTxPrimary } from './i18n'
 import './multi.css'
 
 const api = window.nova
@@ -80,6 +80,7 @@ type Props = {
  */
 export function Overview(p: Props) {
   const t = useTx()
+  const tp = useTxPrimary()
   const [filter, setFilter] = useState<Filter>('all')
   const [group, setGroup] = useState('')
   const [query, setQuery] = useState('')
@@ -157,7 +158,7 @@ export function Overview(p: Props) {
           <input
             type="search"
             aria-label={t('搜索仓库、路径或分组')}
-            placeholder={t('搜索仓库、路径或分组')}
+            placeholder={tp('搜索仓库、路径或分组')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />

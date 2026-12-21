@@ -1111,5 +1111,16 @@ export const en: Record<string, string> = {
   '文件 {count}': 'Files {count}',
   '提交 {count}': 'Commits {count}',
   '不显示': 'Off',
+  '找不到 {name}': 'Cannot find {name}',
+  '切换到 {target} 前自动储藏（来自 {from}）': 'Auto-stashed before switching to {target} (from {from})',
+  '这会在 Git 的全局配置中加入 safe.directory。只在确认仓库来源可信时这样做：Git 会执行仓库里的钩子和过滤器。': 'This adds safe.directory to the global Git config. Only do this when the repository is trusted: Git runs the hooks and filters inside it.',
+  '{path}（第 {n} 块）': '{path} (hunk {n})',
+  '提交内的更改会保留在暂存区。': 'Changes in the commit stay staged.',
+  '其他人将无法再从远程获取这个分支。若它在你上次 Fetch 之后有新提交，Git 会拒绝删除。': 'Others can no longer fetch this branch from the remote. If it has new commits since your last Fetch, Git refuses to delete it.',
+  '添加 {path} 失败': 'Failed to add {path}',
+  '以下分支已合并到 {branch}，将用安全的 -d 删除（未合并的不会被删）：': 'These branches are merged into {branch}; they are deleted with the safe -d (unmerged ones are kept):',
+  '分离 HEAD · {branch}': 'Detached HEAD · {branch}',
+  '{branch} → {upstream}（{ahead} 个提交）': '{branch} → {upstream} ({ahead} commits)',
+  '{branch} → {upstream}（{ahead} 个提交，落后 {behind}）': '{branch} → {upstream} ({ahead} commits, {behind} behind)',
   // @@more
 }

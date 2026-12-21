@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Vars } from '../../shared/i18n'
 import { Dialog } from './components'
-import { T, useTx } from './i18n'
+import { T, useTx, useTxPrimary } from './i18n'
 import { useSharedIndicator } from './indicator'
 import { SPRING_VARS } from './motion'
 import { match } from './repoList'
@@ -16,6 +16,7 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
   const list = useRef<HTMLDivElement>(null)
   const mark = useRef<HTMLSpanElement>(null)
   const t = useTx()
+  const tp = useTxPrimary()
   useSharedIndicator(list, mark, '[role=option][aria-selected=true]')
   const shown = useMemo(
     () =>
@@ -58,7 +59,7 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
           aria-controls="palette-list"
           aria-activedescendant={shown.length ? 'palette-' + index : undefined}
           aria-label={t('搜索命令、分支或仓库')}
-          placeholder={t('搜索命令、分支或仓库…')}
+          placeholder={tp('搜索命令、分支或仓库…')}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)

@@ -5,7 +5,7 @@ import { tx } from '../../shared/i18n'
 import { shortcuts } from './shortcuts'
 import { Ago } from './Ago'
 import { errorText, useLogs, useProgress, type LogEntry } from './session'
-import { T, useLangPrefs, useTx } from './i18n'
+import { T, useLangPrefs, useTx, useTxPrimary } from './i18n'
 
 const api = window.nova
 
@@ -155,8 +155,11 @@ export function StatusBar({
 }) {
   const t = useTx()
   const count = status?.changes.length ?? 0
-  const branchName = status ? (status.branch || t('未提交')) : ''
-  const branch = status ? (status.detached ? `${t('分离 HEAD')} · ${branchName}` : branchName) : t('未打开仓库')
+  const branch = status
+    ? status.detached
+      ? t('分离 HEAD · {branch}', { branch: status.branch || '未提交' })
+      : status.branch || t('未提交')
+    : t('未打开仓库')
   return (
     <footer className="statusbar">
       <span className="branch" title={branch}>
@@ -226,6 +229,7 @@ export function StatusBar({
 /** The session log: newest first, filterable, one entry copyable at a time. */
 export function LogPanel({ copy }: { copy: (text: string) => void }) {
   const t = useTx()
+  const tp = useTxPrimary()
   const prefs = useLangPrefs()
   const logs = useLogs()
   const [query, setQuery] = useState('')
@@ -245,7 +249,7 @@ export function LogPanel({ copy }: { copy: (text: string) => void }) {
         <input
           type="search"
           aria-label={t('筛选日志')}
-          placeholder={t('筛选日志')}
+          placeholder={tp('筛选日志')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

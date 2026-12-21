@@ -33,7 +33,7 @@ import { readStored, usePersisted, writeStored } from './persist'
 import { duration } from './motion'
 import { useFlip } from './flip'
 import { splitPath } from './format'
-import { T, useTx } from './i18n'
+import { T, useTx, useTxPrimary } from './i18n'
 import './workspace.css'
 
 export type View = 'changes' | 'history'
@@ -361,6 +361,7 @@ function CommitForm({
   committed: (hash: string | undefined, subject: string, amended: boolean) => void
 } & Pick<Props, 'busy' | 'write'>) {
   const t = useTx()
+  const tp = useTxPrimary()
   const draftKey = 'draft:' + id
   const [summary, setSummary] = useState(() => readStored(draftKey, { summary: '', body: '' }).summary ?? '')
   const [body, setBody] = useState(() => readStored(draftKey, { summary: '', body: '' }).body ?? '')
@@ -458,7 +459,7 @@ function CommitForm({
           </small>
           <input
             aria-label={t('姓名')}
-            placeholder={t('姓名')}
+            placeholder={tp('姓名')}
             value={who.name}
             maxLength={200}
             onChange={(e) => setWho({ ...who, name: e.target.value })}
@@ -466,7 +467,7 @@ function CommitForm({
           <input
             aria-label={t('邮箱')}
             type="email"
-            placeholder={t('邮箱')}
+            placeholder={tp('邮箱')}
             value={who.email}
             maxLength={200}
             onChange={(e) => setWho({ ...who, email: e.target.value })}
@@ -485,7 +486,7 @@ function CommitForm({
         <input
           value={summary}
           aria-label={t('提交摘要')}
-          placeholder={amend ? t('修改后的提交摘要') : t('提交摘要（必填）')}
+          placeholder={amend ? tp('修改后的提交摘要') : tp('提交摘要（必填）')}
           maxLength={4096}
           onChange={(e) => setSummary(e.target.value)}
           onKeyDown={keys}
@@ -534,7 +535,7 @@ function CommitForm({
       <textarea
         value={body}
         aria-label={t('详细描述')}
-        placeholder={t('详细描述（可选）')}
+        placeholder={tp('详细描述（可选）')}
         maxLength={4096}
         rows={2}
         onChange={(e) => setBody(e.target.value)}
@@ -613,6 +614,7 @@ export default function Workspace(props: Props) {
   const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, prompt, notify } =
     props
   const t = useTx()
+  const tp = useTxPrimary()
   const history = view === 'history'
   // The view just left stays on screen for the exit fade (120ms) while the new one comes in.
   const [leaving, setLeaving] = useState<'changes' | 'history'>()
@@ -921,7 +923,7 @@ export default function Workspace(props: Props) {
                   <input
                     type="search"
                     aria-label={t('筛选改动文件')}
-                    placeholder={t('筛选改动文件')}
+                    placeholder={tp('筛选改动文件')}
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
                   />

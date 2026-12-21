@@ -23,7 +23,9 @@ function patternsOf(): Pattern[] {
   for (const key of Object.keys(en)) {
     const parts = key.split(/\{(\w+)\}/)
     const fixed = parts.filter((_, i) => i % 2 === 0).join('')
-    if (fixed.length < MIN_FIXED_TEXT) continue
+    // Short fixed text still qualifies with three Chinese characters or fullwidth punctuation (找不到 {name}).
+    const cjk = (fixed.match(/[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]/g) ?? []).length
+    if (fixed.length < MIN_FIXED_TEXT && cjk < 3) continue
     const names: string[] = []
     const source = parts
       .map((part, i) => {
@@ -48,7 +50,7 @@ function englishOf(line: string): string {
   if (Object.hasOwn(en, line)) return en[line]!
   const cached = lineCache.get(line)
   if (cached !== undefined) return cached
-  let out = line
+  let out: string | undefined
   for (const p of patternsOf()) {
     const m = p.re.exec(line)
     if (!m) continue
@@ -58,6 +60,14 @@ function englishOf(line: string): string {
     })
     break
   }
+  // A list joined with 、 (branch names, a set of skipped items) translates item by item, joined with commas.
+  if (out === undefined && line.includes('、')) {
+    const items = line.split('、')
+    const translated = items.map(englishOf)
+    // Only when some item is known: an untranslated line (a commit subject) must not come back with its 、 swapped for commas.
+    if (translated.some((item, i) => item !== items[i])) out = translated.join(', ')
+  }
+  out ??= line
   if (lineCache.size >= LINE_CACHE_LIMIT) lineCache.clear()
   lineCache.set(line, out)
   return out

@@ -18,6 +18,12 @@ export function useTx() {
   return useCallback((template: string, vars?: Vars) => tx(template, prefs, vars), [prefs])
 }
 
+/** Like `useTx`, but only the main language: for a narrow field whose placeholder would be cut off by the second one. */
+export function useTxPrimary() {
+  const prefs = useLangPrefs()
+  return useCallback((template: string, vars?: Vars) => localize(template, prefs, vars).primary, [prefs])
+}
+
 /**
  * Text in JSX. The main language reads as ordinary text; the secondary one follows it in a muted span.
  * `children` is the Chinese source text, with `{name}` placeholders filled from `vars`.

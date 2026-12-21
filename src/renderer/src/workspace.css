@@ -1511,6 +1511,12 @@ svg.ws-graph {
 }
 
 /* --------------------------------------------------------- responsive --- */
+/* The tabs and the guide bar keep their second language only where there is room for it on one line; the tooltip still has both. */
+@container list-pane (width < 400px) {
+  :is(.ws-tabs .segmented, .onboard header) .bi-sub {
+    display: none;
+  }
+}
 @container list-pane (width < 320px) {
   .ws-form-foot small {
     display: none;

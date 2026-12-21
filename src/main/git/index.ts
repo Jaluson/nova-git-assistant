@@ -883,7 +883,9 @@ export class Git {
             }
         }
         if (!deleted.length) throw new Error(`没有删除任何分支：${kept.join('、')}`)
-        return `已删除 ${deleted.length} 个分支` + (kept.length ? `；未删除：${kept.join('、')}` : '')
+        return kept.length
+          ? `已删除 ${deleted.length} 个分支；未删除：${kept.join('、')}`
+          : `已删除 ${deleted.length} 个分支`
       }
       case 'merge': {
         if (s.changes.some((f) => f.x !== '?')) throw Error('合并前请先提交或储藏已跟踪文件的更改')

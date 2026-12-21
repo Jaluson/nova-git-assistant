@@ -28,7 +28,7 @@ import { dayGroup, fullTime, parseRefs, splitMatches, splitPath, type Phrase } f
 /** Identity of a day bucket: its text and values, so two months of the same name stay apart. */
 const dayKey = (p: Phrase) => p.text + JSON.stringify(p.vars ?? {})
 import { inlineCode, isPersonTrailer, parseMessage } from './commitMessage'
-import { T, useTx } from './i18n'
+import { T, useTx, useTxPrimary } from './i18n'
 
 export type Action = {
   label: Label
@@ -709,6 +709,7 @@ export function HistoryView({
   setScope?: (names?: string[]) => void
 }) {
   const t = useTx()
+  const tp = useTxPrimary()
   const { id, status } = shared
   const [saved] = useState(() => savedFilters(id))
   const [input, setInput] = useState(saved)
@@ -810,7 +811,7 @@ export function HistoryView({
         <input
           type="search"
           aria-label={t('搜索提交信息')}
-          placeholder={t('搜索提交信息，回车确认')}
+          placeholder={tp('搜索提交信息，回车确认')}
           value={input.query}
           maxLength={256}
           onChange={(e) => {
@@ -849,7 +850,7 @@ export function HistoryView({
               <input
                 value={input.author}
                 maxLength={256}
-                placeholder={t('姓名或邮箱的一部分')}
+                placeholder={tp('姓名或邮箱的一部分')}
                 onChange={(e) => setInput({ ...input, author: e.target.value })}
               />
             </label>
@@ -860,7 +861,7 @@ export function HistoryView({
               <input
                 value={input.path}
                 maxLength={4096}
-                placeholder={t('如 src/main 或 README.md')}
+                placeholder={tp('如 src/main 或 README.md')}
                 onChange={(e) => setInput({ ...input, path: e.target.value })}
               />
             </label>

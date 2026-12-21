@@ -967,11 +967,12 @@ body:has(dialog[open]) .crash-bar {
 /* Hint shown in an empty list, with an icon that says what the list would hold. */
 .hint-empty {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
 }
 .hint-empty > svg {
   flex: none;
+  margin-top: 0.3em; /* sits on the first line when the text wraps to several */
   width: 14px;
   height: 14px;
   color: var(--ghost);
@@ -2219,6 +2220,8 @@ dialog:has(.settings) {
   margin-inline-end: 4px;
   user-select: none;
   -webkit-user-select: none;
+  /* .pad sets overflow-wrap: anywhere for the other pages; here it lets flex items shrink to one character. */
+  overflow-wrap: normal;
 }
 .settings section {
   display: grid;
@@ -2238,19 +2241,26 @@ dialog:has(.settings) {
 }
 .settings-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
   min-height: 56px;
   padding: 10px 12px 10px 14px;
 }
 .settings-row + .settings-row {
   border-top: 1px solid var(--line);
 }
+/* Text takes the room it can; a control that does not fit moves to its own line instead of overflowing the dialog. */
 .settings-text {
   display: grid;
+  flex: 1 1 180px;
   gap: 2px;
   min-width: 0;
+}
+.settings button,
+.settings output {
+  white-space: nowrap;
 }
 .settings-text strong {
   font-weight: 500;
@@ -2283,6 +2293,8 @@ dialog:has(.settings) {
 }
 .settings-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
 }
@@ -2952,26 +2964,34 @@ dialog:has(.palette) {
   background: var(--raised);
 }
 .settings-nav-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  display: grid;
+  gap: 4px;
 }
 .settings-nav {
   display: flex;
   gap: 2px;
   min-width: 0;
+  /* Narrow windows: the tabs scroll sideways instead of spilling out of the panel. */
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 2px;
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+/* Each tab is its main-language name with the secondary one on a second, smaller line beneath. */
 .settings-nav button {
-  min-height: 26px;
+  flex: 1 1 auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding-block: 4px;
   padding-inline: 10px;
+  line-height: 1.25;
   color: var(--muted);
   background: transparent;
-  white-space: nowrap;
   transition:
     color var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease),
@@ -2983,10 +3003,12 @@ dialog:has(.palette) {
   box-shadow: var(--shadow-1);
 }
 .settings-status {
-  flex: none;
+  justify-self: end;
+  /* Reserve the line so the pinned bar does not jump when "已保存" appears. */
+  min-height: 1.5em;
   font-size: var(--fs-sm);
   color: var(--faint);
-  white-space: nowrap;
+  text-align: end;
 }
 /* Font size: a stepper; the change is live, so the value is the only thing to read. */
 .stepper {

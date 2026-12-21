@@ -12,7 +12,7 @@ import { CircleAlert, Ellipsis, FolderGit2, GitBranch, Search, Star, TriangleAle
 import type { Repo, Status, Summary } from '../../shared/ipc'
 import { MiddleText } from './components'
 import { exitMs } from './motion'
-import { T, useTx } from './i18n'
+import { T, useTx, useTxPrimary } from './i18n'
 import {
   arrange,
   duplicateNames,
@@ -99,6 +99,7 @@ function Meta({ info, current }: { info: RepoInfoState; current: boolean }) {
 
 export default function RepoSwitcher(p: Props) {
   const t = useTx()
+  const tp = useTxPrimary()
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -296,7 +297,7 @@ export default function RepoSwitcher(p: Props) {
           <input
             ref={input}
             value={query}
-            placeholder={t('搜索仓库名称或路径')}
+            placeholder={tp('搜索仓库名称或路径')}
             aria-label={t('搜索仓库')}
             autoComplete="off"
             spellCheck={false}

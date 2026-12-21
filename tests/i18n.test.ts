@@ -44,3 +44,7 @@ test('a run-time message that carries a name matches its dictionary pattern', ()
 test('a short placeholder key does not match an unrelated sentence', () => {
   expect(localize('正在同步中', zhEn).secondary).toBe('')
 })
+
+test('an untranslated line with 、 is left as it is, not rewritten with commas', () => {
+  expect(localize('统一接口、命名与测试', zhEn)).toEqual({ primary: '统一接口、命名与测试', secondary: '' })
+})
