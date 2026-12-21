@@ -170,7 +170,8 @@ try {
   // Switching branch with uncommitted changes asks first; "stash and switch" keeps them in the stash list.
   git(at('delta'), 'branch', 'topic', 'origin/main')
   await page.keyboard.press('F5')
-  const topic = page.locator('.sidebar .tree').getByText('topic', { exact: true })
+  const live = page.locator('.sidebar .repo-node[data-live]')
+  const topic = live.locator('.tree').getByText('topic', { exact: true })
   await topic.dblclick()
   const asking = page.locator('dialog[open]')
   await asking.getByText(/当前有 1 个文件的改动还没提交/).waitFor()
@@ -182,11 +183,11 @@ try {
   // The search box narrows branches as well as repositories.
   const search = page.getByRole('searchbox', { name: '搜索仓库和分支' })
   await search.fill('topi')
-  await page.locator('.sidebar .tree').getByText('main', { exact: true }).waitFor({ state: 'detached' })
+  await live.locator('.tree').getByText('main', { exact: true }).waitFor({ state: 'detached' })
   await search.fill('')
 
   // Comparing two branches: commits only one side has, then the files and their diff.
-  await page.locator('.sidebar .tree').getByText('main', { exact: true }).first().click({ button: 'right' })
+  await live.locator('.tree').getByText('main', { exact: true }).first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: '与 topic 比较' }).click()
   const compare = page.getByRole('region', { name: '比较分支' })
   await compare.getByText('main 只是落后于 topic').waitFor()
@@ -212,12 +213,12 @@ try {
   await button('创建并打开', form).click()
   await page.locator('.repo strong', { hasText: 'delta-wt' }).waitFor()
   assert.equal(git(join(projects, 'delta-wt'), 'branch', '--show-current'), 'wt-feature')
-  const trees = page.locator('.sidebar .group-wrap', { has: page.locator('summary', { hasText: '工作树' }) })
+  const trees = live.locator('.group-wrap', { has: page.locator('summary', { hasText: '工作树' }) })
   await trees.locator('.tree').nth(1).waitFor()
   assert.equal(await trees.locator('.tree.chosen').innerText().then((t) => t.includes('delta-wt')), true)
   await page.screenshot({ path: '.test-output/worktrees.png' })
   // topic is checked out in delta, so here it opens that worktree instead of switching.
-  await page.getByRole('button', { name: '在其他工作树中检出 topic' }).dblclick()
+  await live.getByRole('button', { name: '在其他工作树中检出 topic' }).dblclick()
   await page.locator('.repo strong', { hasText: /^delta$/ }).waitFor()
   await trees.locator('.tree', { hasText: 'delta-wt' }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '删除工作树…' }).click()
@@ -235,7 +236,7 @@ try {
   git(at('delta'), 'switch', '-q', 'topic')
   await page.keyboard.press('F5')
   await page.locator('.statusbar').getByText('topic', { exact: true }).waitFor()
-  const originMain = page.getByRole('button', { name: 'origin/main 分支操作' }).locator('xpath=..')
+  const originMain = live.getByRole('button', { name: 'origin/main 分支操作' }).locator('xpath=..')
   assert.match(await originMain.locator('button').first().getAttribute('title'), /双击切换到跟踪它的本地分支 main/)
   await originMain.locator('button').first().dblclick()
   await page.locator('.statusbar').getByText('main', { exact: true }).waitFor()
@@ -255,6 +256,47 @@ try {
   assert.equal(await page.getByText('b319', { exact: true }).count(), 0)
   await more.click()
   await page.getByText('b319', { exact: true }).first().waitFor()
+
+  // The repository tree: another repository unfolds in place with its branches, remotes and worktrees,
+  // without becoming the open repository; a branch of it opens it and checks the branch out.
+  git(at('beta'), 'branch', 'side')
+  const node = (name) =>
+    page.locator('.sidebar .repo-node', { has: page.locator('.repo-row .tree > button:first-child', { hasText: new RegExp(`^${name}$`) }) })
+  const fold = async (name, open) => {
+    const toggle = node(name).locator('.repo-toggle').first()
+    if ((await toggle.getAttribute('aria-expanded')) !== String(open)) await toggle.click()
+  }
+  await fold('beta', true)
+  const beta = node('beta')
+  await beta.locator('.tree', { hasText: 'side' }).first().waitFor()
+  assert.equal(await beta.getAttribute('data-live'), null)
+  await page.locator('.repo strong', { hasText: /^delta$/ }).waitFor()
+  // Local branches, worktrees and remotes are separate sections; the remote branches sit under their remote.
+  assert.deepEqual(
+    await beta.locator('.group-wrap.sub > details > summary').evaluateAll((list) => list.map((s) => s.firstChild.nextSibling?.textContent ?? s.textContent).map((t) => t.replace(/\d+$/, '').trim())),
+    ['本地分支', '工作树', '远程'],
+  )
+  await beta.locator('.remote-block .tree', { hasText: 'origin' }).first().waitFor()
+  await beta.locator('.remote-block .nested .tree', { hasText: 'main' }).first().waitFor()
+  await beta.locator('.tree', { hasText: 'side' }).first().dblclick()
+  await page.locator('.repo strong', { hasText: /^beta$/ }).waitFor()
+  await page.locator('.statusbar').getByText('side', { exact: true }).waitFor()
+  assert.equal(git(at('beta'), 'branch', '--show-current'), 'side')
+  assert.equal(await node('beta').getAttribute('data-live'), 'true')
+  // Folding a repository hides its sections and the choice stays when another repository opens.
+  await fold('delta', false)
+  assert.equal(await node('delta').locator('.repo-body').count(), 0)
+  // A linked worktree with an entry of its own nests under its repository instead of listing beside it.
+  git(at('alpha'), 'worktree', 'add', '-q', '-b', 'alpha-wt', join(projects, 'alpha-wt'))
+  await fold('alpha', true)
+  const alphaWorktree = node('alpha').locator('.tree', { hasText: 'alpha-wt' }).first()
+  await alphaWorktree.waitFor()
+  await alphaWorktree.dblclick()
+  await page.locator('.repo strong', { hasText: /^alpha-wt$/ }).waitFor()
+  const repoNames = await page.locator('.sidebar .repo-row .tree > button:first-child > span').allTextContents()
+  assert.equal(repoNames.includes('alpha-wt'), false, 'the worktree is a row of alpha, not of its own')
+  assert.equal(await node('alpha').getAttribute('data-live'), 'true')
+  await node('alpha').locator('.tree.chosen', { hasText: 'alpha-wt' }).waitFor()
 
   // Timed Fetch can cover every repository.
   await button('设置').click()

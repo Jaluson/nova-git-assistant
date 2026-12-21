@@ -57,6 +57,7 @@ const rewrites = new Set(['switch', 'track', 'merge', 'pull', 'cherryPick', 'rev
 const devWarned = new Set<string>()
 const reads = new Set([
   'status',
+  'refs',
   'summary',
   'lineStats',
   'diff',
@@ -213,7 +214,7 @@ async function manage(a: Action): Promise<State> {
       throw Error('无效的文件路径')
     await tasks.run(a.id, true, async (signal) => {
       const state = await service(a.id, signal).execute(root, { op: 'status' })
-      if (typeof state !== 'object' || !('branches' in state) || !state.changes.some((c) => c.path === a.path && c.x === '?'))
+      if (typeof state !== 'object' || !('outgoing' in state) || !state.changes.some((c) => c.path === a.path && c.x === '?'))
         throw Error('只有未跟踪的文件可以移到回收站')
       await confirm(win, '把此文件移到回收站？可从回收站恢复。', join(root, a.path))
       await shell.trashItem(file)
@@ -581,7 +582,7 @@ function register() {
       parsed.data.map(async ({ id, remote }) => {
         const { path, name } = repository(id)
         const s = await tasks.run(id, false, (signal) => service(id, signal).execute(path, { op: 'status' }))
-        if (typeof s !== 'object' || !('branches' in s) || s.detached || !s.upstream || !s.ahead) return undefined
+        if (typeof s !== 'object' || !('outgoing' in s) || s.detached || !s.upstream || !s.ahead) return undefined
         return { id, remote, name, head: s.head, branch: s.branch, upstream: s.upstream, ahead: s.ahead }
       }),
     )
@@ -716,7 +717,7 @@ function register() {
         )
       if (c.op === 'push') {
         const before = await git.execute(path, { op: 'status' })
-        if (typeof before !== 'object' || !('branch' in before) || before.detached)
+        if (typeof before !== 'object' || !('outgoing' in before) || before.detached)
           throw Error('请先切换到本地分支')
         const target = before.upstream.startsWith(c.remote + '/')
           ? before.upstream
@@ -740,7 +741,7 @@ function register() {
         const now = await git.execute(path, { op: 'status' })
         if (
           typeof now !== 'object' ||
-          !('branch' in now) ||
+          !('outgoing' in now) ||
           now.head !== before.head ||
           now.branch !== before.branch ||
           now.upstream !== before.upstream

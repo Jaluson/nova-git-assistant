@@ -493,7 +493,7 @@ try {
   await guide.getByRole('list').waitFor()
   await guide.locator('[data-next]').getByText('暂存更改').waitFor()
   // A commit held up by a slow hook carries on in the background while another repository opens.
-  const repoRows = () => page.locator('.sidebar .group').first().locator('.tree > button:first-child > span').allTextContents()
+  const repoRows = () => page.locator('.sidebar .repo-row > .tree > button:first-child > span').allTextContents()
   assert.deepEqual(await repoRows(), ['tools', 'demo 工作台'])
   writeFileSync(join(second, 'note.md'), 'x\n')
   writeFileSync(join(second, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nsleep 3\n', { mode: 0o755 })
@@ -502,7 +502,7 @@ try {
   await button('全部取消暂存').waitFor()
   await page.getByLabel('提交摘要').fill('后台提交')
   await page.keyboard.press('Control+Enter')
-  await page.locator('.tree').getByText('demo 工作台').click()
+  await page.locator('.repo-row .tree').getByText('demo 工作台').click()
   await page.locator('.repo').getByText('demo 工作台').waitFor()
   const taskButton = page.getByRole('button', { name: /^后台任务 1 个/ })
   await taskButton.click()
@@ -515,7 +515,7 @@ try {
   // Opening a repository no longer reorders the list.
   assert.deepEqual(await repoRows(), ['tools', 'demo 工作台'])
   await button('历史').click()
-  await page.locator('.tree').getByText('demo 工作台').click()
+  await page.locator('.repo-row .tree').getByText('demo 工作台').click()
   await page.locator('.repo').getByText('demo 工作台').waitFor()
   // Repo switcher: current repo checked, other rows fill in their branch, keyboard and toggle work.
   const trigger = page.locator('button.repo')

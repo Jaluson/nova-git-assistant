@@ -12,6 +12,11 @@ export const command = z.discriminatedUnion('op', [
    * when `cached`; any write or change under .git clears it. Without it everything is read again.
    */
   z.object({ op: z.literal('status'), cached: z.boolean().optional() }),
+  /**
+   * Branches, remotes and worktrees only, for showing a repository's branch tree without opening it. No working
+   * tree scan. `cached` may use the same short-lived cache as `status`.
+   */
+  z.object({ op: z.literal('refs'), cached: z.boolean().optional() }),
   /** Turns Git's own speedups for large working trees on or off in this repository's config. */
   z.object({ op: z.literal('speedup'), enable: z.boolean() }),
   /** One cheap status read for lists of many repositories: branch, tracking and change counts. */
@@ -213,6 +218,15 @@ export type Worktree = {
   /** The working tree this status was read in. */
   current: boolean
 }
+/** A repository's branches, remotes and worktrees, as the branch tree of a repository that is not open shows them. */
+export type Refs = {
+  /** Branch checked out in the working tree the repository was read in; empty when detached or bare. */
+  branch: string
+  detached: boolean
+  branches: Status['branches']
+  remotes: Status['remotes']
+  worktrees: Worktree[]
+}
 /** What a list of many repositories shows about each one; one `git status` call. */
 export type Summary = {
   head?: string
@@ -278,6 +292,7 @@ export type LineCount = { path: string; added: number; removed: number }
 export type LineStats = { work: LineCount[]; index: LineCount[] }
 export type Output = {
   status: Status
+  refs: Refs
   summary: Summary
   lineStats: LineStats
   history: Commit[]

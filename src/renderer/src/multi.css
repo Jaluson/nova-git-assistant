@@ -116,6 +116,59 @@
   color: var(--ghost);
 }
 
+/* A repository of the sidebar tree: fold toggle and repository row; when open, its sections follow in .repo-body. */
+.repo-row {
+  display: flex;
+  align-items: center;
+}
+.repo-row.in-folder {
+  margin-left: 14px;
+}
+.repo-row > .tree {
+  flex: 1;
+  min-width: 0;
+}
+.repo-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  min-height: var(--row-h);
+  padding: 0;
+  color: var(--muted);
+  border-radius: var(--row-radius);
+}
+.repo-toggle:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.repo-toggle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur-base) var(--ease);
+}
+.repo-row:not([data-open]) .repo-toggle svg {
+  transform: rotate(-90deg);
+}
+.repo-body {
+  margin-left: 10px;
+  padding-left: 2px;
+  border-left: 1px solid var(--line-strong);
+}
+/* Sections inside a repository: tighter than the sidebar's own groups, and no divider line between them. */
+.group-wrap.sub {
+  margin: 2px 0 2px 2px;
+}
+.group-wrap.sub + .group-wrap.sub {
+  padding-top: 0;
+}
+.group-wrap.sub + .group-wrap.sub::before {
+  display: none;
+}
+.group-wrap.sub + .group-wrap.sub > .group-extra {
+  top: 0;
+}
+
 /* ------------------------------------------------------- overview --- */
 .overview {
   display: flex;

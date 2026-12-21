@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   Archive,
   Brush,
@@ -28,9 +28,10 @@ import { StashView, type Stash } from './StashView'
 import { nameError } from '../../shared/names'
 import { keyLabel } from './shortcuts'
 import { groupSections } from './repoList'
+import { useRepoRefs } from './repoRefs'
 import { groupPrompt } from './Overview'
 import { readStored, writeStored } from './persist'
-import type { Action, Command, Repo, State, Status } from '../../shared/ipc'
+import type { Action, Command, Refs, Repo, State, Status } from '../../shared/ipc'
 import { remoteTarget } from './branchTarget'
 /** Same folder, ignoring the separator, a trailing separator and (on Windows paths) case. */
 function samePath(a: string, b: string) {
@@ -45,8 +46,9 @@ export const urlHint = '使用 HTTPS、SSH 或本地路径，不要在地址中�
 type Props = {
   state: State
   status?: Status
-  manage: (a: Action) => void
-  write: (c: Command) => Promise<string | null> | void
+  manage: (a: Action) => Promise<State | undefined> | void
+  /** Runs a Git command in the open repository, or in the repository `rid` when given. */
+  write: (c: Command, rid?: string) => Promise<string | null> | void
   popup: (p: Popup) => void
   prompt: (f: Form) => void
   add: Options
@@ -208,51 +210,80 @@ export default function Sidebar({
     ['重新定位…', () => manage({ op: 'locate', id: r.id })],
     ['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger'],
   ]
-  const repos = state.repos.filter(
-    (r) => r.path.toLowerCase().includes(needle) || !!r.group?.toLowerCase().includes(needle),
+  // A linked worktree that has an entry in the list nests under the repository it belongs to; its
+  // folder is one row of that repository's worktrees. One without its repository listed stays a row of its own.
+  const parentOf = (r: Repo) =>
+    r.worktreeOf
+      ? state.repos.find((x) => x.id !== r.id && !x.worktreeOf && samePath(x.path, r.worktreeOf!))
+      : undefined
+  const kidsOf = (r: Repo) => state.repos.filter((x) => parentOf(x)?.id === r.id)
+  const roots = state.repos.filter((r) => !parentOf(r))
+  const openEntry = state.repos.find((r) => r.id === current)
+  /** The tree node holding the open repository: itself, or the repository it is a worktree of. */
+  const liveRoot = openEntry && (parentOf(openEntry) ?? openEntry)
+  const liveId = liveRoot?.id
+  // Nodes folded open, remembered across sessions. The node holding the open repository opens by itself.
+  const [openIds, setOpenIds] = useState<string[]>(() => {
+    const saved = readStored('repo-tree-open', [] as string[])
+    return liveId && !saved.includes(liveId) ? [...saved, liveId] : saved
+  })
+  const setOpen = (id: string, open: boolean) =>
+    setOpenIds((prev) => {
+      if (prev.includes(id) === open) return prev
+      const next = open ? [...prev, id] : prev.filter((k) => k !== id)
+      writeStored('repo-tree-open', next)
+      return next
+    })
+  useEffect(() => {
+    if (liveId) setOpen(liveId, true)
+  }, [liveId])
+  const isOpen = (id: string) => openIds.includes(id) || (!!needle && id === liveId)
+  // Open nodes other than the open repository read their branches and worktrees without opening them.
+  const wanted = roots.filter((r) => r.id !== liveId && openIds.includes(r.id) && !state.missing.includes(r.id)).map((r) => r.id)
+  const changeKey = useMemo(
+    () =>
+      status
+        ? [status.head, ...status.branches.map((b) => b.name), ...status.worktrees.map((w) => w.path + '\0' + w.branch)].join('\n')
+        : '',
+    [status],
+  )
+  const lazy = useRepoRefs(wanted, changeKey)
+  const nameHit = (r: Repo) =>
+    !needle || [r, ...kidsOf(r)].some((x) => x.path.toLowerCase().includes(needle) || !!x.group?.toLowerCase().includes(needle))
+  const branchHit = (names: string[] | undefined) => !!names?.some((n) => n.toLowerCase().includes(needle))
+  // The search box finds a repository by name or path, and by a branch in the repositories whose branches are read.
+  const repos = roots.filter(
+    (r) =>
+      nameHit(r) ||
+      (r.id === liveId ? branchHit(status?.branches.map((b) => b.name)) : branchHit(lazy.data[r.id]?.refs?.branches.map((b) => b.name))),
   )
   // With groups, starred and grouped repositories get foldable sections; otherwise one flat list.
   const sections = groupSections(repos, '')
   const grouped = sections.some((x) => x.key.startsWith('g:'))
-  const repoRow = (r: Repo, nested: boolean) => (
-    <div
-      key={r.id}
-      className={'tree ' + (current === r.id ? 'chosen' : '') + (nested ? ' in-folder' : '')}
-      onContextMenu={(e) => popup(menuAt(e, repoItems(r)))}
-    >
-      <button
-        aria-current={current === r.id || undefined}
-        title={[
-          r.path,
-          r.worktreeOf && t('工作树，属于 {path}', { path: r.worktreeOf }),
-          state.missing.includes(r.id) ? t('目录已移动或删除，可在菜单中重新定位') : t('双击打开所在目录'),
-        ]
-          .filter(Boolean)
-          .join('\n')}
-        onClick={() => {
-          if (current !== r.id) manage({ op: 'visit', id: r.id })
-        }}
-        onDoubleClick={() => manage({ op: 'open', id: r.id })}
-      >
-        {r.star ? <Star className="star" fill="currentColor" /> : r.worktreeOf ? <FolderTree /> : <FolderGit2 />}
-        <span>{r.name}</span>
-        {state.missing.includes(r.id) && (
-          <TriangleAlert className="repo-missing" aria-label={t('目录已移动或删除')} />
-        )}
-      </button>
-      <button
-        title={t('仓库操作')}
-        aria-label={t('{name} 仓库操作', { name: r.name })}
-        onClick={(e) => popup(menuAt(e, repoItems(r)))}
-      >
-        <Ellipsis />
-      </button>
-    </div>
-  )
+  // Double-clicking a branch of a repository that is not open opens that repository, then checks the branch out
+  // once its status has been read: the check for uncommitted changes needs it. Leaving the repository drops the request.
+  const [pending, setPending] = useState<{ id: string; name: string }>()
+  const arrived = useRef(false)
+  useEffect(() => {
+    if (!pending) {
+      arrived.current = false
+      return
+    }
+    if (state.active !== pending.id) {
+      if (arrived.current) setPending(undefined)
+      return
+    }
+    arrived.current = true
+    if (!status) return
+    setPending(undefined)
+    if (status.branches.some((b) => !b.remote && b.name === pending.name) && (status.detached || status.branch !== pending.name))
+      switchBranch(prompt, write, status, pending.name)
+  }, [pending, state.active, status])
   const remotes = status?.remotes ?? []
   const allLocal = status?.branches.filter((b) => !b.remote) ?? []
   // The search box filters branches by name too, so one box finds a repository or a branch.
-  const shown = (b: Status['branches'][number]) => !needle || b.name.toLowerCase().includes(needle)
+  const liveAll = !!liveRoot && nameHit(liveRoot)
+  const shown = (b: Status['branches'][number]) => !needle || liveAll || b.name.toLowerCase().includes(needle)
   const local = allLocal.filter(shown)
   const { byRemote, unmatched } = groupRemoteBranches(
     remotes.map((r) => r.name),
@@ -645,120 +676,12 @@ export default function Sidebar({
   const mergedNames = allLocal
     .filter((b) => b.merged && (status?.detached || b.name !== status?.branch) && !checkedOut.has(b.name))
     .map((b) => b.name)
-  const boxRef = useRef<HTMLElement>(null)
-  const markRef = useRef<HTMLSpanElement>(null)
-  useSharedIndicator(boxRef, markRef, '.tree.chosen')
-  return (
-    <aside
-      ref={boxRef}
-      className="sidebar"
-      aria-label={t('仓库导航')}
-      style={SPRING_VARS as CSSProperties}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && liveKeys.length) setSelection([])
-      }}
-    >
-      <span className="shared-indicator tree-indicator" ref={markRef} aria-hidden="true" />
-      <div className="search">
-        <Search />
-        <input
-          type="search"
-          aria-label={t('搜索仓库和分支')}
-          placeholder={tp('搜索仓库和分支')}
-          value={query}
-          onChange={(e) => {
-            search(e.target.value)
-            e.currentTarget.closest('aside')?.scrollTo({ top: 0 })
-          }}
-        />
-        <kbd className="search-kbd" aria-hidden="true" title={t('命令面板 ({keys})', { keys: keyLabel('palette') })}>
-          {keyLabel('palette')}
-        </kbd>
-      </div>
-      {liveKeys.length > 1 && (
-        <div className="sel-bar" role="toolbar" aria-label={t('已选 {count} 个分支', { count: liveKeys.length })}>
-          <strong>
-            <T vars={{ count: liveKeys.length }}>{'已选 {count} 个'}</T>
-          </strong>
-          <button onClick={() => compareSelection(chosenBranches())}>
-            <T>比较</T>
-          </button>
-          <button onClick={() => historySelection(chosenBranches())}>
-            <T>历史</T>
-          </button>
-          <button onClick={() => void pushSelection(chosenBranches().filter((b) => !b.remote))}>
-            <T>推送</T>
-          </button>
-          {status && !status.detached && status.branch && (
-            <button onClick={() => mergeSelection(chosenBranches())}>
-              <T>合并</T>
-            </button>
-          )}
-          <button className="danger" onClick={() => void deleteSelection(chosenBranches().filter((b) => !b.remote))}>
-            <T>删除</T>
-          </button>
-          <button onClick={() => copy(refNames(chosenBranches()).join('\n'))}>
-            <T>复制名称</T>
-          </button>
-          <button className="sel-clear" aria-label={t('清空选择')} title={t('清空选择（Esc）')} onClick={() => setSelection([])}>
-            <X />
-          </button>
-        </div>
-      )}
-      <Group
-        name="仓库"
-        count={state.repos.length}
-        extra={
-          <button
-            title={t('添加仓库')}
-            aria-label={t('添加仓库')}
-            onClick={(e) => {
-              e.preventDefault()
-              popup(menuAt(e, add))
-            }}
-          >
-            <Plus />
-          </button>
-        }
-      >
-        {grouped
-          ? sections.map((sec) => (
-              <details
-                key={sec.key}
-                className="folder repo-group"
-                open={!!needle || !folded.includes(sec.key)}
-                onToggle={(e) => {
-                  if (needle) return
-                  const open = e.currentTarget.open
-                  setFolded((prev) => {
-                    const next = open ? prev.filter((k) => k !== sec.key) : [...new Set([...prev, sec.key])]
-                    writeStored('repo-groups-folded', next)
-                    return next
-                  })
-                }}
-              >
-                <summary>
-                  <ChevronDown aria-hidden="true" />
-                  {sec.key === 'star' ? <Star aria-hidden="true" /> : <Folder aria-hidden="true" />}
-                  <span>
-                    <T>{sec.title}</T>
-                  </span>
-                  <small>{sec.repos.length}</small>
-                </summary>
-                {sec.repos.map((r) => repoRow(r, true))}
-              </details>
-            ))
-          : sections.flatMap((sec) => sec.repos).map((r) => repoRow(r, false))}
-        {!repos.length && (
-          <div className="hint">
-            <T>{query ? '未匹配到仓库' : '暂无仓库'}</T>
-          </div>
-        )}
-      </Group>
-      {status && (
+  /** The open repository's sections: full status, every action of the former flat sidebar. */
+  const liveSections = (rid: string) =>
+    status ? (
         <>
           <Group
-            name="本地分支"
+            nested id={'local:' + rid} name="本地分支"
             count={allLocal.length}
             extra={
               <>
@@ -807,7 +730,7 @@ export default function Sidebar({
               ))}
           </Group>
           <Group
-            name="工作树"
+            nested id={'worktrees:' + rid} name="工作树"
             count={worktrees.length}
             extra={
               <>
@@ -903,7 +826,7 @@ export default function Sidebar({
               </div>
             )}
           </Group>
-          <Group name="远程" count={remotes.length} extra={plus('添加远程仓库', () => remotePrompt(prompt, write, remotes.map((r) => r.name)))}>
+          <Group nested id={'remotes:' + rid} name="远程" count={remotes.length} extra={plus('添加远程仓库', () => remotePrompt(prompt, write, remotes.map((r) => r.name)))}>
             {remotes.map(({ name, url }) => {
               const items: Options = [
                 ['复制地址', () => copy(url)],
@@ -956,7 +879,7 @@ export default function Sidebar({
               </div>
             )}
           </Group>
-          <Group name="标签" count={status.tags.length}>
+          <Group nested id={'tags:' + rid} name="标签" count={status.tags.length}>
             {status.tags.map(({ name, hash }) => {
               const items: Options = [
                 ['复制标签名', () => copy(name)],
@@ -994,7 +917,7 @@ export default function Sidebar({
               </div>
             )}
           </Group>
-          <Group name="储藏" count={status.stashes.length}>
+          <Group nested id={'stash:' + rid} name="储藏" count={status.stashes.length}>
             {status.stashes.map(({ index, hash, message, date }) => {
               const items: Options = [
                 ['查看内容…', () => viewStash({ index, hash, message, date })],
@@ -1045,7 +968,451 @@ export default function Sidebar({
             )}
           </Group>
         </>
+    ) : (
+      <div className="hint" aria-busy="true">
+        <T>加载中</T>
+      </div>
+    )
+
+  /** Opens a repository, and with `branch` checks that local branch out in it once it is open. */
+  async function enter(r: Repo, branch?: string) {
+    const next = await manage({ op: 'visit', id: r.id })
+    if (branch && next?.active === r.id) setPending({ id: r.id, name: branch })
+  }
+  /**
+   * The branches, worktrees and remote branches of a repository that is not open. They come from a light read
+   * (`refs`), so these rows can open the repository or a worktree, copy names and remove a worktree; everything
+   * else needs the repository open, where its full status is at hand.
+   */
+  function lazySections(r: Repo) {
+    const info = lazy.data[r.id]
+    const refs = info?.refs
+    if (!refs)
+      return info?.error ? (
+        <div className="hint" role="alert">
+          {t(info.error)}
+        </div>
+      ) : (
+        <div className="hint" aria-busy="true">
+          <T>加载中</T>
+        </div>
+      )
+    const all = nameHit(r)
+    const match = (b: Refs['branches'][number]) => !needle || all || b.name.toLowerCase().includes(needle)
+    const locals = refs.branches.filter((b) => !b.remote)
+    const localsShown = locals.filter(match)
+    const rowsOf = (list: Refs['branches'], prefix = ''): ReactNode[] => {
+      const row = (b: Refs['branches'][number], nested: boolean) => {
+        const { name, remote, upstream, ahead, behind, date, gone, subject, author } = b
+        const active = !remote && !refs.detached && refs.branch === name
+        const elsewhere = remote ? undefined : refs.worktrees.find((w) => !w.current && w.branch === name)
+        const go = () =>
+          elsewhere
+            ? void manage({ op: 'openWorktree', id: r.id, path: elsewhere.path })
+            : void enter(r, remote || active ? undefined : name)
+        const items: Options = [
+          [
+            elsewhere ? lbl('打开工作树 {leaf}', { leaf: leaf(elsewhere.path) }) : remote || active ? '切换到此仓库' : '切换到此分支',
+            go,
+          ],
+          ['复制分支名', () => copy(name)],
+        ]
+        const label = name.slice(prefix.length)
+        const shownName = nested ? label.slice(label.indexOf('/') + 1) : label
+        return (
+          <div
+            key={(remote ? 'r' : 'l') + name}
+            className={'tree' + (nested ? ' in-folder' : '')}
+            onContextMenu={(e) => popup(menuAt(e, items))}
+          >
+            <button
+              title={[
+                name,
+                subject ? `${subject}${author ? ` · ${author}` : ''}` : '',
+                date ? t('最近提交 {date}', { date: fullTime(date) }) : '',
+                gone ? t('上游分支已在远程删除') : '',
+                upstream
+                  ? ahead || behind
+                    ? t('上游 {upstream}（领先 {ahead}，落后 {behind}）', { upstream, ahead, behind })
+                    : t('上游 {upstream}（已同步）', { upstream })
+                  : '',
+                elsewhere
+                  ? t('已在工作树 {path} 中检出，双击打开', { path: elsewhere.path })
+                  : remote || active
+                    ? t('双击切换到此仓库')
+                    : t('双击切换到此仓库并检出'),
+              ]
+                .filter(Boolean)
+                .join('\n')}
+              onDoubleClick={go}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  go()
+                }
+              }}
+            >
+              {active ? <Check /> : elsewhere ? <FolderTree aria-label={t('在其他工作树中检出')} /> : <GitBranch />}
+              <MiddleText text={shownName} />
+              {!!ahead && (
+                <small className="track" data-dir="out" aria-label={t('领先 {count}', { count: ahead })}>
+                  ↑{ahead}
+                </small>
+              )}
+              {!!behind && (
+                <small className="track" data-dir="in" aria-label={t('落后 {count}', { count: behind })}>
+                  ↓{behind}
+                </small>
+              )}
+              {gone && (
+                <small className="track" data-dir="gone" aria-label={t('上游已删除')}>
+                  <T>已删除</T>
+                </small>
+              )}
+            </button>
+            <button
+              title={t('分支操作')}
+              aria-label={t('{name} 分支操作', { name })}
+              onClick={(e) => popup(menuAt(e, items))}
+            >
+              <Ellipsis />
+            </button>
+          </div>
+        )
+      }
+      // Names are only displayed grouped; the actions always get the original ref.
+      const shownList = list.length > BRANCH_LIMIT ? list.slice(0, BRANCH_LIMIT) : list
+      const more =
+        list.length > shownList.length ? (
+          <div key={'more' + prefix} className="hint">
+            <T vars={{ count: list.length - shownList.length }}>{'还有 {count} 个分支没有列出，可以用上方搜索框查找。'}</T>
+          </div>
+        ) : null
+      if (shownList[0]?.remote && !prefix) return [...shownList.map((b) => row(b, false)), more]
+      const groups = branchFolders(shownList.map((branch) => ({ name: branch.name.slice(prefix.length), branch })))
+      return [
+        ...groups.map(({ folder, items }): ReactNode =>
+          folder ? (
+            <details key={'f' + folder} className="folder" open>
+              <summary>
+                <ChevronDown aria-hidden="true" />
+                <Folder aria-hidden="true" />
+                <span>{folder}</span>
+                <small>{items.length}</small>
+              </summary>
+              {items.map(({ branch }) => row(branch, true))}
+            </details>
+          ) : (
+            items.map(({ branch }) => row(branch, false))
+          ),
+        ),
+        more,
+      ]
+    }
+    const { byRemote, unmatched } = groupRemoteBranches(
+      refs.remotes.map((x) => x.name),
+      refs.branches.filter((b) => b.remote && match(b)),
+    )
+    return (
+      <>
+        <Group nested id={'local:' + r.id} name="本地分支" count={locals.length}>
+          {rowsOf(localsShown)}
+          {!localsShown.length &&
+            (needle && locals.length ? (
+              <div className="hint">
+                <T>未匹配到分支</T>
+              </div>
+            ) : (
+              <div className="hint hint-empty">
+                <GitBranch aria-hidden="true" />
+                <span>
+                  <T>首次提交后显示分支</T>
+                </span>
+              </div>
+            ))}
+        </Group>
+        <Group nested id={'worktrees:' + r.id} name="工作树" count={refs.worktrees.length}>
+          {refs.worktrees.length < 2 && (
+            <div className="hint">
+              <T>在另一个目录同时检出其他分支，不用来回切换或储藏。</T>
+            </div>
+          )}
+          {(refs.worktrees.length > 1 ? refs.worktrees : []).map((w) => {
+            const entry = state.repos.find((x) => samePath(x.path, w.path))
+            const open = () =>
+              w.main ? void manage({ op: 'visit', id: r.id }) : void manage({ op: 'openWorktree', id: r.id, path: w.path })
+            const items: Options = []
+            if (!w.prunable && !w.bare) items.push(['打开', open])
+            items.push(['复制路径', () => copy(w.path)])
+            if (!w.main && !w.current && !w.prunable && !w.locked)
+              items.push([
+                '删除工作树…',
+                async () => {
+                  const done = await write({ op: 'worktreeRemove', path: w.path }, r.id)
+                  if (typeof done === 'string') {
+                    // Its folder is gone, so its entry in the repository list goes too.
+                    if (entry) void manage({ op: 'forget', id: entry.id })
+                    lazy.reload(r.id)
+                  }
+                },
+                'danger',
+              ])
+            return (
+              <div
+                key={w.path}
+                className="tree"
+                data-merged={w.prunable ? true : undefined}
+                onContextMenu={(e) => popup(menuAt(e, items))}
+              >
+                <button
+                  title={[
+                    w.path,
+                    w.main ? t('主工作树') : '',
+                    w.locked ? t('已锁定：{reason}', { reason: w.locked }) : '',
+                    w.prunable ? t('{reason}，可以清理', { reason: w.prunable }) : '',
+                    !w.prunable && !w.bare ? t('双击打开') : '',
+                  ]
+                    .filter(Boolean)
+                    .join('\n')}
+                  onDoubleClick={() => !w.prunable && !w.bare && open()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !w.prunable && !w.bare) {
+                      e.preventDefault()
+                      open()
+                    }
+                  }}
+                >
+                  <FolderTree />
+                  <MiddleText text={leaf(w.path)} />
+                  <small className="wt-branch">{w.branch || (w.bare ? <T>裸仓库</T> : w.head.slice(0, 7))}</small>
+                  {w.locked && <Lock className="wt-lock" aria-label={t('已锁定')} />}
+                  {w.prunable && (
+                    <small className="track" data-dir="gone">
+                      <T>已删除</T>
+                    </small>
+                  )}
+                </button>
+                <button
+                  title={t('工作树操作')}
+                  aria-label={t('{name} 工作树操作', { name: leaf(w.path) })}
+                  onClick={(e) => popup(menuAt(e, items))}
+                >
+                  <Ellipsis />
+                </button>
+              </div>
+            )
+          })}
+        </Group>
+        <Group nested id={'remotes:' + r.id} name="远程" count={refs.remotes.length}>
+          {refs.remotes.map(({ name, url }) => {
+            const items: Options = [
+              ['切换到此仓库', () => void enter(r)],
+              ['复制地址', () => copy(url)],
+            ]
+            const tracked = byRemote.get(name) ?? []
+            return (
+              <div key={name} className="remote-block">
+                <div className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
+                  <button title={url} onClick={(e) => popup(menuAt(e, items))}>
+                    <Globe />
+                    <span>{name}</span>
+                    <small>{tracked.length || ''}</small>
+                  </button>
+                  <button
+                    title={t('远程操作')}
+                    aria-label={t('{name} 远程操作', { name })}
+                    onClick={(e) => popup(menuAt(e, items))}
+                  >
+                    <Ellipsis />
+                  </button>
+                </div>
+                {!!tracked.length && <div className="nested">{rowsOf(tracked, name + '/')}</div>}
+              </div>
+            )
+          })}
+          {rowsOf(unmatched)}
+          {!refs.remotes.length && (
+            <div className="hint">
+              <T>尚未配置远程，无法 Fetch、Pull 或 Push。</T>
+            </div>
+          )}
+        </Group>
+      </>
+    )
+  }
+  /** One repository of the tree: a fold toggle, the repository row, and below it, when open, its sections. */
+  const repoRow = (r: Repo, nested: boolean) => {
+    const open = isOpen(r.id)
+    const gone = state.missing.includes(r.id)
+    return (
+      <div key={r.id} className="repo-node" data-live={r.id === liveId || undefined}>
+        <div className={'repo-row' + (nested ? ' in-folder' : '')} data-open={open || undefined}>
+          <button
+            className="repo-toggle"
+            aria-expanded={open}
+            title={t(open ? '折叠 {name}' : '展开 {name}', { name: r.name })}
+            aria-label={t(open ? '折叠 {name}' : '展开 {name}', { name: r.name })}
+            onClick={() => setOpen(r.id, !open)}
+          >
+            <ChevronDown aria-hidden="true" />
+          </button>
+          <div
+            className={'tree ' + (current === r.id ? 'chosen' : '')}
+            onContextMenu={(e) => popup(menuAt(e, repoItems(r)))}
+          >
+            <button
+              aria-current={current === r.id || undefined}
+              title={[
+                r.path,
+                r.worktreeOf && t('工作树，属于 {path}', { path: r.worktreeOf }),
+                gone ? t('目录已移动或删除，可在菜单中重新定位') : t('双击打开所在目录'),
+              ]
+                .filter(Boolean)
+                .join('\n')}
+              onClick={() => {
+                if (current !== r.id) manage({ op: 'visit', id: r.id })
+              }}
+              onDoubleClick={() => manage({ op: 'open', id: r.id })}
+            >
+              {r.star ? <Star className="star" fill="currentColor" /> : r.worktreeOf ? <FolderTree /> : <FolderGit2 />}
+              <span>{r.name}</span>
+              {gone && <TriangleAlert className="repo-missing" aria-label={t('目录已移动或删除')} />}
+            </button>
+            <button
+              title={t('仓库操作')}
+              aria-label={t('{name} 仓库操作', { name: r.name })}
+              onClick={(e) => popup(menuAt(e, repoItems(r)))}
+            >
+              <Ellipsis />
+            </button>
+          </div>
+        </div>
+        {open && (
+          <div className="repo-body">
+            {gone ? (
+              <div className="hint">
+                <T>目录已移动或删除，可在菜单中重新定位</T>
+              </div>
+            ) : r.id === liveId ? (
+              liveSections(r.id)
+            ) : (
+              lazySections(r)
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+  const boxRef = useRef<HTMLElement>(null)
+  const markRef = useRef<HTMLSpanElement>(null)
+  useSharedIndicator(boxRef, markRef, '.tree.chosen')
+  return (
+    <aside
+      ref={boxRef}
+      className="sidebar"
+      aria-label={t('仓库导航')}
+      style={SPRING_VARS as CSSProperties}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && liveKeys.length) setSelection([])
+      }}
+    >
+      <span className="shared-indicator tree-indicator" ref={markRef} aria-hidden="true" />
+      <div className="search">
+        <Search />
+        <input
+          type="search"
+          aria-label={t('搜索仓库和分支')}
+          placeholder={tp('搜索仓库和分支')}
+          value={query}
+          onChange={(e) => {
+            search(e.target.value)
+            e.currentTarget.closest('aside')?.scrollTo({ top: 0 })
+          }}
+        />
+        <kbd className="search-kbd" aria-hidden="true" title={t('命令面板 ({keys})', { keys: keyLabel('palette') })}>
+          {keyLabel('palette')}
+        </kbd>
+      </div>
+      {liveKeys.length > 1 && (
+        <div className="sel-bar" role="toolbar" aria-label={t('已选 {count} 个分支', { count: liveKeys.length })}>
+          <strong>
+            <T vars={{ count: liveKeys.length }}>{'已选 {count} 个'}</T>
+          </strong>
+          <button onClick={() => compareSelection(chosenBranches())}>
+            <T>比较</T>
+          </button>
+          <button onClick={() => historySelection(chosenBranches())}>
+            <T>历史</T>
+          </button>
+          <button onClick={() => void pushSelection(chosenBranches().filter((b) => !b.remote))}>
+            <T>推送</T>
+          </button>
+          {status && !status.detached && status.branch && (
+            <button onClick={() => mergeSelection(chosenBranches())}>
+              <T>合并</T>
+            </button>
+          )}
+          <button className="danger" onClick={() => void deleteSelection(chosenBranches().filter((b) => !b.remote))}>
+            <T>删除</T>
+          </button>
+          <button onClick={() => copy(refNames(chosenBranches()).join('\n'))}>
+            <T>复制名称</T>
+          </button>
+          <button className="sel-clear" aria-label={t('清空选择')} title={t('清空选择（Esc）')} onClick={() => setSelection([])}>
+            <X />
+          </button>
+        </div>
       )}
+      <Group
+        name="仓库"
+        count={roots.length}
+        extra={
+          <button
+            title={t('添加仓库')}
+            aria-label={t('添加仓库')}
+            onClick={(e) => {
+              e.preventDefault()
+              popup(menuAt(e, add))
+            }}
+          >
+            <Plus />
+          </button>
+        }
+      >
+        {grouped
+          ? sections.map((sec) => (
+              <details
+                key={sec.key}
+                className="folder repo-group"
+                open={!!needle || !folded.includes(sec.key)}
+                onToggle={(e) => {
+                  if (needle) return
+                  const open = e.currentTarget.open
+                  setFolded((prev) => {
+                    const next = open ? prev.filter((k) => k !== sec.key) : [...new Set([...prev, sec.key])]
+                    writeStored('repo-groups-folded', next)
+                    return next
+                  })
+                }}
+              >
+                <summary>
+                  <ChevronDown aria-hidden="true" />
+                  {sec.key === 'star' ? <Star aria-hidden="true" /> : <Folder aria-hidden="true" />}
+                  <span>
+                    <T>{sec.title}</T>
+                  </span>
+                  <small>{sec.repos.length}</small>
+                </summary>
+                {sec.repos.map((r) => repoRow(r, true))}
+              </details>
+            ))
+          : sections.flatMap((sec) => sec.repos).map((r) => repoRow(r, false))}
+        {!repos.length && (
+          <div className="hint">
+            <T>{query ? '未匹配到仓库' : '暂无仓库'}</T>
+          </div>
+        )}
+      </Group>
       {stash && status && (
         <StashView
           id={state.active}

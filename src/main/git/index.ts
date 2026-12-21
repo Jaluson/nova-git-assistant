@@ -5,6 +5,7 @@ import {
   command,
   type Command,
   type Status,
+  type Refs,
   type Summary,
   type Commit,
   type Detail,
@@ -308,7 +309,7 @@ export class Git {
   async execute(
     cwd: string,
     c: Command,
-  ): Promise<Status | Summary | Commit | Commit[] | Detail | Blob | Compare | LineStats | MergeCandidates | string> {
+  ): Promise<Status | Refs | Summary | Commit | Commit[] | Detail | Blob | Compare | LineStats | MergeCandidates | string> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -446,6 +447,44 @@ export class Git {
       })
       return entry.reads
     }
+    /** The branch list from the raw for-each-ref output and the names merged into HEAD. */
+    const branchList = (refs: string, merged: string): Status['branches'] => {
+      const mergedRefs = new Set(lines(merged))
+      const list: Status['branches'] = []
+      for (const line of lines(refs)) {
+        const [ref, upstream, symbolic, track = '', date = '', author = '', subject = ''] = line.split('\0')
+        if (!symbolic)
+          list.push({
+            name: ref.replace(/^refs\/(heads|remotes)\//, ''),
+            remote: ref.startsWith('refs/remotes/'),
+            upstream,
+            ...parseTrack(track),
+            date,
+            merged: mergedRefs.has(ref),
+            ...(track === 'gone' && { gone: true }),
+            author: redact(author),
+            subject: redact(subject),
+          })
+      }
+      return list
+    }
+    /** Remotes from `git remote -v`. One whose name Git accepts but this app does not is left out instead of failing everything. */
+    const remoteEntries = (remoteList: string): Status['remotes'] => {
+      const seen = new Set<string>()
+      const list: Status['remotes'] = []
+      for (const line of lines(remoteList)) {
+        const match = /^(\S+)\t(.*) \(fetch\)$/.exec(line)
+        if (!match || seen.has(match[1])) continue
+        try {
+          checkName(match[1])
+        } catch {
+          continue
+        }
+        seen.add(match[1])
+        list.push({ name: match[1], url: redact(match[2]) })
+      }
+      return list
+    }
     const fullStatus = async (cached = false): Promise<Status> => {
           // Independent reads run side by side; Git handles concurrent readers.
           const [s, [refs, remoteList, tags, stashes, merged, config, worktreeList], paths] = await Promise.all([
@@ -455,22 +494,7 @@ export class Git {
           ])
           s.worktrees = worktreeList
           const identity = config
-          const mergedRefs = new Set(lines(merged))
-          for (const line of lines(refs)) {
-            const [ref, upstream, symbolic, track = '', date = '', author = '', subject = ''] = line.split('\0')
-            if (!symbolic)
-              s.branches.push({
-                name: ref.replace(/^refs\/(heads|remotes)\//, ''),
-                remote: ref.startsWith('refs/remotes/'),
-                upstream,
-                ...parseTrack(track),
-                date,
-                merged: mergedRefs.has(ref),
-                ...(track === 'gone' && { gone: true }),
-                author: redact(author),
-                subject: redact(subject),
-              })
-          }
+          s.branches = branchList(refs, merged)
           s.operation = paths
           const set = new Set(lines(identity).filter((l) => /^user\.\w+ \S/.test(l)).map((l) => l.split(' ')[0]))
           s.identity = set.has('user.name') && set.has('user.email')
@@ -491,19 +515,7 @@ export class Git {
             }
             ;[s.outgoing, s.incoming] = await Promise.all([range('@{upstream}..HEAD'), range('HEAD..@{upstream}')])
           }
-          // A remote whose name Git accepts but this app does not is left out instead of failing everything.
-          const seen = new Set<string>()
-          for (const line of lines(remoteList)) {
-            const match = /^(\S+)\t(.*) \(fetch\)$/.exec(line)
-            if (!match || seen.has(match[1])) continue
-            try {
-              checkName(match[1])
-            } catch {
-              continue
-            }
-            seen.add(match[1])
-            s.remotes.push({ name: match[1], url: redact(match[2]) })
-          }
+          s.remotes = remoteEntries(remoteList)
           for (const line of lines(tags)) {
             const [ref, object, peeled] = line.split('\0')
             s.tags.push({ name: ref.replace(/^refs\/tags\//, ''), hash: peeled || object })
@@ -524,6 +536,18 @@ export class Git {
     switch (c.op) {
       case 'status':
         return fullStatus(!!c.cached)
+      case 'refs': {
+        // Branches, remotes and worktrees only: no working tree scan, so a list of many repositories can read this cheaply.
+        const [refs, remoteList, , , merged, , worktreeList] = await refsFor(!!c.cached)
+        const here = worktreeList.find((w) => w.current)
+        return {
+          branch: here?.branch ?? '',
+          detached: !!here && !here.branch,
+          branches: branchList(refs, merged),
+          remotes: remoteEntries(remoteList),
+          worktrees: worktreeList,
+        }
+      }
       case 'lineStats': {
         // Line counts for each change list: unstaged (worktree against index) and staged (index against HEAD).
         // Untracked files have no diff and get no count. A side the caller marks empty runs no git command.

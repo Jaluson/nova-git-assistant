@@ -80,6 +80,29 @@ test('a new worktree gets a new branch, shows in the status of both trees and is
   await expect(run({ op: 'worktreeAdd', path: join(base, 'again'), branch: 'topic', create: false })).rejects.toThrow()
 })
 
+test('refs reads branches, remotes and worktrees like status, from either tree, without reading changes', async () => {
+  const path = join(base, 'repo-topic')
+  await run({ op: 'worktreeAdd', path, branch: 'topic', create: true })
+  writeFileSync(join(repo, 'dirty.txt'), 'untracked')
+  const main = await run({ op: 'refs' })
+  const status = await run({ op: 'status' })
+  expect(main.branches).toEqual(status.branches)
+  expect(main.remotes).toEqual(status.remotes)
+  expect(main.worktrees).toEqual(status.worktrees)
+  expect([main.branch, main.detached]).toEqual(['main', false])
+  expect(main.branches.filter((b) => !b.remote).map((b) => b.name)).toEqual(['main', 'topic'])
+  expect(main.remotes.map((r) => r.name)).toEqual(['origin'])
+  expect('changes' in main).toBe(false)
+  // Read in the linked worktree: the same branches, and that tree's own branch is the current one.
+  const linked = await run({ op: 'refs', cached: true }, path)
+  expect([linked.branch, linked.worktrees.find((w) => w.current)?.path]).toEqual(['topic', path])
+  expect(linked.branches.map((b) => b.name)).toEqual(main.branches.map((b) => b.name))
+  // A detached HEAD has no branch name.
+  cli(repo, 'checkout', '-q', '--detach')
+  const detached = await run({ op: 'refs' })
+  expect([detached.branch, detached.detached]).toEqual(['', true])
+})
+
 test('a worktree for a remote branch starts a local branch that tracks it', async () => {
   const other = join(base, 'other')
   cli(base, 'clone', '-q', hub, 'other')

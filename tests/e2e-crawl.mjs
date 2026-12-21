@@ -377,7 +377,8 @@ try {
   // Sidebar: repositories, branches, remotes, tags, stashes and worktrees.
   await crawlMenus('.sidebar')
   await home()
-  await crawlButtons('.sidebar', /删除|移除/)
+  // The fold toggles of the repository tree would hide the rows the other buttons are in; they have their own check in e2e.mjs.
+  await crawlButtons('.sidebar', /删除|移除|^折叠 |^展开 /)
   await home()
   // History: commit rows, the commit detail and its files.
   await button('历史').click().catch(() => {})
