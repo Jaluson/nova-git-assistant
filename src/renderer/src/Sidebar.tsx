@@ -746,6 +746,7 @@ export default function Sidebar({
           <Group
             nested id={'worktrees:' + rid} name="工作树"
             count={worktrees.length}
+            empty={worktrees.length < 2}
             extra={
               <>
                 {worktrees.some((w) => w.prunable) && (
@@ -829,14 +830,8 @@ export default function Sidebar({
                 )
               })
             ) : (
-              <div className="hint hint-action">
-                <span>
-                  <T>在另一个目录同时检出其他分支，不用来回切换或储藏。</T>
-                </span>
-                <button className="secondary" onClick={() => newWorktree()}>
-                  <Plus />
-                  <T>新建工作树</T>
-                </button>
+              <div className="hint">
+                <T>在另一个目录同时检出其他分支，不用来回切换或储藏。</T>
               </div>
             )}
           </Group>
@@ -882,14 +877,8 @@ export default function Sidebar({
             })}
             {branches(unmatched)}
             {!remotes.length && (
-              <div className="hint hint-action">
-                <span>
-                  <T>尚未配置远程，无法 Fetch、Pull 或 Push。</T>
-                </span>
-                <button className="secondary" onClick={() => remotePrompt(prompt, write, remotes.map((r) => r.name))}>
-                  <Plus />
-                  <T>添加远程</T>
-                </button>
+              <div className="hint">
+                <T>尚未配置远程，无法 Fetch、Pull 或 Push。</T>
               </div>
             )}
           </Group>
@@ -1196,11 +1185,6 @@ export default function Sidebar({
             ))}
         </Group>
         <Group nested id={'worktrees:' + r.id} name="工作树" count={refs.worktrees.length}>
-          {refs.worktrees.length < 2 && (
-            <div className="hint">
-              <T>在另一个目录同时检出其他分支，不用来回切换或储藏。</T>
-            </div>
-          )}
           {(refs.worktrees.length > 1 ? refs.worktrees : []).map((w) => {
             const entry = state.repos.find((x) => samePath(x.path, w.path))
             const open = () =>
@@ -1295,11 +1279,6 @@ export default function Sidebar({
             )
           })}
           {rowsOf(unmatched)}
-          {!refs.remotes.length && (
-            <div className="hint">
-              <T>尚未配置远程，无法 Fetch、Pull 或 Push。</T>
-            </div>
-          )}
         </Group>
       </>
     )

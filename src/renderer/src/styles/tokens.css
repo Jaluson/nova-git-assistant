@@ -23,16 +23,26 @@
   --fs-2xl: 1.6rem;
 
   /* Shape and spacing: 4px grid. */
-  /* Three radius tiers: small (chips, fields, toolbars), default (controls), overlay (popups). */
-  --radius-sm: 8px;
-  --row-radius: 8px;
-  --radius: 12px;
-  --overlay-radius: 16px;
+  /* Three radius tiers: small (chips, fields, rows), default (controls), overlay (popups). Kept tight, closer to
+     Linear and VS Code than to soft bubbles. */
+  --radius-sm: 4px;
+  --row-radius: 4px;
+  --radius: 6px;
+  --overlay-radius: 10px;
   /* Floating panels (nav, workspace, detail, bars) and the gap between them. */
-  --card-radius: 12px;
-  --card-gap: 8px;
+  --card-radius: 8px;
+  --card-gap: 4px;
+  /* Spacing steps for dense rows (4px grid, plus 2px and 6px) and icon sizes: sm inside rows, md for toolbars and
+     buttons. Stroke is the one width every icon shares (see `svg` below). */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-stroke: 1.75;
   --pane-bar-h: max(36px, 1.5rem + 10px);
-  --gap: 8px;
+  --gap: 6px;
   --row-h: 30px;
   --commit-h: 44px;
   --diff-lh: 1.5;
@@ -42,22 +52,25 @@
   --surface: light-dark(#ffffff, #1b1c21);
   --panel: light-dark(#f2f4f7, #212228);
   --raised: light-dark(#ffffff, #282a31);
-  --line: light-dark(#e2e4ea, #2c2e36);
-  --line-strong: light-dark(#cfd2da, #3b3e48);
-  --fg: light-dark(#1b1e25, #e7e8ed);
-  --muted: light-dark(#646a76, #9b9fab);
-  /* 4.5:1 on --surface and --panel in both themes. */
-  --faint: light-dark(#6c7280, #858a96);
+  --line: light-dark(#dcdfe6, #2f313a);
+  --line-strong: light-dark(#c4c8d2, #404350);
+  /* Text on --desk, --surface and --panel: --fg 13:1 or more, --muted 7:1, --faint 5:1 (tests/contrast.test.ts). */
+  --fg: light-dark(#14171d, #eceef3);
+  --muted: light-dark(#4a505c, #b0b4c0);
+  --faint: light-dark(#575e6d, #9a9faa);
   /* Decorative only (icons, rules), never body text. */
-  --ghost: light-dark(#a3a8b3, #5b5f6a);
-  --hover: light-dark(#eff1f5, #26282f);
+  --ghost: light-dark(#8a909c, #6e7380);
+  /* Translucent, so it reads on --surface, --panel and --desk alike. Weaker than --selected. */
+  --hover: color-mix(in srgb, var(--fg) 6%, transparent);
 
   /* Brand. */
   --accent: light-dark(#5b4fe0, #8f86ff);
   --accent-strong: light-dark(#4a3fd0, #a59eff);
   --accent-fg: light-dark(#ffffff, #14121f);
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
-  --selected: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  /* The open item: a clear tint (--faint text keeps 4.5:1 on it), an inset ring, and an accent bar where a list draws one. */
+  --selected: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  --selected-ring: color-mix(in srgb, var(--accent) 38%, transparent);
   --focus: var(--accent);
 
   /* Semantic status colors. */
@@ -154,7 +167,7 @@
   --row-h: 26px;
   --commit-h: 38px;
   --diff-lh: 1.5;
-  --gap: 6px;
+  --gap: 4px;
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -413,9 +426,9 @@ input[type='checkbox']:active:not(:disabled) {
   transition-duration: var(--dur-press);
 }
 svg {
-  width: 16px;
-  height: 16px;
-  stroke-width: 1.75;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  stroke-width: var(--icon-stroke);
   flex: none;
 }
 pre,
@@ -452,7 +465,7 @@ kbd {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -844,6 +857,8 @@ body:has(dialog[open]) .crash-bar {
 }
 .nav {
   --nav-max: 34vw;
+  /* Dense tree rows (VS Code density) inside the card; the work area keeps the roomier --row-h. */
+  --row-h: 26px;
   flex: none;
   max-width: var(--nav-max);
   background: var(--panel);
@@ -857,6 +872,9 @@ body:has(dialog[open]) .crash-bar {
 /* While the divider drags, the width follows the pointer directly. */
 .nav[data-dragging] {
   transition: none;
+}
+[data-density='compact'] .nav {
+  --row-h: 22px;
 }
 /* Collapsed: the card disappears; the rail takes over. */
 .nav[data-collapsed] {
@@ -956,10 +974,10 @@ body:has(dialog[open]) .crash-bar {
 }
 .group-wrap {
   position: relative;
-  margin: 6px 6px;
+  margin: var(--sp-2);
 }
 .group-wrap + .group-wrap {
-  padding-top: 6px;
+  padding-top: var(--sp-2);
 }
 .group-wrap + .group-wrap::before {
   top: 0;
@@ -982,13 +1000,19 @@ body:has(dialog[open]) .crash-bar {
   gap: 4px;
   align-items: center;
   min-height: var(--row-h);
-  padding: 0 2px;
+  padding: 0 var(--sp-1);
   font-size: max(12px, var(--fs-sm));
   font-weight: 600;
   color: var(--muted);
   cursor: default;
   list-style: none;
   border-radius: var(--row-radius);
+}
+/* Sections inside a repository read as quiet labels: smaller, and shorter than the rows they hold. */
+.group-wrap.sub > .group > summary {
+  min-height: calc(var(--row-h) - 4px);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.02em;
 }
 .group > summary:hover {
   color: var(--fg);
@@ -998,8 +1022,8 @@ body:has(dialog[open]) .crash-bar {
   display: none;
 }
 .group > summary > svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   transition: transform var(--dur-base) var(--ease);
 }
 .group > summary .badge,
@@ -1017,20 +1041,33 @@ body:has(dialog[open]) .crash-bar {
   display: flex;
   height: var(--row-h);
   align-items: center;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+/* Actions of a section inside a repository appear on hover and focus, like VS Code's view toolbars. They stay up
+   while the section is empty (the action is then the way in), while a filter is on or a check is running.
+   The top-level list keeps its add button in view. */
+.group-wrap.sub > .group-extra {
+  height: calc(var(--row-h) - 4px);
+  opacity: 0;
 }
 .group-wrap + .group-wrap > .group-extra {
-  top: 3px;
+  top: var(--sp-2);
+}
+.group-wrap.sub:is(:hover, :focus-within) > .group-extra,
+.group-wrap.sub[data-empty] > .group-extra,
+.group-wrap.sub > .group-extra:has([data-on], [aria-busy='true']) {
+  opacity: 1;
 }
 .group-extra button {
-  min-height: 24px;
-  padding: 0 5px;
+  min-height: 22px;
+  padding: 0 var(--sp-3);
   color: var(--muted);
   border-radius: var(--row-radius);
 }
 .group-extra svg,
 .tree button > svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 .group:not([open]) > summary > svg {
   transform: rotate(-90deg);
@@ -1049,7 +1086,8 @@ body:has(dialog[open]) .crash-bar {
 .tree button:first-child {
   flex: 1;
   justify-content: flex-start;
-  padding-left: 10px;
+  gap: var(--sp-3);
+  padding-left: var(--sp-4);
   min-width: 0;
 }
 .tree button:first-child > span {
@@ -1103,6 +1141,7 @@ body:has(dialog[open]) .crash-bar {
   z-index: 0;
   border-radius: var(--row-radius);
   background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
@@ -1121,10 +1160,10 @@ body:has(dialog[open]) .crash-bar {
   content: '';
   position: absolute;
   left: 0;
-  top: 5px;
-  bottom: 5px;
+  top: 4px;
+  bottom: 4px;
   width: 3px;
-  border-radius: 2px;
+  border-radius: 0 2px 2px 0;
   background: var(--accent);
 }
 .tree.picked {
@@ -1133,10 +1172,15 @@ body:has(dialog[open]) .crash-bar {
 }
 .tree button[aria-current] {
   font-weight: 600;
+  color: var(--fg);
 }
 .tree button[aria-current] > svg {
-  color: var(--accent);
+  color: var(--accent-strong);
   stroke-width: 2.25;
+}
+/* Secondary text on the tint stays at --muted, so it keeps its contrast there. The ahead/behind pills keep their own colours. */
+.tree.chosen :is(small:not(.track), .wt-branch) {
+  color: var(--muted);
 }
 .tree button:first-child > .star {
   color: var(--st-mod);
@@ -1148,8 +1192,9 @@ body:has(dialog[open]) .crash-bar {
   line-height: 1.6;
 }
 .sidebar .hint {
-  padding: 2px 4px 4px 20px;
-  font-size: var(--fs-sm);
+  padding: var(--sp-1) var(--sp-2) var(--sp-2) 20px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 .hint kbd {
@@ -1174,7 +1219,7 @@ body:has(dialog[open]) .crash-bar {
   align-items: center;
   height: 18px;
   padding: 0 6px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;

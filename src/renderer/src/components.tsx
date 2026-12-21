@@ -155,6 +155,7 @@ export function Group({
   count,
   id,
   nested,
+  empty = count === 0,
 }: {
   name: string
   children: ReactNode
@@ -164,13 +165,15 @@ export function Group({
   id?: string
   /** A section inside a repository node of the sidebar tree: tighter, with no divider line. */
   nested?: boolean
+  /** The section has nothing to show yet, so its actions stay in view; defaults to `count === 0`. */
+  empty?: boolean
 }) {
   const [open, setOpen] = usePersisted('fold:' + (id ?? name), true)
   const list = useRef<HTMLDivElement>(null)
   // Branches, tags and stashes that appear, disappear or reorder slide into place.
   useFlip(list)
   return (
-    <div className={nested ? 'group-wrap sub' : 'group-wrap'}>
+    <div className={nested ? 'group-wrap sub' : 'group-wrap'} data-empty={empty || undefined}>
       <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
           <ChevronDown aria-hidden="true" />

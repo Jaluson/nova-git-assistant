@@ -143,21 +143,22 @@
   background: var(--hover);
 }
 .repo-toggle svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   transition: transform var(--dur-base) var(--ease);
 }
 .repo-row:not([data-open]) .repo-toggle svg {
   transform: rotate(-90deg);
 }
+/* The indent guide sits under the fold toggle's centre and is a hairline, as in VS Code. */
 .repo-body {
   margin-left: 10px;
-  padding-left: 2px;
-  border-left: 1px solid var(--line-strong);
+  padding-left: 0;
+  border-left: 1px solid var(--line);
 }
 /* Sections inside a repository: tighter than the sidebar's own groups, and no divider line between them. */
 .group-wrap.sub {
-  margin: 2px 0 2px 2px;
+  margin: 1px 0 1px var(--sp-1);
 }
 .group-wrap.sub + .group-wrap.sub {
   padding-top: 0;
