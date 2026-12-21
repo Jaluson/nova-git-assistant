@@ -30,7 +30,8 @@ export function Lbl({ label }: { label: Label }) {
 export const plainLabel = (label: Label, t: (template: string, vars?: Vars) => string): string =>
   typeof label === 'string' ? t(label) : t(label.text, label.vars)
 /** Menu entry: label, action, and an optional 'danger' flag (drawn in red after a separator). */
-export type Option = [Label, () => void] | [Label, () => void, 'danger']
+/** `muted`: not available now; shown dimmed and marked disabled, and choosing it explains why. */
+export type Option = [Label, () => void] | [Label, () => void, 'danger' | 'muted']
 export type Options = Option[]
 export type Popup = { x: number; y: number; items: Options }
 export function menuAt(e: MouseEvent, items: Options): Popup {
@@ -132,6 +133,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
           <button
             role="menuitem"
             className={tone}
+            aria-disabled={tone === 'muted' || undefined}
             onPointerMove={focusOnHover}
             onClick={() => {
               leave(close)

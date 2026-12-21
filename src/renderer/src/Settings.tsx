@@ -44,6 +44,9 @@ const resettable = [
   'prune',
   'notify',
   'mica',
+  'undoKeep',
+  'undoDays',
+  'commitLint',
 ] as const satisfies readonly (keyof Prefs)[]
 const resetValues = () => Object.fromEntries(resettable.map((key) => [key, defaultPrefs[key]])) as Partial<Prefs>
 const arrowSteps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
@@ -491,6 +494,46 @@ export function Settings({
                     <T>选择程序…</T>
                   </button>
                 </div>
+              </div>
+              <div className="settings-row">
+                <div className="settings-text">
+                  <strong>
+                    <T>操作记录</T>
+                  </strong>
+                  <small>
+                    <T>整理提交、重置、切换分支等操作会记入每个仓库的操作记录，可在历史中撤销；记录存放在仓库的 refs/nova/undo 下，不会被推送</T>
+                  </small>
+                </div>
+                <div className="settings-actions">
+                  <Select
+                    label={t('保留条数')}
+                    value={prefs.undoKeep}
+                    options={[20, 50, 100, 200, 500].map((value) => ({ value, label: t('最近 {count} 条', { count: value }) }))}
+                    onChange={(undoKeep) => save({ undoKeep })}
+                  />
+                  <Select
+                    label={t('保留天数')}
+                    value={prefs.undoDays}
+                    options={[7, 30, 90, 365].map((value) => ({ value, label: t('{days} 天内', { days: value }) }))}
+                    onChange={(undoDays) => save({ undoDays })}
+                  />
+                </div>
+              </div>
+              <div className="settings-row">
+                <div className="settings-text">
+                  <strong id="lint-name">
+                    <T>提交说明规范提示</T>
+                  </strong>
+                  <small id="lint-hint">
+                    <T>按 Conventional Commits 提示摘要前缀（feat、fix 等），只提示不拦截</T>
+                  </small>
+                </div>
+                <Switch
+                  label={t('提交说明规范提示')}
+                  checked={prefs.commitLint}
+                  describedBy="lint-hint"
+                  onChange={(commitLint) => save({ commitLint })}
+                />
               </div>
             </div>
           </section>

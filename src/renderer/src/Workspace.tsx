@@ -27,6 +27,8 @@ import { PathLabel, Stat, WorkspaceDiff, useRead } from './WorkspaceDiff'
 import { createPortal } from 'react-dom'
 import { Menu, MiddleText, Segmented, lbl, menuAt, type Form, type Notice, type Option, type Popup } from './components'
 import { ActionButton, HistoryView, type Action, type Context } from './History'
+import type { HistoryPanel } from './history/types'
+import { CommitAssist } from './history/CommitAssist'
 import { worktreePrompt } from './Sidebar'
 import type { TagRemotes } from './useTagRemotes'
 import { keyLabel } from './shortcuts'
@@ -43,6 +45,8 @@ type Props = {
   id: string
   status: Status
   busy: boolean
+  /** Conventional-commit hints in the commit form (the commitLint preference). */
+  commitLint?: boolean
   write: (c: Command) => Promise<string | null>
   manage: (a: ManageAction) => void
   middle: number
@@ -109,6 +113,7 @@ function ChangeGroup({
   marks,
   mark,
   counts,
+  inspect,
 }: {
   hasConflict: boolean
   title: string
@@ -125,6 +130,8 @@ function ChangeGroup({
   mark: (paths: string[]) => void
   /** Added and removed lines per path in this list. */
   counts: Map<string, LineCount>
+  /** Opens a file's history or blame in the history view. */
+  inspect?: (panel: HistoryPanel) => void
 } & Pick<Props, 'busy' | 'write' | 'manage'>) {
   const t = useTx()
   const [fold, setFold] = usePersisted('ws-fold:' + title, false)
@@ -193,6 +200,11 @@ function ChangeGroup({
     }
     if (!index && !conflict && c.y === '?' && rows.length === 1)
       list.push(['移到回收站…', () => manage({ op: 'trash', id, path: c.path }), 'danger'])
+    // A file Git already has a history for: not untracked and not newly added.
+    if (inspect && rows.length === 1 && !conflict && c.y !== '?' && c.x !== 'A') {
+      list.push(['查看文件历史', () => inspect({ kind: 'fileHistory', path: c.oldPath ?? c.path })])
+      list.push(['逐行追溯（Blame）', () => inspect({ kind: 'blame', path: c.path })])
+    }
     return list
   }
   const click = (e: React.MouseEvent, c: Change) => {
@@ -359,13 +371,14 @@ function CommitForm({
   count,
   conflict,
   committed,
+  commitLint,
 }: {
   id: string
   status: Status
   count: number
   conflict: boolean
   committed: (hash: string | undefined, subject: string, amended: boolean) => void
-} & Pick<Props, 'busy' | 'write'>) {
+} & Pick<Props, 'busy' | 'write' | 'commitLint'>) {
   const t = useTx()
   const tp = useTxPrimary()
   const draftKey = 'draft:' + id
@@ -523,7 +536,7 @@ function CommitForm({
           </button>
         )}
       </div>
-      {!amend && (
+      {!amend && !commitLint && (
         <div className="ws-chips" role="group" aria-label={t('提交类型')}>
           {types.map((t) => (
             <button
@@ -546,6 +559,18 @@ function CommitForm({
         rows={2}
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={keys}
+      />
+      <CommitAssist
+        id={id}
+        status={status}
+        message={message}
+        setMessage={(m) => {
+          const [first = '', ...rest] = m.split('\n')
+          setSummary(first)
+          setBody(rest.join('\n').replace(/^\n+/, ''))
+        }}
+        amend={amend}
+        lint={!!commitLint}
       />
       <small
         className="ws-form-status"
@@ -617,7 +642,7 @@ function CommitForm({
 }
 
 export default function Workspace(props: Props) {
-  const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, tagRemotes, prompt, notify } =
+  const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, tagRemotes, prompt, notify, commitLint } =
     props
   const t = useTx()
   const tp = useTxPrimary()
@@ -800,13 +825,17 @@ export default function Workspace(props: Props) {
           }}
           onPointerCancel={() => setDrag(undefined)}
         />
-        <div className="ws-detail">{detail}</div>
+        <div className="ws-detail" data-view={history ? 'history' : undefined}>
+          {detail}
+        </div>
       </>
     )
   }
   const [filter, setFilter] = useState('')
   const [tree, setTree] = usePersisted('ws-tree', false)
   const [marks, setMarks] = useState<Marks>({ group: '', paths: [] })
+  /** A panel the history opens when it is shown next (each new object asks again). */
+  const [historyPanel, setHistoryPanel] = useState<{ panel: HistoryPanel }>()
   const needle = filter.trim().toLowerCase()
   const visible = (c: Change) => !needle || c.path.toLowerCase().includes(needle)
   const conflicts = status.changes.filter((c) => c.conflict)
@@ -863,6 +892,10 @@ export default function Workspace(props: Props) {
       <ChangeGroup
         hasConflict={!!conflicts.length}
         {...{ title, items, index, conflict, busy, write, manage, id, copy, context, tree }}
+        inspect={(panel) => {
+          setHistoryPanel({ panel })
+          setView('history')
+        }}
         counts={index ? counts.index : counts.work}
         selected={selected?.index === index ? selected.path : ''}
         select={(path) => select({ path, index })}
@@ -975,6 +1008,7 @@ export default function Workspace(props: Props) {
               )}
             </div>
             <CommitForm
+              commitLint={commitLint}
               id={id}
               status={status}
               count={staged.length}
@@ -1041,6 +1075,8 @@ export default function Workspace(props: Props) {
             worktree={(from) => worktreePrompt(prompt, write, (path) => manage({ op: 'openWorktree', id, path }), status, '', '', from)}
             scope={historyScope}
             setScope={setHistoryScope}
+            request={historyPanel}
+            openChanges={() => setView('changes')}
             reveal={historyReveal}
           />
         </div>

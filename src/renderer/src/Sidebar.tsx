@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { sidebarDropProps } from './history/active'
 import {
   Archive,
   Brush,
@@ -714,6 +715,7 @@ export default function Sidebar({
           className={'tree ' + (selected ? 'picked' : '') + (nested ? ' in-folder' : '')}
           data-merged={(!remote && !active && merged) || undefined}
           onContextMenu={(e) => popup(menuAt(e, shownItems ?? items))}
+          {...(!remote && sidebarDropProps(name))}
         >
           <button
             className={active ? 'active' : ''}

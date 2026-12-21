@@ -94,9 +94,9 @@ try {
     assert.ok(n > 0 && n < 120, `rows in the window: ${n}`)
   }
   await bounded()
-  // The list keeps its full height, so the scrollbar is the size of a list of 420 commits.
+  // The list keeps its full height, so the scrollbar is the size of a list of 420 commits (standard rows are 28px).
   const height = await scroller.evaluate((el) => el.scrollHeight)
-  assert.ok(height > COMMITS * 38, `scroll height ${height}`)
+  assert.ok(height >= COMMITS * 28, `scroll height ${height}`)
 
   // Scrolled to the very bottom, the oldest commit is there; at the top, the newest.
   await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight))

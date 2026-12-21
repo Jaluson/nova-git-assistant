@@ -45,7 +45,7 @@ function killTree(pid) {
 }
 async function until(check, what) {
   for (let i = 0; i < 100; i++) {
-    if (check()) return
+    if (await check()) return
     await new Promise((r) => setTimeout(r, 100))
   }
   throw new Error('等待超时：' + what)
@@ -72,6 +72,21 @@ const errors = []
 const row = (name) => page.locator('.sidebar .tree > button', { hasText: name }).first()
 const menu = () => page.getByRole('menu')
 const items = async () => (await menu().getByRole('menuitem').allInnerTexts()).map((t) => t.trim())
+/**
+ * The menu of `target` once it lists `name`: Git shows a change before the app has read its status again, so the menu
+ * is opened again until it reflects it.
+ */
+async function itemsWith(target, name) {
+  let list = []
+  await until(async () => {
+    await target.click({ button: 'right' })
+    list = await items()
+    if (list.includes(name)) return true
+    await page.keyboard.press('Escape')
+    await menu().waitFor({ state: 'detached' })
+  }, `the menu to list ${name}`)
+  return list
+}
 const has = (list, ...names) => {
   for (const name of names) assert.ok(list.some((t) => t.startsWith(name)), `菜单缺少“${name}”：${list.join(' | ')}`)
 }
@@ -143,8 +158,7 @@ try {
   await page.getByLabel('原因').fill('外接硬盘')
   await page.getByRole('button', { name: '锁定', exact: true }).click()
   await until(() => /locked 外接硬盘/.test(git('worktree', 'list', '--porcelain', '-z')), 'the worktree to be locked')
-  await row('work-wt').click({ button: 'right' })
-  list = await items()
+  list = await itemsWith(row('work-wt'), '解除锁定')
   has(list, '解除锁定')
   lacks(list, '锁定…', '移动', '删除工作树')
   await pick('解除锁定')
@@ -186,6 +200,8 @@ try {
   await dialog.getByRole('button', { name: '检出', exact: true }).click()
   await until(() => git('branch', '--show-current') === '', 'the detached checkout')
   assert.equal(git('log', '--format=%s', '-1'), 'feat work')
+  // The write ends after Git does (it also records the operation log); closing earlier would ask about a running write.
+  await page.locator('.statusbar .outcome.busy').waitFor({ state: 'detached' })
   assert.deepEqual(errors, [])
   console.log('Context menus UI OK')
 } catch (e) {

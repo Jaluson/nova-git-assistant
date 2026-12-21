@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e.mjs && node tests/e2e-merge.mjs && node tests/e2e-history.mjs && node tests/e2e-menus.mjs",
+    "test:e2e": "node tests/e2e.mjs && node tests/e2e-merge.mjs && node tests/e2e-history.mjs && node tests/e2e-menus.mjs && node tests/e2e-history-browse.mjs && node tests/e2e-history-rewrite.mjs && node tests/e2e-history-motion.mjs",
+    "test:perf": "node tests/perf-history.mjs",
     "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
     "postinstall": "install-electron"
   },

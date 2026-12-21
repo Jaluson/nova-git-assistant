@@ -660,6 +660,7 @@ function register() {
             '会在这个仓库的 .git/config 中设置：',
             'core.untrackedCache = true：缓存未跟踪文件的扫描结果',
             'core.fsmonitor = true：使用 Git 自带的文件监视进程（Windows 和 macOS，Git 2.37 及以上）',
+            '并写入提交图文件（commit-graph），加快历史、文件历史和路径筛选。',
             '只影响这个仓库，命令行里的 Git 也会用上。可以随时在仓库菜单里关闭。',
           ].join('\n'),
         )
@@ -746,12 +747,23 @@ function register() {
         const counts = new Map<string, number>()
         for (const step of c.plan.steps) counts.set(step.action, (counts.get(step.action) ?? 0) + 1)
         const names: Record<string, string> = { pick: '保留', reword: '改说明', squash: '压缩', fixup: '并入', drop: '删除' }
+        // The commits that change, by subject, so the dialog says which ones (a reorder alone moves only picks).
+        const changed = c.plan.steps.filter((s) => s.action !== 'pick')
+        const shownSteps = await Promise.all(
+          changed.slice(0, 8).map(async (s) => {
+            const info = await git.execute(path, { op: 'commitInfo', rev: s.hash }).catch(() => undefined)
+            const subject = info && typeof info === 'object' && 'subject' in info ? String(info.subject) : ''
+            return `  ${names[s.action]}  ${s.hash.slice(0, 8)} ${subject}`
+          }),
+        )
+        if (changed.length > 8) shownSteps.push(`  …另有 ${changed.length - 8} 个`)
         await confirm(
           win,
           '整理当前分支的提交？',
           [
             path,
             `${c.plan.steps.length} 个提交：` + [...counts].map(([a, n]) => `${names[a]} ${n}`).join('，'),
+            ...shownSteps,
             '提交哈希会改变。只有没推送过的提交可以整理；完成后可在操作记录中撤销。',
           ].join('\n'),
           c.plan.steps.some((s) => s.action === 'drop'),
@@ -778,7 +790,7 @@ function register() {
         )
       }
       if (c.op === 'undoClear')
-        await confirm(win, '清空这个仓库的操作记录？', `${path}\n清空后无法再撤销之前的操作。`, true)
+        await confirm(win, '清空这个仓库的操作记录？', `${path}\n清空后无法恢复，之前的操作也不能再撤销。`, true)
       if (c.op === 'pushTo')
         await confirm(win, '推送到这个提交为止？', `${path}\n${c.hash.slice(0, 8)} → ${c.remote}/${c.branch}\n只做快进推送，不会覆盖远程上的提交。`)
       if (c.op === 'pushTag')

@@ -1738,6 +1738,9 @@ dialog {
   border-top: 1px solid var(--line);
   margin: 4px 6px;
 }
+.popup button.muted {
+  color: var(--muted);
+}
 .popup button.danger {
   color: var(--st-del);
 }

@@ -1,34 +1,36 @@
-// Owner: R3. The history's search box, filter panel and active filter chips.
-import { useState } from 'react'
-import { GitBranch, Search, SlidersHorizontal, X } from 'lucide-react'
-import { Lbl, plainLabel, Select, type Label } from '../components'
-import { readStored } from '../persist'
+// Owner: R3. The history's search box, filter panel, jump and display menus, and the active filter chips.
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CaseSensitive, Eye, EyeOff, GitBranch, LocateFixed, Regex, Search, SlidersHorizontal, Star, X } from 'lucide-react'
+import { Lbl, plainLabel, Select } from '../components'
 import { T, useTx, useTxPrimary } from '../i18n'
+import { DENSITIES, pruneDisplay, type DisplayPrefs, type Density } from './displayPrefs'
+import {
+  blank,
+  buildActive,
+  clearOne,
+  looksLikeHash,
+  periods,
+  regexProblem,
+  SCOPES,
+  savedFilters,
+  type ActiveFilter,
+  type Filters,
+  type SearchScope,
+} from './filters'
+import '../styles/history-toolbar.css'
 
-export type Filters = { query: string; author: string; path: string; days: number; current: boolean }
-export const blank: Filters = { query: '', author: '', path: '', days: 0, current: false }
-export const looksLikeHash = (v: string) => /^[0-9a-f]{7,40}$/i.test(v.trim())
-/** Saved filters of a repository, kept only if every field has the right type. */
-export function savedFilters(id: string): Filters {
-  const v = readStored<Partial<Filters>>('history:' + id, {})
-  return {
-    query: typeof v.query === 'string' ? v.query : '',
-    author: typeof v.author === 'string' ? v.author : '',
-    path: typeof v.path === 'string' ? v.path : '',
-    days: typeof v.days === 'number' ? v.days : 0,
-    current: v.current === true,
-  }
-}
-export const periods = [
-  { value: 0, label: '不限时间' },
-  { value: 1, label: '24 小时内' },
-  { value: 7, label: '7 天内' },
-  { value: 30, label: '30 天内' },
-  { value: 365, label: '一年内' },
-]
+// The filter state lives in filters.ts (no React, so it is testable); these keep the old import path working.
+export { blank, buildActive, looksLikeHash, periods, savedFilters, type ActiveFilter, type Filters }
 
-/** One active filter: its name (for its clear button) and the text its chip shows. */
-export type ActiveFilter = { name: string; chip: Label }
+/** Where the history should jump to (`value`: a branch name, or a date as YYYY-MM-DD). */
+export type Jump = { kind: 'head' | 'upstream' | 'branch' | 'date'; value?: string }
+type Menu = 'scope' | 'filters' | 'display' | 'jump'
+
+const scopeNames: Record<SearchScope, string> = { message: '提交信息', author: '作者', code: '代码内容' }
+const searchLabels: Record<SearchScope, string> = { message: '搜索提交信息', author: '搜索作者', code: '搜索代码内容' }
+const densityNames: Record<Density, string> = { compact: '紧凑', standard: '标准', comfortable: '宽松' }
+/** Most branches listed at once in a branch picker; typing narrows it. */
+const LISTED = 40
 
 export function HistoryToolbar({
   input,
@@ -38,6 +40,12 @@ export function HistoryToolbar({
   apply,
   setScope,
   submit,
+  display,
+  setDisplay,
+  branches,
+  upstream,
+  extra,
+  onJump,
 }: {
   /** What the search box and filter panel show (applied on Enter or 应用). */
   input: Filters
@@ -49,32 +57,66 @@ export function HistoryToolbar({
   setScope?: (names?: string[]) => void
   /** Enter in the search box (the current input). */
   submit: () => void
+  /** Display preferences; with `setDisplay` they add the 显示 menu. */
+  display?: DisplayPrefs
+  setDisplay?: (patch: Partial<DisplayPrefs>) => void
+  /** The repository's branches (`status.branches`), for the hidden / favorite lists and the jump list. */
+  branches?: { name: string; remote?: boolean }[]
+  /** The current branch's upstream (`status.upstream`); '' disables the jump to it. */
+  upstream?: string
+  /** Right-hand slot (the operation log button). */
+  extra?: ReactNode
+  /** Adds the 跳转 menu. */
+  onJump?: (to: Jump) => void
 }) {
   const t = useTx()
   const tp = useTxPrimary()
-  const [panel, setPanel] = useState(false)
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const names = useMemo(() => branches?.map((b) => b.name) ?? [], [branches])
+  const problem = input.regex && input.scope !== 'author' ? regexProblem(input.query) : ''
+  // A name that no longer exists is dropped from the saved lists, but never while the branch list is still empty.
+  useEffect(() => {
+    if (!display || !setDisplay || !names.length) return
+    const next = pruneDisplay(display, names)
+    if (next !== display) setDisplay({ hidden: next.hidden, favorite: next.favorite })
+  }, [display, setDisplay, names])
+  const placeholder = input.regex
+    ? tp('输入正则表达式，回车确认')
+    : input.scope === 'author'
+      ? tp('搜索作者')
+      : input.scope === 'code'
+        ? tp('搜索增删的代码，回车确认')
+        : tp('搜索提交信息、哈希或标签')
+  /** A search option changed: re-run an applied search right away, otherwise just remember it for Enter. */
+  const change = (patch: Partial<Filters>) => {
+    const next = { ...input, ...patch }
+    if (filters.query && next.query.trim() && !(next.regex && regexProblem(next.query))) {
+      setMenu(null)
+      apply(next)
+    } else setInput(next)
+  }
   return (
-    <>
+    <div className="hx-tb">
+      <div className="hx-tb-row">
         <form
-          className="ws-search"
+          className="ws-search hx-tb-search"
           role="search"
           onSubmit={(e) => {
             e.preventDefault()
-            setPanel(false)
+            setMenu(null)
+            // An obviously broken expression is explained under the box instead of sent to Git.
+            if (problem && input.query.trim() && !looksLikeHash(input.query)) return
             submit()
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && panel) {
-              e.stopPropagation()
-              setPanel(false)
-            }
           }}
         >
           <Search aria-hidden="true" />
           <input
             type="search"
-            aria-label={t('搜索提交信息')}
-            placeholder={tp('搜索提交信息、哈希或标签，回车确认')}
+            data-testid="history-search"
+            aria-label={t(searchLabels[input.scope])}
+            aria-invalid={!!problem || undefined}
+            aria-describedby={problem ? 'hx-search-problem' : undefined}
+            placeholder={placeholder}
             value={input.query}
             maxLength={256}
             onChange={(e) => {
@@ -82,9 +124,58 @@ export function HistoryToolbar({
               if (!e.target.value && filters.query) close(apply, { ...input, query: '' })
             }}
           />
+          <Popover
+            open={menu === 'scope'}
+            setOpen={(o) => setMenu(o ? 'scope' : null)}
+            title={t('搜索范围：提交信息、作者或代码内容')}
+            label={t('搜索范围')}
+            testid="history-search-scope"
+            text={t(scopeNames[input.scope])}
+            role="menu"
+            parent
+            panelClass="hx-menu hx-menu-scope"
+          >
+            {SCOPES.map((scope) => (
+              <button
+                key={scope}
+                type="button"
+                role="menuitemradio"
+                aria-checked={input.scope === scope}
+                data-testid={'history-search-scope-' + scope}
+                onClick={() => {
+                  setMenu(null)
+                  change({ scope })
+                }}
+              >
+                <T>{scopeNames[scope]}</T>
+              </button>
+            ))}
+          </Popover>
           <button
             type="button"
-            className="ws-tool"
+            className="ws-tool hx-tool"
+            aria-pressed={input.regex}
+            title={t('把输入当作正则表达式')}
+            aria-label={t('正则表达式')}
+            data-testid="history-search-regex"
+            onClick={() => change({ regex: !input.regex })}
+          >
+            <Regex />
+          </button>
+          <button
+            type="button"
+            className="ws-tool hx-tool"
+            aria-pressed={input.caseSensitive}
+            title={t('区分大小写')}
+            aria-label={t('区分大小写')}
+            data-testid="history-search-case"
+            onClick={() => change({ caseSensitive: !input.caseSensitive })}
+          >
+            <CaseSensitive />
+          </button>
+          <button
+            type="button"
+            className="ws-tool hx-tool"
             aria-pressed={filters.current}
             title={filters.current ? t('正在只看当前分支，点击恢复所有分支') : t('只看当前分支的提交')}
             aria-label={t('仅当前分支')}
@@ -92,89 +183,449 @@ export function HistoryToolbar({
           >
             <GitBranch />
           </button>
-          <button
-            type="button"
-            className="ws-tool"
-            aria-pressed={panel || !!active.length}
-            aria-expanded={panel}
+          <Popover
+                        open={menu === 'filters'}
+            setOpen={(o) => setMenu(o ? 'filters' : null)}
+            icon={<SlidersHorizontal />}
             title={t('筛选：作者、路径、时间')}
-            aria-label={t('筛选')}
-            onClick={() => setPanel(!panel)}
+            label={t('筛选')}
+            pressed={!!active.length}
+            badge={active.length || undefined}
+            parent
+            panelClass="ws-filters"
           >
-            <SlidersHorizontal />
-            {!!active.length && <span className="badge accent">{active.length}</span>}
-          </button>
-          {panel && (
-            <div className="ws-filters">
-              <label>
-                <span>
-                  <T>作者</T>
-                </span>
-                <input
-                  value={input.author}
-                  maxLength={256}
-                  placeholder={tp('姓名或邮箱的一部分')}
-                  onChange={(e) => setInput({ ...input, author: e.target.value })}
-                />
-              </label>
-              <label>
-                <span>
-                  <T>路径</T>
-                </span>
-                <input
-                  value={input.path}
-                  maxLength={4096}
-                  placeholder={tp('如 src/main 或 README.md')}
-                  onChange={(e) => setInput({ ...input, path: e.target.value })}
-                />
-              </label>
-              <div className="ws-filters-row">
-                <Select label={t('时间范围')} value={input.days} options={periods} onChange={(days) => close(apply, { ...input, days })} />
-                <button className="primary">
-                  <T>应用</T>
-                </button>
-              </div>
-            </div>
-          )}
-        </form>
-        {!!active.length && (
-          <div className="ws-active-filters">
-            {active.map(({ name, chip }) => (
-              <span key={name} className="chip" title={plainLabel(chip, t)}>
-                <span>
-                  <Lbl label={chip} />
-                </span>
-                <button
-                  aria-label={t('清除{name}筛选', { name })}
-                  title={t('清除{name}筛选', { name })}
-                  onClick={() => {
-                    if (name === '分支') return setScope?.(undefined)
-                    const patch: Partial<Filters> =
-                      name === '作者' ? { author: '' } : name === '路径' ? { path: '' } : name === '时间' ? { days: 0 } : { current: false }
-                    close(apply, { ...filters, ...patch })
-                  }}
-                >
-                  <X />
-                </button>
+            <label>
+              <span>
+                <T>作者</T>
               </span>
-            ))}
-            <button
-              className="ws-clear"
-              onClick={() => {
-                setScope?.(undefined)
-                close(apply, blank)
-              }}
+              <input
+                value={input.author}
+                maxLength={256}
+                placeholder={tp('姓名或邮箱的一部分')}
+                onChange={(e) => setInput({ ...input, author: e.target.value })}
+              />
+            </label>
+            <label>
+              <span>
+                <T>路径</T>
+              </span>
+              <input
+                value={input.path}
+                maxLength={4096}
+                placeholder={tp('如 src/main 或 README.md')}
+                onChange={(e) => setInput({ ...input, path: e.target.value })}
+              />
+            </label>
+            <div className="ws-filters-row">
+              <Select label={t('时间范围')} value={input.days} options={periods} onChange={(days) => close(apply, { ...input, days })} />
+              <button className="primary">
+                <T>应用</T>
+              </button>
+            </div>
+          </Popover>
+        </form>
+        <div className="hx-tb-actions">
+          {onJump && (
+            <Popover
+                            open={menu === 'jump'}
+              setOpen={(o) => setMenu(o ? 'jump' : null)}
+              icon={<LocateFixed />}
+              title={t('跳转到 HEAD、上游、分支或日期')}
+              label={t('跳转')}
+              testid="history-jump"
+              text={t('跳转')}
             >
-              <T>全部清除</T>
-            </button>
-          </div>
-        )}
-  
-    </>
+              <JumpMenu
+                names={names}
+                upstream={upstream}
+                go={(to) => {
+                  setMenu(null)
+                  onJump(to)
+                }}
+              />
+            </Popover>
+          )}
+          {display && setDisplay && (
+            <Popover
+                            open={menu === 'display'}
+              setOpen={(o) => setMenu(o ? 'display' : null)}
+              icon={<Eye />}
+              title={t('显示：淡化、第一父提交、折叠、密度、隐藏与收藏分支')}
+              label={t('显示')}
+              testid="history-display"
+              text={t('显示')}
+              pressed={display.dimOthers || display.firstParent || display.collapse || !!display.hidden.length}
+            >
+              <DisplayMenu display={display} setDisplay={setDisplay} branches={names} />
+            </Popover>
+          )}
+          {extra}
+        </div>
+      </div>
+      {problem && (
+        <div className="hx-tb-problem" id="hx-search-problem" role="status">
+          <T>{problem}</T>
+        </div>
+      )}
+      {!!active.length && (
+        <div className="ws-active-filters" role="group" aria-label={t('当前筛选')}>
+          {active.map(({ name, chip }) => (
+            <span key={name} className="chip" title={plainLabel(chip, t)}>
+              <span>
+                <Lbl label={chip} />
+              </span>
+              <button
+                aria-label={t('清除{name}筛选', { name: t(name) })}
+                title={t('清除{name}筛选', { name: t(name) })}
+                onClick={() => {
+                  if (name === '分支') return setScope?.(undefined)
+                  close(apply, { ...filters, ...clearOne(name) })
+                }}
+              >
+                <X />
+              </button>
+            </span>
+          ))}
+          <button
+            className="ws-clear"
+            onClick={() => {
+              setScope?.(undefined)
+              close(apply, blank)
+            }}
+          >
+            <T>全部清除</T>
+          </button>
+        </div>
+      )}
+    </div>
   )
-  /** Closes the filter panel, then runs `fn`. */
+  /** Closes the open menu, then runs `fn`. */
   function close(fn: (next: Filters) => void, next: Filters) {
-    setPanel(false)
+    setMenu(null)
     fn(next)
   }
+}
+
+/**
+ * A button that opens a floating panel. The parent decides which one is open (`open`), so only one is at a time.
+ * Esc closes it and returns focus to the button; a press outside closes it; focus moves into the panel on open.
+ */
+function Popover({
+  open,
+  setOpen,
+  icon,
+  title,
+  label,
+  testid,
+  text,
+  pressed,
+  badge,
+  parent,
+  panelClass,
+  role = 'dialog',
+  children,
+}: {
+  open: boolean
+  setOpen: (open: boolean) => void
+  icon?: ReactNode
+  title: string
+  label: string
+  testid?: string
+  /** Shown beside the icon (else the button is icon-only). */
+  text?: string
+  pressed?: boolean
+  badge?: number
+  /** The panel is placed against the enclosing search bar instead of the button. */
+  parent?: boolean
+  panelClass?: string
+  role?: 'dialog' | 'menu'
+  children: ReactNode
+}) {
+  const root = useRef<HTMLSpanElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const close = useRef(setOpen)
+  close.current = setOpen
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) close.current(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // A dropdown inside the panel (the time range) closes itself first.
+      if ((e.target as Element | null)?.closest?.('[popover]:popover-open')) return
+      e.stopPropagation()
+      e.preventDefault()
+      close.current(false)
+      trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('keydown', onKey, true)
+    }
+  }, [open])
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (!open || !el) return
+    const focusable = el.querySelector<HTMLElement>('[aria-checked="true"], [data-autofocus], input, button')
+    focusable?.focus({ preventScroll: true })
+    if (parent) return
+    // Placed against the window (position: fixed), so that the narrow list column does not clip it: under the button,
+    // shifted sideways to stay inside the window, or above it when there is no room below.
+    const place = () => {
+      const base = root.current!.getBoundingClientRect()
+      el.style.left = Math.max(8, Math.min(base.left, innerWidth - 8 - el.offsetWidth)) + 'px'
+      const room = innerHeight - base.bottom - 12
+      if (room < el.offsetHeight && base.top > room) {
+        el.dataset.up = ''
+        el.style.top = ''
+        el.style.bottom = innerHeight - base.top + 4 + 'px'
+        el.style.maxHeight = Math.max(160, base.top - 12) + 'px'
+      } else {
+        delete el.dataset.up
+        el.style.bottom = ''
+        el.style.top = base.bottom + 4 + 'px'
+        el.style.maxHeight = Math.max(160, room) + 'px'
+      }
+    }
+    place()
+    addEventListener('resize', place)
+    return () => removeEventListener('resize', place)
+  }, [open, parent])
+  const arrows = (e: React.KeyboardEvent) => {
+    if (role !== 'menu' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    e.preventDefault()
+    items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
+  }
+  return (
+    <span className="hx-popover" ref={root} data-anchor={parent ? 'parent' : undefined}>
+      <button
+        ref={trigger}
+        type="button"
+        className="ws-tool hx-tool"
+        data-testid={testid}
+        data-text={text ? '' : undefined}
+        aria-pressed={pressed || open}
+        aria-expanded={open}
+        aria-haspopup={role}
+        aria-controls={open ? id : undefined}
+        aria-label={label}
+        title={title}
+        onClick={() => setOpen(!open)}
+      >
+        {icon}
+        {text && <span>{text}</span>}
+        {!!badge && <span className="badge accent">{badge}</span>}
+      </button>
+      {open && (
+        <div
+          ref={panel}
+          id={id}
+          role={role}
+          aria-label={label}
+          className={'hx-pop-panel ' + (panelClass ?? '')}
+          onKeyDown={arrows}
+        >
+          {children}
+        </div>
+      )}
+    </span>
+  )
+}
+
+/** A search box over a list of branch names; `row` draws each match. */
+function BranchPicker({
+  names,
+  row,
+  empty,
+  first,
+}: {
+  names: string[]
+  row: (name: string) => ReactNode
+  empty: string
+  /** Names listed before the others (the favorites). */
+  first?: string[]
+}) {
+  const t = useTx()
+  const tp = useTxPrimary()
+  const [needle, setNeedle] = useState('')
+  const found = useMemo(() => {
+    const q = needle.trim().toLowerCase()
+    const pinned = new Set(first)
+    const matches = names.filter((n) => !q || n.toLowerCase().includes(q))
+    return [...matches.filter((n) => pinned.has(n)), ...matches.filter((n) => !pinned.has(n))]
+  }, [names, needle, first])
+  return (
+    <div className="hx-picker">
+      <input
+        type="search"
+        data-autofocus
+        value={needle}
+        maxLength={256}
+        aria-label={t('搜索分支')}
+        placeholder={tp('搜索分支')}
+        onChange={(e) => setNeedle(e.target.value)}
+      />
+      <ul>
+        {found.slice(0, LISTED).map((name) => (
+          <li key={name}>{row(name)}</li>
+        ))}
+      </ul>
+      {!found.length && <p className="hx-pop-note">{needle ? t('没有匹配的分支') : empty}</p>}
+      {found.length > LISTED && (
+        <p className="hx-pop-note">
+          <T vars={{ count: found.length - LISTED }}>{'还有 {count} 个，继续输入以缩小范围'}</T>
+        </p>
+      )}
+    </div>
+  )
+}
+
+function JumpMenu({ names, upstream, go }: { names: string[]; upstream?: string; go: (to: Jump) => void }) {
+  const t = useTx()
+  const [date, setDate] = useState('')
+  const today = new Date().toLocaleDateString('sv')
+  return (
+    <div className="hx-jump">
+      <button type="button" className="hx-item" data-testid="history-jump-head" onClick={() => go({ kind: 'head' })}>
+        <T>回到 HEAD</T>
+      </button>
+      <button
+        type="button"
+        className="hx-item"
+        data-testid="history-jump-upstream"
+        disabled={upstream === ''}
+        title={upstream === '' ? t('当前分支没有上游') : upstream}
+        onClick={() => go({ kind: 'upstream' })}
+      >
+        <T>跳到上游</T>
+        {upstream && <code>{upstream}</code>}
+      </button>
+      <form
+        className="hx-date"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (date) go({ kind: 'date', value: date })
+        }}
+      >
+        <label>
+          <span>
+            <T>按日期</T>
+          </span>
+          <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <button className="secondary" disabled={!date}>
+          <T>跳转</T>
+        </button>
+      </form>
+      <div className="hx-pop-title">
+        <T>分支的头</T>
+      </div>
+      <BranchPicker
+        names={names}
+        empty={t('没有分支')}
+        row={(name) => (
+          <button type="button" className="hx-item" onClick={() => go({ kind: 'branch', value: name })}>
+            <GitBranch aria-hidden="true" />
+            <span>{name}</span>
+          </button>
+        )}
+      />
+    </div>
+  )
+}
+
+function DisplayMenu({
+  display,
+  setDisplay,
+  branches,
+}: {
+  display: DisplayPrefs
+  setDisplay: (patch: Partial<DisplayPrefs>) => void
+  branches: string[]
+}) {
+  const t = useTx()
+  const toggles = [
+    ['dimOthers', '淡化非当前分支的提交'],
+    ['firstParent', '只看第一父提交'],
+    ['collapse', '折叠线性段'],
+  ] as const
+  const flip = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name])
+  return (
+    <div className="hx-display">
+      {toggles.map(([key, text]) => (
+        <label key={key} className="hx-check">
+          <input type="checkbox" checked={display[key]} onChange={(e) => setDisplay({ [key]: e.target.checked })} />
+          <span>
+            <T>{text}</T>
+          </span>
+        </label>
+      ))}
+      <div className="hx-pop-title">
+        <T>行高</T>
+      </div>
+      <div className="hx-density" role="radiogroup" aria-label={t('行高')}>
+        {DENSITIES.map((d) => (
+          <button
+            key={d}
+            type="button"
+            role="radio"
+            aria-checked={display.density === d}
+            data-testid={'history-density-' + d}
+            onClick={() => setDisplay({ density: d })}
+          >
+            <T>{densityNames[d]}</T>
+          </button>
+        ))}
+      </div>
+      <div className="hx-pop-title">
+        <T>隐藏与收藏分支</T>
+        {!!display.hidden.length && (
+          <button type="button" className="hx-link" onClick={() => setDisplay({ hidden: [] })}>
+            <T>恢复显示全部</T>
+          </button>
+        )}
+      </div>
+      <BranchPicker
+        names={branches}
+        first={display.favorite}
+        empty={t('没有分支')}
+        row={(name) => {
+          const hidden = display.hidden.includes(name)
+          const favorite = display.favorite.includes(name)
+          return (
+            <div className="hx-branch" data-hidden={hidden || undefined}>
+              <span title={name}>{name}</span>
+              <button
+                type="button"
+                className="hx-mini"
+                aria-pressed={favorite}
+                aria-label={t('收藏 {name}', { name })}
+                title={favorite ? t('取消收藏') : t('收藏：排在分支筛选最前，并占用最先的分支线')}
+                onClick={() => setDisplay({ favorite: flip(display.favorite, name) })}
+              >
+                <Star />
+              </button>
+              <button
+                type="button"
+                className="hx-mini"
+                aria-pressed={hidden}
+                aria-label={t('隐藏 {name}', { name })}
+                title={hidden ? t('取消隐藏') : t('隐藏：历史中不再显示只属于它的提交')}
+                onClick={() => setDisplay({ hidden: flip(display.hidden, name) })}
+              >
+                {hidden ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
+          )
+        }}
+      />
+    </div>
+  )
 }

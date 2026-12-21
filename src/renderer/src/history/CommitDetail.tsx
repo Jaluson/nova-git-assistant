@@ -1,9 +1,23 @@
 // Owner: R4. The selected commit: message, facts, tags, files and the diff of the picked file.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Check, ChevronDown, Copy, Ellipsis, Folder, FolderTree, GitCommitHorizontal, List, Tag } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  Copy,
+  Ellipsis,
+  Folder,
+  FolderTree,
+  GitBranch,
+  GitCommitHorizontal,
+  GitCompare,
+  List,
+  Tag,
+} from 'lucide-react'
 import type { Commit, DetailFile } from '../../../shared/ipc'
 import { useRead, WorkspaceDiff, PathLabel, Stat, StatBar, FileIcon } from '../WorkspaceDiff'
-import { Avatar, RefChips } from '../components'
+import { Avatar, RefChips, type Option } from '../components'
 import { Ago } from '../Ago'
 import { tagActions } from '../tagActions'
 import { remoteStates, remoteStateText } from '../useTagRemotes'
@@ -11,7 +25,9 @@ import { fullTime, parseRefs, splitPath } from '../format'
 import { inlineCode, isPersonTrailer, parseMessage } from '../commitMessage'
 import { T, useTx } from '../i18n'
 import { commitActions, tagPrompt } from './commitActions'
+import { Signature } from './Signature'
 import { short, type Context, type Copy as CopyAction, type Shared } from './types'
+import '../styles/history-detail.css'
 
 /** Light Markdown for commit bodies: paragraphs, lists and `code`. */
 function Inline({ text }: { text: string }) {
@@ -103,6 +119,7 @@ function FileList({
   context,
   copy,
   tree,
+  menu,
 }: {
   files: DetailFile[]
   path: string
@@ -110,6 +127,8 @@ function FileList({
   context: Context
   copy: CopyAction
   tree: boolean
+  /** Extra entries for a file's menu (history, blame, compare), given only where panels can be opened. */
+  menu?: (file: DetailFile) => Option[]
 }) {
   const t = useTx()
   const rows: ReactNode[] = []
@@ -135,7 +154,7 @@ function FileList({
         data-current={f.path === path}
         aria-pressed={f.path === path}
         onClick={() => pick(f.path)}
-        onContextMenu={(e) => context(e, [copy(f.path, '复制路径')])}
+        onContextMenu={(e) => context(e, [copy(f.path, '复制路径'), ...(menu?.(f) ?? [])])}
       >
         <b className="st" data-code={f.status}>
           {f.status}
@@ -225,18 +244,124 @@ function CommitTags({ commit, shared }: { commit: Commit; shared: Shared }) {
   )
 }
 
+type RefKind = 'branch' | 'remote' | 'tag'
+
+function ContainsList({
+  commit,
+  shared,
+  jump,
+}: {
+  commit: Commit
+  shared: Shared
+  jump: (name: string, kind: RefKind) => (() => void) | undefined
+}) {
+  const t = useTx()
+  const { data, message } = useRead(shared.id, shared.status, { op: 'contains', hash: commit.hash })
+  if (!data) return <div className="hx-detail-contains-body">{message}</div>
+  const groups: { kind: RefKind; label: string; names: string[] }[] = [
+    { kind: 'branch', label: t('本地分支'), names: data.branches },
+    { kind: 'remote', label: t('远程分支'), names: data.remotes },
+    { kind: 'tag', label: t('标签'), names: data.tags },
+  ]
+  if (groups.every((g) => !g.names.length))
+    return (
+      <p className="hx-detail-muted">
+        <T>没有分支或标签包含此提交</T>
+      </p>
+    )
+  return (
+    <div className="hx-detail-contains-body">
+      {groups
+        .filter((g) => g.names.length)
+        .map((g) => (
+          <div className="hx-detail-chiprow" key={g.kind}>
+            <span className="hx-detail-chiplabel">{g.label}</span>
+            {g.names.map((name) => {
+              const go = jump(name, g.kind)
+              return (
+                <button
+                  key={name}
+                  className="hx-detail-chip"
+                  data-kind={g.kind}
+                  disabled={!go}
+                  title={go ? t('在历史中定位 {name}', { name }) : name}
+                  onClick={go}
+                >
+                  {g.kind === 'tag' ? <Tag aria-hidden="true" /> : <GitBranch aria-hidden="true" />}
+                  <span className="hx-detail-clip">{name}</span>
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      {data.more && (
+        <p className="hx-detail-muted">
+          <T>还有更多，只列出了一部分</T>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Which branches and tags contain the commit. The read walks history, so it only runs when asked. */
+function Contains({
+  commit,
+  shared,
+  locate,
+}: {
+  commit: Commit
+  shared: Shared
+  locate?: (name: string, kind: RefKind) => void
+}) {
+  const t = useTx()
+  const [asked, setAsked] = useState(false)
+  const { status, goto } = shared
+  useEffect(() => setAsked(false), [commit.hash])
+  // Without a locate callback, the current branch and tags are found through the commits they are known to point at.
+  const jump = (name: string, kind: RefKind) => {
+    if (locate) return () => locate(name, kind)
+    if (!goto) return undefined
+    if (kind === 'tag') {
+      const tag = status.tags.find((x) => x.name === name)
+      return tag && (() => goto(tag.hash))
+    }
+    if (kind === 'branch' && name === status.branch && status.head) return () => goto(status.head!)
+    return undefined
+  }
+  return (
+    <section className="hx-detail-contains" data-testid="contains" aria-label={t('包含于')}>
+      <button className="hx-detail-containshead" aria-expanded={asked} onClick={() => setAsked(!asked)}>
+        <ChevronDown aria-hidden="true" data-open={asked || undefined} />
+        <T>包含于</T>
+        {!asked && (
+          <small>
+            <T>点击查看包含此提交的分支和标签</T>
+          </small>
+        )}
+      </button>
+      {asked && <ContainsList commit={commit} shared={shared} jump={jump} />}
+    </section>
+  )
+}
+
 export function CommitDetail({
   commit,
   loaded,
   choose,
   shared,
   byAuthor,
+  children,
+  locate,
 }: {
   commit: Commit
   loaded: Set<string>
   choose: (hash: string) => void
   shared: Shared
   byAuthor: (author: string) => void
+  /** Commits whose parent this is, from the loaded list; absent or empty disables the child arrow. */
+  children?: string[]
+  /** Finds a branch or tag in the history (the view knows where each one points); optional. */
+  locate?: (name: string, kind: RefKind) => void
 }) {
   const t = useTx()
   const { id, status, copy, context } = shared
@@ -271,6 +396,18 @@ export function CommitDetail({
     const timer = setTimeout(() => setCopied(false), 1500)
     return () => clearTimeout(timer)
   }, [copied])
+  const fileMenu = shared.open
+    ? (f: DetailFile): Option[] => {
+        const open = shared.open!
+        const items: Option[] = [['查看文件历史', () => open({ kind: 'fileHistory', path: f.path, hash: commit.hash })]]
+        // A deleted file has no lines at the commit to attribute.
+        if (f.status !== 'D') items.push(['逐行追溯（Blame）', () => open({ kind: 'blame', path: f.path, hash: commit.hash })])
+        items.push(['与工作区比较此提交', () => open({ kind: 'compare', from: commit.hash, to: 'work' })])
+        return items
+      }
+    : undefined
+  const parent = commit.parents[0]
+  const child = children?.[0]
   const total = files.reduce(
     (sum, f) => ({ added: sum.added + Math.max(0, f.added), removed: sum.removed + Math.max(0, f.removed) }),
     { added: 0, removed: 0 },
@@ -280,11 +417,44 @@ export function CommitDetail({
   const recommitted = Math.abs(Date.parse(commit.committerDate) - Date.parse(commit.date)) > 60_000
   return (
     <>
-      <div className="ws-flow" ref={flow}>
+      <div className="ws-flow hx-detail-fade" ref={flow} key={commit.hash}>
         <div className="ws-info" aria-label={t('提交详情')}>
           <div className="ws-subject-row">
             <h2 className="selectable">{subject || <T>（无标题）</T>}</h2>
             <div className="ws-subject-tools">
+              <button
+                data-testid="commit-nav-parent"
+                title={parent ? t('上一个（父）提交 {hash}', { hash: short(parent) }) : t('没有父提交')}
+                aria-label={t('转到父提交')}
+                disabled={!parent}
+                onClick={() => parent && choose(parent)}
+              >
+                <ArrowUp />
+              </button>
+              <button
+                data-testid="commit-nav-child"
+                title={
+                  child
+                    ? children!.length > 1
+                      ? t('下一个（子）提交 {hash}（共 {count} 个）', { hash: short(child), count: children!.length })
+                      : t('下一个（子）提交 {hash}', { hash: short(child) })
+                    : t('没有已加载的子提交')
+                }
+                aria-label={t('转到子提交')}
+                disabled={!child}
+                onClick={() => child && choose(child)}
+              >
+                <ArrowDown />
+              </button>
+              {shared.open && (
+                <button
+                  title={t('与当前工作区比较')}
+                  aria-label={t('与工作区比较')}
+                  onClick={() => shared.open!({ kind: 'compare', from: commit.hash, to: 'work' })}
+                >
+                  <GitCompare />
+                </button>
+              )}
               <button
                 title={copied ? t('已复制') : t('复制提交哈希 {hash}', { hash: commit.hash })}
                 aria-label={t('复制提交哈希')}
@@ -372,6 +542,16 @@ export function CommitDetail({
                 </button>
               </dd>
             </div>
+            {data?.signature && data.signature.state !== 'none' && (
+              <div>
+                <dt>
+                  <T>签名</T>
+                </dt>
+                <dd>
+                  <Signature signature={data.signature} className="hx-detail-signature selectable" />
+                </dd>
+              </div>
+            )}
             {!!commit.parents.length && (
               <div>
                 <dt>
@@ -393,6 +573,7 @@ export function CommitDetail({
             )}
           </dl>
           {status.tags.some((x) => x.hash === commit.hash) && <CommitTags commit={commit} shared={shared} />}
+          <Contains commit={commit} shared={shared} locate={locate} />
           {message ||
             (data && !!files.length && (
               <>
@@ -418,7 +599,7 @@ export function CommitDetail({
                   </span>
                 </div>
                 {filesOpen && (
-                  <FileList files={files} path={path} pick={pick} context={context} copy={copy} tree={tree} />
+                  <FileList files={files} path={path} pick={pick} context={context} copy={copy} tree={tree} menu={fileMenu} />
                 )}
               </>
             ))}

@@ -472,6 +472,8 @@ export type UndoEntry = {
   /** Whether `undo` would be accepted now, and if not, why (text shown as is). */
   undoable: boolean
   reason?: string
+  /** The entry that the next step back (Ctrl+Z, "撤销") or forward ("重做") takes; entries are stacks like an editor's. */
+  step?: 'undo' | 'redo'
 }
 /** One tag on a commit. */
 export type TagInfo = {

@@ -134,7 +134,8 @@ export function useRead<C extends ReadCommand>(
       </button>
     </div>
   ) : null
-  return { data: current?.data, message, failed: !!current?.error }
+  // `stale`: the answer shown was read before the latest status (a newer read is under way).
+  return { data: current?.data, message, failed: !!current?.error, stale: !!current && current.dep !== dep }
 }
 
 export const fileIcons: Record<FileKind, LucideIcon> = {

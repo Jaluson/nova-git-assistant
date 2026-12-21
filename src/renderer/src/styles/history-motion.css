@@ -1,0 +1,285 @@
+/* ---------------------------------------------------------------------------
+   History motion and state styles (R7). Only transform and opacity move; colours, durations and shadows come
+   from tokens.css. Reduced motion: movement goes, fades and colour stay (see the media query at the end).
+   Class names: hx-skeleton*, hx-enter, hx-new, hx-slide-*, hx-pop, hx-bar, hx-stagger, hx-hover-card,
+   hx-presence, hx-state*, hx-assist*.
+   --------------------------------------------------------------------------- */
+
+/* ------------------------------------------------------------ skeleton --- */
+.hx-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+}
+.hx-skeleton-row {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  animation: hx-pulse 1.4s ease-in-out infinite;
+}
+.hx-skeleton-row:nth-child(3n + 2) {
+  width: 86%;
+  animation-delay: 120ms;
+}
+.hx-skeleton-row:nth-child(3n) {
+  width: 72%;
+  animation-delay: 240ms;
+}
+@keyframes hx-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------- state blocks --- */
+.hx-state {
+  animation: hx-fade var(--dur-base) var(--ease);
+}
+.hx-state-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.hx-state[data-error='true'] > strong {
+  color: var(--st-del);
+}
+@keyframes hx-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------ new rows --- */
+/* A commit that just appeared: slides down from the top and its background fades out over a second. */
+.hx-enter {
+  animation: hx-row-in var(--dur-slow) var(--ease) both;
+}
+@keyframes hx-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+.hx-new {
+  position: relative;
+}
+.hx-new::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--accent-soft);
+  animation: hx-highlight 1s var(--ease) forwards;
+}
+@keyframes hx-highlight {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------ panels and bars --- */
+.hx-slide-right {
+  animation: hx-slide-right var(--dur-modal) var(--ease) both;
+}
+@keyframes hx-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.hx-bar {
+  animation: hx-bar-in var(--dur-modal) var(--ease) both;
+}
+.hx-bar[data-leaving='true'] {
+  animation: hx-bar-out var(--dur-exit) var(--ease-in) both;
+}
+@keyframes hx-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes hx-bar-out {
+  to {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+/* Check marks of multi-select pop in. */
+.hx-pop {
+  animation: hx-pop var(--dur-base) var(--ease) both;
+}
+@keyframes hx-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+/* Items that appear one after another (conflict files, expanded rows): set style={stagger(i)}. */
+.hx-stagger {
+  animation: hx-stagger-in var(--dur-base) var(--ease) both;
+  animation-delay: var(--stagger, 0ms);
+}
+@keyframes hx-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* A copy of a row that left in a rewrite, playing its exit over the list (motion.ts playExits). */
+.hx-ghost {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* The hover card grows out of its anchor; set transform-origin from popOrigin(). */
+.hx-hover-card {
+  animation: hx-card-in var(--dur-base) var(--ease) both;
+}
+/* hx-card-in itself, with its reduced-motion fade, is in history-toolbar.css: a second copy here, loaded later, would
+   replace the reduced one. */
+
+/* Rows being dragged lift; the others make room with the spring (--spring comes from SPRING_VARS). */
+.hx-lift {
+  box-shadow: var(--shadow-lift);
+  transform: scale(1.01);
+  transition: transform var(--dur-base) var(--ease);
+}
+
+/* -------------------------------------------------------- commit assist --- */
+.hx-assist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.92em;
+}
+.hx-assist-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.hx-assist-hint {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.hx-assist-hint[data-level='warn'] {
+  color: var(--st-mod);
+}
+.hx-assist-hint[data-level='over'] {
+  color: var(--st-del);
+}
+.hx-assist-chip {
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--fg);
+  cursor: pointer;
+  border: 0;
+}
+.hx-assist-files {
+  margin: 0;
+  padding: 4px 8px;
+  max-height: 120px;
+  overflow: auto;
+  list-style: none;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.hx-assist-files li {
+  display: flex;
+  gap: 8px;
+  padding: 1px 0;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 0.95em;
+}
+.hx-assist-files li > b {
+  width: 1.2em;
+  flex: none;
+  text-align: center;
+}
+.hx-assist-files li > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-assist-pick {
+  display: flex;
+  flex-direction: column;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: var(--shadow-1);
+}
+.hx-assist-pick > button {
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 3px 8px;
+  color: var(--fg);
+}
+.hx-assist-pick > button:hover,
+.hx-assist-pick > button:focus-visible {
+  background: var(--selected);
+}
+
+/* ------------------------------------------------------ reduced motion --- */
+@media (prefers-reduced-motion: reduce) {
+  /* Busy shimmer stands still: the rows are shown at full strength. */
+  .hx-skeleton-row {
+    animation: none;
+    opacity: 0.8;
+  }
+  /* New rows keep the highlight (a colour) but do not slide. */
+  .hx-enter {
+    animation: none;
+  }
+  /* Cards only fade. */
+  .hx-hover-card {
+    animation: hx-fade-only var(--dur-fast) linear both;
+  }
+  .hx-bar[data-leaving='true'] {
+    animation: none;
+    opacity: 0;
+  }
+  /* Panels, bars, pops and conflict lists appear at once. */
+  .hx-slide-right,
+  .hx-bar,
+  .hx-pop,
+  .hx-stagger {
+    animation: none;
+  }
+  .hx-lift {
+    transform: none;
+    transition: none;
+  }
+  /* The history switches straight to the new state (docs/history-plan.md 6.5), fades included. What still plays: busy
+     indicators (they say work is going on), the new-commit highlight, and the hover card's fade, all per that table. */
+  :is(.hx-root, .ws-detail[data-view='history']) *:not(.spinner, .hx-skeleton, .hx-skeleton-row, .hx-new, .skeleton i),
+  :is(.hx-root, .ws-detail[data-view='history']) *:not(.hx-new)::before,
+  :is(.hx-root, .ws-detail[data-view='history']) *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+@keyframes hx-fade-only {
+  from {
+    opacity: 0;
+  }
+}

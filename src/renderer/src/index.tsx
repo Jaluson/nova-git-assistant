@@ -46,6 +46,8 @@ import Sidebar, { branchPrompt, remotePrompt, switchBranch, urlHint } from './Si
 import Workspace, { stashPrompt, type View } from './Workspace'
 import { Logo, Welcome } from './Welcome'
 import RepoSwitcher, { type SwitcherAction, type SwitcherAnchor } from './RepoSwitcher'
+import { activeHistory } from './history/active'
+import { contextCommands } from './history/contextCommands'
 import { Palette, type Command as PaletteCommand } from './Palette'
 import { Settings, type SaveState } from './Settings'
 import { LogPanel, ProgressLine, ShortcutList, StatusBar, WindowControls } from './Chrome'
@@ -69,6 +71,8 @@ import './styles/tokens.css'
 import './styles/i18n.css'
 // Loaded last on purpose: its reduced-motion keyframes replace the same-named ones in the other sheets.
 import './styles/motion.css'
+/** Writes whose success notice offers to undo them from the operation log. */
+const undoOffered = new Set(['rewrite', 'splitCommit', 'resetTo', 'cherryPick', 'revert', 'rebase', 'merge', 'checkout', 'undo'])
 const api = window.nova
 /** Asks the open diff or file list to move; see WorkspaceDiff and History. */
 const nav = (kind: 'file' | 'hunk', step: number) =>
@@ -407,8 +411,35 @@ function App() {
   }
   /** Runs a Git command; resolves to Git's output, or null when it failed or could not start. */
   async function write(c: Command, rid = id): Promise<string | null> {
+    const started = Date.now()
     const r = await exec(withPrefs(c), rid)
+    if (r.error === undefined && undoOffered.has(c.op)) void offerUndo(c.op, rid, started)
     return r.error === undefined ? (r.output ?? '') : null
+  }
+  /**
+   * Says a recorded write is done, with a button that undoes exactly the log entry it made (after an undo, that is
+   * the redo). A later write does not change what the button undoes; the main process refuses it once it no longer can.
+   */
+  async function offerUndo(op: Command['op'], rid: string, started: number) {
+    const entry = await api.run(rid, { op: 'undoLog' }).then(
+      (log) => log[0],
+      () => undefined,
+    )
+    const label = { message: '{label} 完成', vars: { label: opName(op) } }
+    // A write that moved nothing made no entry: the newest one is then an older operation's.
+    if (!entry || entry.op !== op || entry.time < started) return notify(label)
+    notify({ ...label, action: [op === 'undo' ? '重做' : '撤销', () => void undoEntry(rid, entry.id)] })
+  }
+  /** Undoes one operation log entry of a repository (the main process confirms first and shows what moves). */
+  async function undoEntry(rid: string, id: string) {
+    try {
+      const entry = (await api.run(rid, { op: 'undoLog' })).find((e) => e.id === id)
+      if (!entry) return notify({ message: '这条操作记录已不存在，请刷新', tone: 'error' })
+      if (!entry.undoable) return notify({ message: entry.reason ?? '这次操作已无法撤销', tone: 'error' })
+      await write({ op: 'undo', id }, rid)
+    } catch (e) {
+      notify({ message: '读取操作记录失败 {error}', vars: { error: errorText(e) }, tone: 'error' })
+    }
   }
   /** Ends a merge run. A single merge already reports its own failure; a batch says how far it got. */
   function endMerge(m: MergeRun, stop?: 'failed' | 'cancelled') {
@@ -783,6 +814,20 @@ function App() {
       ? ([
           { label: '切换到工作区', keys: keyLabel('changes'), run: () => switchView('changes') },
           { label: '切换到历史', keys: keyLabel('history'), run: () => switchView('history') },
+          // The commands for the commit(s) focused or picked in the open history; unusable ones say why.
+          ...(view === 'history'
+            ? (() => {
+                const open = activeHistory()
+                return open
+                  ? contextCommands(open.shared, open.commits).map((c) => ({
+                      label: c.label,
+                      keys: c.keys,
+                      hint: c.disabled,
+                      run: c.disabled ? () => notify({ message: c.disabled! }) : c.run,
+                    }))
+                  : []
+              })()
+            : []),
           { label: '新建分支…', keys: keyLabel('newBranch'), run: () => branchPrompt(prompt, write, localNames) },
           ...(status.changes.length
             ? [{ label: '储藏全部更改…', keys: keyLabel('stash'), run: () => stashPrompt(prompt, write, true) }]
@@ -1146,6 +1191,7 @@ function App() {
           ) : status && prefs ? (
             <Workspace
               key={id}
+              commitLint={!!prefs?.commitLint}
               id={id}
               status={status}
               busy={!!busy}

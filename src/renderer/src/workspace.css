@@ -126,6 +126,19 @@
 }
 
 /* -------------------------------------------------------- file lists --- */
+/* The history's list column: toolbar, list and the batch bar floating over the list's foot. */
+.hx-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+/* The history list draws only the rows near the viewport, with spacers for the rest; the browser must not shift
+   the scroll position to keep some row in place while rows come and go. */
+.hx-list-scroll {
+  overflow-anchor: none;
+}
 .ws-scroll {
   flex: 1;
   overflow: auto;

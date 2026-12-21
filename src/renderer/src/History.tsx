@@ -2,15 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { History as HistoryIcon, SearchX } from 'lucide-react'
 import type { Commit } from '../../shared/ipc'
 import { refsKey, useRead } from './WorkspaceDiff'
-import { lbl, plainLabel, type Label } from './components'
+import { plainLabel } from './components'
 import { writeStored } from './persist'
 import { ipcError } from './useTagRemotes'
 import { reachable } from './commitReach'
 import { T, useTx } from './i18n'
 import { HistoryList } from './history/HistoryList'
-import { blank, looksLikeHash, periods, savedFilters, HistoryToolbar, type Filters } from './history/HistoryToolbar'
+import { blank, buildActive, looksLikeHash, savedFilters, HistoryToolbar, type Filters } from './history/HistoryToolbar'
+import { regexProblem } from './history/filters'
 import { CommitDetail } from './history/CommitDetail'
-import type { Action, Shared } from './history/types'
+import { CommitCompare } from './history/CommitCompare'
+import { FileHistory } from './history/FileHistory'
+import { LineHistory } from './history/LineHistory'
+import { Blame } from './history/Blame'
+import { RangeDiff } from './history/RangeDiff'
+import { RebasePanel } from './history/RebasePanel'
+import { BatchBar } from './history/BatchBar'
+import { UndoLog } from './history/UndoLog'
+import { RewriteHost } from './history/SplitDialog'
+import { useSelection } from './history/selection'
+import { useDisplayPrefs } from './history/displayPrefs'
+import type { HistoryKeyId } from './history/keys'
+import { keyedEntry } from './history/commitActions'
+import { setActiveHistory } from './history/active'
+import type { Action, HistoryPanel, Shared } from './history/types'
 export { short, type Action, type Context, type Copy } from './history/types'
 
 
@@ -38,6 +53,8 @@ export function HistoryView({
   scope,
   setScope,
   reveal,
+  request,
+  openChanges,
   ...shared
 }: Shared & {
   layout: (list: ReactNode, detail: ReactNode) => ReactNode
@@ -46,9 +63,23 @@ export function HistoryView({
   setScope?: (names?: string[]) => void
   /** A commit to select and scroll to; each new object asks again, even for the same commit. */
   reveal?: { hash: string }
+  /** A panel to open in the detail column; each new object asks again. */
+  request?: { panel: HistoryPanel }
+  /** Opens the working tree's changes (the "uncommitted changes" row). */
+  openChanges?: () => void
 }) {
   const { id, status } = shared
+  const t = useTx()
   const [saved] = useState(() => savedFilters(id))
+  const [display, setDisplay] = useDisplayPrefs(id)
+  // The panels opened one from another (Blame, then the history of some of its lines): closing one goes back a step.
+  const [panels, setPanels] = useState<HistoryPanel[]>([])
+  const panel: HistoryPanel = panels.at(-1) ?? { kind: 'detail' }
+  /** Opens a panel over the current one; the commit detail closes them all. */
+  const setPanel = (next: HistoryPanel) => setPanels((stack) => (next.kind === 'detail' ? [] : [...stack, next]))
+  const closePanel = () => setPanels((stack) => stack.slice(0, -1))
+  const root = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const [input, setInput] = useState(saved)
   const refs = refsKey(status)
   const [page, update] = useState<{ filters: Filters; refs: string; previous: Commit[] }>({
@@ -79,7 +110,7 @@ export function HistoryView({
   // Loaded pages are only dropped when HEAD or a ref moved, not when status was merely re-read.
   if (page.refs !== refs) update({ ...page, refs, previous: [] })
   const { filters } = page
-  const { data, message } = useRead(
+  const { data, message, stale } = useRead(
     id,
     status,
     {
@@ -91,17 +122,59 @@ export function HistoryView({
       ...(filters.days && { days: filters.days }),
       ...(filters.current && { current: true }),
       ...(scope?.length ? { refs: scope } : {}),
+      ...(filters.query && filters.scope !== 'message' && { scope: filters.scope }),
+      ...(filters.query && filters.regex && { regex: true }),
+      ...(filters.query && filters.caseSensitive && { caseSensitive: true }),
+      ...(display.firstParent && { firstParent: true }),
+      ...(!scope?.length && !filters.current && display.hidden.length && { hidden: display.hidden }),
     },
     'rows',
   )
+  // A query shaped like a hash is also looked up as one (whichever branch has it): that commit leads the results.
+  const byHash =
+    looksLikeHash(filters.query) && single?.hash.startsWith(filters.query.toLowerCase()) ? [single] : []
   const list = useMemo(
-    () => Array.from(new Map([...page.previous, ...(data ?? [])].map((c) => [c.hash, c])).values()),
-    [page.previous, data],
+    () => Array.from(new Map([...byHash, ...page.previous, ...(data ?? [])].map((c) => [c.hash, c])).values()),
+    // byHash is derived from single and the query.
+    [page.previous, data, single, filters.query],
   )
   const loaded = useMemo(() => new Set(list.map((c) => c.hash)), [list])
-  const reach = useMemo(() => reachable(list, status.head), [list, status.head])
-  const shown = { ...shared, reach }
+  // Unknown while the list was read before the latest status (it is refreshing after a write): saying "not on the
+  // current branch" then would hide the entries of commits that are. A filter that leaves HEAD out still blocks them.
+  const reach = useMemo(
+    () => (stale && !list.some((c) => c.hash === status.head) ? undefined : reachable(list, status.head)),
+    [list, status.head, stale],
+  )
   const commit = list.find((c) => c.hash === selected) ?? (single?.hash === selected ? single : undefined) ?? list[0]
+  const order = useMemo(() => list.map((c) => c.hash), [list])
+  /** A commit picked in the list shows its detail; the rebase panel stays, so its unsaved plan is not lost. */
+  const focusCommit = (hash: string) => {
+    if (panel.kind !== 'rebase') setPanel({ kind: 'detail' })
+    choose(hash)
+  }
+  const selection = useSelection(order, commit?.hash ?? '', focusCommit)
+  const pickedCommits = useMemo(() => {
+    const picked = new Set(selection.current)
+    return list.filter((c) => picked.has(c.hash))
+  }, [list, selection.current])
+  /** Selects a commit (read on its own when it is not loaded), scrolls to it and shows its detail. */
+  const goto = (hash: string) => {
+    setPanel({ kind: 'detail' })
+    setScrollTo({ hash })
+    choose(hash)
+  }
+  /** Finds a ref (branch, remote branch, tag, upstream) and goes to the commit it points at. */
+  const gotoRev = (rev: string) =>
+    window.nova.run(id, { op: 'commitInfo', rev }).then(
+      (c) => goto(c.hash),
+      (e) => setJumpError(ipcError(e)),
+    )
+  const shown: Shared = { ...shared, reach, open: setPanel, goto, picked: selection.current }
+  // The sidebar (drops on branches) and the command palette act on what is open and picked here.
+  useEffect(() => {
+    setActiveHistory({ shared: shown, commits: pickedCommits.length ? pickedCommits : commit ? [commit] : [] })
+  })
+  useEffect(() => () => setActiveHistory(undefined), [])
   // A revealed commit is selected, and its row scrolled into view once it is on the page (it may arrive late).
   const revealed = useRef<{ hash: string }>(undefined)
   const [scrollTo, setScrollTo] = useState<{ hash: string }>()
@@ -112,25 +185,54 @@ export function HistoryView({
     setScrollTo({ hash: reveal.hash })
     choose(reveal.hash)
   })
+  const requested = useRef<{ panel: HistoryPanel }>(undefined)
+  useEffect(() => {
+    if (!request || requested.current === request) return
+    requested.current = request
+    setPanel(request.panel)
+  })
   // A commit that is not on the loaded page is not scrolled to later, when a further page happens to have it.
   useEffect(() => {
     if (scrollTo && data && !loaded.has(scrollTo.hash)) setScrollTo(undefined)
   }, [scrollTo, data, loaded])
-  const apply = (next: Filters) => {
+  /** `typing`: a search that follows the input box, which keeps what was typed (spaces included). */
+  const apply = (next: Filters, typing = false) => {
     const clean = {
       query: next.query.trim(),
       author: next.author.trim(),
       path: next.path.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''),
       days: next.days,
       current: next.current,
+      scope: next.scope,
+      regex: next.regex,
+      caseSensitive: next.caseSensitive,
     }
-    setInput(clean)
+    if (!typing) setInput(clean)
     writeStored('history:' + id, clean)
     update({ filters: clean, refs, previous: [] })
+    // The list stays mounted (so rows can move to their new places), but a new result starts at the top.
+    scroller.current?.scrollTo({ top: 0 })
     select('')
     setSingle(undefined)
     setJumpError('')
   }
+  // Message and author searches follow the typing; a code search (git log -S/-G over all history) waits for Enter.
+  // Answers to older queries are dropped by useRead, so only the latest query's commits show.
+  useEffect(() => {
+    const q = input.query.trim()
+    const same =
+      q === filters.query &&
+      input.scope === filters.scope &&
+      input.regex === filters.regex &&
+      input.caseSensitive === filters.caseSensitive
+    if (same || input.scope === 'code' || (input.regex && regexProblem(q))) return
+    const timer = setTimeout(() => {
+      apply(input, true)
+      if (looksLikeHash(q)) choose(q)
+    }, 350)
+    return () => clearTimeout(timer)
+    // Only the search box's text and options start a search.
+  }, [input.query, input.scope, input.regex, input.caseSensitive])
   /** The search box's Enter: a tag name or loaded hash opens that commit, anything else searches. */
   const submit = () => {
       // An exact tag name, or the start of a loaded commit's hash, opens that commit in the list as it is
@@ -148,19 +250,98 @@ export function HistoryView({
         if (looksLikeHash(q)) choose(q)
       }
   }
+  /** The single-key commands of the history (see shortcuts.ts) the list hands on. */
+  const onAction = (key: HistoryKeyId, hashes: string[]) => {
+    const commits = hashes.map((h) => list.find((c) => c.hash === h) ?? (single?.hash === h ? single : undefined))
+    const known = commits.filter((c): c is Commit => !!c)
+    const target = known[0]
+    switch (key) {
+      case 'historySearch':
+        return root.current?.querySelector<HTMLInputElement>('[data-testid="history-search"]')?.focus()
+      case 'historyClear':
+        return closePanel()
+      case 'historyHead':
+        return status.head && goto(status.head)
+      case 'historyPeek':
+        return target && (setPanel({ kind: 'detail' }), choose(target.hash))
+      case 'historyUndo':
+        return void undoLatest()
+      case 'historyFile':
+      case 'historyBlame':
+        // These need a file: the path filter's, when there is one.
+        if (!filters.path) return setJumpError(t('先用路径筛选选定一个文件'))
+        return setPanel({ kind: key === 'historyFile' ? 'fileHistory' : 'blame', path: filters.path, hash: target?.hash })
+      default: {
+        if (!known.length) return
+        const entry = keyedEntry(shown, known, key)
+        if (!entry) return
+        if (entry.reason) return setJumpError(t(entry.reason))
+        entry.run()
+      }
+    }
+  }
+  /** Undoes the newest entry of the operation log (the main process confirms and shows what moves). */
+  const undoLatest = async () => {
+    try {
+      const latest = (await window.nova.run(id, { op: 'undoLog' })).find((e) => e.step === 'undo')
+      if (!latest) return setJumpError(t('没有可撤销的操作'))
+      if (!latest.undoable) return setJumpError(t(latest.reason ?? '这次操作已无法撤销'))
+      await shared.write({ op: 'undo', id: latest.id })
+    } catch (e) {
+      setJumpError(ipcError(e))
+    }
+  }
+  const onJump = (to: { kind: 'head' | 'upstream' | 'branch' | 'date'; value?: string }) => {
+    setJumpError('')
+    if (to.kind === 'head') return status.head ? goto(status.head) : setJumpError(t('还没有提交'))
+    if (to.kind === 'upstream') return status.upstream && void gotoRev(status.upstream)
+    if (to.kind === 'branch') return to.value && void gotoRev(to.value)
+    // A date: the newest loaded commit made that day or before it.
+    const end = Date.parse(to.value + 'T23:59:59')
+    const hit = list.find((c) => Date.parse(c.date) <= end)
+    if (hit) goto(hit.hash)
+    else setJumpError(t('已加载的提交里没有这一天或更早的，请先加载更多'))
+  }
   // The chips: the name of each filter (for its clear button) and the text it shows.
-  const active: { name: string; chip: Label }[] = [
-    ...(filters.author ? [{ name: '作者', chip: lbl('作者：{value}', { value: filters.author }) }] : []),
-    ...(filters.path ? [{ name: '路径', chip: lbl('路径：{value}', { value: filters.path }) }] : []),
-    ...(periods.some((p) => p.value === filters.days && p.value)
-      ? [{ name: '时间', chip: lbl('时间：{value}', { value: periods.find((p) => p.value === filters.days)!.label }) }]
-      : []),
-    ...(filters.current ? [{ name: '范围', chip: lbl('范围：{value}', { value: '仅当前分支' }) }] : []),
-    ...(scope?.length ? [{ name: '分支', chip: lbl('分支：所选 {count} 个', { count: scope.length }) }] : []),
-  ]
+  const active = buildActive(filters, scope)
   const filtered = !!(filters.query || active.length)
+  /** The detail column: the selected commit, or the panel opened over it. */
+  function detailColumn(): ReactNode {
+    const close = closePanel
+    switch (panel.kind) {
+      case 'compare':
+        return <CommitCompare shared={shown} from={panel.from} to={panel.to} close={close} />
+      case 'fileHistory':
+        return <FileHistory shared={shown} path={panel.path} hash={panel.hash} close={close} />
+      case 'lineHistory':
+        return <LineHistory shared={shown} path={panel.path} from={panel.from} to={panel.to} hash={panel.hash} close={close} />
+      case 'blame':
+        return <Blame shared={shown} path={panel.path} hash={panel.hash} close={close} />
+      case 'rebase':
+        return <RebasePanel key={panel.from} shared={shown} from={panel.from} close={close} />
+      case 'rangeDiff':
+        return <RangeDiff shared={shown} base={panel.base} before={panel.before} after={panel.after} close={close} />
+    }
+    return commit ? (
+      <CommitDetail
+        key={commit.hash}
+        commit={commit}
+        loaded={loaded}
+        choose={choose}
+        shared={shown}
+        byAuthor={(author) => apply({ ...filters, author })}
+        children={list.filter((c) => c.parents.includes(commit.hash)).map((c) => c.hash)}
+        locate={(name) => void gotoRev(name)}
+      />
+    ) : (
+      <div className="ws-empty">
+        <HistoryIcon aria-hidden="true" />
+        <span>{message ? <T>正在读取历史…</T> : <T>选择提交查看详情</T>}</span>
+      </div>
+    )
+  }
   return layout(
-    <>
+    <div className="hx-root" ref={root}>
       <HistoryToolbar
         input={input}
         setInput={setInput}
@@ -169,21 +350,33 @@ export function HistoryView({
         apply={apply}
         setScope={setScope}
         submit={submit}
+        display={display}
+        setDisplay={setDisplay}
+        branches={status.branches}
+        upstream={status.upstream}
+        onJump={onJump}
+        extra={<UndoLog shared={shown} />}
       />
       {jumpError && (
         <div className="ws-note ws-error selectable" role="alert">
           <span>{jumpError}</span>
         </div>
       )}
-      <div className="ws-scroll" key={JSON.stringify(filters)}>
+      <div className="ws-scroll hx-list-scroll" ref={scroller}>
         <HistoryList
           list={list}
           selected={commit?.hash}
-          choose={choose}
+          choose={focusCommit}
           shared={shown}
           needle={filters.query}
           scrollTo={scrollTo}
           scrolled={scrolled}
+          selection={selection}
+          display={display}
+          onOpenWip={openChanges}
+          filtered={filtered}
+          keyScope={root}
+          onAction={onAction}
         />
         {message ||
           (!list.length ? (
@@ -219,21 +412,9 @@ export function HistoryView({
             </div>
           ))}
       </div>
-    </>,
-    commit ? (
-      <CommitDetail
-        key={commit.hash}
-        commit={commit}
-        loaded={loaded}
-        choose={choose}
-        shared={shown}
-        byAuthor={(author) => apply({ ...filters, author })}
-      />
-    ) : (
-      <div className="ws-empty">
-        <HistoryIcon aria-hidden="true" />
-        <span>{message ? <T>正在读取历史…</T> : <T>选择提交查看详情</T>}</span>
-      </div>
-    ),
+      {pickedCommits.length > 1 && <BatchBar shared={shown} commits={pickedCommits} clear={selection.clear} />}
+      <RewriteHost shared={shown} />
+    </div>,
+    detailColumn(),
   )
 }

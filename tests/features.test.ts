@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+// Every write also records the refs it moves (refs/nova/undo), a few more Git processes each; slow to start on Windows.
+vi.setConfig({ testTimeout: 20_000 })
 import { Git } from '../src/main/git'
 import { explain } from '../src/main/git/errors'
 import { buildPatch } from '../src/shared/patch'

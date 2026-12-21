@@ -601,19 +601,22 @@ export class Git {
         if (!commit) throw new Error('找不到该提交')
         return commit
       }
-      case 'abort': {
-        const op = await operation()
-        if (!op) throw new Error('当前没有可以中止的合并、变基、拣选或还原')
-        return write([op, '--abort'])
-      }
-      case 'continue': {
-        const op = await operation()
-        if (!op) throw new Error('当前没有进行中的合并、变基、拣选或还原')
-        if ((await state()).changes.some((f) => f.conflict)) throw new Error('还有冲突文件，请先解决并暂存')
-        // The default messages are kept; no editor opens.
-        if (op === 'merge') return write(['commit', '--no-edit'])
-        return write(['-c', 'core.editor=true', op, '--continue'])
-      }
+      // Both end an operation that stopped at a conflict, so they go to the operation log like any other write.
+      case 'abort':
+        return undo.record(ctx, c.op, async () => {
+          const op = await operation()
+          if (!op) throw new Error('当前没有可以中止的合并、变基、拣选或还原')
+          return write([op, '--abort'])
+        })
+      case 'continue':
+        return undo.record(ctx, c.op, async () => {
+          const op = await operation()
+          if (!op) throw new Error('当前没有进行中的合并、变基、拣选或还原')
+          if ((await state()).changes.some((f) => f.conflict)) throw new Error('还有冲突文件，请先解决并暂存')
+          // The default messages are kept; no editor opens.
+          if (op === 'merge') return write(['commit', '--no-edit'])
+          return write(['-c', 'core.editor=true', op, '--continue'])
+        })
       case 'compare': {
         const [base, head] = await Promise.all([ref(c.base), ref(c.head)])
         const LIMIT = 300
@@ -656,7 +659,8 @@ export class Git {
         return {
           message: redact(message.trimEnd()),
           files: parseDetailFiles(nameStatus, numstat),
-          ...(signature && { signature }),
+          // Unsigned commits carry no signature field at all.
+          ...(signature && signature.state !== 'none' && { signature }),
         }
       }
       case 'contains':
@@ -722,7 +726,7 @@ export class Git {
       }
     }
     const s = await state()
-    return undo.RECORDED.has(c.op) ? undo.record(ctx, c.op, writeStep) : writeStep()
+    return undo.RECORDED.has(c.op) ? undo.record(ctx, c.op, writeStep, c.op === 'undo' ? c.id : undefined) : writeStep()
     async function writeStep(): Promise<Answer> {
     if (s.changes.some((f) => f.conflict) && !['stage', 'resolveOurs', 'resolveTheirs'].includes(c.op))
       throw new Error('存在未解决的冲突，请先解决冲突并暂存')
@@ -1088,7 +1092,12 @@ export class Git {
         const builtin =
           (process.platform === 'win32' || process.platform === 'darwin') && (major > 2 || (major === 2 && minor >= 37))
         if (builtin) await git(['config', '--local', 'core.fsmonitor', 'true'])
-        return builtin ? '已开启未跟踪文件缓存和文件监视' : '已开启未跟踪文件缓存；这台电脑的 Git 不带文件监视'
+        // The commit-graph file with changed-path filters speeds up history, file history and path filters.
+        const graph = await query.writeCommitGraph(ctx).then(
+          () => '',
+          (e: unknown) => `；提交图文件未能写入：${e instanceof Error ? e.message : String(e)}`,
+        )
+        return (builtin ? '已开启未跟踪文件缓存和文件监视' : '已开启未跟踪文件缓存；这台电脑的 Git 不带文件监视') + graph
       }
       case 'worktreePrune':
         return write(['worktree', 'prune', '--verbose'])

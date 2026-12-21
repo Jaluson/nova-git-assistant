@@ -1,0 +1,218 @@
+/* The history list (history/HistoryList.tsx): one-line rows, WIP row, pushed boundary, folds, selection.
+   Rows keep the .ws-commit class (tests and workspace.css rely on it); the rules here win by specificity because
+   this file loads before workspace.css. Animation uses transform and opacity only. */
+
+.ws-history {
+  position: relative;
+  /* Narrow lists drop the author and the hash instead of squeezing the title (container queries below). */
+  container: hx-list / inline-size;
+}
+
+/* --- rows: graph | avatar | title | refs | author | hash | time --- */
+.ws-root .ws-history .ws-commit {
+  align-items: center;
+  gap: 8px;
+  /* Keeps a focused row clear of the sticky day heading. */
+  scroll-margin-top: 26px;
+  scroll-margin-bottom: 4px;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+.ws-root .ws-history .ws-commit-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.2;
+}
+.ws-root .ws-history .ws-commit-title {
+  flex: 1 1 auto;
+}
+.ws-root .ws-history .ws-commit-meta {
+  flex: 0 1 auto;
+  gap: 8px;
+}
+.hx-list-author {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-list-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.hx-list-check {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--surface);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+.hx-list-check svg {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* --- density --- */
+.ws-history[data-density='compact'] .ws-commit-hash,
+.ws-history[data-density='compact'] .hx-list-author {
+  display: none;
+}
+.ws-history[data-density='comfortable'] .ws-commit {
+  gap: 10px;
+}
+
+@container hx-list (max-width: 560px) {
+  /* Still read by screen readers: clipped, not removed. */
+  .hx-list-author {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+@container hx-list (max-width: 420px) {
+  .ws-history .ws-commit-hash {
+    display: none;
+  }
+}
+
+/* --- selection: the shared indicator glides between rows; the rows themselves stay unpainted --- */
+.hx-list-indicator::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.ws-root .ws-history .ws-commit[data-current='true'] {
+  background-color: transparent;
+  box-shadow: none;
+}
+.ws-root .ws-history .ws-commit[data-current='true']::before {
+  content: none;
+}
+/* Picked rows (Ctrl, Shift, x): a quiet tint and ring, never the strong "open" look. */
+.ws-root .ws-history .ws-commit[data-picked='true'] {
+  background-color: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+
+/* --- commits that are not on the current branch --- */
+.ws-root .ws-history .ws-commit[data-dim] {
+  opacity: 0.55;
+}
+.ws-root .ws-history .ws-commit[data-dim]:hover,
+.ws-root .ws-history .ws-commit[data-dim]:focus-visible {
+  opacity: 1;
+}
+
+/* --- rows that open from a fold appear one after another --- */
+.ws-root .ws-history .ws-commit[data-opened] {
+  animation: hx-list-open var(--dur-base) var(--ease) backwards;
+  animation-delay: var(--stagger, 0ms);
+}
+@keyframes hx-list-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* --- WIP row and folded run --- */
+.hx-list-wip,
+.hx-list-fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--commit-h);
+  padding: 0 8px 0 4px;
+  border-radius: var(--row-radius);
+  background: none;
+  text-align: left;
+  scroll-margin-top: 26px;
+}
+.hx-list-wip:hover:not(:disabled),
+.hx-list-fold:hover:not(:disabled) {
+  background: var(--hover);
+}
+.hx-list-wip svg.ws-graph,
+.hx-list-fold svg.ws-graph {
+  height: var(--commit-h);
+}
+.hx-list-wip-label {
+  color: var(--fg);
+  font-weight: 600;
+}
+.hx-list-wip-branch {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+.hx-list-fold {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+.hx-list-fold:hover:not(:disabled) {
+  color: var(--fg);
+}
+.hx-list-fold-label {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+/* --- the line between unpushed and pushed commits --- */
+.hx-list-boundary {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px 0 4px;
+  gap: 8px;
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+}
+.hx-list-boundary svg.ws-graph {
+  height: 22px;
+}
+.hx-list-boundary::after {
+  content: none;
+}
+.hx-list-boundary-line {
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
+}
+.hx-list-boundary-label {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  letter-spacing: 0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The rows appear in place; the indicator and the check mark are handled by motion.css and history-motion.css. */
+  .ws-root .ws-history .ws-commit[data-opened] {
+    animation: none;
+  }
+}
