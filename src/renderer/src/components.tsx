@@ -44,6 +44,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const typed = useRef({ text: '', at: 0 })
   const leaving = useRef(false)
+  const exit = useRef<ReturnType<typeof setTimeout>>(undefined)
   // Plays the exit (data-leaving), then runs `then`. The first call wins, so a click that also
   // dismisses the menu cannot close it twice.
   const leave = (then: () => void) => {
@@ -52,12 +53,21 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     const ms = exitMs()
     if (!ms) return then()
     ref.current!.dataset.leaving = ''
-    setTimeout(then, ms)
+    exit.current = setTimeout(then, ms)
   }
   // Placement is measured from the rendered menu, so large fonts, compact density and long
   // labels cannot push it off screen. It opens away from the nearest edge.
   useLayoutEffect(() => {
     const el = ref.current!
+    // A menu opened while the previous one is still fading out reuses this element: end that exit, or its
+    // pending close would dismiss the new menu and the leftover state would keep it unclickable. The focus
+    // effect below only reruns when the position changes, so take the focus here for Escape and the arrows.
+    if (leaving.current) {
+      clearTimeout(exit.current)
+      leaving.current = false
+      delete el.dataset.leaving
+      el.focus()
+    }
     const r = el.getBoundingClientRect()
     const left = Math.max(4, Math.min(innerWidth - r.width - 4, popup.x))
     const top = Math.max(4, Math.min(innerHeight - r.height - 4, popup.y))

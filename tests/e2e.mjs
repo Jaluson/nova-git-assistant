@@ -343,6 +343,16 @@ try {
   await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   await page.keyboard.press('Control+2')
   await page.locator('.ws-commit').first().click()
+  // A menu opened while the previous one is still fading out is not dismissed by that exit, and stays usable.
+  await page.locator('.ws-commit').first().click({ button: 'right' })
+  await page.keyboard.press('Escape')
+  await page.locator('.ws-commit').first().click({ button: 'right' })
+  await settle()
+  const reopened = page.getByRole('menu')
+  await reopened.waitFor()
+  assert.equal(await reopened.evaluate((el) => el.dataset.leaving), undefined)
+  await page.keyboard.press('Escape')
+  await reopened.waitFor({ state: 'detached' })
   await page.locator('.ws-commit').first().click({ button: 'right' })
   // Pointer and keyboard share one highlight in menus.
   const lit = (el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'

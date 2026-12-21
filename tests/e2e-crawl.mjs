@@ -149,6 +149,8 @@ async function alive(context) {
 }
 async function takeAlert(context) {
   const alert = page.locator('.alert[role=alert]')
+  // innerText() waits for the element, so with no alert showing it would burn the whole default timeout on every step.
+  if (!(await alert.count())) return
   const text = ((await alert.innerText().catch(() => '')) || '').trim()
   if (text) {
     gitErrors.push(`${context}: ${text.replace(/\s+/g, ' ').slice(0, 220)}`)
@@ -253,7 +255,9 @@ async function crawlMenus(scope, danger = false) {
         done.add(id)
         if (!(await page.locator(target).count())) break
         await step(`${scope}：${kind} → ${label}`, async () => {
-          await page.locator(target).click({ button: 'right' })
+          // An earlier command can move or remove this row (staging a file changes its group): then there is
+          // no menu to open and the command is skipped, as when the menu was first read above.
+          await page.locator(target).click({ button: 'right', timeout: 3000 }).catch(() => {})
           // Labels can change after an earlier command (another current branch); match by shape.
           const items = page.getByRole('menuitem')
           const now = (await items.allInnerTexts()).map((t) => t.trim())
@@ -324,6 +328,8 @@ try {
   const autoAnswer = () => {
     if (window.__autoAnswer) return
     window.__autoAnswer = true
+    // A dialog is added first and opened by showModal() later, so the `open` attribute is watched too:
+    // otherwise a question that arrives between the two is never answered and the app stays busy.
     new MutationObserver(() => {
       const d = document.querySelector('dialog[aria-label="请确认"][open]:not([data-leaving])')
       if (!d || d.dataset.answered) return
@@ -332,7 +338,7 @@ try {
       window.recordAsk?.(message)
       const buttons = d.querySelectorAll('.ask footer button')
       ;(message.startsWith('仍有 Git 操作') ? buttons[0] : buttons[1]).click()
-    }).observe(document, { childList: true, subtree: true })
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] })
   }
   globalThis.asked = []
   await page.exposeFunction('recordAsk', (message) => globalThis.asked.push(message))
@@ -389,7 +395,9 @@ try {
   // Settings: every control inside the dialog, which stays open.
   await button('设置').click()
   await page.locator('dialog[open]').waitFor()
-  await crawlButtons('dialog[open]', /重置|清除|关闭|移除/, true)
+  // English stays out: switching the language has its own test (e2e-lang), and once on, the Chinese labels
+  // this run looks up and skips by (the dialog's 关闭 button, say) no longer match.
+  await crawlButtons('dialog[open]', /重置|清除|关闭|移除|^English$/, true)
   for (const select of await page.locator('dialog[open] select').all()) {
     const values = await select.locator('option').evaluateAll((o) => o.map((x) => x.value))
     for (const v of values) await step(`设置 下拉框 ${v}`, () => select.selectOption(v), true)
@@ -409,7 +417,7 @@ try {
   }
   await page.locator('section.overview').waitFor()
   // Wait for the first read of every repository; batch buttons stay disabled until then.
-  await page.locator('section.overview button[title="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 30000 })
+  await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 30000 })
   await crawlMenus('section.overview')
   await crawlButtons('section.overview', /移除|关闭|Push/, true)
   // Batch operations on a selection: tick every row, run each, then clear the selection.
@@ -417,7 +425,7 @@ try {
   await page.locator('section.overview .ov-chip').first().click()
   await step('总览 全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).check(), true)
   await crawlButtons('section.overview [aria-label="批量操作"]')
-  await page.locator('section.overview button[title="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 60000 })
+  await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 60000 })
   await step('总览 取消全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).uncheck(), true)
   await page.keyboard.press('Escape')
   await idle()
@@ -481,8 +489,18 @@ try {
   // Each side on its own file first: the group menu's "mark all resolved" would clear both.
   for (const [file, side] of [['c.txt', /^使用我方版本/], ['gone.txt', /^使用他方版本/]])
     await step(`冲突 ${file} → ${side.source}`, async () => {
-      await page.locator('.ws-root').getByText(file, { exact: true }).first().click({ button: 'right' })
-      await page.getByRole('menuitem', { name: side }).click()
+      // The previous command's refresh can land just after the menu opens and closes it (its commands come from
+      // the older status): open it again.
+      for (let attempt = 1; ; attempt++) {
+        await page.locator('.ws-root').getByText(file, { exact: true }).first().click({ button: 'right' })
+        try {
+          await page.getByRole('menuitem', { name: side }).click({ timeout: 3000 })
+          break
+        } catch (e) {
+          if (attempt === 3) throw e
+          await idle()
+        }
+      }
     })
   await crawlMenus('.ws-root')
   await crawlButtons('.ws-root', /^$/)
