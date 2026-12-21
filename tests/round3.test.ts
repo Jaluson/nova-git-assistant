@@ -5,7 +5,7 @@ import { MOTION, duration } from '../src/renderer/src/motion'
 import { isProgressLine, errorText } from '../src/renderer/src/session'
 import { readStored, writeStored } from '../src/renderer/src/persist'
 import { refsKey } from '../src/renderer/src/WorkspaceDiff'
-import { nameError } from '../src/shared/names'
+import { nameError, newTagError } from '../src/shared/names'
 import type { Status } from '../src/shared/ipc'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -47,6 +47,17 @@ it('explains invalid branch and remote names in Chinese', () => {
   expect(nameError('')).toBe('')
   for (const bad of ['a b', '-x', 'a..b', 'a.lock', 'a~1', 'a/', '/a'])
     expect(nameError(bad), JSON.stringify(bad)).not.toBe('')
+})
+
+it('explains why a new tag name is refused', () => {
+  const existing = { tags: ['v1.0'], branches: ['main', 'release', 'origin/main'] }
+  expect(newTagError('origin/main', existing)).toMatch(/同名分支/)
+  expect(newTagError('v1.1', existing)).toBe('')
+  expect(newTagError('', existing)).toBe('')
+  expect(newTagError('v1.0', existing)).toBe('已有同名标签')
+  expect(newTagError('release', existing)).toMatch(/同名分支/)
+  expect(newTagError('a b', existing)).toBe(nameError('a b'))
+  expect(newTagError('release/1', existing)).toBe('')
 })
 
 it('keeps motion tokens and drops them to zero for reduced motion', () => {

@@ -26,6 +26,8 @@ export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath'
   tagCreate: '创建标签',
   tagDelete: '删除标签',
   pushTag: '推送标签',
+  tagDeleteRemote: '删除远程标签',
+  remoteTags: '检查远程标签',
   pushBranch: '推送分支',
   deleteRemoteBranch: '删除远程分支',
   deleteBranches: '批量删除分支',

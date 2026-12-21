@@ -12,6 +12,19 @@ export function cloneName(url: string) {
   return safe
 }
 
+/**
+ * Why a new tag name is refused: the Git name rules, a tag that already has the name, or a branch with it
+ * (`branches` lists local names and remote ones such as "origin/main").
+ * Git allows a tag and a branch of one name, but then every command that takes "a branch or tag" cannot tell
+ * which is meant, so the app does not create that.
+ */
+export function newTagError(name: string, existing: { tags: string[]; branches: string[] }): string {
+  return (
+    nameError(name) ||
+    (existing.tags.includes(name) ? '已有同名标签' : existing.branches.includes(name) ? '已有同名分支，标签会与它混淆' : '')
+  )
+}
+
 /** Same rule the main process enforces, so a form can explain a bad name before anything is sent. */
 export const badName = /^[-+@]|[\s:~^?*[\\]|\.\.|@\{|^[./]|\/$|\p{Cc}/u
 /** A Chinese explanation of why a branch, remote or tag name would be refused, or '' when it is fine. */

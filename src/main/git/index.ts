@@ -9,6 +9,8 @@ import {
   type Summary,
   type Commit,
   type Detail,
+  type TagInfo,
+  type RemoteTag,
   type DetailFile,
   type Blob,
   type Compare,
@@ -309,7 +311,7 @@ export class Git {
   async execute(
     cwd: string,
     c: Command,
-  ): Promise<Status | Refs | Summary | Commit | Commit[] | Detail | Blob | Compare | LineStats | MergeCandidates | string> {
+  ): Promise<Status | Refs | Summary | Commit | Commit[] | Detail | TagInfo[] | RemoteTag[] | Blob | Compare | LineStats | MergeCandidates | string> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -420,7 +422,7 @@ export class Git {
             git([
               'for-each-ref',
               '--sort=-creatordate',
-              '--format=%(refname)%00%(objectname)%00%(*objectname)',
+              '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(objecttype)%00%(contents:subject)',
               'refs/tags',
             ]),
             git(['stash', 'list', '-z', '--format=%gd%x00%H%x00%s%x00%cI']),
@@ -517,8 +519,14 @@ export class Git {
           }
           s.remotes = remoteEntries(remoteList)
           for (const line of lines(tags)) {
-            const [ref, object, peeled] = line.split('\0')
-            s.tags.push({ name: ref.replace(/^refs\/tags\//, ''), hash: peeled || object })
+            const [ref, object, peeled, type, subject = ''] = line.split('\0')
+            s.tags.push({
+              name: ref.replace(/^refs\/tags\//, ''),
+              hash: peeled || object,
+              object,
+              // Only an annotated tag has a message of its own; a lightweight one would show its commit's subject.
+              ...(type === 'tag' && subject && { message: redact(subject) }),
+            })
           }
           const fields = records(stashes)
           for (let i = 0; i + 4 <= fields.length; i += 4) {
@@ -831,8 +839,15 @@ export class Git {
       }
       case 'tagCreate': {
         const message = c.message?.trim()
-        if (lines(await git(['tag', '-l', '--', c.name])).length)
-          throw new Error('标签已存在')
+        // Every command that takes "a branch or tag" refuses a name that is both (see `ref`), so a branch of
+        // that name (local or remote-tracking) blocks the tag as well as another tag does.
+        const own = `refs/tags/${c.name}`
+        const candidates = [own, `refs/heads/${c.name}`, `refs/remotes/${c.name}`]
+        const taken = lines(await git(['for-each-ref', '--format=%(refname)', ...candidates])).filter((r) =>
+          candidates.includes(r),
+        )
+        if (taken.includes(own)) throw new Error('标签已存在')
+        if (taken.length) throw new Error('已有同名分支，标签会与它混淆')
         return message
           ? write(['tag', '-a', '-F', '-', c.name, c.hash], { input: message })
           : write(['tag', c.name, c.hash])
@@ -840,6 +855,51 @@ export class Git {
       case 'tagDelete':
         if (!lines(await git(['tag', '-l', '--', c.name])).includes(c.name)) throw new Error('标签不存在')
         return write(['tag', '-d', c.name])
+      case 'tagInfo': {
+        // `--points-at` also finds an annotated tag whose commit is `hash`. Records end with RS (0x1e), as the
+        // message of an annotated tag has newlines of its own.
+        const out = await git([
+          'for-each-ref',
+          '--points-at',
+          c.hash,
+          '--sort=-creatordate',
+          '--format=%(refname)%00%(objectname)%00%(objecttype)%00%(taggername)%00%(taggerdate:iso-strict)%00%(contents)%1e',
+          'refs/tags',
+        ])
+        const tags: TagInfo[] = []
+        for (const record of out.split('\x1e')) {
+          const [ref, object, type, tagger, date, ...rest] = record.replace(/^\n/, '').split('\0')
+          if (!ref?.startsWith('refs/tags/')) continue
+          const annotated = type === 'tag'
+          tags.push({
+            name: ref.slice('refs/tags/'.length),
+            object,
+            annotated,
+            message: annotated ? redact(rest.join('\0').trim()) : '',
+            tagger: annotated ? redact(tagger) : '',
+            date: annotated ? date : '',
+          })
+        }
+        return tags
+      }
+      case 'remoteTags':
+      case 'tagDeleteRemote': {
+        const wanted = new Set(c.op === 'remoteTags' ? c.names : [c.name])
+        // --refs leaves out the peeled "^{}" lines of annotated tags, which are not tags of their own.
+        const found: RemoteTag[] = []
+        for (const line of lines(await git(['ls-remote', '--tags', '--refs', '--', c.remote]))) {
+          const [object, ref] = line.split('\t')
+          const name = ref?.replace(/^refs\/tags\//, '')
+          if (object && name && wanted.has(name)) found.push({ name, object })
+        }
+        if (c.op === 'remoteTags') return found
+        if (!found.length) throw new Error('远程没有这个标签')
+        // Deleted only if it still points where it was just read.
+        return write(
+          ['push', '--progress', `--force-with-lease=refs/tags/${c.name}:${found[0].object}`, '--delete', '--', c.remote, `refs/tags/${c.name}`],
+          network,
+        )
+      }
       case 'pushTag':
         if (!lines(await git(['tag', '-l', '--', c.name])).includes(c.name)) throw new Error('标签不存在')
         return write(

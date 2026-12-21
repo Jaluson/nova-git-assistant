@@ -27,6 +27,7 @@ import { PathLabel, Stat, WorkspaceDiff, useRead } from './WorkspaceDiff'
 import { createPortal } from 'react-dom'
 import { Menu, MiddleText, Segmented, lbl, menuAt, type Form, type Notice, type Option, type Popup } from './components'
 import { ActionButton, HistoryView, type Action, type Context } from './History'
+import type { TagRemotes } from './useTagRemotes'
 import { keyLabel } from './shortcuts'
 import { Onboarding } from './Onboarding'
 import { readStored, usePersisted, writeStored } from './persist'
@@ -50,6 +51,10 @@ type Props = {
   /** Branches the history is limited to; cleared with setHistoryScope(undefined). */
   historyScope?: string[]
   setHistoryScope?: (names?: string[]) => void
+  /** A commit the history selects when it receives (or already shows) this object. */
+  historyReveal?: { hash: string }
+  /** What the remotes were last found to have of the tags (the sidebar and the history share one answer). */
+  tagRemotes: TagRemotes
   prompt: (f: Form) => void
   notify: (n: Notice) => void
   problem: (e: unknown) => void
@@ -611,7 +616,7 @@ function CommitForm({
 }
 
 export default function Workspace(props: Props) {
-  const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, prompt, notify } =
+  const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, tagRemotes, prompt, notify } =
     props
   const t = useTx()
   const tp = useTxPrimary()
@@ -1031,9 +1036,10 @@ export default function Workspace(props: Props) {
       {(history || leaving === 'history') && (
         <div className="ws-view" data-leaving={leaving === 'history' || undefined} inert={leaving === 'history' || undefined}>
           <HistoryView
-            {...{ id, status, layout, context, copy, write, prompt }}
+            {...{ id, status, layout, context, copy, write, prompt, tagRemotes }}
             scope={historyScope}
             setScope={setHistoryScope}
+            reveal={historyReveal}
           />
         </div>
       )}

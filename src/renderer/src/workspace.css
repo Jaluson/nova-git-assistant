@@ -818,6 +818,96 @@ svg.ws-graph {
   gap: 4px;
   margin-top: 6px;
 }
+/* A tag chip that opens the tag's menu: the chip stays as it is, the button only adds the hit area and focus. */
+button.ws-chip-btn {
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  max-width: 100%;
+  border-radius: 6px;
+}
+button.ws-chip-btn:hover:not(:disabled) .chip {
+  background: color-mix(in srgb, var(--chip) 24%, transparent);
+}
+/* Tags of the commit: name, who made it and its message, and (once asked) which remotes have it. */
+.ws-tags {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.ws-tags-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.ws-tags-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ws-tags-head svg {
+  width: 14px;
+  height: 14px;
+}
+.ws-tag {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ws-tag-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws-root button.ws-tag-name {
+  min-height: 24px;
+  padding: 0 8px;
+  color: var(--st-mod);
+}
+.ws-tag-by {
+  color: var(--muted);
+}
+.ws-tag-message {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ws-tag-remotes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--fs-xs);
+}
+.ws-tag-remote {
+  --state: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--state);
+}
+.ws-tag-remote::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--state);
+}
+.ws-tag-remote[data-state='ok'] {
+  --state: var(--st-add);
+}
+.ws-tag-remote[data-state='diff'],
+.ws-tag-remote[data-state='error'] {
+  --state: var(--st-del);
+}
 .ws-body-text {
   margin-top: 10px;
   color: var(--muted);
@@ -2030,4 +2120,29 @@ button.primary[data-failed] {
   border-radius: 0;
   background: transparent;
   -webkit-app-region: no-drag;
+}
+
+/* The dot in a sidebar tag row: whether the remotes have the tag, as of the last check. */
+.tag-sync {
+  --state: var(--muted);
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 6px 0 4px;
+  border-radius: 50%;
+  background: var(--state);
+}
+.tag-sync[data-state='ok'] {
+  --state: var(--st-add);
+}
+.tag-sync[data-state='diff'],
+.tag-sync[data-state='error'] {
+  --state: var(--st-del);
+}
+.tag-sync[data-state='none'] {
+  --state: var(--st-mod);
+}
+.group-extra button[data-on] {
+  color: var(--accent);
+  background: var(--accent-soft);
 }

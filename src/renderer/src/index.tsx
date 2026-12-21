@@ -52,6 +52,7 @@ import { LogPanel, ProgressLine, ShortcutList, StatusBar, WindowControls } from 
 import { keyLabel, useShortcuts } from './shortcuts'
 import { addLog, clearProgress, errorText, reportProgress } from './session'
 import { opName } from './ops'
+import { unpushedTags, useTagRemotes } from './useTagRemotes'
 import { TaskCenter, useTasks } from './TaskCenter'
 import { byRecent } from '../../shared/repos'
 import { planBatch, type BatchOp, type Step } from '../../shared/batch'
@@ -107,6 +108,8 @@ function App() {
     [merging, setMerging] = useState<MergeRun>(),
     /** Branches the history is limited to, when it was opened from a multi-selection. */
     [historyScope, setHistoryScope] = useState<string[]>(),
+    /** A commit the history should select once it opens; a new object each time, so asking again works. */
+    [historyReveal, setHistoryReveal] = useState<{ id: string; hash: string }>(),
     /** Outcome of the last batch Fetch, Pull or Push in each repository. */
     [results, setResults] = useState<Record<string, BatchResult>>({}),
     [scanned, setScanned] = useState<ScanResult>()
@@ -152,6 +155,7 @@ function App() {
     busy = managing || running[id] || '',
     tasks = useTasks(),
     sums = useSummaries(state?.repos ?? none, state?.missing ?? none)
+  const tagRemotes = useTagRemotes(id, status)
   /** The window's language choice, and the translator for attributes and plain strings made in this component. */
   const lang = useMemo<LangPrefs>(
     () => ({ primaryLang: prefs?.primaryLang ?? 'zh', secondaryLang: prefs?.secondaryLang ?? 'en' }),
@@ -631,12 +635,27 @@ function App() {
     setView(next)
     setComparing(undefined)
     setHistoryScope(undefined)
+    setHistoryReveal(undefined)
     if (prefs?.middle === 0) save({ middle: 360 })
+  }
+  /** Opens the history with this commit selected (a tag's commit, say). Saved filters may hide its row; the detail still shows. */
+  function revealCommit(hash: string) {
+    switchView('history')
+    setHistoryReveal({ id, hash })
   }
   /** Opens the history with its commits limited to these branches. */
   function openHistory(names: string[]) {
     switchView('history')
     setHistoryScope(names)
+  }
+  /** The palette has no place to show what a check found, so it says so itself. */
+  async function checkTags() {
+    const answers = await tagRemotes.check()
+    if (!answers || !status) return
+    const lacking = unpushedTags(status, answers)
+    if (!lacking) notify({ message: '没有远程回答，检查失败', tone: 'error' })
+    else if (!lacking.size) notify({ message: '每个标签远程都有' })
+    else notify({ message: '{count} 个标签有的远程还没有：{names}', vars: { count: lacking.size, names: [...lacking].slice(0, 5).join('、') + (lacking.size > 5 ? '…' : '') } })
   }
   const refreshKey = useRef(doRefresh)
   refreshKey.current = doRefresh
@@ -795,6 +814,16 @@ function App() {
                     run: () => switchBranch(prompt, write, status, b.name),
                   }
             }),
+          // After a check of the remotes the hint says which tags they lack, so typing it filters on it.
+          ...(status.tags.length && status.remotes.length
+            ? [{ label: '检查标签是否已推送', hint: '询问每个远程是否已有这些标签', run: () => void checkTags() }]
+            : []),
+          ...status.tags.map((x) => ({
+            label: '查看标签 {name}',
+            labelVars: { name: x.name },
+            hint: tagRemotes.unpushed ? (tagRemotes.unpushed.has(x.name) ? '未推送的标签' : '已推送的标签') : '标签',
+            run: () => revealCommit(x.hash),
+          })),
         ] satisfies PaletteCommand[])
       : []),
     ...byRecent(state?.repos ?? [])
@@ -996,6 +1025,8 @@ function App() {
                     copy={copy}
                     compare={compare}
                     openHistory={openHistory}
+                    revealCommit={revealCommit}
+                    tagRemotes={tagRemotes}
                     merge={(branches) =>
                       setMerging({ id, into: status?.branch ?? '', branches, done: 0, total: branches.length })
                     }
@@ -1126,6 +1157,8 @@ function App() {
               setView={switchView}
               historyScope={historyScope}
               setHistoryScope={setHistoryScope}
+              historyReveal={historyReveal?.id === id ? historyReveal : undefined}
+              tagRemotes={tagRemotes}
               prompt={prompt}
               notify={notify}
               problem={problem}
@@ -1289,7 +1322,10 @@ window.addEventListener('keydown', (e) => {
   const i = buttons.indexOf(e.target as HTMLButtonElement)
   if (i >= 0) {
     e.preventDefault()
-    buttons[(i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus()
+    const to = i + (e.key === 'ArrowDown' ? 1 : -1)
+    // A windowed list holds only the rows near the screen, so wrapping would jump to the wrong end: stop at the edges.
+    if (list.hasAttribute('data-windowed')) buttons[to]?.focus()
+    else buttons[(to + buttons.length) % buttons.length].focus()
   }
 })
 // An unfocused window dims its toolbar, like native Windows apps.

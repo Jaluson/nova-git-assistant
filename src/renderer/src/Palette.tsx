@@ -58,8 +58,8 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
           aria-expanded="true"
           aria-controls="palette-list"
           aria-activedescendant={shown.length ? 'palette-' + index : undefined}
-          aria-label={t('搜索命令、分支或仓库')}
-          placeholder={tp('搜索命令、分支或仓库…')}
+          aria-label={t('搜索命令、分支、标签或仓库')}
+          placeholder={tp('搜索命令、分支、标签或仓库…')}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)

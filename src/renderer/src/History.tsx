@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
@@ -22,7 +22,10 @@ import { refsKey, useRead, WorkspaceDiff, PathLabel, Stat, StatBar, FileIcon } f
 import { Avatar, Lbl, lbl, plainLabel, RefChips, Select, Ui, type Form, type Label, type Option } from './components'
 import { Ago } from './Ago'
 import { readStored, writeStored } from './persist'
-import { nameError } from '../../shared/names'
+import { nameError, newTagError } from '../../shared/names'
+import { tagActions } from './tagActions'
+import { ipcError, remoteStates, remoteStateText, type TagRemotes } from './useTagRemotes'
+import { blockStarts, visibleRange, WINDOW_MIN } from './historyWindow'
 import { dayGroup, fullTime, parseRefs, splitMatches, splitPath, type Phrase } from './format'
 
 /** Identity of a day bucket: its text and values, so two months of the same name stay apart. */
@@ -46,6 +49,8 @@ type Shared = {
   context: Context
   write: (c: Command) => Promise<string | null>
   prompt: (f: Form) => void
+  /** What the remotes were last found to have of the tags. */
+  tagRemotes: TagRemotes
 }
 export const short = (hash: string) => hash.slice(0, 8)
 const lane = (n: number) => `var(--lane-${n % 6})`
@@ -67,11 +72,15 @@ export function ActionButton({ action }: { action: Action }) {
   )
 }
 
-function tagPrompt({ prompt, write }: Shared, c: Commit) {
+function tagPrompt({ prompt, write, status }: Shared, c: Commit) {
+  const existing = { tags: status.tags.map((t) => t.name), branches: status.branches.map((b) => b.name) }
   prompt({
     title: '为 {hash} 创建标签',
     vars: { hash: short(c.hash) },
-    fields: ['标签名称', { label: '标签说明', optional: true, multiline: true, hint: '填写说明会创建附注标签。' }],
+    fields: [
+      { label: '标签名称', validate: (v) => newTagError(v, existing) },
+      { label: '标签说明', optional: true, multiline: true, hint: '填写说明会创建附注标签。' },
+    ],
     confirm: '创建标签',
     submit: ([name, message]) => void write({ op: 'tagCreate', name, hash: c.hash, message }),
   })
@@ -145,24 +154,77 @@ function Matched({ text, needle }: { text: string; needle: string }) {
   return splitMatches(text, needle).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))
 }
 
+const HEADING_H = 26
+
 function HistoryRows({
   list,
   selected,
   choose,
   shared,
   needle,
+  scrollTo,
+  scrolled,
 }: {
   list: Commit[]
   selected?: string
   choose: (hash: string) => void
   shared: Shared
   needle: string
+  /** A commit to bring into view as soon as it is in `list`; `scrolled` is called once it has been. */
+  scrollTo?: { hash: string }
+  scrolled: () => void
 }) {
   const t = useTx()
   const graph = useMemo(() => commitGraph(list), [list])
   const compact = useContext(Ui)!.prefs.density === 'compact'
   const h = compact ? 38 : 44
   const mid = h / 2
+  // A day heading starts each run of commits of one day.
+  const groups = useMemo(() => list.map((c) => dayGroup(c.date)), [list])
+  const heading = useMemo(() => groups.map((g, i) => i === 0 || dayKey(groups[i - 1]) !== dayKey(g)), [groups])
+  // A long list is windowed: only the rows near the viewport exist, the rest is empty space of the same height.
+  const windowed = list.length > WINDOW_MIN
+  const starts = useMemo(() => blockStarts(heading, h, HEADING_H), [heading, h])
+  const root = useRef<HTMLDivElement>(null)
+  const [range, setRange] = useState<[number, number]>([0, 0])
+  useLayoutEffect(() => {
+    const el = root.current
+    const scroller = el?.closest<HTMLElement>('.ws-scroll')
+    if (!windowed || !el || !scroller) return
+    let frame = 0
+    const read = () => {
+      frame = 0
+      // How far the viewport's top edge is below the top of the list.
+      const top = scroller.getBoundingClientRect().top - el.getBoundingClientRect().top
+      const next = visibleRange(starts, top, top + scroller.clientHeight)
+      setRange((prev) => (prev[0] === next[0] && prev[1] === next[1] ? prev : next))
+    }
+    const soon = () => (frame ||= requestAnimationFrame(read))
+    read()
+    scroller.addEventListener('scroll', soon, { passive: true })
+    const resize = new ResizeObserver(soon)
+    resize.observe(scroller)
+    return () => {
+      cancelAnimationFrame(frame)
+      scroller.removeEventListener('scroll', soon)
+      resize.disconnect()
+    }
+  }, [windowed, starts])
+  const [first, end] = windowed ? [Math.min(range[0], list.length), Math.min(Math.max(range[1], 1), list.length)] : [0, list.length]
+  useEffect(() => {
+    if (!scrollTo) return
+    const at = list.findIndex((c) => c.hash === scrollTo.hash)
+    if (at < 0) return
+    const el = root.current
+    const scroller = el?.closest<HTMLElement>('.ws-scroll')
+    if (windowed && el && scroller) {
+      // The row may not exist yet: go by its known place and let the window follow the scroll.
+      const listTop = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+      const rowTop = starts[at] + (heading[at] ? HEADING_H : 0)
+      scroller.scrollTop = listTop + rowTop - (scroller.clientHeight - h) / 2
+    } else el?.querySelector('.ws-commit[aria-pressed="true"]')?.scrollIntoView({ block: 'center' })
+    scrolled()
+  }, [scrollTo, list, windowed, starts, heading, h, scrolled])
   const { status } = shared
   const remotes = status.remotes.map((r) => r.name)
   const outgoing = useMemo(() => new Set(status.outgoing), [status.outgoing])
@@ -181,38 +243,48 @@ function HistoryRows({
     const timer = setTimeout(() => setDraw(false), 1000)
     return () => clearTimeout(timer)
   }, [])
+  const dayHeading = (i: number) => {
+    const row = graph.rows[i]
+    return (
+      <div className="ws-day" role="presentation">
+        <svg className="ws-graph" aria-hidden="true" style={{ width }} height={HEADING_H}>
+          {[...row.through, ...(row.incoming ? [row.lane] : [])].map((l) => (
+            <path key={l} d={`M${x(l)} 0v${HEADING_H}`} stroke={lane(l)} />
+          ))}
+        </svg>
+        <span>
+          <T vars={groups[i].vars}>{groups[i].text}</T>
+        </span>
+      </div>
+    )
+  }
+  // A window that starts in the middle of a day still shows that day's heading (it is sticky, so it would be
+  // on screen anyway); the space above it is shortened by its height so the rows stay where they belong.
+  const carried = windowed && first > 0 && !heading[first]
   return (
     <div
+      ref={root}
       data-list
+      data-windowed={windowed || undefined}
       className="ws-history"
       data-draw={draw || undefined}
       style={{ minWidth: width + 160 }}
       onPointerOver={hover}
       onPointerLeave={(e) => delete e.currentTarget.dataset.hl}
     >
-      {list.map((c, i) => {
+      {windowed && <div aria-hidden="true" style={{ height: starts[first] - (carried ? HEADING_H : 0) }} />}
+      {carried && dayHeading(first)}
+      {list.slice(first, end).map((c, k) => {
+        const i = first + k
         const row = graph.rows[i]
         const cx = x(row.lane)
         const head = c.hash === status.head
         const merge = c.parents.length > 1
         const parents = c.parents.map(short).join(', ') || t('无')
-        const group = dayGroup(c.date)
-        const header = i === 0 || dayKey(dayGroup(list[i - 1].date)) !== dayKey(group)
         const sync = outgoing.has(c.hash) ? 'out' : incoming.has(c.hash) ? 'in' : undefined
         return (
           <div key={c.hash} role="none" style={{ display: 'contents' }}>
-            {header && (
-              <div className="ws-day" role="presentation">
-                <svg className="ws-graph" aria-hidden="true" style={{ width }} height="26">
-                  {[...row.through, ...(row.incoming ? [row.lane] : [])].map((l) => (
-                    <path key={l} d={`M${x(l)} 0v26`} stroke={lane(l)} />
-                  ))}
-                </svg>
-                <span>
-                  <T vars={group.vars}>{group.text}</T>
-                </span>
-              </div>
-            )}
+            {heading[i] && dayHeading(i)}
             <button
               className="ws-commit"
               aria-pressed={selected === c.hash}
@@ -304,6 +376,7 @@ function HistoryRows({
           </div>
         )
       })}
+      {windowed && <div aria-hidden="true" style={{ height: starts[list.length] - starts[end] }} />}
     </div>
   )
 }
@@ -456,6 +529,70 @@ function FileList({
   )
 }
 
+/**
+ * The tags on a commit: who made each and its message, and the last check of whether each remote has it
+ * (the check itself talks to the remotes, so it only runs when asked, here or from the sidebar).
+ */
+function CommitTags({ commit, shared }: { commit: Commit; shared: Shared }) {
+  const t = useTx()
+  const { id, status, copy, context, write, tagRemotes } = shared
+  const { data, message } = useRead(id, status, { op: 'tagInfo', hash: commit.hash })
+  const { answers, checking, check } = tagRemotes
+  if (data && !data.length) return null
+  return (
+    <section className="ws-tags" aria-label={t('标签')}>
+      <div className="ws-tags-head">
+        <span>
+          <Tag aria-hidden="true" />
+          <T>标签</T>
+        </span>
+        {!!status.remotes.length && !!data?.length && (
+          <button className="secondary" disabled={checking} onClick={() => void check()}>
+            {checking ? <T>检查中…</T> : answers ? <T>重新检查远程</T> : <T>检查远程</T>}
+          </button>
+        )}
+      </div>
+      {message ??
+        data?.map((tag) => (
+          <div className="ws-tag" key={tag.name}>
+            <div className="ws-tag-line">
+              <button
+                className="ws-tag-name"
+                title={t('标签 {name}：复制、推送或删除', { name: tag.name })}
+                aria-haspopup="menu"
+                onClick={(e) =>
+                  context(e, tagActions(status, { name: tag.name, hash: commit.hash }, (text) => copy(text, '复制标签名').run(), write, tagRemotes.recheck))
+                }
+              >
+                <b className="selectable">{tag.name}</b>
+              </button>
+              {tag.annotated && (
+                <span className="badge" title={t('附注标签：带说明和署名')}>
+                  <T>附注</T>
+                </span>
+              )}
+              {tag.annotated && (
+                <small className="ws-tag-by">
+                  {tag.tagger} · <Ago date={tag.date} />
+                </small>
+              )}
+            </div>
+            {tag.message && <p className="ws-tag-message selectable">{tag.message}</p>}
+            {answers && (
+              <div className="ws-tag-remotes">
+                {remoteStates(status.remotes, answers, tag).map((r) => (
+                  <span key={r.remote} className="ws-tag-remote" data-state={r.state} title={r.error}>
+                    <T vars={{ remote: r.remote }}>{remoteStateText[r.state]}</T>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+    </section>
+  )
+}
+
 function CommitDetail({
   commit,
   loaded,
@@ -536,7 +673,13 @@ function CommitDetail({
           </div>
           {!!commit.refs && (
             <div className="ws-refs">
-              <RefChips refs={parseRefs(commit.refs, status.remotes.map((r) => r.name))} />
+              <RefChips
+                refs={parseRefs(commit.refs, status.remotes.map((r) => r.name))}
+                onTag={(name, e) => {
+                  const tag = status.tags.find((x) => x.name === name)
+                  if (tag) context(e, tagActions(status, tag, (text) => copy(text, '复制标签名').run(), shared.write, shared.tagRemotes.recheck))
+                }}
+              />
             </div>
           )}
           {body && <MessageBody body={body} />}
@@ -617,6 +760,7 @@ function CommitDetail({
               </div>
             )}
           </dl>
+          {status.tags.some((x) => x.hash === commit.hash) && <CommitTags commit={commit} shared={shared} />}
           {message ||
             (data && !!files.length && (
               <>
@@ -701,12 +845,15 @@ export function HistoryView({
   layout,
   scope,
   setScope,
+  reveal,
   ...shared
 }: Shared & {
   layout: (list: ReactNode, detail: ReactNode) => ReactNode
   /** Branches the commits are limited to (not saved with the filters). */
   scope?: string[]
   setScope?: (names?: string[]) => void
+  /** A commit to select and scroll to; each new object asks again, even for the same commit. */
+  reveal?: { hash: string }
 }) {
   const t = useTx()
   const tp = useTxPrimary()
@@ -725,17 +872,19 @@ export function HistoryView({
   const [single, setSingle] = useState<Commit>()
   const [jumpError, setJumpError] = useState('')
   const wanted = useRef('')
-  const choose = (hash: string) => {
+  /** `keep`: also hold a loaded commit as the single pick, so a list that reloads under a search does not blank the detail. */
+  const choose = (hash: string, keep = false) => {
     wanted.current = hash
     select(hash)
     setJumpError('')
-    if (!hash || list.some((c) => c.hash === hash)) return setSingle(undefined)
+    const known = hash ? list.find((c) => c.hash === hash) : undefined
+    if (!hash || known) return setSingle(keep ? known : undefined)
     window.nova.run(id, { op: 'commitInfo', rev: hash }).then(
       (c) => {
         // Only the latest request may show: an older answer must not replace a newer pick.
         if (wanted.current === hash) setSingle(c)
       },
-      (e) => setJumpError(String(e).replace(/^.*?Error invoking remote method '[^']+': /, '').replace(/^Error: /, '')),
+      (e) => setJumpError(ipcError(e)),
     )
   }
   // Loaded pages are only dropped when HEAD or a ref moved, not when status was merely re-read.
@@ -762,6 +911,20 @@ export function HistoryView({
   )
   const loaded = useMemo(() => new Set(list.map((c) => c.hash)), [list])
   const commit = list.find((c) => c.hash === selected) ?? (single?.hash === selected ? single : undefined) ?? list[0]
+  // A revealed commit is selected, and its row scrolled into view once it is on the page (it may arrive late).
+  const revealed = useRef<{ hash: string }>(undefined)
+  const [scrollTo, setScrollTo] = useState<{ hash: string }>()
+  const scrolled = useCallback(() => setScrollTo(undefined), [])
+  useEffect(() => {
+    if (!reveal || revealed.current === reveal) return
+    revealed.current = reveal
+    setScrollTo({ hash: reveal.hash })
+    choose(reveal.hash)
+  })
+  // A commit that is not on the loaded page is not scrolled to later, when a further page happens to have it.
+  useEffect(() => {
+    if (scrollTo && data && !loaded.has(scrollTo.hash)) setScrollTo(undefined)
+  }, [scrollTo, data, loaded])
   const apply = (next: Filters) => {
     setPanel(false)
     const clean = {
@@ -796,9 +959,20 @@ export function HistoryView({
         role="search"
         onSubmit={(e) => {
           e.preventDefault()
-          apply(input)
-          // A pasted hash opens that commit directly, whichever branch it is on.
-          if (looksLikeHash(input.query)) choose(input.query.trim())
+          // An exact tag name, or the start of a loaded commit's hash, opens that commit in the list as it is
+          // (no message search). Any other hash is read on its own, whichever branch it is on.
+          const q = input.query.trim()
+          const target =
+            status.tags.find((x) => x.name === q)?.hash ??
+            (looksLikeHash(q) ? list.find((c) => c.hash.startsWith(q.toLowerCase()))?.hash : undefined)
+          if (target) {
+            apply({ ...input, query: '' })
+            setScrollTo({ hash: target })
+            choose(target, true)
+          } else {
+            apply(input)
+            if (looksLikeHash(q)) choose(q)
+          }
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && panel) {
@@ -811,7 +985,7 @@ export function HistoryView({
         <input
           type="search"
           aria-label={t('搜索提交信息')}
-          placeholder={tp('搜索提交信息，回车确认')}
+          placeholder={tp('搜索提交信息、哈希或标签，回车确认')}
           value={input.query}
           maxLength={256}
           onChange={(e) => {
@@ -912,7 +1086,15 @@ export function HistoryView({
         </div>
       )}
       <div className="ws-scroll" key={JSON.stringify(filters)}>
-        <HistoryRows list={list} selected={commit?.hash} choose={choose} shared={shared} needle={filters.query} />
+        <HistoryRows
+          list={list}
+          selected={commit?.hash}
+          choose={choose}
+          shared={shared}
+          needle={filters.query}
+          scrollTo={scrollTo}
+          scrolled={scrolled}
+        />
         {message ||
           (!list.length ? (
             <div className="ws-empty">

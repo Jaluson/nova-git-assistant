@@ -63,6 +63,8 @@ const reads = new Set([
   'diff',
   'history',
   'detail',
+  'tagInfo',
+  'remoteTags',
   'blob',
   'commitInfo',
   'compare',
@@ -70,7 +72,7 @@ const reads = new Set([
   'mergeCandidates',
 ])
 /** Commands that talk to a remote and wait their turn in the network queue. */
-const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag', 'pushBranch', 'deleteRemoteBranch'])
+const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag', 'pushBranch', 'deleteRemoteBranch', 'tagDeleteRemote', 'remoteTags'])
 let win: BrowserWindow,
   store: Store,
   version = '',
@@ -715,6 +717,16 @@ function register() {
           `${path}\n${c.name}\n其他人将无法再从远程获取这个分支。若它在你上次 Fetch 之后有新提交，Git 会拒绝删除。`,
           true,
         )
+      if (c.op === 'tagDeleteRemote') {
+        const found = await git.execute(path, { op: 'remoteTags', remote: c.remote, names: [c.name] })
+        if (!Array.isArray(found) || !found.length) throw Error('远程没有这个标签')
+        await confirm(
+          win,
+          '删除远程标签？',
+          `${path}\n${c.name} @ ${c.remote}\n其他人将无法再从远程获取这个标签；已经拉取过的人本地仍保留它。若它在刚才查看之后被改动，Git 会拒绝删除。`,
+          true,
+        )
+      }
       if (c.op === 'push') {
         const before = await git.execute(path, { op: 'status' })
         if (typeof before !== 'object' || !('outgoing' in before) || before.detached)
@@ -761,7 +773,7 @@ function register() {
       )
         throw Error('差异超过 2 百万字符或 10000 行，请在本地编辑器查看')
       return result
-    }, write ? { op: c.op, network: networkOps.has(c.op) } : undefined, lock)
+    }, write || networkOps.has(c.op) ? { op: c.op, network: networkOps.has(c.op) } : undefined, lock)
       .then(
         (result) => {
           if (write) {

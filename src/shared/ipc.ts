@@ -94,6 +94,15 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('tagCreate'), name: text, hash, message: z.string().max(4096).optional() }),
   z.object({ op: z.literal('tagDelete'), name: text }),
   z.object({ op: z.literal('pushTag'), remote: text, name: text }),
+  /** The tags pointing at one commit, with the message of annotated ones. Local only. */
+  z.object({ op: z.literal('tagInfo'), hash }),
+  /** Which of these tags the remote has and where they point (`git ls-remote`; talks to the remote). */
+  z.object({ op: z.literal('remoteTags'), remote: text, names: z.array(text).min(1).max(5000) }),
+  /**
+   * Deletes a tag on its remote. The main process confirms first, and Git refuses when the remote tag has moved
+   * since it was read (--force-with-lease), so a tag someone else just changed is never deleted unseen.
+   */
+  z.object({ op: z.literal('tagDeleteRemote'), remote: text, name: text }),
   /** Switches branch; `stash` first stashes every change (untracked files too) and leaves it in the stash list. */
   /** `as` names the new local branch for a remote branch whose own name is taken locally. */
   z.object({ op: z.enum(['switch', 'track']), name: text, stash: z.boolean().optional(), as: text.optional() }),
@@ -195,7 +204,15 @@ export type Status = {
   incoming: string[]
   remotes: { name: string; url: string }[]
   stashes: { index: number; hash: string; message: string; date: string }[]
-  tags: { name: string; hash: string }[]
+  tags: {
+    name: string
+    /** The commit the tag points at. */
+    hash: string
+    /** What the tag ref names: the tag object of an annotated tag, else the commit. Compares with `RemoteTag.object`. */
+    object: string
+    /** First line of an annotated tag's message. */
+    message?: string
+  }[]
   /** Working trees of this repository: the main one first, then linked ones. */
   worktrees: Worktree[]
   /** Git's speedups for large trees set in this repository: core.untrackedCache and core.fsmonitor. */
@@ -265,6 +282,20 @@ export type DetailFile = {
   removed: number
 }
 export type Detail = { message: string; files: DetailFile[] }
+/** One tag on a commit. */
+export type TagInfo = {
+  name: string
+  /** What the tag ref names: the tag object of an annotated tag, else the commit itself. */
+  object: string
+  annotated: boolean
+  /** Message of an annotated tag; empty for a lightweight one. */
+  message: string
+  tagger: string
+  /** ISO date an annotated tag was made; empty for a lightweight one. */
+  date: string
+}
+/** A tag as a remote has it. `object` compares with `TagInfo.object`. */
+export type RemoteTag = { name: string; object: string }
 /** Two branches compared from where they split. */
 export type Compare = {
   /** Commits on head that base lacks, newest first (at most 300). */
@@ -298,6 +329,8 @@ export type Output = {
   history: Commit[]
   commitInfo: Commit
   detail: Detail
+  tagInfo: TagInfo[]
+  remoteTags: RemoteTag[]
   compare: Compare
   mergeCandidates: MergeCandidates
   compareDiff: string

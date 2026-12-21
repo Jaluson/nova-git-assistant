@@ -7,6 +7,7 @@ import {
   Ellipsis,
   Folder,
   FolderGit2,
+  Funnel,
   FolderTree,
   GitBranch,
   Lock,
@@ -33,6 +34,8 @@ import { groupPrompt } from './Overview'
 import { readStored, writeStored } from './persist'
 import type { Action, Command, Refs, Repo, State, Status } from '../../shared/ipc'
 import { remoteTarget } from './branchTarget'
+import { tagActions } from './tagActions'
+import { remoteStates, remoteStateText, tagSync, type TagRemotes } from './useTagRemotes'
 /** Same folder, ignoring the separator, a trailing separator and (on Windows paths) case. */
 function samePath(a: string, b: string) {
   const norm = (p: string) => {
@@ -57,6 +60,10 @@ type Props = {
   compare?: (heads: string[], base?: string) => void
   /** Opens the history limited to these branches. */
   openHistory: (names: string[]) => void
+  /** Opens the history with this commit selected. */
+  revealCommit: (hash: string) => void
+  /** What the remotes were last found to have of the tags. */
+  tagRemotes: TagRemotes
   /** Opens the dialogs that merge branches, in order, into the current one, choosing each one's commits. */
   merge: (names: string[]) => void
   notify: (note: Notice) => void
@@ -182,6 +189,8 @@ export default function Sidebar({
   copy,
   compare,
   openHistory,
+  revealCommit,
+  tagRemotes,
   merge,
   notify,
 }: Props) {
@@ -193,6 +202,7 @@ export default function Sidebar({
   const [selection, setSelection] = useState<string[]>([])
   const [anchor, setAnchor] = useState('')
   const [stash, viewStash] = useState<Stash>()
+  const [onlyUnpushed, filterUnpushed] = useState(false)
   const [folded, setFolded] = useState<string[]>(() => readStored('repo-groups-folded', [] as string[]))
   const current = state.active
   const repoItems = (r: Repo): Options => [
@@ -280,6 +290,10 @@ export default function Sidebar({
       switchBranch(prompt, write, status, pending.name)
   }, [pending, state.active, status])
   const remotes = status?.remotes ?? []
+  // Which tags some remote lacks, as of the last check; the filter only applies while there is one.
+  const { unpushed } = tagRemotes
+  const filtering = onlyUnpushed && !!unpushed
+  const shownTags = (status?.tags ?? []).filter((x) => !filtering || unpushed.has(x.name))
   const allLocal = status?.branches.filter((b) => !b.remote) ?? []
   // The search box filters branches by name too, so one box finds a repository or a branch.
   const liveAll = !!liveRoot && nameHit(liveRoot)
@@ -879,21 +893,63 @@ export default function Sidebar({
               </div>
             )}
           </Group>
-          <Group nested id={'tags:' + rid} name="标签" count={status.tags.length}>
-            {status.tags.map(({ name, hash }) => {
+          <Group
+            nested
+            id={'tags:' + rid}
+            name="标签"
+            count={status.tags.length}
+            extra={
+              !!status.tags.length &&
+              !!remotes.length && (
+                <>
+                  {unpushed && (
+                    <button
+                      title={t('只看远程没有的标签')}
+                      aria-label={t('只看远程没有的标签')}
+                      aria-pressed={onlyUnpushed}
+                      data-on={onlyUnpushed || undefined}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        filterUnpushed(!onlyUnpushed)
+                      }}
+                    >
+                      <Funnel />
+                    </button>
+                  )}
+                  <button
+                    title={t(tagRemotes.answers ? '重新检查标签是否已推送' : '检查标签是否已推送')}
+                    aria-label={t(tagRemotes.answers ? '重新检查标签是否已推送' : '检查标签是否已推送')}
+                    aria-busy={tagRemotes.checking}
+                    disabled={tagRemotes.checking}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      void tagRemotes.check()
+                    }}
+                  >
+                    <Globe />
+                  </button>
+                </>
+              )
+            }
+          >
+            {shownTags.map((tag) => {
+              const { name, hash } = tag
               const items: Options = [
-                ['复制标签名', () => copy(name)],
-                ['复制提交哈希', () => copy(hash)],
-                ...remotes.map(
-                  (r): Options[number] => [lbl('推送到 {remote}', { remote: r.name }), () => write({ op: 'pushTag', remote: r.name, name })],
-                ),
-                ['删除本地标签…', () => write({ op: 'tagDelete', name }), 'danger'],
+                ['在历史中查看', () => revealCommit(hash)],
+                ...tagActions(status, tag, copy, write, tagRemotes.recheck),
               ]
+              const found = remoteStates(remotes, tagRemotes.answers, tag)
+              const sync = tagSync(found)
+              const said = found.map((r) => t(remoteStateText[r.state], { remote: r.remote }))
               return (
                 <div key={name} className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
-                  <button title={`${name} → ${hash.slice(0, 8)}`} onClick={(e) => popup(menuAt(e, items))}>
+                  <button
+                    title={[`${name} → ${hash.slice(0, 8)}`, tag.message, ...said].filter(Boolean).join('\n')}
+                    onClick={(e) => popup(menuAt(e, items))}
+                  >
                     <Tag />
                     <span>{name}</span>
+                    {sync && <i className="tag-sync" data-state={sync} role="img" aria-label={said.join('，')} />}
                     <small>
                       <code>{hash.slice(0, 7)}</code>
                     </small>
@@ -913,6 +969,14 @@ export default function Sidebar({
                 <Tag aria-hidden="true" />
                 <span>
                   <T>右键历史提交创建标签</T>
+                </span>
+              </div>
+            )}
+            {filtering && !!status.tags.length && !unpushed.size && (
+              <div className="hint hint-empty">
+                <Check aria-hidden="true" />
+                <span>
+                  <T>每个标签远程都有</T>
                 </span>
               </div>
             )}
