@@ -300,6 +300,7 @@ try {
 
   // Timed Fetch can cover every repository.
   await button('设置').click()
+  await page.getByRole('button', { name: '同步与通知' }).click()
   await page.getByRole('button', { name: /^自动 Fetch/ }).click()
   await page.getByRole('option', { name: '每 5 分钟' }).click()
   await button('所有仓库').click()
