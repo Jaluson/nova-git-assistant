@@ -2218,39 +2218,58 @@ dialog:has(.logs) {
 }
 /* ----------------------------------------------------------- settings --- */
 dialog:has(.settings) {
-  width: min(540px, 92vw);
-  /* The header stays put and only the list scrolls, so the close button is always in reach. */
-  max-height: min(calc(100dvh - 24px), 740px);
+  width: min(780px, 94vw);
+  /* A fixed height: switching sections must not resize the dialog. Only the right-hand pane scrolls. */
+  height: min(calc(100dvh - 24px), 580px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
+/* Left: section navigation and save status. Right: the chosen section. */
 .settings {
   flex: 1 1 auto;
   min-height: 0;
-  /* No top padding: the pinned bar (.settings-top) starts at the very top of the scrolling area. */
-  padding-top: 0;
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.settings-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 4px 6px 14px 14px;
+}
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.settings-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
   gap: 18px;
   overflow-y: auto;
   overscroll-behavior: contain;
   /* A stable gutter keeps the content from shifting; the margin keeps the bar off the rounded edge. */
   scrollbar-gutter: stable;
   margin-inline-end: 4px;
-  user-select: none;
-  -webkit-user-select: none;
   /* .pad sets overflow-wrap: anywhere for the other pages; here it lets flex items shrink to one character. */
   overflow-wrap: normal;
 }
 .settings section {
   display: grid;
   gap: 8px;
-  scroll-margin-top: 56px;
+}
+.settings section[hidden] {
+  display: none;
 }
 .settings h3 {
   margin: 0 2px;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   font-weight: 600;
-  color: var(--muted);
 }
 .settings-card {
   border-radius: var(--radius);
@@ -2317,6 +2336,7 @@ dialog:has(.settings) {
   margin-left: auto;
 }
 .settings-error {
+  margin: 4px 18px 0;
   padding: 8px 12px;
   border-radius: var(--radius);
   color: var(--st-del);
@@ -2991,43 +3011,24 @@ dialog:has(.palette) {
 }
 
 /* Settings: pinned navigation, stepper, switch and the scrolling list. */
-.settings-top {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: grid;
-  gap: 8px;
-  margin: 0 -18px;
-  padding: 4px 18px 8px;
-  background: var(--raised);
-}
-.settings-nav-row {
-  display: grid;
-  gap: 4px;
-}
 .settings-nav {
   display: flex;
+  flex-direction: column;
   gap: 2px;
   min-width: 0;
-  /* Narrow windows: the tabs scroll sideways instead of spilling out of the panel. */
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 2px;
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
-/* Each tab is its main-language name with the secondary one on a second, smaller line beneath. */
+/* Each entry is its main-language name with the secondary one on a second, smaller line beneath. */
 .settings-nav button {
-  flex: 1 1 auto;
   display: inline-flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  min-height: 40px;
+  min-height: 46px;
   padding-block: 4px;
-  padding-inline: 10px;
+  padding-inline: 12px;
   line-height: 1.25;
+  text-align: start;
+  white-space: normal;
   color: var(--muted);
   background: transparent;
   transition:
@@ -3037,16 +3038,41 @@ dialog:has(.palette) {
 }
 .settings-nav button[aria-current='true'] {
   color: var(--fg);
-  background: var(--raised);
-  box-shadow: var(--shadow-1);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .settings-status {
-  justify-self: end;
-  /* Reserve the line so the pinned bar does not jump when "已保存" appears. */
+  /* Reserve the line so the layout does not jump when "已保存" appears. */
   min-height: 1.5em;
+  margin-top: auto;
+  padding-inline: 12px;
   font-size: var(--fs-sm);
   color: var(--faint);
-  text-align: end;
+}
+/* Narrow windows: the navigation becomes a row of tabs above the section. */
+@media (max-width: 640px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-side {
+    gap: 2px;
+    padding: 4px 14px 6px;
+  }
+  .settings-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .settings-nav button {
+    flex: none;
+    align-items: center;
+  }
+  .settings-status {
+    margin-top: 0;
+    padding-inline: 0;
+    text-align: end;
+  }
 }
 /* Font size: a stepper; the change is live, so the value is the only thing to read. */
 .stepper {
@@ -3130,13 +3156,13 @@ dialog:has(.palette) {
   box-shadow: none;
 }
 /* Overlay scrollbar: the thumb shows while the list is hovered or focused. */
-.settings::-webkit-scrollbar-thumb {
+.settings-main::-webkit-scrollbar-thumb {
   background: transparent;
 }
-.settings:is(:hover, :focus-within)::-webkit-scrollbar-thumb {
+.settings-main:is(:hover, :focus-within)::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--muted) 32%, transparent) padding-box;
 }
-.settings::-webkit-scrollbar-thumb:hover {
+.settings-main::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--muted) 55%, transparent);
 }
 

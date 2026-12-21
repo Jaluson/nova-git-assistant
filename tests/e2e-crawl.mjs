@@ -397,7 +397,13 @@ try {
   await page.locator('dialog[open]').waitFor()
   // English stays out: switching the language has its own test (e2e-lang), and once on, the Chinese labels
   // this run looks up and skips by (the dialog's 关闭 button, say) no longer match.
-  await crawlButtons('dialog[open]', /重置|清除|关闭|移除|^English$/, true)
+  // Only the chosen section is on screen, so visit each one through the left-hand navigation.
+  const sectionCount = await page.locator('dialog[open] .settings-nav button').count()
+  if (sectionCount < 5) throw new Error(`设置分类只有 ${sectionCount} 项`)
+  for (let i = 0; i < sectionCount; i++) {
+    await page.locator('dialog[open] .settings-nav button').nth(i).click()
+    await crawlButtons('dialog[open] .settings-main', /重置|清除|关闭|移除|^English$/, true)
+  }
   for (const select of await page.locator('dialog[open] select').all()) {
     const values = await select.locator('option').evaluateAll((o) => o.map((x) => x.value))
     for (const v of values) await step(`设置 下拉框 ${v}`, () => select.selectOption(v), true)

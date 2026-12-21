@@ -230,6 +230,21 @@ try {
   while (!(await bigger.isDisabled())) await bigger.click()
   await page.locator('html[style*="18px"]').waitFor()
   assert.ok(await page.getByRole('dialog', { name: '设置' }).isVisible())
+  // Settings is a navigation on the left beside one section at a time on the right.
+  const settingsNav = page.locator('.settings-nav')
+  const sectionNames = await settingsNav.getByRole('button').evaluateAll((list) => list.map((b) => b.textContent.trim()))
+  assert.equal(sectionNames.length, 5)
+  const navBox = await settingsNav.boundingBox()
+  const mainBox = await page.locator('.settings-main').boundingBox()
+  assert.ok(navBox.x + navBox.width <= mainBox.x, 'navigation is left of the section')
+  for (const [i, name] of sectionNames.entries()) {
+    const entry = settingsNav.getByRole('button').nth(i)
+    await entry.click()
+    assert.equal(await entry.getAttribute('aria-current'), 'true', name)
+    assert.equal(await page.locator('.settings section:visible').count(), 1, name)
+    assert.equal(await page.locator('.settings section:visible').getAttribute('id'), `settings-${['appearance', 'language', 'sync', 'git', 'about'][i]}`)
+  }
+  await settingsNav.getByRole('button').first().click()
   await escape()
   await resize([760, 510])
   await page.waitForFunction(() => innerWidth <= 760)
@@ -268,6 +283,16 @@ try {
   const pane = await page.locator('.ws-pane:visible').boundingBox()
   const detail = await page.locator('.ws-detail:visible').boundingBox()
   assert.ok(detail.y > pane.y + pane.height)
+  // Settings in a narrow window: the navigation moves above the section and nothing overflows sideways.
+  await button('设置').click()
+  const narrowNav = await page.locator('.settings-nav').boundingBox()
+  const narrowMain = await page.locator('.settings-main').boundingBox()
+  assert.ok(narrowNav.y + narrowNav.height <= narrowMain.y, 'navigation is above the section')
+  for (const selector of ['.settings', '.settings-main']) {
+    assert.ok(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth), selector)
+  }
+  await page.screenshot({ path: '.test-output/settings-narrow.png' })
+  await escape()
   await resize(originalSize)
   await win.evaluate((w, [width, height]) => w.setMinimumSize(width, height), minimum)
   await button('设置').click()
