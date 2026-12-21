@@ -436,6 +436,78 @@ button.link svg {
   font-size: var(--fs-lg);
 }
 
+/* Two languages in the overview: each keeps its own line where there is room, and never breaks inside a cell. */
+.ov-title small {
+  line-height: 1.45;
+}
+.ov-title small .bi-sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-scope {
+  line-height: 1.3;
+}
+.ov-scope .bi-sub {
+  display: block;
+}
+/* A narrow window: the search drops to a second row instead of squeezing the title and the buttons. */
+.overview .ov-head {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.overview .ov-title {
+  flex: 1 1 220px;
+}
+.overview .ov-title h2 {
+  white-space: nowrap;
+}
+.overview .ov-search {
+  flex: 0 1 260px;
+  width: auto;
+}
+.overview .ov-head > button {
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .overview .ov-search {
+    order: 1;
+    flex-basis: 100%;
+  }
+  /* The buttons keep their tooltips, which have both languages. */
+  .overview .ov-head > button .bi-sub {
+    display: none;
+  }
+}
+.ov-repo .badge {
+  flex: none;
+  white-space: nowrap;
+}
+/* Column headings: the main name, with the second language beneath it in a smaller line. */
+.ov-table th {
+  height: 40px;
+  padding-block: 4px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.ov-table th .bi-sub {
+  display: block;
+  font-size: 0.92em;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.ov-table td .bi-sub {
+  white-space: nowrap;
+}
+.badge .bi-sub {
+  margin-inline-start: 0.35em;
+  white-space: nowrap;
+}
+.badge:has(.bi-sub) {
+  padding-inline: 8px;
+}
+
 /* Batch confirmation and scan results. */
 dialog:has(.ov-confirm) {
   width: min(600px, 92vw);

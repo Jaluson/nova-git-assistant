@@ -92,14 +92,16 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
               onClick={() => run(c)}
             >
               {c.icon}
-              <span>
-                <T vars={c.labelVars}>{c.label}</T>
-              </span>
-              {c.hint && (
-                <small>
-                  <T>{c.hint}</T>
-                </small>
-              )}
+              <div className="pal-text">
+                <span>
+                  <T vars={c.labelVars}>{c.label}</T>
+                </span>
+                {c.hint && (
+                  <small>
+                    <T>{c.hint}</T>
+                  </small>
+                )}
+              </div>
               {c.keys && <kbd>{c.keys}</kbd>}
             </div>
           ))}

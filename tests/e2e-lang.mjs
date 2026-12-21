@@ -47,6 +47,14 @@ try {
   await page.getByText('本地优先的 Git 工作台').first().waitFor({ timeout: 15000 })
   await page.locator('.bi-sub', { hasText: 'local-first Git workbench' }).first().waitFor({ timeout: 15000 })
 
+  // A prompt's text is filled from its variables: no `{name}` placeholder may reach the screen (the clone form's address hint once did).
+  await page.getByRole('button', { name: /添加或克隆仓库/ }).first().click()
+  await page.getByRole('menuitem', { name: /克隆/ }).click()
+  const clone = page.getByRole('dialog', { name: /克隆仓库/ })
+  await clone.getByText('使用 HTTPS、SSH 或本地路径').first().waitFor()
+  assert.doesNotMatch(await clone.innerText(), /\{\w+\}/)
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: /^设置/ }).first().click()
   await page.locator('.settings-nav').waitFor()
   await page.locator('.settings-nav').getByRole('button', { name: /^语言/ }).click()

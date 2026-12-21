@@ -12,7 +12,7 @@ type SectionId = 'appearance' | 'language' | 'sync' | 'git' | 'about'
 const fontMin = 12
 const fontMax = 18
 const fetchEvery = [
-  { value: 0, label: '关闭' },
+  { value: 0, label: '不自动获取' },
   { value: 5, label: '每 5 分钟' },
   { value: 15, label: '每 15 分钟' },
   { value: 30, label: '每 30 分钟' },

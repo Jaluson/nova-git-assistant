@@ -1644,7 +1644,10 @@ dialog {
 .popup {
   position: fixed;
   z-index: 1000;
-  width: 260px;
+  /* Fits its longest label (both languages), within reason; Menu measures the rendered box to place it. */
+  width: max-content;
+  min-width: 260px;
+  max-width: min(460px, 94vw);
   padding: 4px;
   max-height: 80vh;
   overflow: auto;
@@ -2183,20 +2186,35 @@ dialog:has(.merge-pick) {
 dialog:has(.logs) {
   width: min(770px, 90vw);
 }
+/* One row per shortcut: the name takes the room it needs, the keys stay on one line at the right. */
 .keys {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px 16px;
+  gap: 2px;
+}
+.keys > div {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 5px 0;
+}
+.keys > div + div {
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
 }
 .keys dt {
+  min-width: 0;
   color: var(--fg);
+  overflow-wrap: normal;
 }
 .keys dd {
   margin: 0;
   display: flex;
+  flex: none;
   gap: 4px;
   justify-content: flex-end;
+}
+.keys kbd {
+  white-space: nowrap;
 }
 /* ----------------------------------------------------------- settings --- */
 dialog:has(.settings) {
@@ -2527,6 +2545,8 @@ dialog:has(.settings) {
 }
 .toast button {
   min-height: 26px;
+  flex: none;
+  white-space: nowrap;
 }
 .toast .toast-action {
   color: var(--accent);
@@ -2736,7 +2756,20 @@ input[aria-invalid='true'] {
   gap: 2px;
   white-space: normal;
 }
+.log-tools .ws-check {
+  display: inline-flex;
+  flex: none;
+}
+.log-tools button {
+  flex: none;
+  white-space: nowrap;
+}
+/* Time, message, copy button: one row per entry, the message taking the room. */
 .log-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 10px;
   white-space: pre-wrap;
   padding: 2px 8px;
   border-radius: var(--row-radius);
@@ -2793,19 +2826,24 @@ dialog:has(.palette) {
   height: 16px;
   color: var(--muted);
 }
-.palette [role='option'] > span {
+/* The name, with its hint beneath it; the shortcut stays at the right. */
+.palette [role='option'] > .pal-text {
   flex: 1;
   min-width: 0;
+  display: grid;
+  padding-block: 4px;
+}
+.palette [role='option'] .pal-text > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.palette [role='option'] .pal-text .bi-sub {
+  white-space: nowrap;
+}
 .palette [role='option'] small {
   color: var(--faint);
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--fs-xs);
 }
 .palette [role='listbox'] {
   position: relative;

@@ -1122,5 +1122,6 @@ export const en: Record<string, string> = {
   '分离 HEAD · {branch}': 'Detached HEAD · {branch}',
   '{branch} → {upstream}（{ahead} 个提交）': '{branch} → {upstream} ({ahead} commits)',
   '{branch} → {upstream}（{ahead} 个提交，落后 {behind}）': '{branch} → {upstream} ({ahead} commits, {behind} behind)',
+  '不自动获取': 'Off',
   // @@more
 }

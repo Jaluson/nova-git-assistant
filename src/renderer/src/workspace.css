@@ -275,10 +275,26 @@
 }
 .ws-file-keys {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px 14px;
   margin-top: 8px;
   font-size: var(--fs-code);
+}
+/* One key with its meaning: they wrap as pairs, never inside a pair. */
+.ws-empty .ws-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: none;
+  white-space: nowrap;
+}
+.ws-empty .ws-file-keys {
+  max-width: none;
+}
+.ws-file-keys .bi-sub {
+  white-space: nowrap;
 }
 .ws-note {
   display: flex;
@@ -1527,6 +1543,15 @@ svg.ws-graph {
     padding-inline: 4px;
   }
   .ws-tabs .segmented svg {
+    display: none;
+  }
+}
+/* The files heading keeps to one line; its second language gives way first. */
+.ws-files-toggle {
+  white-space: nowrap;
+}
+@container workspace (width < 480px) {
+  .ws-files-toggle .bi-sub {
     display: none;
   }
 }

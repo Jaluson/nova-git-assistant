@@ -1013,10 +1013,14 @@ export default function Workspace(props: Props) {
                     <T>改动出现后，这里会显示所选文件的差异。</T>
                   </span>
                   <span className="ws-file-keys">
-                    <kbd>{keyLabel('refresh')}</kbd>
-                    <T>刷新</T>
-                    <kbd>{keyLabel('history')}</kbd>
-                    <T>查看历史</T>
+                    <span className="ws-key">
+                      <kbd>{keyLabel('refresh')}</kbd>
+                      <T>刷新</T>
+                    </span>
+                    <span className="ws-key">
+                      <kbd>{keyLabel('history')}</kbd>
+                      <T>查看历史</T>
+                    </span>
                   </span>
                 </>
               )}

@@ -42,7 +42,7 @@ import {
   type Toasted,
 } from './components'
 import { LangProvider, T } from './i18n'
-import Sidebar, { branchPrompt, remotePrompt, switchBranch } from './Sidebar'
+import Sidebar, { branchPrompt, remotePrompt, switchBranch, urlHint } from './Sidebar'
 import Workspace, { stashPrompt, type View } from './Workspace'
 import { Logo, Welcome } from './Welcome'
 import RepoSwitcher, { type SwitcherAction, type SwitcherAnchor } from './RepoSwitcher'
@@ -613,6 +613,7 @@ function App() {
       run: () =>
         prompt({
           title: '克隆仓库',
+          vars: { hint: urlHint },
           fields: [{ label: '远程地址', hint: '{hint} 下一步选择空目录。' }],
           confirm: '选择目录',
           submit: ([url]) => manage({ op: 'clone', url }),
