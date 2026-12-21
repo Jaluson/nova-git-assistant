@@ -6,6 +6,33 @@ const text = z
   .refine((v) => !v.includes('\0'))
 const hash = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 const files = z.array(text).nonempty().max(5000)
+/** What an in-repository rewrite does to one commit of its range (see `rewrite`). */
+export const rewriteAction = z.enum(['pick', 'reword', 'squash', 'fixup', 'drop'])
+/**
+ * A rewrite of the current branch's unpushed commits `base..head`, in the new order (oldest first). `steps`
+ * must name every commit of the range exactly once. `message` is the new message of a `reword`, or the message of
+ * the commit a `squash` run folds into (the first commit before it that is not squashed or fixed up).
+ */
+export const rewritePlan = z.object({
+  base: hash,
+  head: hash,
+  steps: z
+    .array(z.object({ hash, action: rewriteAction, message: z.string().min(1).max(65536).optional() }))
+    .min(1)
+    .max(300),
+})
+export type RewritePlan = z.infer<typeof rewritePlan>
+export type RewriteAction = z.infer<typeof rewriteAction>
+/** An operation whose conflicts can be worked out before it runs (`predict`). */
+export const prediction = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('cherryPick'), hash, mainline: z.int().min(1).max(8).optional() }),
+  z.object({ kind: z.literal('revert'), hash, mainline: z.int().min(1).max(8).optional() }),
+  /** Merging a branch (name as in the branch list) into HEAD. */
+  z.object({ kind: z.literal('merge'), name: text }),
+  /** Rebasing the current branch onto a branch, tag or commit. */
+  z.object({ kind: z.literal('rebase'), onto: text }),
+  z.object({ kind: z.literal('rewrite'), plan: rewritePlan }),
+])
 export const command = z.discriminatedUnion('op', [
   /**
    * The full status. Branch, tag, stash, remote and worktree lists may come from a short-lived cache
@@ -39,8 +66,63 @@ export const command = z.discriminatedUnion('op', [
     current: z.boolean().optional(),
     /** Only commits reachable from these branches (names as in the branch list), instead of every ref. */
     refs: z.array(text).max(50).optional(),
+    /**
+     * What `query` is matched against: the message (default), the author, or the code a commit adds or removes
+     * (`-S`, or `-G` when `regex`). A query shaped like a hash is also looked up as one by the caller (`commitInfo`).
+     */
+    scope: z.enum(['message', 'author', 'code']).optional(),
+    /** `query` is a regular expression (POSIX extended), not plain text. */
+    regex: z.boolean().optional(),
+    caseSensitive: z.boolean().optional(),
+    /** Follow only the first parent of merges. */
+    firstParent: z.boolean().optional(),
+    /** Branches (names as in the branch list) left out when every ref is shown. */
+    hidden: z.array(text).max(500).optional(),
   }),
   z.object({ op: z.literal('detail'), hash }),
+  /** Branches, remote branches and tags that contain a commit (at most 200 of each). Local only. */
+  z.object({ op: z.literal('contains'), hash }),
+  /** Commits that changed one file, newest first, 50 per page; `follow` tracks it across renames. */
+  z.object({ op: z.literal('fileHistory'), path: text, skip: z.int().min(0), follow: z.boolean() }),
+  /** How lines `from`–`to` (1-based, inclusive) of a file at `hash` (default HEAD) came to be (`git log -L`). */
+  z.object({
+    op: z.literal('lineHistory'),
+    path: text,
+    from: z.int().min(1).max(1000000),
+    to: z.int().min(1).max(1000000),
+    hash: hash.optional(),
+  }),
+  /**
+   * Who last changed each line of a file at `hash` (default: the working tree file). `moves` follows lines moved
+   * or copied within and across files (-M -C); `ignore` lists commits to look through, such as reformatting.
+   */
+  z.object({
+    op: z.literal('blame'),
+    path: text,
+    hash: hash.optional(),
+    ignore: z.array(hash).max(100).optional(),
+    moves: z.boolean(),
+  }),
+  /** Files changed from commit `from` to commit `to` (or the working tree), and the commits between (`from..to`). */
+  z.object({ op: z.literal('compareRange'), from: hash, to: z.union([hash, z.literal('work')]) }),
+  /** Diff of one file from commit `from` to commit `to` (or the working tree). */
+  z.object({
+    op: z.literal('rangeFileDiff'),
+    from: hash,
+    to: z.union([hash, z.literal('work')]),
+    path: text,
+    oldPath: text.optional(),
+    context: z.int().min(0).max(100000).optional(),
+    ignoreSpace: z.boolean().optional(),
+  }),
+  /** `git range-diff base before after`: how each commit changed in a rewrite. Raw text, parsed by the page. */
+  z.object({ op: z.literal('rangeDiff'), base: hash, before: hash, after: hash }),
+  /** Works out, without touching the working tree or any ref, whether an operation would conflict. */
+  z.object({ op: z.literal('predict'), what: prediction }),
+  /** The commits a rewrite would make, and whether it can run in the object store (`memory`) or needs a rebase. */
+  z.object({ op: z.literal('rewritePreview'), plan: rewritePlan }),
+  /** The operation log: ref moves made by this app's writes, newest first. */
+  z.object({ op: z.literal('undoLog') }),
   /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page. */
   z.object({ op: z.literal('commitInfo'), rev: z.string().regex(/^[0-9a-fA-F]{4,64}$/) }),
   z.object({
@@ -98,6 +180,28 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('pruneMerged'), names: z.array(text).nonempty().max(500) }),
   z.object({ op: z.literal('commit'), message: text, amend: z.boolean().optional() }),
   z.object({ op: z.literal('undoCommit'), hash }),
+  /**
+   * Rewrites the current branch's unpushed commits by `plan`. Runs in the object store when nothing conflicts
+   * (the working tree is left alone when the final files are the same); otherwise as a rebase that stops at the
+   * conflict. Other local branches pointing into the range move with it. The main process confirms first.
+   */
+  z.object({ op: z.literal('rewrite'), plan: rewritePlan }),
+  /** Splits an unpushed commit of the current branch into one commit per group, in order; every file once. */
+  z.object({
+    op: z.literal('splitCommit'),
+    hash,
+    head: hash,
+    groups: z
+      .array(z.object({ files: z.array(text).min(1).max(5000), message: z.string().min(1).max(65536) }))
+      .min(2)
+      .max(20),
+  }),
+  /** Puts the refs of one operation log entry back as they were before it. Recorded itself, so it can be undone. */
+  z.object({ op: z.literal('undo'), id: z.string().regex(/^\d{1,20}$/) }),
+  /** Forgets the whole operation log. The main process confirms first. */
+  z.object({ op: z.literal('undoClear') }),
+  /** Pushes `branch` on `remote` up to commit `hash` only (a fast-forward; never forced). */
+  z.object({ op: z.literal('pushTo'), remote: text, hash, branch: text }),
   z.object({
     op: z.literal('stashPush'),
     message: z.string().max(4096).optional(),
@@ -308,7 +412,67 @@ export type DetailFile = {
   added: number
   removed: number
 }
-export type Detail = { message: string; files: DetailFile[] }
+export type Detail = {
+  message: string
+  files: DetailFile[]
+  /** Signature check of a signed commit (`%G?`); absent when Git could not be asked. */
+  signature?: { state: 'good' | 'bad' | 'unknown' | 'none'; signer: string }
+}
+/** What contains a commit (`contains`). */
+export type Contains = { branches: string[]; remotes: string[]; tags: string[]; more: boolean }
+/** A commit in a file's history, with what it did to that file (its path then, and how it changed). */
+export type FileCommit = Commit & { path: string; oldPath?: string; status: string; added: number; removed: number }
+/** One step of `lineHistory`: a commit and its diff of the followed lines. */
+export type LineHistoryEntry = { commit: Commit; diff: string }
+/** A run of lines last changed by one commit. `start` and `origStart` are 1-based. */
+export type BlameGroup = { hash: string; start: number; count: number; origStart: number; origPath: string }
+export type BlameCommit = {
+  hash: string
+  author: string
+  /** ISO date the change was authored. */
+  date: string
+  summary: string
+  /** The commit and path before this change, for "blame before this commit"; absent for the commit that added the file. */
+  previous?: { hash: string; path: string }
+  /** Not committed yet (the working tree's own lines). */
+  uncommitted?: boolean
+}
+export type Blame = { lines: string[]; groups: BlameGroup[]; commits: Record<string, BlameCommit> }
+/** Two commits (or a commit and the working tree) compared. */
+export type CompareRange = {
+  files: DetailFile[]
+  /** Commits in `from..to`, newest first (at most 300); empty when `to` is the working tree. */
+  commits: Commit[]
+  more: boolean
+}
+/** Whether an operation would conflict. `available` is false when this Git cannot tell (before 2.40). */
+export type Prediction = {
+  available: boolean
+  clean: boolean
+  /** Files that would conflict; `step` is the index in the plan or the replayed commit list where it would stop. */
+  conflicts: { path: string; step?: number }[]
+}
+/** A commit a rewrite would make, oldest first. `from` lists the old commits folded into it (first one leading). */
+export type PreviewCommit = { from: string[]; subject: string; action: RewriteAction }
+export type RewritePreview = {
+  commits: PreviewCommit[]
+  /** The new branch tip has the same files as the old one, so the working tree is left alone. */
+  sameTree: boolean
+  /** `memory`: done in the object store; `rebase`: a rebase that will stop at a conflict. */
+  path: 'memory' | 'rebase'
+  prediction: Prediction
+}
+/** One operation log entry: the refs an operation moved. `before` or `after` is '' for a ref made or deleted. */
+export type UndoEntry = {
+  id: string
+  op: string
+  /** ms since epoch. */
+  time: number
+  refs: { name: string; before: string; after: string }[]
+  /** Whether `undo` would be accepted now, and if not, why (text shown as is). */
+  undoable: boolean
+  reason?: string
+}
 /** One tag on a commit. */
 export type TagInfo = {
   name: string
@@ -363,6 +527,16 @@ export type Output = {
   compareDiff: string
   diff: string
   blob: Blob
+  contains: Contains
+  fileHistory: FileCommit[]
+  lineHistory: LineHistoryEntry[]
+  blame: Blame
+  compareRange: CompareRange
+  rangeFileDiff: string
+  rangeDiff: string
+  predict: Prediction
+  rewritePreview: RewritePreview
+  undoLog: UndoEntry[]
 }
 export type Result<C extends Command> = C['op'] extends keyof Output ? Output[C['op']] : string
 const preferenceFields = {
@@ -392,6 +566,11 @@ const preferenceFields = {
   primaryLang: z.enum(['zh', 'en']),
   /** Language shown muted beside the main one; off shows the main language only. */
   secondaryLang: z.enum(['zh', 'en', 'off']),
+  /** Operation log entries kept per repository, and for how many days. */
+  undoKeep: z.int().min(10).max(500),
+  undoDays: z.int().min(1).max(365),
+  /** Hints for Conventional Commits subjects in the commit form. */
+  commitLint: z.boolean(),
 }
 /** Stored preferences. Fields added after the first release default, so older config files still load. */
 export const preferences = z.strictObject({
@@ -409,6 +588,9 @@ export const preferences = z.strictObject({
   mica: preferenceFields.mica.default(true),
   primaryLang: preferenceFields.primaryLang.default('zh'),
   secondaryLang: preferenceFields.secondaryLang.default('en'),
+  undoKeep: preferenceFields.undoKeep.default(50),
+  undoDays: preferenceFields.undoDays.default(30),
+  commitLint: preferenceFields.commitLint.default(false),
 })
 /** A preference update: only the fields sent. (A partial of `preferences` would fill in its defaults.) */
 export const preferenceUpdate = z.strictObject(preferenceFields).partial()

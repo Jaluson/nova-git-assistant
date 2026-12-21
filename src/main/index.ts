@@ -23,6 +23,7 @@ import { action, askReply, command, type Action, type ScanResult, type State } f
 import { cloneName } from '../shared/names'
 import { activeRepo, byRecent, forgetRepo, visitRepo } from '../shared/repos'
 import { Git, invalidateRefs, redact } from './git'
+import { limits as undoLimits } from './git/undo'
 import { Store } from './store'
 import { Tasks, verifySource } from './guard'
 import { createLogger } from './logging'
@@ -52,7 +53,7 @@ const pushList = z.array(z.object({ id: z.string().min(1).max(4096), remote: z.s
 let scanned = new Set<string>()
 /** Git commands that only read; everything else takes the repository's write lock. */
 /** Writes that rewrite files in the working tree, which a development build may be running from. */
-const rewrites = new Set(['switch', 'track', 'merge', 'pull', 'cherryPick', 'revert', 'stashApply', 'stashPop', 'stashPush', 'undoCommit', 'checkout', 'rebase', 'resetTo'])
+const rewrites = new Set(['switch', 'track', 'merge', 'pull', 'cherryPick', 'revert', 'stashApply', 'stashPop', 'stashPush', 'undoCommit', 'checkout', 'rebase', 'resetTo', 'rewrite', 'splitCommit', 'undo'])
 /** Repositories whose development-build warning was confirmed this session. */
 const devWarned = new Set<string>()
 const reads = new Set([
@@ -70,9 +71,19 @@ const reads = new Set([
   'compare',
   'compareDiff',
   'mergeCandidates',
+  'contains',
+  'fileHistory',
+  'lineHistory',
+  'blame',
+  'compareRange',
+  'rangeFileDiff',
+  'rangeDiff',
+  'predict',
+  'rewritePreview',
+  'undoLog',
 ])
 /** Commands that talk to a remote and wait their turn in the network queue. */
-const networkOps = new Set(['fetch', 'pull', 'push', 'pushTag', 'pushBranch', 'deleteRemoteBranch', 'tagDeleteRemote', 'remoteTags'])
+const networkOps = new Set(['fetch', 'pull', 'push', 'pushTo', 'pushTag', 'pushBranch', 'deleteRemoteBranch', 'tagDeleteRemote', 'remoteTags'])
 let win: BrowserWindow,
   store: Store,
   version = '',
@@ -731,6 +742,45 @@ function register() {
           ].join('\n'),
           true,
         )
+      if (c.op === 'rewrite') {
+        const counts = new Map<string, number>()
+        for (const step of c.plan.steps) counts.set(step.action, (counts.get(step.action) ?? 0) + 1)
+        const names: Record<string, string> = { pick: '保留', reword: '改说明', squash: '压缩', fixup: '并入', drop: '删除' }
+        await confirm(
+          win,
+          '整理当前分支的提交？',
+          [
+            path,
+            `${c.plan.steps.length} 个提交：` + [...counts].map(([a, n]) => `${names[a]} ${n}`).join('，'),
+            '提交哈希会改变。只有没推送过的提交可以整理；完成后可在操作记录中撤销。',
+          ].join('\n'),
+          c.plan.steps.some((s) => s.action === 'drop'),
+        )
+      }
+      if (c.op === 'splitCommit')
+        await confirm(
+          win,
+          '拆分这个提交？',
+          [path, c.hash.slice(0, 8) + ` → ${c.groups.length} 个提交`, '文件内容不变，提交哈希会改变。完成后可在操作记录中撤销。'].join('\n'),
+        )
+      if (c.op === 'undo') {
+        const log = await git.execute(path, { op: 'undoLog' })
+        const entry = Array.isArray(log) ? (log as { id: string; op: string; refs: { name: string; before: string; after: string }[] }[]).find((e) => e.id === c.id) : undefined
+        if (!entry) throw Error('这条操作记录已不存在，请刷新')
+        await confirm(
+          win,
+          '撤销这次操作？',
+          [
+            path,
+            ...entry.refs.map((r) => `${r.name.replace(/^refs\/heads\//, '')}：${r.after.slice(0, 8) || '（无）'} → ${r.before.slice(0, 8) || '（删除）'}`),
+            '撤销本身也会记入操作记录，可以再撤销回来。',
+          ].join('\n'),
+        )
+      }
+      if (c.op === 'undoClear')
+        await confirm(win, '清空这个仓库的操作记录？', `${path}\n清空后无法再撤销之前的操作。`, true)
+      if (c.op === 'pushTo')
+        await confirm(win, '推送到这个提交为止？', `${path}\n${c.hash.slice(0, 8)} → ${c.remote}/${c.branch}\n只做快进推送，不会覆盖远程上的提交。`)
       if (c.op === 'pushTag')
         await confirm(win, '推送标签到远程？', `${path}\n${c.name} → ${c.remote}`)
       if (c.op === 'pushBranch')
@@ -798,6 +848,8 @@ function register() {
         )
           throw Error('分支状态已变化，请重新确认')
       }
+      undoLimits.keep = store.value.prefs.undoKeep
+      undoLimits.days = store.value.prefs.undoDays
       if (write) {
         signal.throwIfAborted()
         if (repository(id).path !== path) throw Error('仓库已切换')

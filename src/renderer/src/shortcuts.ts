@@ -19,7 +19,24 @@ export const shortcuts = {
   prevFile: { keys: ['['], label: '上一个文件' },
   nextHunk: { keys: ['N'], label: '下一个差异块' },
   prevHunk: { keys: ['P'], label: '上一个差异块' },
-} as const
+  // Keys of the history list: they act only while focus is inside the history (see history/keys.ts).
+  historyNext: { keys: ['J', 'ArrowDown'], label: '下一个提交', scope: 'history' },
+  historyPrev: { keys: ['K', 'ArrowUp'], label: '上一个提交', scope: 'history' },
+  historyToggle: { keys: ['X'], label: '勾选或取消勾选提交', scope: 'history' },
+  historyClear: { keys: ['Escape'], label: '清空选择或关闭面板', scope: 'history' },
+  historyOpen: { keys: ['Enter'], label: '打开提交详情', scope: 'history' },
+  historyPeek: { keys: ['Space'], label: '快速预览改动', scope: 'history' },
+  historySearch: { keys: ['/'], label: '搜索提交', scope: 'history' },
+  historyPick: { keys: ['C'], label: 'Cherry-pick 到当前分支', scope: 'history' },
+  historyReword: { keys: ['R'], label: '修改提交说明', scope: 'history' },
+  historyFixup: { keys: ['F'], label: '并入到另一个提交', scope: 'history' },
+  historyDrop: { keys: ['D'], label: '删除提交', scope: 'history' },
+  historyRebase: { keys: ['I'], label: '从此处交互式变基', scope: 'history' },
+  historyBlame: { keys: ['B'], label: '查看当前文件的逐行追溯', scope: 'history' },
+  historyFile: { keys: ['H'], label: '查看当前文件的历史', scope: 'history' },
+  historyUndo: { keys: ['Ctrl+Z'], label: '撤销上一次操作', scope: 'history' },
+  historyHead: { keys: ['G'], label: '回到 HEAD', scope: 'history' },
+} as const satisfies Record<string, { keys: readonly string[]; label: string; scope?: 'history' }>
 export type ShortcutId = keyof typeof shortcuts
 
 export const keyLabel = (id: ShortcutId) => shortcuts[id].keys.join(' / ')
@@ -37,6 +54,7 @@ export function matches(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'met
   if (key === ',') return e.code === 'Comma'
   if (key === '[') return e.code === 'BracketLeft'
   if (key === ']') return e.code === 'BracketRight'
+  if (key === 'Space') return e.code === 'Space'
   return e.key === key
 }
 
@@ -56,7 +74,7 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) 
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]')) return
       for (const [id, { keys }] of Object.entries(shortcuts) as [ShortcutId, (typeof shortcuts)[ShortcutId]][]) {
-        if (id === 'commit') continue
+        if (id === 'commit' || 'scope' in shortcuts[id]) continue
         const run = ref.current[id]
         if (run && keys.some((k) => matches(e, k) && (k.includes('Ctrl') || /^F\d/.test(k) || !typing(e.target)))) {
           e.preventDefault()

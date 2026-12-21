@@ -22,4 +22,7 @@ export const defaultPrefs: Prefs = {
   mica: true,
   primaryLang: 'zh',
   secondaryLang: 'en',
+  undoKeep: 50,
+  undoDays: 30,
+  commitLint: false,
 }

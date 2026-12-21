@@ -66,7 +66,7 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const f of readdirSync(dir)) {
     const p = join(dir, f)
     if (statSync(p).isDirectory()) walk(p, out)
-    else if (/\.(ts|tsx)$/.test(p) && !/i18n-en\.ts$/.test(p)) out.push(p)
+    else if (/\.(ts|tsx)$/.test(p) && !/i18n-en\.ts$|[\\/]shared[\\/]en[\\/]/.test(p)) out.push(p)
   }
   return out
 }

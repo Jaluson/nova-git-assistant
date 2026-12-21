@@ -2,6 +2,18 @@
  * English for every Chinese text the app shows, keyed by the Chinese text exactly as it is written in the code.
  * When a Chinese text changes, change its key here too. A key with `{name}` placeholders keeps them.
  */
+import { core } from './en/core'
+import { query } from './en/query'
+import { rewrite } from './en/rewrite'
+import { safety } from './en/safety'
+import { list } from './en/list'
+import { graph } from './en/graph'
+import { toolbar } from './en/toolbar'
+import { detail } from './en/detail'
+import { blame } from './en/blame'
+import { rewriteUi } from './en/rewriteUi'
+import { motion } from './en/motion'
+
 export const en: Record<string, string> = {
   // components
   请填写此项: 'Please fill in this field',
@@ -1234,4 +1246,16 @@ export const en: Record<string, string> = {
   '检出此标签（分离 HEAD）…': 'Check out this tag (detached HEAD)…',
   '检出标签 {name}': 'Check out tag {name}',
   // @@more
+  // Areas kept in their own files under ./en, one per part of the app being built in parallel.
+  ...core,
+  ...query,
+  ...rewrite,
+  ...safety,
+  ...list,
+  ...graph,
+  ...toolbar,
+  ...detail,
+  ...blame,
+  ...rewriteUi,
+  ...motion,
 }

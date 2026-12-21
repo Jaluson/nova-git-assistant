@@ -31,9 +31,28 @@ export function redact(text: string): string {
 }
 
 /** `binary` resolves to the raw stdout as base64 instead of UTF-8 text. */
-export type Options = { input?: string; progress?: boolean; allowOne?: boolean; binary?: boolean }
+export type Options = {
+  input?: string
+  progress?: boolean
+  allowOne?: boolean
+  binary?: boolean
+  /** Extra environment for this call; only the keys in ALLOWED_ENV are accepted. */
+  env?: Partial<Record<(typeof ALLOWED_ENV)[number], string>>
+}
+/** Environment a caller may set for one Git call: a temporary index, and the editors a scripted rebase uses. */
+export const ALLOWED_ENV = [
+  'GIT_INDEX_FILE',
+  'GIT_SEQUENCE_EDITOR',
+  'GIT_EDITOR',
+  'GIT_REFLOG_ACTION',
+  'GIT_AUTHOR_NAME',
+  'GIT_AUTHOR_EMAIL',
+  'GIT_AUTHOR_DATE',
+  'NOVA_TODO_FILE',
+  'ELECTRON_RUN_AS_NODE',
+] as const
 
-function environment() {
+function environment(extra: Options['env'] = {}) {
   const env = { ...process.env }
   for (const key of Object.keys(env)) {
     if (
@@ -53,6 +72,9 @@ function environment() {
     GIT_ALLOW_PROTOCOL: 'https:http:ssh:git:file',
     GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
     LC_ALL: 'C',
+    ...Object.fromEntries(
+      Object.entries(extra).filter(([key, value]) => (ALLOWED_ENV as readonly string[]).includes(key) && typeof value === 'string'),
+    ),
   }
 }
 
@@ -71,7 +93,7 @@ export function run(
       ['--no-pager', '-c', 'color.ui=false', '-c', 'core.quotePath=false', ...args],
       {
         cwd,
-        env: environment(),
+        env: environment(options.env),
         windowsHide: true,
         shell: false,
         detached: process.platform !== 'win32',

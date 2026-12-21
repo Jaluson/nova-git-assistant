@@ -5,25 +5,24 @@ import {
   command,
   type Command,
   type Status,
-  type Refs,
-  type Summary,
-  type Commit,
-  type Detail,
   type TagInfo,
   type RemoteTag,
-  type DetailFile,
-  type Blob,
-  type Compare,
-  type LineStats,
   type MergeCandidates,
   type Worktree,
+  type Output,
 } from '../../shared/ipc'
 import { buildPatch } from '../../shared/patch'
 import { run, redact, type Options } from './runner'
+import type { RepoCtx } from './context'
+import * as query from './query'
+import * as rewrite from './rewrite'
+import { predict } from './predict'
+import * as undo from './undo'
+import { pushTo } from './pushTo'
+import { COMMIT_FORMAT, checkName, checkPath, lines, parseCommits, parseDetailFiles, parseNumstat, records } from './shared'
+export { parseDetailFiles, parseNumstat } from './shared'
 export { redact }
 
-const lines = (s: string) => s.split('\n').filter(Boolean)
-const records = (s: string) => s.split('\0').slice(0, -1)
 const network = { progress: true }
 
 /**
@@ -33,25 +32,6 @@ const network = { progress: true }
 export function upstreamRemote(upstream: string, remotes: string[]): string {
   const owner = remotes.filter((r) => upstream.startsWith(r + '/')).sort((a, b) => b.length - a.length)[0]
   return owner ?? (remotes.includes('origin') ? 'origin' : (remotes[0] ?? ''))
-}
-const COMMIT_FORMAT = '--format=%H%x00%P%x00%an%x00%aI%x00%cn%x00%cI%x00%s%x00%D'
-
-function parseCommits(fields: string[]): Commit[] {
-  const commits: Commit[] = []
-  for (let i = 0; i + 8 <= fields.length; i += 8) {
-    const [hash, parents, author, date, committer, committerDate, subject, refs] = fields.slice(i, i + 8)
-    commits.push({
-      hash,
-      parents: parents.split(' ').filter(Boolean),
-      author,
-      date,
-      committer,
-      committerDate,
-      subject,
-      refs,
-    })
-  }
-  return commits
 }
 /** Largest file shown as an image preview. */
 const previewLimit = 8 * 1024 * 1024
@@ -81,9 +61,6 @@ export function parseTrack(track: string) {
   }
 }
 
-function checkName(name: string) {
-  if (/^[-+@]|[\s:~^?*[\\]|\.\.|@\{|^\.|\/$|\p{Cc}/u.test(name)) throw new Error('无效的分支或远程名称')
-}
 
 /**
  * Parses `git worktree list --porcelain` (fields end with NUL under -z, otherwise with a newline;
@@ -151,14 +128,6 @@ function checkUrl(url: string) {
   }
 }
 
-function checkPath(path: string) {
-  if (
-    /^[a-z]:/i.test(path) ||
-    (process.platform === 'win32' && /[\\:]/.test(path)) ||
-    path.split('/').some((part) => !part || part === '.' || part === '..' || /^\.git$/i.test(part))
-  )
-    throw new Error('无效的文件路径')
-}
 
 function parseStatus(raw: string): Status {
   const status: Status = {
@@ -214,40 +183,23 @@ function parseStatus(raw: string): Status {
   return status
 }
 
-/** Line counts of `--numstat -z` output, keyed by (new) path. Binary files get -1. */
-export function parseNumstat(numstat: string): Map<string, { added: number; removed: number }> {
-  const stats = new Map<string, { added: number; removed: number }>()
-  const n = records(numstat)
-  for (let i = 0; i < n.length; i++) {
-    const [added, removed, path] = n[i].split('\t')
-    // Renames and copies leave the path empty and put old and new paths in the next two records.
-    const target = path || n[(i += 2)]
-    stats.set(target, {
-      added: added === '-' ? -1 : Number(added),
-      removed: removed === '-' ? -1 : Number(removed),
-    })
-  }
-  return stats
-}
 
-/** Joins `--name-status -z` and `--numstat -z` output of the same diff by (new) path. */
-export function parseDetailFiles(nameStatus: string, numstat: string): DetailFile[] {
-  const stats = parseNumstat(numstat)
-  const files: DetailFile[] = []
-  const s = records(nameStatus)
-  for (let i = 0; i < s.length; i++) {
-    const status = s[i][0]
-    const pair = status === 'R' || status === 'C'
-    const oldPath = pair ? s[++i] : undefined
-    const path = s[++i]
-    files.push({
-      path,
-      ...(oldPath !== undefined && { oldPath }),
-      status,
-      ...(stats.get(path) ?? { added: 0, removed: 0 }),
+/** Any answer of `execute`. */
+type Answer = Output[keyof Output] | string
+
+const versions = new Map<string, Promise<[number, number]>>()
+/** The Git version of a binary as [major, minor], read once per binary. */
+function gitVersion(binary: string, git: (args: string[]) => Promise<string>): Promise<[number, number]> {
+  let known = versions.get(binary)
+  if (!known) {
+    known = git(['--version']).then((text) => {
+      const [, major = '0', minor = '0'] = /(\d+)\.(\d+)/.exec(text) ?? []
+      return [Number(major), Number(minor)] as [number, number]
     })
+    known.catch(() => versions.delete(binary))
+    versions.set(binary, known)
   }
-  return files
+  return known
 }
 
 export class Git {
@@ -311,7 +263,7 @@ export class Git {
   async execute(
     cwd: string,
     c: Command,
-  ): Promise<Status | Refs | Summary | Commit | Commit[] | Detail | TagInfo[] | RemoteTag[] | Blob | Compare | LineStats | MergeCandidates | string> {
+  ): Promise<Answer> {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
@@ -549,6 +501,19 @@ export class Git {
           }
           return s
     }
+    const ctx: RepoCtx = {
+      cwd,
+      signal: this.signal,
+      git,
+      write,
+      state,
+      hasHead,
+      operation,
+      ref,
+      isCommit,
+      unpushedRange,
+      version: () => gitVersion(this.binary, git),
+    }
     if ('name' in c && c.op !== 'setIdentity') checkName(c.name)
     if (c.op === 'create' && c.from) checkName(c.from)
     if (c.op === 'pruneMerged' || c.op === 'deleteBranches') c.names.forEach(checkName)
@@ -615,16 +580,14 @@ export class Git {
         const args = [
           'log',
           '--topo-order',
-          ...(c.current || chosen ? [] : ['--branches', '--remotes', '--tags']),
+          ...query.historyRefs(c, !!chosen),
           '-z',
           '--decorate=short',
           COMMIT_FORMAT,
           '-50',
           `--skip=${c.skip}`,
         ]
-        if (c.query || c.author) args.push('-i', '--fixed-strings')
-        if (c.query) args.push(`--grep=${c.query}`)
-        if (c.author) args.push(`--author=${c.author}`)
+        args.push(...query.historyArgs(c))
         if (c.days) args.push(`--since=${c.days}.days.ago`)
         if (c.path) checkPath(c.path)
         return parseCommits(
@@ -683,14 +646,39 @@ export class Git {
         await git(['config', '--global', 'user.name', c.name])
         return write(['config', '--global', 'user.email', c.email])
       }
-      case 'detail':
+      case 'detail': {
+        const [message, nameStatus, numstat, signature] = await Promise.all([
+          git(['log', '-1', '--format=%B', c.hash, '--']),
+          git([...show(c.hash), '--name-status', '-z', '--']),
+          git([...show(c.hash), '--numstat', '-z', '--']),
+          query.signature(ctx, c.hash).catch(() => undefined),
+        ])
         return {
-          message: redact((await git(['log', '-1', '--format=%B', c.hash, '--'])).trimEnd()),
-          files: parseDetailFiles(
-            await git([...show(c.hash), '--name-status', '-z', '--']),
-            await git([...show(c.hash), '--numstat', '-z', '--']),
-          ),
+          message: redact(message.trimEnd()),
+          files: parseDetailFiles(nameStatus, numstat),
+          ...(signature && { signature }),
         }
+      }
+      case 'contains':
+        return query.contains(ctx, c)
+      case 'fileHistory':
+        return query.fileHistory(ctx, c)
+      case 'lineHistory':
+        return query.lineHistory(ctx, c)
+      case 'blame':
+        return query.blame(ctx, c)
+      case 'compareRange':
+        return query.compareRange(ctx, c)
+      case 'rangeFileDiff':
+        return query.rangeFileDiff(ctx, c)
+      case 'rangeDiff':
+        return query.rangeDiff(ctx, c)
+      case 'predict':
+        return predict(ctx, c.what)
+      case 'rewritePreview':
+        return rewrite.rewritePreview(ctx, c.plan)
+      case 'undoLog':
+        return undo.undoLog(ctx)
       case 'diff': {
         checkPath(c.path)
         if (c.side === 'commit') {
@@ -734,6 +722,8 @@ export class Git {
       }
     }
     const s = await state()
+    return undo.RECORDED.has(c.op) ? undo.record(ctx, c.op, writeStep) : writeStep()
+    async function writeStep(): Promise<Answer> {
     if (s.changes.some((f) => f.conflict) && !['stage', 'resolveOurs', 'resolveTheirs'].includes(c.op))
       throw new Error('存在未解决的冲突，请先解决冲突并暂存')
     if ('remote' in c && !lines(await git(['remote'])).includes(c.remote)) throw new Error('远程不存在')
@@ -1201,6 +1191,19 @@ export class Git {
           network,
         )
       }
+      case 'rewrite':
+        return rewrite.rewrite(ctx, c.plan)
+      case 'splitCommit':
+        return rewrite.splitCommit(ctx, c)
+      case 'undo':
+        return undo.undo(ctx, c.id)
+      case 'undoClear':
+        return undo.undoClear(ctx)
+      case 'pushTo':
+        return pushTo(ctx, c)
+      default:
+        throw new Error('未知的 Git 操作')
+    }
     }
   }
 }
