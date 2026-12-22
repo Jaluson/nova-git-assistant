@@ -289,6 +289,9 @@ try {
   // A linked worktree with an entry of its own nests under its repository instead of listing beside it.
   git(at('alpha'), 'worktree', 'add', '-q', '-b', 'alpha-wt', join(projects, 'alpha-wt'))
   await fold('alpha', true)
+  // Only the open repository is watched: an unfolded one is read again when the window gets the focus back, as it
+  // does after running Git in a terminal.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   const alphaWorktree = node('alpha').locator('.tree', { hasText: 'alpha-wt' }).first()
   await alphaWorktree.waitFor()
   await alphaWorktree.dblclick()

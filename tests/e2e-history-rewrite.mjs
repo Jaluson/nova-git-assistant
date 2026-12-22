@@ -439,7 +439,9 @@ await phase('undo', {}, async ({ page, git }) => {
   // The log marks the entry the next step back (undo) and forward (redo) takes, like an editor's two stacks.
   const step = async (kind, expectedState, what) => {
     await openLog()
-    const entry = log.locator(`[data-testid="undo-entry"][data-step="${kind}"]`)
+    // HEAD moves before the step is recorded: a list read in between still marks the old entry, which is then not
+    // undoable. Wait for the settled list, or the click would stay on that stale button.
+    const entry = log.locator(`[data-testid="undo-entry"][data-step="${kind}"][data-undoable="true"]`)
     await entry.waitFor({ timeout: 8000 })
     await entry.getByRole('button', { name: kind === 'undo' ? /^撤销/ : /^重做/ }).click()
     const text = await confirmMain(page)
