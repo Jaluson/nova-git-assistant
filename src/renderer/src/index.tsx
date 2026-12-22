@@ -35,7 +35,8 @@ import {
   Toasts,
   Ui,
   menuAt,
-  type Options,
+  type PlainOption,
+  grouped,
   type Form,
   type Notice,
   type Popup,
@@ -655,7 +656,7 @@ function App() {
         }),
     },
   ]
-  const add: Options = addActions.map((a): Options[number] => [a.label, a.run])
+  const add: PlainOption[] = addActions.map((a): PlainOption => [a.label, a.run])
   const width = left ?? prefs?.left ?? 240
   // Last open width: the sidebar body keeps this size while the nav collapses, so text does not reflow.
   const openWidth = useRef(width || 240)
@@ -776,15 +777,19 @@ function App() {
   })
   /** Secondary actions of one repository, shown as a menu where the switcher was. */
   function repoActions(r: Repo, x: number, y: number) {
-    const items: Options = [
-      ...(r.id === id ? [] : ([['切换到此仓库', () => manage({ op: 'visit', id: r.id })]] as Options)),
-      [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
-      ['设置分组…', () => groupPrompt(prompt, manage, [r], state?.repos ?? [])],
-      ['在资源管理器中显示', () => manage({ op: 'open', id: r.id })],
-      ['复制路径', () => copy(r.path)],
-      ['重新定位…', () => manage({ op: 'locate', id: r.id })],
-      ['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger'],
-    ]
+    const items = grouped(
+      r.id === id ? [] : [['切换到此仓库', () => manage({ op: 'visit', id: r.id })]],
+      [
+        ['在资源管理器中显示', () => manage({ op: 'open', id: r.id })],
+        ['复制路径', () => copy(r.path)],
+      ],
+      [
+        [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
+        ['设置分组…', () => groupPrompt(prompt, manage, [r], state?.repos ?? [])],
+        ['重新定位…', () => manage({ op: 'locate', id: r.id })],
+      ],
+      [['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger']],
+    )
     openSwitcher(undefined)
     menu({ x, y, items })
   }

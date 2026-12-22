@@ -680,7 +680,7 @@ export default function Workspace(props: Props) {
   const close = useCallback(() => show(undefined), [])
   const context: Context = (e, actions) => {
     const items = actions.flatMap((a): Option[] =>
-      Array.isArray(a) ? [a] : a.disabled ? [] : [a.danger ? [a.label, a.run, 'danger'] : [a.label, a.run]],
+      a === '-' || Array.isArray(a) ? [a] : a.disabled ? [] : [a.danger ? [a.label, a.run, 'danger'] : [a.label, a.run]],
     )
     const popup = menuAt(e, items)
     if (popup.items.length) {

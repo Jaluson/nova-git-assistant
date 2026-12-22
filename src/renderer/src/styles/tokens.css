@@ -1738,6 +1738,14 @@ dialog {
   border-top: 1px solid var(--line);
   margin: 4px 6px;
 }
+.popup button .sub-arrow {
+  margin-left: auto;
+  color: var(--muted);
+}
+/* The entry stays marked while the focus is inside its submenu. */
+.popup button[aria-expanded='true']:not(:focus) {
+  background: var(--hover);
+}
 .popup button.muted {
   color: var(--muted);
 }

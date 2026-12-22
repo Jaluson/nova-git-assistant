@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { FolderGit2, FolderOpen, FolderPlus, GitFork, Keyboard, Settings, Star, TriangleAlert } from 'lucide-react'
 import { byRecent } from '../../shared/repos'
 import type { Action, State } from '../../shared/ipc'
-import type { Options } from './components'
+import type { PlainOption } from './components'
 import { keyLabel } from './shortcuts'
 import { T, useTx } from './i18n'
 import appIcon from './assets/app-icon.png'
@@ -35,7 +35,7 @@ export function Welcome({
   failed: boolean
   loading: boolean
   busy: boolean
-  add: Options
+  add: PlainOption[]
   manage: (a: Action) => void
   settings: () => void
   shortcuts: () => void

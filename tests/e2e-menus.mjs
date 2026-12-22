@@ -1,4 +1,5 @@
 import { seedProfile } from './profile.mjs'
+import { menuEntries, pickEntry } from './menu.mjs'
 // End-to-end check of the context menus of branches, remotes, worktrees, tags and commits: each one offers the
 // full set of actions, and a few of them (rebase, lock/unlock, rename remote, checkout, reset) run through the real UI.
 import { _electron as electron } from 'playwright'
@@ -71,7 +72,8 @@ let app, page
 const errors = []
 const row = (name) => page.locator('.sidebar .tree > button', { hasText: name }).first()
 const menu = () => page.getByRole('menu')
-const items = async () => (await menu().getByRole('menuitem').allInnerTexts()).map((t) => t.trim())
+// Entries in a submenu are listed as "submenu › label".
+const items = () => menuEntries(page)
 /**
  * The menu of `target` once it lists `name`: Git shows a change before the app has read its status again, so the menu
  * is opened again until it reflects it.
@@ -81,21 +83,23 @@ async function itemsWith(target, name) {
   await until(async () => {
     await target.click({ button: 'right' })
     list = await items()
-    if (list.includes(name)) return true
+    if (list.some((t) => t.split(' › ').at(-1) === name)) return true
     await page.keyboard.press('Escape')
-    await menu().waitFor({ state: 'detached' })
+    await menu().first().waitFor({ state: 'detached' })
   }, `the menu to list ${name}`)
   return list
 }
 const has = (list, ...names) => {
-  for (const name of names) assert.ok(list.some((t) => t.startsWith(name)), `菜单缺少“${name}”：${list.join(' | ')}`)
+  for (const name of names)
+    assert.ok(list.some((t) => t.split(' › ').at(-1).startsWith(name)), `菜单缺少“${name}”：${list.join(' | ')}`)
 }
 const lacks = (list, ...names) => {
-  for (const name of names) assert.ok(!list.some((t) => t.startsWith(name)), `菜单不应有“${name}”：${list.join(' | ')}`)
+  for (const name of names)
+    assert.ok(!list.some((t) => t.split(' › ').at(-1).startsWith(name)), `菜单不应有“${name}”：${list.join(' | ')}`)
 }
-const pick = async (name) => {
-  await menu().getByRole('menuitem', { name, exact: true }).click()
-}
+const pick = (name) => pickEntry(page, name)
+/** How many entries the menu shows before any submenu is opened. */
+const shown = () => menu().first().getByRole('menuitem').count()
 const confirm = async (text) => {
   const ask = page.getByRole('dialog', { name: '请确认' })
   await ask.getByText(text).waitFor()
@@ -186,6 +190,35 @@ try {
   await base1.click({ button: 'right' })
   list = await items()
   has(list, '复制提交哈希', '复制短哈希', '复制标题', '在此创建标签', '从此提交新建分支', '在新工作树中检出', '检出此提交', 'Cherry-pick', 'Revert', '将 main 变基到此提交', '重置到此提交，更改保留在暂存区', '重置到此提交，更改保留在工作区')
+  assert.ok((await shown()) <= 12, `提交菜单第一层太长：${await shown()}`)
+  for (const group of ['改写提交 › ', '复制 › ']) assert.ok(list.some((t) => t.startsWith(group)), group)
+  await page.screenshot({ path: '.test-output/menu-commit.png' })
+  const rewrite = menu().first().getByRole('menuitem', { name: '改写提交' })
+  await rewrite.focus()
+  await page.keyboard.press('ArrowRight')
+  const sub = page.getByRole('menu', { name: '改写提交' })
+  await sub.waitFor()
+  assert.ok(await sub.getByRole('menuitem').first().evaluate((el) => el === document.activeElement))
+  await page.screenshot({ path: '.test-output/menu-commit-sub.png' })
+  await page.keyboard.press('ArrowLeft')
+  await sub.waitFor({ state: 'detached' })
+  assert.ok(await rewrite.evaluate((el) => el === document.activeElement))
+  // Pointing opens it as well; Escape closes the submenu first, then the menu.
+  await page.mouse.move(0, 0)
+  await menu().first().getByRole('menuitem', { name: '复制' }).hover()
+  await page.getByRole('menu', { name: '复制' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu', { name: '复制' }).waitFor({ state: 'detached' })
+  assert.equal(await menu().count(), 1)
+  // Moving on with the arrows leaves a submenu opened by pointing.
+  await page.mouse.move(0, 0)
+  await menu().first().getByRole('menuitem', { name: '复制' }).hover()
+  await page.getByRole('menu', { name: '复制' }).waitFor()
+  await page.keyboard.press('ArrowUp')
+  await page.getByRole('menu', { name: '复制' }).waitFor({ state: 'detached' })
+  await page.keyboard.press('Escape')
+  await menu().first().waitFor({ state: 'detached' })
+  await base1.click({ button: 'right' })
   // Reset keeping the changes staged: main goes back to "base" and feat's file stays staged.
   await pick('重置到此提交，更改保留在暂存区…')
   await confirm('把当前分支重置到这个提交？')
@@ -193,7 +226,7 @@ try {
   assert.match(git('status', '--porcelain'), /A {2}feat\.txt/)
   // Detached checkout of the newest commit of feat, once the reset has shown in the app.
   await page.locator('.statusbar').getByText('1 个改动').waitFor()
-  await menu().waitFor({ state: 'detached' })
+  await menu().first().waitFor({ state: 'detached' })
   await page.locator('.ws-commit', { hasText: 'feat work' }).first().click({ button: 'right' })
   await pick('检出此提交（分离 HEAD）…')
   const dialog = page.getByRole('dialog', { name: /^检出 / })

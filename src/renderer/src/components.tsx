@@ -9,8 +9,9 @@ import {
   type CSSProperties,
   type ReactNode,
   type MouseEvent,
+  type KeyboardEvent,
 } from 'react'
-import { Check, CircleAlert, CircleCheck, ChevronDown, Cloud, Tag, Trash2, X } from 'lucide-react'
+import { Check, CircleAlert, CircleCheck, ChevronDown, ChevronRight, Cloud, Tag, Trash2, X } from 'lucide-react'
 import type { AskRequest, Prefs } from '../../shared/ipc'
 import type { Vars } from '../../shared/i18n'
 import { avatarHue, initials, splitMiddle, type Ref } from './format'
@@ -29,10 +30,23 @@ export function Lbl({ label }: { label: Label }) {
 /** The plain-string form of a label, for attributes such as title and aria-label. */
 export const plainLabel = (label: Label, t: (template: string, vars?: Vars) => string): string =>
   typeof label === 'string' ? t(label) : t(label.text, label.vars)
-/** Menu entry: label, action, and an optional 'danger' flag (drawn in red after a separator). */
-/** `muted`: not available now; shown dimmed and marked disabled, and choosing it explains why. */
-export type Option = [Label, () => void] | [Label, () => void, 'danger' | 'muted']
+/** A plain action, as also shown outside menus (the welcome page's buttons). */
+export type PlainOption = [Label, () => void]
+/**
+ * Menu entry: a label with its action, or with the entries of a submenu; '-' draws a separator.
+ * A 'danger' action is drawn in red, after a separator. A `muted` one is not available now: it is shown
+ * dimmed and marked disabled, and choosing it explains why.
+ */
+export type Option = PlainOption | [Label, () => void, 'danger' | 'muted'] | [Label, Option[]] | '-'
 export type Options = Option[]
+/** Joins groups of entries with separators; an empty group leaves no trace. */
+export function grouped(...groups: Options[]): Options {
+  return groups.filter((g) => g.length).flatMap((g, i): Options => (i ? ['-', ...g] : g))
+}
+/** `items` behind one entry that opens them; a single one stands on its own, and none adds nothing. */
+export function submenu(label: Label, items: Options): Options {
+  return items.length > 1 ? [[label, items]] : items
+}
 export type Popup = { x: number; y: number; items: Options }
 export function menuAt(e: MouseEvent, items: Options): Popup {
   e.preventDefault()
@@ -41,20 +55,138 @@ export function menuAt(e: MouseEvent, items: Options): Popup {
     ? { x: e.clientX, y: e.clientY, items }
     : { x: r.left, y: r.bottom + 4, items }
 }
-export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
+/** Time the pointer may cross other entries on its way into an open submenu before that closes. */
+const SUBMENU_GRACE = 180
+/** Type-ahead and the first arrow key of one menu panel. */
+function useMenuKeys() {
   const typed = useRef({ text: '', at: 0 })
+  return (e: KeyboardEvent<HTMLElement>) => {
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button'))
+    if (e.target === e.currentTarget && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+      // Letters typed in quick succession jump to the next label that starts with them.
+      // Either language counts: the secondary line is matched too.
+      const now = Date.now()
+      const t = typed.current
+      t.text = (now - t.at < 700 ? t.text : '') + e.key.toLowerCase()
+      t.at = now
+      const from = buttons.indexOf(document.activeElement as HTMLElement)
+      const order = [...buttons.slice(from + 1), ...buttons.slice(0, from + 1)]
+      const starts = (el: Element | null) => !!el?.textContent?.trim().toLowerCase().startsWith(t.text)
+      const hit = order.find((b) => starts(b) || starts(b.querySelector('.bi-sub')))
+      if (hit) {
+        e.preventDefault()
+        hit.focus()
+      }
+    }
+  }
+}
+/** The entries of one menu panel. `sub` handles those that open a submenu. */
+function MenuEntries({
+  items,
+  run,
+  sub,
+}: {
+  items: Options
+  run: (fn: () => void) => void
+  sub?: {
+    open?: number
+    hover: (index: number) => void
+    show: (index: number, focus: boolean) => void
+  }
+}) {
+  const firstDanger = items.findIndex((item) => item !== '-' && item[2] === 'danger')
+  return items.map((item, i) => {
+    const style = { '--i': Math.min(i, 8) } as CSSProperties
+    if (item === '-') return <hr key={i} />
+    const [label, act, tone] = item
+    const nested = Array.isArray(act)
+    return (
+      <div key={i} role="none" style={style}>
+        {i === firstDanger && i > 0 && items[i - 1] !== '-' && <hr />}
+        <button
+          role="menuitem"
+          className={tone}
+          aria-disabled={tone === 'muted' || undefined}
+          aria-haspopup={nested ? 'menu' : undefined}
+          aria-expanded={nested ? sub?.open === i : undefined}
+          data-index={i}
+          onPointerMove={(e) => {
+            focusOnHover(e)
+            sub?.hover(i)
+          }}
+          onClick={() => (Array.isArray(act) ? sub?.show(i, true) : run(act))}
+          onKeyDown={(e) => {
+            if (!nested || e.key !== 'ArrowRight') return
+            e.preventDefault()
+            sub?.show(i, true)
+          }}
+        >
+          {tone === 'danger' && <Trash2 aria-hidden="true" />}
+          <span>
+            <Lbl label={label} />
+          </span>
+          {nested && <ChevronRight className="sub-arrow" aria-hidden="true" />}
+        </button>
+      </div>
+    )
+  })
+}
+export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
+  const t = useTx()
+  const ref = useRef<HTMLDivElement>(null)
+  const subRef = useRef<HTMLDivElement>(null)
   const leaving = useRef(false)
   const exit = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const hovering = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const keys = useMenuKeys()
+  const subKeys = useMenuKeys()
+  // The open submenu belongs to the menu it was opened in: new entries start with none.
+  const [opened, setOpened] = useState<{ popup: Popup; index: number; focus: boolean }>()
+  const open = opened?.popup === popup ? opened : undefined
+  const entry = open && popup.items[open.index]
+  const nested = entry && entry !== '-' && Array.isArray(entry[1]) ? { label: entry[0], items: entry[1] } : undefined
+  const trigger = (index: number) => ref.current!.querySelector<HTMLElement>(`[data-index="${index}"]`)
+  const show = (index: number, focus: boolean) => {
+    clearTimeout(hovering.current)
+    setOpened({ popup, index, focus })
+  }
+  // Pointing at an entry opens its submenu, or closes the open one. With one already open, both wait a
+  // moment, so the pointer can cut across the entries below on its way into it.
+  const hover = (index: number) => {
+    clearTimeout(hovering.current)
+    const item = popup.items[index]!
+    const has = item !== '-' && Array.isArray(item[1])
+    if (open?.index === index) return
+    const apply = () => setOpened(has ? { popup, index, focus: false } : undefined)
+    if (open) hovering.current = setTimeout(apply, SUBMENU_GRACE)
+    else if (has) apply()
+  }
+  useEffect(() => () => clearTimeout(hovering.current), [popup])
+  // Focus inside the submenu goes back to its entry, so it is never lost with the submenu.
+  const closeSub = () => {
+    clearTimeout(hovering.current)
+    if (!open) return
+    if (subRef.current?.contains(document.activeElement)) trigger(open.index)?.focus()
+    setOpened(undefined)
+  }
   // Plays the exit (data-leaving), then runs `then`. The first call wins, so a click that also
   // dismisses the menu cannot close it twice.
   const leave = (then: () => void) => {
     if (leaving.current) return
     leaving.current = true
+    clearTimeout(hovering.current)
     const ms = exitMs()
     if (!ms) return then()
     ref.current!.dataset.leaving = ''
+    if (subRef.current) subRef.current.dataset.leaving = ''
     exit.current = setTimeout(then, ms)
+  }
+  const run = (fn: () => void) => {
+    leave(close)
+    fn()
   }
   // Placement is measured from the rendered menu, so large fonts, compact density and long
   // labels cannot push it off screen. It opens away from the nearest edge.
@@ -77,13 +209,27 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     el.style.transformOrigin = `${left < popup.x ? 'right' : 'left'} ${top < popup.y ? 'bottom' : 'top'}`
     el.style.visibility = ''
   }, [popup])
+  // A submenu opens beside its entry: to the right, or to the left when there is no room.
+  useLayoutEffect(() => {
+    const el = subRef.current
+    if (!el || !open) return
+    const menu = ref.current!.getBoundingClientRect()
+    const row = trigger(open.index)!.getBoundingClientRect()
+    // offsetWidth and offsetHeight ignore the scale of the opening animation.
+    const flip = menu.right + el.offsetWidth + 4 > innerWidth
+    el.style.left = Math.max(4, flip ? menu.left - el.offsetWidth : menu.right) + 'px'
+    el.style.top = Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, row.top - 4)) + 'px'
+    el.style.transformOrigin = flip ? 'right top' : 'left top'
+    el.style.visibility = ''
+    if (open.focus) el.querySelector('button')?.focus()
+  }, [open])
   useEffect(() => {
     const el = ref.current!
     const prev = document.activeElement
     // Focus the menu itself: nothing is highlighted until the pointer or an arrow key picks an item.
     el.focus()
     const off = (e: Event) => {
-      if (!el.contains(e.target as Node)) leave(close)
+      if (!el.contains(e.target as Node) && !subRef.current?.contains(e.target as Node)) leave(close)
     }
     document.addEventListener('pointerdown', off)
     document.addEventListener('focusin', off)
@@ -94,60 +240,51 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     }
     // Keyed by position: a menu whose labels fill in after opening (repo switcher) keeps its focus.
   }, [popup.x, popup.y, close])
-  const firstDanger = popup.items.findIndex((item) => item[2] === 'danger')
   return (
-    <div
-      data-list
-      className="popup"
-      role="menu"
-      ref={ref}
-      style={{ left: popup.x, top: popup.y, visibility: 'hidden' }}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') leave(close)
-        const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button'))
-        if (e.target === e.currentTarget && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-          e.preventDefault()
-          buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
-        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
-          // Type-ahead: letters typed in quick succession jump to the next label that starts with them.
-          // Either language counts: the secondary line is matched too.
-          const now = Date.now()
-          const t = typed.current
-          t.text = (now - t.at < 700 ? t.text : '') + e.key.toLowerCase()
-          t.at = now
-          const from = buttons.indexOf(document.activeElement as HTMLElement)
-          const order = [...buttons.slice(from + 1), ...buttons.slice(0, from + 1)]
-          const starts = (el: Element | null) => !!el?.textContent?.trim().toLowerCase().startsWith(t.text)
-          const hit = order.find((b) => starts(b) || starts(b.querySelector('.bi-sub')))
-          if (hit) {
-            e.preventDefault()
-            hit.focus()
-          }
-        }
-      }}
-    >
-      {popup.items.map(([label, fn, tone], i) => (
-        <div key={i} role="none" style={{ '--i': Math.min(i, 8) } as CSSProperties}>
-          {i === firstDanger && i > 0 && <hr />}
-          <button
-            role="menuitem"
-            className={tone}
-            aria-disabled={tone === 'muted' || undefined}
-            onPointerMove={focusOnHover}
-            onClick={() => {
-              leave(close)
-              fn()
-            }}
-          >
-            {tone === 'danger' && <Trash2 aria-hidden="true" />}
-            <span>
-              <Lbl label={label} />
-            </span>
-          </button>
+    <>
+      <div
+        data-list
+        className="popup"
+        role="menu"
+        ref={ref}
+        style={{ left: popup.x, top: popup.y, visibility: 'hidden' }}
+        tabIndex={-1}
+        onScroll={closeSub}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            if (open) closeSub()
+            else leave(close)
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || (e.key.length === 1 && e.key !== ' '))
+            // The keys that move to another entry leave the submenu behind; Space and Enter act on this one.
+            closeSub()
+          keys(e)
+        }}
+      >
+        <MenuEntries items={popup.items} run={run} sub={{ open: open?.index, hover, show }} />
+      </div>
+      {nested && (
+        <div
+          // A new element for each submenu, so it is measured and animated afresh.
+          key={open!.index}
+          data-list
+          className="popup"
+          role="menu"
+          aria-label={plainLabel(nested.label, t)}
+          ref={subRef}
+          style={{ left: 0, top: 0, visibility: 'hidden' }}
+          tabIndex={-1}
+          onPointerEnter={() => clearTimeout(hovering.current)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' || e.key === 'ArrowLeft') {
+              e.preventDefault()
+              closeSub()
+            } else subKeys(e)
+          }}
+        >
+          <MenuEntries items={nested.items} run={run} />
         </div>
-      ))}
-    </div>
+      )}
+    </>
   )
 }
 export function Group({

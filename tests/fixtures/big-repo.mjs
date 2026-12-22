@@ -14,6 +14,7 @@ import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { seedProfile } from '../profile.mjs'
+import { pickEntry, walkMenu } from '../menu.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -434,28 +435,19 @@ export const visibleHashes = (page) =>
 /** Opens the context menu of a locator and returns what it offers: text, disabled state and any reason shown. */
 export async function menuInfo(page, locator) {
   await locator.click({ button: 'right' })
-  const menu = page.getByRole('menu').last()
-  await menu.waitFor()
-  return menu.getByRole('menuitem').evaluateAll((list) =>
-    list.map((el) => ({
-      text: (el.textContent ?? '').trim(),
-      disabled: el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true',
-      reason: [el.getAttribute('title'), el.getAttribute('aria-description'), el.getAttribute('data-reason')]
-        .filter(Boolean)
-        .join(' '),
-    })),
-  )
-}
-
-/** Clicks the item of the open menu whose text matches; names what the menu had when none does. */
-export async function menuClick(page, pattern, timeout) {
-  const menu = page.getByRole('menu').last()
-  await menu.waitFor()
-  const items = menu.getByRole('menuitem')
-  const names = (await items.allInnerTexts()).map((t) => t.trim())
-  const at = names.findIndex((n) => pattern.test(n))
-  if (at < 0) throw new Error(`菜单里没有匹配 ${pattern} 的项：${names.join(' | ')}`)
-  await items.nth(at).click({ timeout })
+  const out = []
+  await walkMenu(page, async (button) => {
+    out.push(
+      await button.evaluate((el) => ({
+        text: (el.textContent ?? '').trim(),
+        disabled: el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true',
+        reason: [el.getAttribute('title'), el.getAttribute('aria-description'), el.getAttribute('data-reason')]
+          .filter(Boolean)
+          .join(' '),
+      })),
+    )
+  })
+  return out
 }
 
 /** Right-click on a locator, then the menu item. */
@@ -465,7 +457,7 @@ export async function contextClick(page, locator, pattern) {
   for (let attempt = 0; ; attempt++) {
     await locator.click({ button: 'right' })
     try {
-      await menuClick(page, pattern, attempt < 2 ? 3000 : undefined)
+      await pickEntry(page, pattern, attempt < 2 ? 3000 : undefined)
       return
     } catch (e) {
       if (attempt >= 2 || /菜单里没有匹配/.test(e.message)) throw e
@@ -475,9 +467,10 @@ export async function contextClick(page, locator, pattern) {
 
 /** Closes an open menu, if any. */
 export async function closeMenu(page) {
-  if (await page.getByRole('menu').count()) {
+  // A submenu takes a press of its own before the menu closes.
+  for (let i = 0; i < 2 && (await page.getByRole('menu').count()); i++) {
     await page.keyboard.press('Escape')
-    await page.getByRole('menu').first().waitFor({ state: 'detached' }).catch(() => {})
+    await page.getByRole('menu').last().waitFor({ state: 'detached' }).catch(() => {})
   }
 }
 

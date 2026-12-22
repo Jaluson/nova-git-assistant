@@ -1245,6 +1245,11 @@ export const en: Record<string, string> = {
   '新分支从这个标签指向的提交开始，并立即切换过去。': 'The new branch starts at the commit this tag points at and is switched to right away.',
   '检出此标签（分离 HEAD）…': 'Check out this tag (detached HEAD)…',
   '检出标签 {name}': 'Check out tag {name}',
+  新建: 'New',
+  仓库设置: 'Repository settings',
+  上游: 'Upstream',
+  改写提交: 'Rewrite commit',
+  变基与重置: 'Rebase and reset',
   // @@more
   // Areas kept in their own files under ./en, one per part of the app being built in parallel.
   ...core,

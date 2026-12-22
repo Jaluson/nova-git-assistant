@@ -8,6 +8,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync, unlinkSync } from 'node:
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { walkMenu } from './menu.mjs'
 
 const base = mkdtempSync(join(tmpdir(), 'nova-crawl-')),
   profile = join(base, 'profile'),
@@ -238,19 +239,33 @@ async function crawlMenus(scope, danger = false) {
       done.add(target)
       await el.scrollIntoViewIfNeeded().catch(() => {})
       await el.click({ button: 'right' }).catch(() => {})
-      const menu = page.getByRole('menu')
+      const menu = page.locator('.popup[role="menu"]')
       if (!(await menu.isVisible().catch(() => false))) continue
       // Destructive commands (red, after the divider) run last, so they don't strip the sample first.
-      const labels = (
-        await menu
-          .getByRole('menuitem')
-          .evaluateAll((items) =>
-            items.map((b) => [b.textContent.trim(), b.classList.contains('danger'), b.getAttribute('aria-disabled') === 'true']),
-          )
-      )
-        // An unavailable entry stays listed (greyed, with its reason) but does nothing.
-        .filter(([, red, disabled]) => red === danger && !disabled)
-        .map(([label]) => label)
+      // Submenus are walked too. An unavailable entry stays listed (greyed, with its reason) but does nothing.
+      // A refresh can close the menu while it is being walked: then it is opened and read again.
+      let labels = []
+      for (let attempt = 1; ; attempt++) {
+        labels = []
+        try {
+          await walkMenu(page, async (b) => {
+            const [label, red, disabled] = await b.evaluate(
+              (el) => [el.textContent.trim(), el.classList.contains('danger'), el.getAttribute('aria-disabled') === 'true'],
+              undefined,
+              { timeout: 3000 },
+            )
+            if (red === danger && !disabled) labels.push(label)
+          })
+          break
+        } catch (e) {
+          if (attempt >= 3) throw e
+          await page.keyboard.press('Escape')
+          await idle()
+          // The refresh can also have removed the row; then it has no menu to read, as before the walk.
+          await page.locator(target).click({ button: 'right', timeout: 3000 }).catch(() => {})
+          if (!(await menu.isVisible().catch(() => false))) break
+        }
+      }
       await page.keyboard.press('Escape')
       for (const label of labels) {
         const id = `${scope} ${danger ? '!' : ''}${shape(label)}`
@@ -264,15 +279,18 @@ async function crawlMenus(scope, danger = false) {
           // command started can land right after the menu opened, so a menu that vanished is opened again.
           for (let attempt = 1; ; attempt++) {
             await page.locator(target).click({ button: 'right', timeout: 3000 }).catch(() => {})
+            if (!(await page.locator('.popup[role="menu"]').count())) return
             // Labels can change after an earlier command (another current branch); match by shape.
-            const items = page.getByRole('menuitem')
-            const now = (await items.allInnerTexts()).map((t) => t.trim())
-            const at = now.findIndex((t) => shape(t) === shape(label))
-            // Gone, or unavailable since an earlier command changed the repository.
-            if (at < 0 || (await items.nth(at).getAttribute('aria-disabled')) === 'true')
-              return void (await page.keyboard.press('Escape'))
             try {
-              await items.nth(at).click({ timeout: 3000 })
+              const found = await walkMenu(page, async (item) => {
+                if (shape((await item.innerText()).trim()) !== shape(label)) return false
+                // Unavailable since an earlier command changed the repository.
+                if ((await item.getAttribute('aria-disabled')) === 'true') await page.keyboard.press('Escape')
+                else await item.click({ timeout: 3000 })
+                return true
+              })
+              // Gone since an earlier command changed the repository.
+              if (!found) await page.keyboard.press('Escape')
               return
             } catch (e) {
               if (attempt >= 3) throw e
@@ -324,6 +342,8 @@ async function home() {
   if (await page.locator('.repo strong', { hasText: /^repo$/ }).count()) return
   await page.keyboard.press('Control+K')
   const palette = page.getByRole('dialog', { name: '命令面板' })
+  // The palette lists 50 commands at most; typing keeps the repository entry among them once branches pile up.
+  await palette.locator('input').fill('切换仓库 repo')
   await palette.getByRole('option', { name: /^切换仓库 repo\b/ }).filter({ hasNotText: 'repo-' }).first().click()
   await page.locator('.repo strong', { hasText: /^repo$/ }).waitFor()
   await idle()

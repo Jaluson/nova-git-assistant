@@ -1,6 +1,6 @@
 // Owner: R6. The commit menu (history row, detail, palette) and its prompts.
 import type { Commit } from '../../../shared/ipc'
-import { lbl, type Form, type Option } from '../components'
+import { grouped, lbl, submenu, type Form, type Option, type Options } from '../components'
 import { nameError, newTagError } from '../../../shared/names'
 import type { Vars } from '../../../shared/i18n'
 import { errorText } from '../session'
@@ -467,35 +467,55 @@ export function commitActions(shared: Shared, c: Commit): Option[] {
   const { status, copy, write } = shared
   const here = !status.detached && !!status.branch
   const isHead = c.hash === status.head
-  const items: Option[] = [
-    ['复制提交哈希', copy(c.hash, '复制提交哈希').run],
-    ['复制短哈希', copy(short(c.hash), '复制短哈希').run],
-    ['复制标题', copy(c.subject, '复制标题').run],
-    ['在此创建标签…', () => tagPrompt(shared, c)],
-  ]
-  items.push(['从此提交新建分支…', () => branchFromPrompt(shared, c)])
-  if (shared.worktree) items.push(['在新工作树中检出…', () => shared.worktree!(c.hash)])
-  if (!isHead) items.push(['检出此提交（分离 HEAD）…', () => checkoutPrompt(shared, c)])
   const merge = c.parents.length > 1
-  items.push([merge ? 'Cherry-pick 合并提交到当前分支…' : 'Cherry-pick 到当前分支…', () => void cherryPickPrompt(shared, c)])
-  items.push([merge ? 'Revert 合并提交…' : 'Revert 此提交…', () => void revertPrompt(shared, c)])
+  const [pushTo, ...compare] = placeEntries(shared, c).map((e) => toOption(shared, e))
+
+  const start: Options = []
+  if (!isHead) start.push(['检出此提交（分离 HEAD）…', () => checkoutPrompt(shared, c)])
+  start.push(['从此提交新建分支…', () => branchFromPrompt(shared, c)])
+  if (shared.worktree) start.push(['在新工作树中检出…', () => shared.worktree!(c.hash)])
+  start.push(['在此创建标签…', () => tagPrompt(shared, c)])
+
+  const apply: Options = [
+    [merge ? 'Cherry-pick 合并提交到当前分支…' : 'Cherry-pick 到当前分支…', () => void cherryPickPrompt(shared, c)],
+    [merge ? 'Revert 合并提交…' : 'Revert 此提交…', () => void revertPrompt(shared, c)],
+    ...compare,
+    pushTo!,
+  ]
+
   // Rewrites only apply to commits of the current branch; elsewhere they would all be greyed out.
-  if (shared.reach?.has(c.hash) !== false) for (const e of rewriteEntries(shared, c)) items.push(toOption(shared, e))
-  if (here && !isHead && !status.operation) {
-    items.push([lbl('将 {branch} 变基到此提交…', { branch: status.branch }), () => void rebaseOnto(shared, c)])
-    // Only commits no remote has can be left behind; the main process checks every remote.
-    if (shared.reach?.has(c.hash) !== false && (!status.upstream || status.outgoing.length)) {
-      items.push(['重置到此提交，更改保留在暂存区…', () => void write({ op: 'resetTo', hash: c.hash, mode: 'soft' }), 'danger'])
-      items.push(['重置到此提交，更改保留在工作区…', () => void write({ op: 'resetTo', hash: c.hash, mode: 'mixed' }), 'danger'])
-    }
-  }
-  for (const e of placeEntries(shared, c)) items.push(toOption(shared, e))
+  const onBranch = shared.reach?.has(c.hash) !== false
+  const rewrites = onBranch ? rewriteEntries(shared, c) : []
+  const drops: Options = rewrites.filter((e) => e.danger).map((e) => toOption(shared, e))
   // A commit the upstream already has can't be undone (the main process checks every remote too).
   // Not during a merge or rebase either, where Git refuses to reset.
-  const pushed = isPushed(status, c.hash)
-  if (isHead && c.parents.length === 1 && !pushed && !status.operation)
-    items.push(['撤销此提交（保留更改）', () => void write({ op: 'undoCommit', hash: c.hash }), 'danger'])
-  return items
+  if (isHead && c.parents.length === 1 && !isPushed(status, c.hash) && !status.operation)
+    drops.push(['撤销此提交（保留更改）', () => void write({ op: 'undoCommit', hash: c.hash }), 'danger'])
+
+  const rebase: Options = []
+  const reset: Options = []
+  if (here && !isHead && !status.operation) {
+    rebase.push([lbl('将 {branch} 变基到此提交…', { branch: status.branch }), () => void rebaseOnto(shared, c)])
+    // Only commits no remote has can be left behind; the main process checks every remote.
+    if (onBranch && (!status.upstream || status.outgoing.length)) {
+      reset.push(['重置到此提交，更改保留在暂存区…', () => void write({ op: 'resetTo', hash: c.hash, mode: 'soft' }), 'danger'])
+      reset.push(['重置到此提交，更改保留在工作区…', () => void write({ op: 'resetTo', hash: c.hash, mode: 'mixed' }), 'danger'])
+    }
+  }
+
+  return grouped(
+    start,
+    apply,
+    [
+      ...submenu('改写提交', grouped(rewrites.filter((e) => !e.danger).map((e) => toOption(shared, e)), drops)),
+      ...submenu('变基与重置', grouped(rebase, reset)),
+    ],
+    submenu('复制', [
+      ['复制提交哈希', copy(c.hash, '复制提交哈希').run],
+      ['复制短哈希', copy(short(c.hash), '复制短哈希').run],
+      ['复制标题', copy(c.subject, '复制标题').run],
+    ]),
+  )
 }
 
 // ------------------------------------------------------------- selections

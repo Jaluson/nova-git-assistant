@@ -20,7 +20,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react'
-import { Group, MiddleText, lbl, menuAt, type Options, type Form, type Notice, type Popup } from './components'
+import { Group, MiddleText, grouped as groupedMenu, lbl, menuAt, submenu, type Options, type Form, type Notice, type Popup } from './components'
 import { T, useTx, useTxPrimary } from './i18n'
 import { useSharedIndicator } from './indicator'
 import { SPRING_VARS } from './motion'
@@ -206,23 +206,30 @@ export default function Sidebar({
   const [onlyUnpushed, filterUnpushed] = useState(false)
   const [folded, setFolded] = useState<string[]>(() => readStored('repo-groups-folded', [] as string[]))
   const current = state.active
-  const repoItems = (r: Repo): Options => [
-    ['切换到此仓库', () => manage({ op: 'visit', id: r.id })],
-    [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
-    ['打开所在目录', () => manage({ op: 'open', id: r.id })],
-    ['复制路径', () => copy(r.path)],
-    ['设置分组…', () => groupPrompt(prompt, manage, [r], state.repos)],
-    ...(r.id === current && status
-      ? ([
-          ...liveRepoItems(status),
-          status.speedup.untrackedCache || status.speedup.fsmonitor
-            ? ['关闭 Git 加速', () => write({ op: 'speedup', enable: false })]
-            : ['开启 Git 加速…', () => write({ op: 'speedup', enable: true })],
-        ] as Options)
-      : []),
-    ['重新定位…', () => manage({ op: 'locate', id: r.id })],
-    ['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger'],
-  ]
+  const repoItems = (r: Repo): Options => {
+    const live = r.id === current && status ? status : undefined
+    const settings: Options = [
+      [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
+      ['设置分组…', () => groupPrompt(prompt, manage, [r], state.repos)],
+    ]
+    if (live)
+      settings.push(
+        live.speedup.untrackedCache || live.speedup.fsmonitor
+          ? ['关闭 Git 加速', () => write({ op: 'speedup', enable: false })]
+          : ['开启 Git 加速…', () => write({ op: 'speedup', enable: true })],
+      )
+    settings.push(['重新定位…', () => manage({ op: 'locate', id: r.id })])
+    return groupedMenu(
+      r.id === current ? [] : [['切换到此仓库', () => manage({ op: 'visit', id: r.id })]],
+      live ? liveRepoItems(live) : [],
+      [
+        ['打开所在目录', () => manage({ op: 'open', id: r.id })],
+        ['复制路径', () => copy(r.path)],
+      ],
+      submenu('仓库设置', settings),
+      [['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger']],
+    )
+  }
   // A linked worktree that has an entry in the list nests under the repository it belongs to; its
   // folder is one row of that repository's worktrees. One without its repository listed stays a row of its own.
   const parentOf = (r: Repo) =>
@@ -314,23 +321,25 @@ export default function Sidebar({
     status && worktreePrompt(prompt, write, openWorktree, status, repoPath, branch, from)
   /** Actions on the open repository itself: sync with its remotes, and start a branch, a worktree or a remote. */
   function liveRepoItems(s: Status): Options {
-    const items: Options = []
+    const sync: Options = []
     const names = s.remotes.slice(0, 3).map((x) => x.name)
     const own = s.upstream ? s.remotes.find((x) => s.upstream.startsWith(x.name + '/'))?.name : undefined
-    const sync = own ?? (names.includes('origin') ? 'origin' : names[0])
+    const target = own ?? (names.includes('origin') ? 'origin' : names[0])
     for (const n of names)
-      items.push([names.length > 1 ? lbl('Fetch {remote}', { remote: n }) : 'Fetch', () => write({ op: 'fetch', remote: n })])
-    if (sync && !s.detached) {
+      sync.push([names.length > 1 ? lbl('Fetch {remote}', { remote: n }) : 'Fetch', () => write({ op: 'fetch', remote: n })])
+    if (target && !s.detached) {
       const many = names.length > 1
-      items.push([many ? lbl('Pull {remote}', { remote: sync }) : 'Pull', () => write({ op: 'pull', remote: sync })])
-      items.push([many ? lbl('Push {remote}', { remote: sync }) : 'Push', () => write({ op: 'push', remote: sync })])
+      sync.push([many ? lbl('Pull {remote}', { remote: target }) : 'Pull', () => write({ op: 'pull', remote: target })])
+      sync.push([many ? lbl('Push {remote}', { remote: target }) : 'Push', () => write({ op: 'push', remote: target })])
     }
-    items.push(
-      ['新建分支…', () => branchPrompt(prompt, write, s.branches.filter((b) => !b.remote).map((b) => b.name))],
-      ['新建工作树…', () => newWorktree()],
-      ['添加远程…', () => remotePrompt(prompt, write, s.remotes.map((x) => x.name))],
-    )
-    return items
+    return [
+      ...submenu('同步', sync),
+      ...submenu('新建', [
+        ['新建分支…', () => branchPrompt(prompt, write, s.branches.filter((b) => !b.remote).map((b) => b.name))],
+        ['新建工作树…', () => newWorktree()],
+        ['添加远程…', () => remotePrompt(prompt, write, s.remotes.map((x) => x.name))],
+      ]),
+    ]
   }
   /**
    * Menu of one worktree. `rid` runs the commands in a repository other than the open one, and `reload` reads that
@@ -338,7 +347,10 @@ export default function Sidebar({
    */
   function worktreeOptions(w: Worktree, o: { open?: () => void; rid?: string; reload?: () => void }): Options {
     const entry = state.repos.find((r) => samePath(r.path, w.path))
-    const items: Options = []
+    const view: Options = []
+    const manageTree: Options = []
+    const copies: Options = [['复制路径', () => copy(w.path)]]
+    const remove: Options = []
     const run = (c: Command) => write(c, o.rid)
     // After a command changed a worktree's folder, its entry in the repository list no longer points at it.
     const settle = async (c: Command, forget = false) => {
@@ -348,13 +360,13 @@ export default function Sidebar({
       o.reload?.()
     }
     const absolute = (v: string) => (/^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(v.trim()) ? '' : '请填写完整路径')
-    if (o.open && !w.prunable && !w.bare) items.push(['打开', o.open])
-    if (!w.prunable && !w.bare) items.push(['在资源管理器中显示', () => manage({ op: 'revealWorktree', id: o.rid ?? current, path: w.path })])
-    items.push(['复制路径', () => copy(w.path)])
-    if (w.branch) items.push(['复制分支名', () => copy(w.branch)])
-    if (w.main || w.bare) return items
+    if (o.open && !w.prunable && !w.bare) view.push(['打开', o.open])
+    if (!w.prunable && !w.bare) view.push(['在资源管理器中显示', () => manage({ op: 'revealWorktree', id: o.rid ?? current, path: w.path })])
+    if (w.branch) copies.push(['复制分支名', () => copy(w.branch)])
+    const menu = () => groupedMenu(view, manageTree, copies, remove)
+    if (w.main || w.bare) return menu()
     if (w.prunable) {
-      items.push([
+      manageTree.push([
         '重新定位…',
         () =>
           prompt({
@@ -366,12 +378,12 @@ export default function Sidebar({
             submit: ([path]) => void settle({ op: 'worktreeRepair', path: path.trim() }),
           }),
       ])
-      items.push(['清理已删除的工作树记录', () => void settle({ op: 'worktreePrune' })])
-      return items
+      manageTree.push(['清理已删除的工作树记录', () => void settle({ op: 'worktreePrune' })])
+      return menu()
     }
-    if (w.locked) items.push(['解除锁定', () => void settle({ op: 'worktreeUnlock', path: w.path })])
+    if (w.locked) manageTree.push(['解除锁定', () => void settle({ op: 'worktreeUnlock', path: w.path })])
     else
-      items.push([
+      manageTree.push([
         '锁定…',
         () =>
           prompt({
@@ -384,7 +396,7 @@ export default function Sidebar({
           }),
       ])
     if (!w.current && !w.locked) {
-      items.push([
+      manageTree.push([
         '移动…',
         () =>
           prompt({
@@ -398,9 +410,9 @@ export default function Sidebar({
           }),
       ])
       // Its folder is gone afterwards, so its entry in the repository list goes too.
-      items.push(['删除工作树…', () => void settle({ op: 'worktreeRemove', path: w.path }, true), 'danger'])
+      remove.push(['删除工作树…', () => void settle({ op: 'worktreeRemove', path: w.path }, true), 'danger'])
     }
-    return items
+    return menu()
   }
   // Every branch row drawn during this render, top to bottom: the range a Shift-click covers.
   const rows: string[] = []
@@ -512,18 +524,21 @@ export default function Sidebar({
     if (!status) return []
     const run = (f: (list: Status['branches']) => void) => () => f(chosenBranches())
     const here = status.detached || !status.branch ? undefined : status.branch
-    const items: Options = [
-      ['比较所选分支…', run(compareSelection)],
-      ['查看所选分支的提交历史', run(historySelection)],
-      ['推送所选本地分支…', run((list) => void pushSelection(list.filter((b) => !b.remote)))],
-    ]
-    if (here) items.push([lbl('合并所选到 {branch}…', { branch: here }), run(mergeSelection)])
-    items.push(
-      ['删除所选本地分支…', run((list) => void deleteSelection(list.filter((b) => !b.remote))), 'danger'],
-      ['复制分支名', run((list) => copy(refNames(list).join('\n')))],
-      ['取消选择', () => setSelection([])],
+    return groupedMenu(
+      [
+        ['比较所选分支…', run(compareSelection)],
+        ['查看所选分支的提交历史', run(historySelection)],
+      ],
+      [
+        ['推送所选本地分支…', run((list) => void pushSelection(list.filter((b) => !b.remote)))],
+        ...(here ? ([[lbl('合并所选到 {branch}…', { branch: here }), run(mergeSelection)]] as Options) : []),
+      ],
+      [
+        ['复制分支名', run((list) => copy(refNames(list).join('\n')))],
+        ['取消选择', () => setSelection([])],
+      ],
+      [['删除所选本地分支…', run((list) => void deleteSelection(list.filter((b) => !b.remote))), 'danger']],
     )
-    return items
   }
   /**
    * Long branch lists show the first 300 (plus the current branch) until asked for all, so a
@@ -590,11 +605,15 @@ export default function Sidebar({
                 submit: ([as]) => switchBranch(prompt, write, status, name, true, as),
               })
             : switchBranch(prompt, write, status, name, remote)
-      const items: Options = []
-      if (elsewhere) items.push([lbl('打开工作树 {leaf}', { leaf: leaf(elsewhere.path) }), change])
+      const use: Options = []
+      const create: Options = []
+      const sync: Options = []
+      const edit: Options = []
+      const remove: Options = []
+      if (elsewhere) use.push([lbl('打开工作树 {leaf}', { leaf: leaf(elsewhere.path) }), change])
       else if (!active) {
         if (!here)
-          items.push([
+          use.push([
             away
               ? lbl('打开工作树 {leaf}（{local}）', { leaf: leaf(away.path), local: local!.name })
               : local
@@ -606,22 +625,24 @@ export default function Sidebar({
                     : '切换到此分支',
             change,
           ])
-        items.push([lbl('合并到 {branch}…', { branch: status.branch }), () => merge([name])])
+        use.push([lbl('合并到 {branch}…', { branch: status.branch }), () => merge([name])])
       }
       if (!active && !here && !elsewhere)
-        items.push([
+        create.push([
           '在新工作树中检出…',
           () => {
             const own = remote ? remotes.find((r) => name.startsWith(r.name + '/'))?.name : undefined
             newWorktree(own ? name.slice(own.length + 1) : name, remote ? name : undefined)
           },
         ])
+      if (!active && !status.detached && status.branch)
+        use.push([lbl('将 {branch} 变基到此分支…', { branch: status.branch }), () => void write({ op: 'rebase', onto: name })])
       if (compare && !active)
-        items.push([
+        use.push([
           lbl('与 {ref} 比较', { ref: status.detached ? '当前提交' : status.branch }),
           () => compare([name]),
         ])
-      items.push([
+      create.unshift([
         lbl('基于 {name} 新建分支…', { name }),
         () =>
           prompt({
@@ -639,21 +660,21 @@ export default function Sidebar({
             submit: ([created]) => void write({ op: 'create', name: created, from: name }),
           }),
       ])
-      if (!active && !status.detached && status.branch)
-        items.push([lbl('将 {branch} 变基到此分支…', { branch: status.branch }), () => void write({ op: 'rebase', onto: name })])
-      items.push(['查看提交历史', () => openHistory([name])])
-      items.push(['复制分支名', () => copy(name)])
+      use.push(['查看提交历史', () => openHistory([name])])
+      edit.push(['复制分支名', () => copy(name)])
       if (!remote) {
-        const own = remotes.find((r) => upstream.startsWith(r.name + '/'))?.name
+        const tracked = remotes.find((r) => upstream.startsWith(r.name + '/'))?.name
+        const pushes: Options = []
         // Push to the upstream's remote, or to each remote when there is no upstream yet.
-        for (const r of own ? [own] : remotes.slice(0, 3).map((x) => x.name))
-          items.push([
+        for (const r of tracked ? [tracked] : remotes.slice(0, 3).map((x) => x.name))
+          pushes.push([
             upstream ? lbl('推送到 {upstream}', { upstream }) : lbl('推送到 {remote}（设置上游）', { remote: r }),
             () => write({ op: 'pushBranch', name, remote: r }),
           ])
-        if (active && own) items.push([lbl('拉取 {upstream}', { upstream }), () => write({ op: 'pull', remote: own })])
-        if (own && ahead && behind)
-          items.push([
+        sync.push(...submenu('推送', pushes))
+        if (active && tracked) sync.push([lbl('拉取 {upstream}', { upstream }), () => write({ op: 'pull', remote: tracked })])
+        if (tracked && ahead && behind)
+          sync.push([
             lbl('强制推送到 {upstream}…', { upstream }),
             () =>
               prompt({
@@ -663,11 +684,11 @@ export default function Sidebar({
                   '{name} 与 {upstream} 已经分叉（领先 {ahead}，落后 {behind}）。强制推送会用本地的 {name} 覆盖远程，远程那 {behind} 个提交会从分支上消失。如果有人在你上次 Fetch 之后又推送过，Git 会拒绝，不会丢失他们的提交。',
                 fields: [],
                 confirm: '强制推送',
-                submit: () => write({ op: 'pushBranch', name, remote: own, force: true }),
+                submit: () => write({ op: 'pushBranch', name, remote: tracked, force: true }),
               }),
             'danger',
           ])
-        items.push([
+        edit.push([
           '重命名…',
           () =>
             prompt({
@@ -686,7 +707,8 @@ export default function Sidebar({
             }),
         ])
         const remoteNames = new Set(status.branches.filter((b) => b.remote).map((b) => b.name))
-        items.push([
+        const tracking: Options = []
+        tracking.push([
           upstream ? '更改上游…' : '设置上游…',
           () =>
             prompt({
@@ -704,9 +726,11 @@ export default function Sidebar({
               submit: ([to]) => void write({ op: 'setUpstream', name, upstream: to }),
             }),
         ])
-        if (upstream) items.push(['取消上游', () => write({ op: 'unsetUpstream', name })])
-        if (!active && !elsewhere) items.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
-      } else items.push(['删除远程分支…', () => write({ op: 'deleteRemoteBranch', name }), 'danger'])
+        if (upstream) tracking.push(['取消上游', () => write({ op: 'unsetUpstream', name })])
+        sync.push(...submenu('上游', tracking))
+        if (!active && !elsewhere) remove.push(['删除分支…', () => write({ op: 'delete', name }), 'danger'])
+      } else remove.push(['删除远程分支…', () => write({ op: 'deleteRemoteBranch', name }), 'danger'])
+      const items = groupedMenu(use, create, sync, edit, remove)
       const label = name.slice(prefix.length)
       const shown = nested ? label.slice(label.indexOf('/') + 1) : label
       return (
@@ -960,45 +984,51 @@ export default function Sidebar({
           </Group>
           <Group nested id={'remotes:' + rid} name="远程" count={remotes.length} extra={plus('添加远程仓库', () => remotePrompt(prompt, write, remotes.map((r) => r.name)))}>
             {remotes.map(({ name, url }) => {
-              const items: Options = [
-                ['Fetch', () => write({ op: 'fetch', remote: name })],
-                ['Fetch 并清理已删除的分支', () => write({ op: 'fetch', remote: name, prune: true })],
-                ['复制名称', () => copy(name)],
-                ['复制地址', () => copy(url)],
+              const items = groupedMenu(
                 [
-                  '修改地址…',
-                  () =>
-                    prompt({
-                      title: '编辑 {name}',
-                      vars: { name },
-                      hint: urlHint,
-                      fields: ['地址'],
-                      initial: [url],
-                      confirm: '保存',
-                      submit: ([url]) => write({ op: 'editRemote', name, url }),
-                    }),
+                  ['Fetch', () => write({ op: 'fetch', remote: name })],
+                  ['Fetch 并清理已删除的分支', () => write({ op: 'fetch', remote: name, prune: true })],
                 ],
-                ['移除远程…', () => write({ op: 'removeRemote', name }), 'danger'],
-              ]
-              items.splice(items.length - 1, 0, [
-                '重命名…',
-                () =>
-                  prompt({
-                    title: '重命名远程 {name}',
-                    vars: { name },
-                    hint: '远程分支的跟踪关系会随之改名；其他电脑上的设置不受影响。',
-                    fields: [
-                      {
-                        label: '新名称',
-                        validate: (v) =>
-                          nameError(v) || (v !== name && remotes.some((x) => x.name === v) ? '已有同名远程' : ''),
-                      },
-                    ],
-                    initial: [name],
-                    confirm: '重命名',
-                    submit: ([next]) => void write({ op: 'renameRemote', name, next }),
-                  }),
-              ])
+                [
+                  [
+                    '修改地址…',
+                    () =>
+                      prompt({
+                        title: '编辑 {name}',
+                        vars: { name },
+                        hint: urlHint,
+                        fields: ['地址'],
+                        initial: [url],
+                        confirm: '保存',
+                        submit: ([url]) => write({ op: 'editRemote', name, url }),
+                      }),
+                  ],
+                  [
+                    '重命名…',
+                    () =>
+                      prompt({
+                        title: '重命名远程 {name}',
+                        vars: { name },
+                        hint: '远程分支的跟踪关系会随之改名；其他电脑上的设置不受影响。',
+                        fields: [
+                          {
+                            label: '新名称',
+                            validate: (v) =>
+                              nameError(v) || (v !== name && remotes.some((x) => x.name === v) ? '已有同名远程' : ''),
+                          },
+                        ],
+                        initial: [name],
+                        confirm: '重命名',
+                        submit: ([next]) => void write({ op: 'renameRemote', name, next }),
+                      }),
+                  ],
+                ],
+                [
+                  ['复制名称', () => copy(name)],
+                  ['复制地址', () => copy(url)],
+                ],
+                [['移除远程…', () => write({ op: 'removeRemote', name }), 'danger']],
+              )
               const tracked = byRemote.get(name) ?? []
               return (
                 <div key={name} className="remote-block">
@@ -1068,8 +1098,7 @@ export default function Sidebar({
           >
             {shownTags.map((tag) => {
               const { name, hash } = tag
-              const items: Options = [
-                ['在历史中查看', () => revealCommit(hash)],
+              const items = groupedMenu([['在历史中查看', () => revealCommit(hash)]], [
                 [
                   '从此标签新建分支…',
                   () =>
@@ -1100,8 +1129,7 @@ export default function Sidebar({
                       submit: () => void write({ op: 'checkout', hash }),
                     }),
                 ],
-                ...tagActions(status, tag, copy, write, tagRemotes.recheck),
-              ]
+              ], tagActions(status, tag, copy, write, tagRemotes.recheck))
               const found = remoteStates(remotes, tagRemotes.answers, tag)
               const sync = tagSync(found)
               const said = found.map((r) => t(remoteStateText[r.state], { remote: r.remote }))
@@ -1147,12 +1175,14 @@ export default function Sidebar({
           </Group>
           <Group nested id={'stash:' + rid} name="储藏" count={status.stashes.length}>
             {status.stashes.map(({ index, hash, message, date }) => {
-              const items: Options = [
-                ['查看内容…', () => viewStash({ index, hash, message, date })],
-                ['弹出（恢复并删除）', () => write({ op: 'stashPop', index, hash })],
-                ['应用（保留储藏）', () => write({ op: 'stashApply', index, hash })],
-                ['删除储藏…', () => write({ op: 'stashDrop', index, hash }), 'danger'],
-              ]
+              const items = groupedMenu(
+                [['查看内容…', () => viewStash({ index, hash, message, date })]],
+                [
+                  ['弹出（恢复并删除）', () => write({ op: 'stashPop', index, hash })],
+                  ['应用（保留储藏）', () => write({ op: 'stashApply', index, hash })],
+                ],
+                [['删除储藏…', () => write({ op: 'stashDrop', index, hash }), 'danger']],
+              )
               // Git's own wording: "WIP on <branch>: …" for work in progress, "On <branch>: …" for a named stash.
               const wip = /^WIP on /.test(message)
               const text = message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: /, '')
