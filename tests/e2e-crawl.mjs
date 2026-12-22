@@ -244,9 +244,12 @@ async function crawlMenus(scope, danger = false) {
       const labels = (
         await menu
           .getByRole('menuitem')
-          .evaluateAll((items) => items.map((b) => [b.textContent.trim(), b.classList.contains('danger')]))
+          .evaluateAll((items) =>
+            items.map((b) => [b.textContent.trim(), b.classList.contains('danger'), b.getAttribute('aria-disabled') === 'true']),
+          )
       )
-        .filter(([, red]) => red === danger)
+        // An unavailable entry stays listed (greyed, with its reason) but does nothing.
+        .filter(([, red, disabled]) => red === danger && !disabled)
         .map(([label]) => label)
       await page.keyboard.press('Escape')
       for (const label of labels) {
@@ -265,7 +268,9 @@ async function crawlMenus(scope, danger = false) {
             const items = page.getByRole('menuitem')
             const now = (await items.allInnerTexts()).map((t) => t.trim())
             const at = now.findIndex((t) => shape(t) === shape(label))
-            if (at < 0) return void (await page.keyboard.press('Escape'))
+            // Gone, or unavailable since an earlier command changed the repository.
+            if (at < 0 || (await items.nth(at).getAttribute('aria-disabled')) === 'true')
+              return void (await page.keyboard.press('Escape'))
             try {
               await items.nth(at).click({ timeout: 3000 })
               return
