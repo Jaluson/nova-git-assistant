@@ -17,8 +17,8 @@ const fetchEvery = [
   { value: 30, label: '每 30 分钟' },
 ]
 const accents: [Prefs['accent'], string, string][] = [
+  ['blue', '蓝', '#1f66d1'],
   ['violet', '紫', '#6d5dfc'],
-  ['blue', '蓝', '#2563eb'],
   ['green', '绿', '#16825d'],
   ['orange', '橙', '#c2410c'],
 ]
@@ -68,8 +68,8 @@ export function Settings({
   error: string
   saveState: SaveState
   save: (p: Partial<Prefs>) => void
-  switchTheme: (theme: Prefs['theme'], from: HTMLElement) => void
-  switchAccent: (accent: Prefs['accent'], from: HTMLElement) => void
+  switchTheme: (theme: Prefs['theme']) => void
+  switchAccent: (accent: Prefs['accent']) => void
   manage: (a: Action) => void
 }) {
   const t = useTx()
@@ -98,7 +98,7 @@ export function Settings({
     e.preventDefault()
     const next = (at + step + choices.length) % choices.length
     radios.current[next]?.focus()
-    switchAccent(choices[next], radios.current[next]!)
+    switchAccent(choices[next])
   }
   const tabIndexFor = (value: Prefs['accent']) => (prefs.accent === value ? 0 : -1)
   // Swapping keeps both languages: the secondary one becomes the primary, and the old primary follows it.
@@ -224,7 +224,7 @@ export function Settings({
                       title={t(label)}
                       tabIndex={tabIndexFor(value)}
                       style={{ '--swatch': color } as CSSProperties}
-                      onClick={(e) => switchAccent(value, e.currentTarget)}
+                      onClick={() => switchAccent(value)}
                     />
                   ))}
                   <span className="swatch-wrap">
@@ -246,8 +246,8 @@ export function Settings({
                         } as CSSProperties
                       }
                       // Keyboard path: Enter or Space opens the picker. Pointer clicks reach the overlay input below.
-                      onClick={(e) => {
-                        if (prefs.accent !== 'custom') switchAccent('custom', e.currentTarget)
+                      onClick={() => {
+                        if (prefs.accent !== 'custom') switchAccent('custom')
                         colorInput.current?.showPicker()
                       }}
                     />
@@ -284,11 +284,30 @@ export function Settings({
               </div>
               <div className="settings-row">
                 <div className="settings-text">
+                  <strong>
+                    <T>历史布局</T>
+                  </strong>
+                  <small>
+                    <T>提交列表与详情的排列方式，也可在历史右上角切换</T>
+                  </small>
+                </div>
+                <Segmented
+                  label={t('历史布局')}
+                  value={prefs.historyLayout}
+                  onChange={(historyLayout) => save({ historyLayout })}
+                  options={[
+                    ['bottom', '上下'],
+                    ['right', '左右'],
+                  ]}
+                />
+              </div>
+              <div className="settings-row">
+                <div className="settings-text">
                   <strong id="mica-name">Windows 11 云母材质</strong>
                   <small id="mica-hint">
                     <T>
                       {state.micaSupported
-                        ? '标题栏与侧栏带有桌面壁纸的柔和透色'
+                        ? '标题栏带有桌面壁纸的柔和透色'
                         : '需要 Windows 11，当前系统不支持，此设置不生效'}
                     </T>
                   </small>
@@ -498,10 +517,36 @@ export function Settings({
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
-                    <T>操作记录</T>
+                    <T>外部编辑器</T>
+                  </strong>
+                  {state.editor ? (
+                    <code className="selectable" title={state.editor}>
+                      {state.editor}
+                    </code>
+                  ) : (
+                    <small>
+                      <T>尚未选择，第一次用外部编辑器打开文件时会询问</T>
+                    </small>
+                  )}
+                </div>
+                <div className="settings-actions">
+                  {state.editor && (
+                    <button className="secondary" onClick={() => manage({ op: 'resetEditor' })}>
+                      <T>清除</T>
+                    </button>
+                  )}
+                  <button className="secondary" onClick={() => manage({ op: 'chooseEditor' })}>
+                    <T>选择编辑器…</T>
+                  </button>
+                </div>
+              </div>
+              <div className="settings-row">
+                <div className="settings-text">
+                  <strong>
+                    <T>操作记录与找回</T>
                   </strong>
                   <small>
-                    <T>整理提交、重置、切换分支等操作会记入每个仓库的操作记录，可在历史中撤销；记录存放在仓库的 refs/nova/undo 下，不会被推送</T>
+                    <T>整理提交、重置、切换分支等操作和丢弃的更改会记在每个仓库里，可在历史中撤销或恢复；记录存放在仓库的 refs/nova 下，不会被推送</T>
                   </small>
                 </div>
                 <div className="settings-actions">

@@ -179,15 +179,13 @@ try {
   await page.getByLabel('提交摘要').fill('')
   await button('设置').click()
   await button('跟随系统').click()
-  // Mica is on by default on Windows 11 and leaves the page background transparent;
-  // the opaque colours checked here are the ones shown with it off.
+  // Mica is off by default; with it on the page background is transparent instead of these colours.
   const mica = page.getByRole('switch', { name: 'Windows 11 云母材质' })
-  if ((await mica.getAttribute('aria-checked')) === 'true') await mica.click()
   assert.equal(await mica.getAttribute('aria-checked'), 'false')
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme })
     const bg = await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor)
-    assert.equal(bg, colorScheme === 'dark' ? 'rgb(17, 18, 22)' : 'rgb(238, 240, 244)')
+    assert.equal(bg, colorScheme === 'dark' ? 'rgb(37, 37, 37)' : 'rgb(243, 243, 243)')
   }
   await button('浅色').click()
   await page.locator('html[data-theme=light]').waitFor()
@@ -259,7 +257,7 @@ try {
   for (let i = 0; i < 6 && !(await page.locator('.ws-code:focus-visible').isVisible()); i++)
     await page.keyboard.press('Tab')
   assert.ok(await page.locator('.ws-code:focus-visible').isVisible())
-  for (const selector of ['.bar', '.sidebar', '.ws-pane > .ws-bar', '.ws-diff > .ws-bar', '.ws-form', '.statusbar']) {
+  for (const selector of ['.bar', '.sidebar', '.ws-tabs', '.ws-diff > .ws-bar', '.ws-form', '.statusbar']) {
     assert.ok(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth), selector)
   }
   await page.screenshot({ path: '.test-output/compact.png' })
@@ -302,7 +300,7 @@ try {
   // Confirmations are the app's own dialog (not the system one): cancel it the way a user would.
   const ask = page.getByRole('dialog', { name: '请确认' })
   await button('丢弃更改').click()
-  await ask.getByText('丢弃以下文件的未暂存修改？无法撤销。').waitFor()
+  await ask.getByText('丢弃以下文件的未暂存修改？').waitFor()
   await ask.getByRole('button', { name: '取消' }).click()
   await ask.waitFor({ state: 'detached' })
   await page
@@ -330,7 +328,7 @@ try {
   await button('全部取消暂存').waitFor()
   assert.equal(git('log', '-1', '--format=%s'), '初始化工作区')
   await summary.fill('启用工作区')
-  await page.getByRole('button', { name: '提交', exact: true }).click()
+  await page.getByRole('button', { name: /^提交 \d+ 个文件$/ }).click()
   await page.locator('strong', { hasText: '工作区干净' }).waitFor()
   // The commit toast pauses while the pointer rests on it and would cover the amend button; close it.
   await page.locator('.toast').getByTitle('关闭提示').click()
@@ -468,32 +466,15 @@ try {
   await page.mouse.up()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.mouse.move(0, 0)
-  await toggle.evaluate((el) => {
-    el.dataset.played = 'false'
-    el.addEventListener('transitionend', () => { el.dataset.played = 'true' }, { once: true })
-  })
+  // A pressed control answers with its colour alone, with motion on as well.
   await toggle.hover()
-  await page.locator('.bar button[data-played="true"]').waitFor()
-  // Pressing scales a compact control down. Moving off the button before release cancels the click,
-  // so the sidebar does not toggle.
   await page.mouse.down()
-  // The press transition starts from rest, so wait for the frame in which the scale has taken effect.
-  const pressed = await toggle.evaluate(
-    (el) =>
-      new Promise((resolve) => {
-        const started = performance.now()
-        const sample = () => {
-          const transform = getComputedStyle(el).transform
-          if (transform !== 'none' || performance.now() - started > 1000) resolve(transform)
-          else requestAnimationFrame(sample)
-        }
-        sample()
-      }),
-  )
-  assert.notEqual(pressed, 'none', 'a pressed control scales down')
+  await settle()
+  assert.equal(await toggle.evaluate((el) => getComputedStyle(el).transform), 'none', 'a pressed control stays in place')
   await page.mouse.move(0, 0)
   await page.mouse.up()
-  await page.getByTitle('新建分支').click()
+  await page.getByRole('button', { name: /^当前分支 main/ }).click()
+  await page.getByRole('menuitem', { name: '新建分支…' }).click()
   await page.getByLabel('分支名称').fill('topic')
   await button('创建').click()
   await page.locator('.statusbar').getByText('topic', { exact: true }).waitFor()
@@ -502,7 +483,8 @@ try {
   await page.locator('.statusbar').getByText('main', { exact: true }).waitFor()
   assert.equal(git('branch', '--show-current'), 'main')
   // Dialog text is not selectable (the body rule does not reach a dialog in the top layer), but fields are.
-  await page.getByTitle('新建工作树').click()
+  await page.getByRole('button', { name: '添加仓库、分支、工作树或远程' }).click()
+  await page.getByRole('menuitem', { name: '新建工作树…' }).click()
   const worktreeDialog = page.getByRole('dialog', { name: '新建工作树' })
   const branchField = worktreeDialog.getByLabel('分支', { exact: true })
   await branchField.waitFor()
@@ -517,7 +499,10 @@ try {
   await page.getByRole('menuitem', { name: '打开已有仓库' }).click()
   await page.locator('.repo').getByText('tools').waitFor()
   // The repository name changes before its status and workspace have loaded.
-  await page.locator('.sidebar').getByText('首次提交后显示分支').waitFor()
+  // A repository without commits has no branches yet, and an empty section is left out.
+  await page.locator('.repo-node[data-live]').getByText('tools').waitFor()
+  await page.locator('.statusbar').getByText('main').waitFor()
+  assert.equal(await page.locator('.repo-node[data-live] .group-wrap').count(), 0)
   await button('工作区').click()
   await guide.getByRole('list').waitFor()
   await guide.locator('[data-next]').getByText('暂存更改').waitFor()
@@ -644,6 +629,8 @@ try {
     git('update-ref', `refs/remotes/${remote}/${feature}`, 'HEAD^')
   }
   git('branch', `--set-upstream-to=origin/${feature}`)
+  // Enough branches for the sidebar to scroll in the small window below.
+  for (let i = 0; i < 12; i++) git('branch', `spare-${i}`)
   writeFileSync(join(repo, 'index.ts'), 'export const ready = "preview"\n')
   await page.keyboard.press('F5')
   const activeBranch = page.locator('.sidebar button.active')
@@ -654,7 +641,7 @@ try {
     assert.equal(await block.locator('.mid').textContent(), feature)
   }
   await page.keyboard.press('Control+b')
-  await page.getByRole('navigation', { name: '快捷导航' }).waitFor()
+  await page.locator('.nav').waitFor({ state: 'hidden' })
   await page.keyboard.press('Control+b')
   const sidebarHandle = page.getByRole('separator', { name: '调整侧栏' })
   for (let width = 230; width >= 180; width -= 10) {
@@ -683,7 +670,7 @@ try {
   await page.keyboard.press('Escape')
   await resize(originalSize)
   await page.keyboard.press('Control+b')
-  await page.locator('.rail').waitFor()
+  await page.locator('.nav').waitFor({ state: 'hidden' })
   await page.keyboard.press('Control+b')
   await activeBranch.waitFor()
   await button('设置').click()

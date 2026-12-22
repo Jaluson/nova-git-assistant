@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { sidebarDropProps } from './history/active'
 import {
   Archive,
@@ -23,7 +23,6 @@ import {
 import { Group, MiddleText, grouped as groupedMenu, lbl, menuAt, submenu, type Options, type Form, type Notice, type Popup } from './components'
 import { T, useTx, useTxPrimary } from './i18n'
 import { useSharedIndicator } from './indicator'
-import { SPRING_VARS } from './motion'
 import { branchFolders, fullTime, groupRemoteBranches } from './format'
 import { Ago } from './Ago'
 import { StashView, type Stash } from './StashView'
@@ -224,6 +223,8 @@ export default function Sidebar({
       live ? liveRepoItems(live) : [],
       [
         ['打开所在目录', () => manage({ op: 'open', id: r.id })],
+        ['在外部编辑器中打开', () => manage({ op: 'openEditor', id: r.id })],
+        ['在终端中打开', () => manage({ op: 'openTerminal', id: r.id })],
         ['复制路径', () => copy(r.path)],
       ],
       submenu('仓库设置', settings),
@@ -242,22 +243,19 @@ export default function Sidebar({
   /** The tree node holding the open repository: itself, or the repository it is a worktree of. */
   const liveRoot = openEntry && (parentOf(openEntry) ?? openEntry)
   const liveId = liveRoot?.id
-  // Nodes folded open, remembered across sessions. The node holding the open repository opens by itself.
-  const [openIds, setOpenIds] = useState<string[]>(() => {
-    const saved = readStored('repo-tree-open', [] as string[])
-    return liveId && !saved.includes(liveId) ? [...saved, liveId] : saved
-  })
-  const setOpen = (id: string, open: boolean) =>
-    setOpenIds((prev) => {
-      if (prev.includes(id) === open) return prev
-      const next = open ? [...prev, id] : prev.filter((k) => k !== id)
-      writeStored('repo-tree-open', next)
-      return next
-    })
-  useEffect(() => {
-    if (liveId) setOpen(liveId, true)
-  }, [liveId])
-  const isOpen = (id: string) => openIds.includes(id) || (!!needle && id === liveId)
+  // The node holding the open repository is unfolded, unless it was folded by hand since it was opened. The others
+  // are folded, except the ones unfolded by hand; those are remembered across sessions.
+  const [openIds, setOpenIds] = useState<string[]>(() => readStored('repo-tree-unfolded', [] as string[]))
+  const [foldedLive, setFoldedLive] = useState(false)
+  useEffect(() => setFoldedLive(false), [liveId])
+  const setOpen = (id: string, open: boolean) => {
+    if (id === liveId) setFoldedLive(!open)
+    if (openIds.includes(id) === open || (open && id === liveId)) return
+    const next = open ? [...openIds, id] : openIds.filter((k) => k !== id)
+    writeStored('repo-tree-unfolded', next)
+    setOpenIds(next)
+  }
+  const isOpen = (id: string) => (id === liveId ? !foldedLive || !!needle : openIds.includes(id))
   // Open nodes other than the open repository read their branches and worktrees without opening them.
   const wanted = roots.filter((r) => r.id !== liveId && openIds.includes(r.id) && !state.missing.includes(r.id)).map((r) => r.id)
   const changeKey = useMemo(
@@ -334,11 +332,15 @@ export default function Sidebar({
     }
     return [
       ...submenu('同步', sync),
-      ...submenu('新建', [
-        ['新建分支…', () => branchPrompt(prompt, write, s.branches.filter((b) => !b.remote).map((b) => b.name))],
-        ['新建工作树…', () => newWorktree()],
-        ['添加远程…', () => remotePrompt(prompt, write, s.remotes.map((x) => x.name))],
-      ]),
+      ...submenu('新建', newItems(s)),
+    ]
+  }
+  /** What can be added to the open repository; its sections only show once they hold something. */
+  function newItems(s: Status): Options {
+    return [
+      ['新建分支…', () => branchPrompt(prompt, write, s.branches.filter((b) => !b.remote).map((b) => b.name))],
+      ['新建工作树…', () => newWorktree()],
+      ['添加远程…', () => remotePrompt(prompt, write, s.remotes.map((x) => x.name))],
     ]
   }
   /**
@@ -857,6 +859,7 @@ export default function Sidebar({
           <Group
             nested id={'local:' + rid} name="本地分支"
             count={allLocal.length}
+            empty={!local.length}
             extra={
               <>
                 {!!mergedNames.length && (
@@ -889,19 +892,6 @@ export default function Sidebar({
             }
           >
             {branches(local)}
-            {!local.length &&
-              (needle && allLocal.length ? (
-                <div className="hint">
-                  <T>未匹配到分支</T>
-                </div>
-              ) : (
-                <div className="hint hint-empty">
-                  <GitBranch aria-hidden="true" />
-                  <span>
-                    <T>首次提交后显示分支</T>
-                  </span>
-                </div>
-              ))}
           </Group>
           <Group
             nested id={'worktrees:' + rid} name="工作树"
@@ -925,8 +915,7 @@ export default function Sidebar({
               </>
             }
           >
-            {worktrees.length > 1 ? (
-              worktrees.map((w) => {
+            {worktrees.map((w) => {
                 const items = worktreeOptions(w, { open: w.current ? undefined : () => openWorktree(w.path) })
                 return (
                   <div
@@ -975,12 +964,7 @@ export default function Sidebar({
                     </button>
                   </div>
                 )
-              })
-            ) : (
-              <div className="hint">
-                <T>在另一个目录同时检出其他分支，不用来回切换或储藏。</T>
-              </div>
-            )}
+              })}
           </Group>
           <Group nested id={'remotes:' + rid} name="远程" count={remotes.length} extra={plus('添加远程仓库', () => remotePrompt(prompt, write, remotes.map((r) => r.name)))}>
             {remotes.map(({ name, url }) => {
@@ -1051,11 +1035,6 @@ export default function Sidebar({
               )
             })}
             {branches(unmatched)}
-            {!remotes.length && (
-              <div className="hint">
-                <T>尚未配置远程，无法 Fetch、Pull 或 Push。</T>
-              </div>
-            )}
           </Group>
           <Group
             nested
@@ -1156,14 +1135,6 @@ export default function Sidebar({
                 </div>
               )
             })}
-            {!status.tags.length && (
-              <div className="hint hint-empty">
-                <Tag aria-hidden="true" />
-                <span>
-                  <T>右键历史提交创建标签</T>
-                </span>
-              </div>
-            )}
             {filtering && !!status.tags.length && !unpushed.size && (
               <div className="hint hint-empty">
                 <Check aria-hidden="true" />
@@ -1219,11 +1190,6 @@ export default function Sidebar({
                 </div>
               )
             })}
-            {!status.stashes.length && (
-              <div className="hint">
-                <T>储藏更改</T> <kbd>{keyLabel('stash')}</kbd>
-              </div>
-            )}
           </Group>
         </>
     ) : (
@@ -1373,24 +1339,11 @@ export default function Sidebar({
     )
     return (
       <>
-        <Group nested id={'local:' + r.id} name="本地分支" count={locals.length}>
+        <Group nested id={'local:' + r.id} name="本地分支" count={locals.length} empty={!localsShown.length}>
           {rowsOf(localsShown)}
-          {!localsShown.length &&
-            (needle && locals.length ? (
-              <div className="hint">
-                <T>未匹配到分支</T>
-              </div>
-            ) : (
-              <div className="hint hint-empty">
-                <GitBranch aria-hidden="true" />
-                <span>
-                  <T>首次提交后显示分支</T>
-                </span>
-              </div>
-            ))}
         </Group>
-        <Group nested id={'worktrees:' + r.id} name="工作树" count={refs.worktrees.length}>
-          {(refs.worktrees.length > 1 ? refs.worktrees : []).map((w) => {
+        <Group nested id={'worktrees:' + r.id} name="工作树" count={refs.worktrees.length} empty={refs.worktrees.length < 2}>
+          {refs.worktrees.map((w) => {
             const open = () =>
               w.main ? void manage({ op: 'visit', id: r.id }) : void manage({ op: 'openWorktree', id: r.id, path: w.path })
             const items = worktreeOptions(w, { open, rid: r.id, reload: () => lazy.reload(r.id) })
@@ -1544,7 +1497,6 @@ export default function Sidebar({
       ref={boxRef}
       className="sidebar"
       aria-label={t('仓库导航')}
-      style={SPRING_VARS as CSSProperties}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && liveKeys.length) setSelection([])
       }}
@@ -1601,11 +1553,11 @@ export default function Sidebar({
         count={roots.length}
         extra={
           <button
-            title={t('添加仓库')}
-            aria-label={t('添加仓库')}
+            title={t('添加')}
+            aria-label={t('添加仓库、分支、工作树或远程')}
             onClick={(e) => {
               e.preventDefault()
-              popup(menuAt(e, add))
+              popup(menuAt(e, status ? groupedMenu(add, newItems(status)) : add))
             }}
           >
             <Plus />

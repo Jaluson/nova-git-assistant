@@ -6,6 +6,10 @@ const text = z
   .refine((v) => !v.includes('\0'))
 const hash = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 const files = z.array(text).nonempty().max(5000)
+/** An entry of the operation log or of the discarded changes. */
+const recordId = z.string().regex(/^\d{1,20}$/)
+/** Set by the main process only, once the user agreed that files too big to keep cannot be brought back. */
+const lossy = z.boolean().optional()
 /** What an in-repository rewrite does to one commit of its range (see `rewrite`). */
 export const rewriteAction = z.enum(['pick', 'reword', 'squash', 'fixup', 'drop'])
 /**
@@ -123,6 +127,16 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('rewritePreview'), plan: rewritePlan }),
   /** The operation log: ref moves made by this app's writes, newest first. */
   z.object({ op: z.literal('undoLog') }),
+  /** One conflicted file, block by block, or why it can only be resolved as a whole. */
+  z.object({ op: z.literal('conflict'), path: text }),
+  /** Discarded changes that can be restored, newest first. */
+  z.object({ op: z.literal('trashLog') }),
+  /** What restoring one file of a discarded change would do to the file as it is now. */
+  z.object({ op: z.literal('trashDiff'), id: recordId, path: text }),
+  /** Commits only the reflog still knows. */
+  z.object({ op: z.literal('lostCommits') }),
+  /** Commits per day, people and often changed files of the current branch. */
+  z.object({ op: z.literal('insights') }),
   /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page. */
   z.object({ op: z.literal('commitInfo'), rev: z.string().regex(/^[0-9a-fA-F]{4,64}$/) }),
   z.object({
@@ -141,7 +155,10 @@ export const command = z.discriminatedUnion('op', [
     side: z.enum(['work', 'index', 'commit']),
     hash: hash.optional(),
   }),
-  z.object({ op: z.enum(['stage', 'unstage', 'discard']), files }),
+  z.object({ op: z.enum(['stage', 'unstage']), files }),
+  z.object({ op: z.literal('discard'), files, lossy }),
+  /** Adds a rule for untracked files to the .gitignore at the top: each file, its extension, or its folder. */
+  z.object({ op: z.literal('ignore'), files, what: z.enum(['file', 'extension', 'folder']) }),
   /** Line-level stage, unstage or discard inside one hunk of the default (3 line) diff. */
   z.object({
     op: z.literal('patch'),
@@ -151,10 +168,22 @@ export const command = z.discriminatedUnion('op', [
     from: z.int().min(0).max(1000000),
     to: z.int().min(0).max(1000000),
     header: z.string().max(512),
+    lossy,
   }),
-  z.object({ op: z.enum(['resolveOurs', 'resolveTheirs']), files }),
+  z.object({ op: z.enum(['resolveOurs', 'resolveTheirs']), files, lossy }),
+  /** Saves the resolved text of a conflicted file and stages it. `fingerprint` comes from `conflict`. */
+  z.object({
+    op: z.literal('resolveText'),
+    path: text,
+    text: z.string().max(16 * 1024 * 1024),
+    fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
+  /** Puts discarded files back (all of the entry's, or only `files`). */
+  z.object({ op: z.literal('trashRestore'), id: recordId, files: files.optional() }),
+  /** Forgets all discarded changes. The main process confirms first. */
+  z.object({ op: z.literal('trashClear') }),
   /** Aborts the merge, rebase, cherry-pick or revert in progress. */
-  z.object({ op: z.literal('abort') }),
+  z.object({ op: z.literal('abort'), lossy }),
   /** Carries on with the rebase, merge, cherry-pick or revert in progress once conflicts are resolved. */
   z.object({ op: z.literal('continue') }),
   z.object({ op: z.literal('setIdentity'), name: text, email: text }),
@@ -197,7 +226,7 @@ export const command = z.discriminatedUnion('op', [
       .max(20),
   }),
   /** Puts the refs of one operation log entry back as they were before it. Recorded itself, so it can be undone. */
-  z.object({ op: z.literal('undo'), id: z.string().regex(/^\d{1,20}$/) }),
+  z.object({ op: z.literal('undo'), id: recordId }),
   /** Forgets the whole operation log. The main process confirms first. */
   z.object({ op: z.literal('undoClear') }),
   /** Pushes `branch` on `remote` up to commit `hash` only (a fast-forward; never forced). */
@@ -206,6 +235,8 @@ export const command = z.discriminatedUnion('op', [
     op: z.literal('stashPush'),
     message: z.string().max(4096).optional(),
     untracked: z.boolean(),
+    /** Only these files; `untracked` is then worked out from them. */
+    files: files.optional(),
   }),
   z.object({
     op: z.enum(['stashApply', 'stashPop', 'stashDrop']),
@@ -328,6 +359,8 @@ export type Status = {
   }[]
   /** A merge, rebase, cherry-pick or revert waiting for conflicts to be resolved. */
   operation: '' | 'merge' | 'rebase' | 'cherry-pick' | 'revert'
+  /** What the two sides of the conflicts are; only while files are in conflict. */
+  sides?: ConflictSides
   /** user.name and user.email are both set. */
   identity: boolean
   /** Commits on HEAD the upstream lacks, and upstream commits HEAD lacks (at most 500 each). */
@@ -475,6 +508,52 @@ export type UndoEntry = {
   /** The entry that the next step back (Ctrl+Z, "撤销") or forward ("重做") takes; entries are stacks like an editor's. */
   step?: 'undo' | 'redo'
 }
+/**
+ * What Git's "ours" and "theirs" stand for: names of branches or commits as shown to the user. `kind` marks the cases
+ * where the sides are not simply the current branch and the one merged in.
+ */
+export type ConflictSides = { ours: string; theirs: string; kind?: 'rebase' | 'revert' | 'stash' }
+/** A stretch of a conflicted file: agreed text, or a conflict with both versions and their common origin. */
+export type ConflictSegment = { kind: 'same'; text: string } | { kind: 'conflict'; ours: string; base: string; theirs: string }
+/** One conflicted file. `ours`, `theirs` and `work` tell which versions exist. */
+export type Conflict = {
+  path: string
+  fingerprint: string
+  ours: boolean
+  theirs: boolean
+  work: boolean
+} & (
+  | { kind: 'whole'; reason: string }
+  | {
+      kind: 'text'
+      segments: ConflictSegment[]
+      eol: '\n' | '\r\n'
+      /** The file was changed since Git wrote it; `current` is its text, unless that is no longer UTF-8. */
+      edited: boolean
+      current?: string
+    }
+)
+/** One discarded change that can be restored: the files as they were, and what discarded them. */
+export type TrashEntry = {
+  id: string
+  op: string
+  /** ms since epoch. */
+  time: number
+  branch: string
+  files: string[]
+}
+/** What went on on the current branch: the last year, for files the last 90 days. */
+export type Insights = {
+  /** Days with commits (YYYY-MM-DD, local time), oldest first, each with its last commit. */
+  days: { date: string; count: number; hash: string }[]
+  /** Most commits first (at most 100); `last` is the ISO time of the latest one. */
+  authors: { name: string; count: number; last: string }[]
+  /** Files changed in the most commits, first the most (at most 30); deleted files are left out. */
+  files: { path: string; count: number }[]
+  total: number
+  /** There were more commits than counted. */
+  more: boolean
+}
 /** One tag on a commit. */
 export type TagInfo = {
   name: string
@@ -539,6 +618,11 @@ export type Output = {
   predict: Prediction
   rewritePreview: RewritePreview
   undoLog: UndoEntry[]
+  conflict: Conflict
+  trashLog: TrashEntry[]
+  trashDiff: string
+  lostCommits: Commit[]
+  insights: Insights
 }
 export type Result<C extends Command> = C['op'] extends keyof Output ? Output[C['op']] : string
 const preferenceFields = {
@@ -546,6 +630,10 @@ const preferenceFields = {
   font: z.int().min(12).max(18),
   left: z.int().min(0).max(500),
   middle: z.int().min(0).max(900),
+  /** Where the commit detail sits in the history: under the list or to its right. */
+  historyLayout: z.enum(['bottom', 'right']),
+  /** Height of the history list, in percent, when the detail is under it. */
+  historySplit: z.int().min(15).max(85),
   accent: z.enum(['violet', 'blue', 'green', 'orange', 'custom']),
   /** Hex color used when accent is "custom". */
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -577,7 +665,9 @@ const preferenceFields = {
 /** Stored preferences. Fields added after the first release default, so older config files still load. */
 export const preferences = z.strictObject({
   ...preferenceFields,
-  accent: preferenceFields.accent.default('violet'),
+  historyLayout: preferenceFields.historyLayout.default('bottom'),
+  historySplit: preferenceFields.historySplit.default(45),
+  accent: preferenceFields.accent.default('blue'),
   density: preferenceFields.density.default('comfortable'),
   wrap: preferenceFields.wrap.default(false),
   split: preferenceFields.split.default(false),
@@ -587,7 +677,7 @@ export const preferences = z.strictObject({
   pullMode: preferenceFields.pullMode.default('ff'),
   prune: preferenceFields.prune.default(false),
   notify: preferenceFields.notify.default(true),
-  mica: preferenceFields.mica.default(true),
+  mica: preferenceFields.mica.default(false),
   primaryLang: preferenceFields.primaryLang.default('zh'),
   secondaryLang: preferenceFields.secondaryLang.default('en'),
   undoKeep: preferenceFields.undoKeep.default(50),
@@ -604,8 +694,12 @@ export const groupName = z
   .max(40)
   .refine((v) => ![...v].some((ch) => ch.charCodeAt(0) < 32))
 export const config = z.object({
+  /** Which one-time changes of the defaults this file has been through (see migrate in store.ts); absent: none. */
+  revision: z.int().min(0).optional(),
   prefs: preferences,
   git: z.string(),
+  /** The program files are opened with; absent until one is chosen. */
+  editor: z.string().optional(),
   repos: z.array(
     z.object({
       id: text,
@@ -632,7 +726,7 @@ export type Settings = z.infer<typeof config>
 export type Prefs = Settings['prefs']
 export type Repo = Settings['repos'][number]
 export const action = z.discriminatedUnion('op', [
-  z.object({ op: z.enum(['load', 'chooseGit', 'resetGit', 'add', 'init', 'openLogs']) }),
+  z.object({ op: z.enum(['load', 'chooseGit', 'resetGit', 'chooseEditor', 'resetEditor', 'add', 'init', 'openLogs']) }),
   /** A folder dropped on the window; must be the root of a repository. */
   z.object({ op: z.literal('addPath'), path: text }),
   z.object({ op: z.literal('trash'), id: text, path: text }),
@@ -640,6 +734,9 @@ export const action = z.discriminatedUnion('op', [
   z.object({ op: z.enum(['visit', 'star', 'forget', 'locate', 'open', 'trust']), id: text }),
   z.object({ op: z.literal('prefs'), prefs: preferenceUpdate }),
   z.object({ op: z.literal('revealFile'), id: text, path: text }),
+  /** Opens a file of the repository, or the repository itself, in the chosen editor; asks for one when there is none. */
+  z.object({ op: z.literal('openEditor'), id: text, path: text.optional() }),
+  z.object({ op: z.literal('openTerminal'), id: text }),
   /** Puts repositories in a group; an empty name takes them out of their group. */
   z.object({ op: z.literal('group'), ids: z.array(text).nonempty().max(1000), group: z.union([groupName, z.literal('')]) }),
   /** Picks a parent folder and lists the repositories inside it, for `addMany`. */

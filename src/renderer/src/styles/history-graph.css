@@ -12,17 +12,12 @@
 .ws-history[data-hl='3'] .hx-graph path[data-lc='3'],
 .ws-history[data-hl='4'] .hx-graph path[data-lc='4'],
 .ws-history[data-hl='5'] .hx-graph path[data-lc='5'] {
-  stroke-width: 2.75;
+  stroke-width: 2.25;
 }
 
-/* HEAD glow: a wider, fainter ring behind the halo. */
-.hx-graph circle.hx-graph-glow {
-  opacity: 0.12;
-}
-
-/* Merge commits are hollow; keep the ring crisp when the node grows on hover. */
+/* Merge commits are hollow. */
 .hx-graph .hx-graph-merge {
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 
 /* The uncommitted-changes node is dashed and does not fill. */

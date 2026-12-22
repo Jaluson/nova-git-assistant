@@ -13,6 +13,10 @@ import { detail } from './en/detail'
 import { blame } from './en/blame'
 import { rewriteUi } from './en/rewriteUi'
 import { motion } from './en/motion'
+import { shell } from './en/shell'
+import { recovery } from './en/recovery'
+import { tools } from './en/tools'
+import { insights } from './en/insights'
 
 export const en: Record<string, string> = {
   // components
@@ -127,15 +131,8 @@ export const en: Record<string, string> = {
   信任此目录: 'Trust this folder',
   重新定位: 'Locate',
   重试: 'Retry',
-  快捷导航: 'Quick navigation',
-  '展开侧栏 ({keys})': 'Expand sidebar ({keys})',
-  展开侧栏: 'Expand sidebar',
   '工作区 ({keys})': 'Workspace ({keys})',
-  工作区视图: 'Workspace view',
   '历史 ({keys})': 'History ({keys})',
-  历史视图: 'History view',
-  '新建分支 ({keys})': 'New branch ({keys})',
-  '储藏全部更改 ({keys})': 'Stash all changes ({keys})',
   调整侧栏: 'Resize sidebar',
   打开仓库后可在工作区查看新手引导: 'Open a repository to see the guide in the workspace',
   操作日志: 'Operation log',
@@ -282,8 +279,6 @@ export const en: Record<string, string> = {
   '以下分支已合并到 {branch}，将用安全的 -d 删除（未合并的不会被删）：\n{names}':
     'These branches are merged into {branch} and will be deleted with the safe -d option (unmerged ones are kept):\n{names}',
   '删除 {count} 个分支': 'Delete {count} branches',
-  未匹配到分支: 'No matching branches',
-  首次提交后显示分支: 'Branches appear after the first commit',
   清理目录已删除的工作树记录: 'Clean up records of worktrees whose folders were deleted',
   清理工作树记录: 'Clean up worktree records',
   打开: 'Open',
@@ -298,7 +293,6 @@ export const en: Record<string, string> = {
   工作树操作: 'Worktree actions',
   '{name} 工作树操作': '{name} worktree actions',
   在另一个目录同时检出其他分支不用来回切换或储藏: 'Check out another branch in a second folder at the same time, with no switching back and forth or stashing.',
-  '在另一个目录同时检出其他分支，不用来回切换或储藏。': 'Check out another branch in a second folder at the same time, with no switching back and forth or stashing.',
   远程: 'Remotes',
   复制地址: 'Copy address',
   '修改地址…': 'Change address…',
@@ -307,7 +301,6 @@ export const en: Record<string, string> = {
   '移除远程…': 'Remove remote…',
   远程操作: 'Remote actions',
   '{name} 远程操作': '{name} remote actions',
-  '尚未配置远程，无法 Fetch、Pull 或 Push。': 'No remote is configured, so Fetch, Pull or Push is unavailable.',
   标签: 'Tags',
   复制标签名: 'Copy tag name',
   复制提交哈希: 'Copy commit hash',
@@ -338,7 +331,6 @@ export const en: Record<string, string> = {
   '标签 {name}：复制、推送或删除': 'Tag {name}: copy, push or delete',
   标签操作: 'Tag actions',
   '{name} 标签操作': '{name} tag actions',
-  右键历史提交创建标签: 'Right-click a commit in History to create a tag',
   储藏: 'Stashes',
   '查看内容…': 'View contents…',
   '弹出（恢复并删除）': 'Pop (restore and delete)',
@@ -669,7 +661,7 @@ export const en: Record<string, string> = {
   '界面密度': 'Density',
   '舒适': 'Comfortable',
   '紧凑': 'Compact',
-  '标题栏与侧栏带有桌面壁纸的柔和透色': 'The title bar and sidebar take on a soft tint of the desktop wallpaper',
+  '标题栏带有桌面壁纸的柔和透色': 'The title bar takes on a soft tint of the desktop wallpaper',
   '需要 Windows 11，当前系统不支持，此设置不生效': 'Requires Windows 11; not supported on this system, so this setting has no effect',
   'Windows 11 云母材质': 'Windows 11 Mica material',
   '主语言': 'Primary language',
@@ -750,8 +742,6 @@ export const en: Record<string, string> = {
   '丢弃全部已跟踪更改（{count}）': 'Discard all tracked changes ({count})',
   '丢弃所选（{count}）': 'Discard selected ({count})',
   '丢弃更改': 'Discard changes',
-  '使用我方版本（当前分支）': 'Use ours (current branch)',
-  '使用他方版本（被合并的分支）': 'Use theirs (branch being merged)',
   '移到回收站…': 'Move to Recycle Bin…',
   '单击查看差异 · 双击{action} · Ctrl/Shift 多选 · 空格暂存或取消 · 可拖到另一组': 'Click to view the diff · double-click to {action} · Ctrl/Shift to multi-select · Space to stage or unstage · drag to the other group',
   '显示更多（还有 {count} 个）': 'Show more ({count} left)',
@@ -766,7 +756,6 @@ export const en: Record<string, string> = {
   '提交类型': 'Commit type',
   '详细描述': 'Body',
   '详细描述（可选）': 'Body (optional)',
-  '已暂存 {count} 个文件': '{count} files staged',
   '还没有提交': 'No commits yet',
   '最新提交已推送到上游，修改它需要强制推送，因此不提供': 'The latest commit is already pushed. Amending it would need a force push, so it is not offered.',
   '用当前暂存内容和新信息替换最近一次提交': 'Replace the last commit with the staged changes and new details',
@@ -787,7 +776,6 @@ export const en: Record<string, string> = {
   '列表宽度': 'List width',
   '改动文件多达 {count} 个：为保持流畅，批量暂存和丢弃已停用，列表分页显示。请检查 .gitignore 是否漏掉了生成目录。': 'Up to {count} changed files: to keep things smooth, batch stage and discard are off and the list is paged. Check whether .gitignore is missing a generated folder.',
   '正在{op}': '{op} in progress',
-  '还有 {count} 个文件存在冲突：右键选择“使用我方/他方”，或手动编辑后标记为已解决。': '{count} files still have conflicts. Right-click to use ours or theirs, or edit by hand and mark them as resolved.',
   '冲突已全部解决，点“继续{op}”完成。': 'All conflicts are resolved. Click “{op}” to finish.',
   '继续{op}': 'Continue {op}',
   '中止{op}': 'Abort {op}',
@@ -1090,11 +1078,6 @@ export const en: Record<string, string> = {
   '删除工作树？': 'Remove worktree?',
   '（分离 HEAD）': '(detached HEAD)',
   '工作树是干净的。删除的是这个目录，分支和提交都会保留。': 'The worktree is clean. Only this folder is removed; branches and commits are kept.',
-  '丢弃以下文件的未暂存修改？无法撤销。': 'Discard unstaged changes in these files? This cannot be undone.',
-  '丢弃选中的未暂存修改？无法撤销。': 'Discard the selected unstaged changes? This cannot be undone.',
-  '用当前分支（我方）的版本覆盖这些冲突文件？': 'Overwrite these conflicting files with the current branch (ours) version?',
-  '用被合并一方（他方）的版本覆盖这些冲突文件？': 'Overwrite these conflicting files with the merged-in (theirs) version?',
-  '中止正在进行的合并/拣选/还原？未提交的结果会被丢弃。': 'Abort the merge, cherry-pick or revert in progress? Uncommitted results will be discarded.',
   '删除本地分支？': 'Delete local branches?',
   '移除远程配置和跟踪引用？': 'Remove the remote configuration and tracking references?',
   '删除本地标签？': 'Delete local tag?',
@@ -1253,6 +1236,10 @@ export const en: Record<string, string> = {
   // @@more
   // Areas kept in their own files under ./en, one per part of the app being built in parallel.
   ...core,
+  ...shell,
+  ...recovery,
+  ...tools,
+  ...insights,
   ...query,
   ...rewrite,
   ...safety,

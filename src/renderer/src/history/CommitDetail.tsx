@@ -1,5 +1,5 @@
 // Owner: R4. The selected commit: message, facts, tags, files and the diff of the picked file.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import type { Commit, DetailFile } from '../../../shared/ipc'
 import { useRead, WorkspaceDiff, PathLabel, Stat, StatBar, FileIcon } from '../WorkspaceDiff'
-import { Avatar, RefChips, type Option } from '../components'
+import { Avatar, RefChips, Ui, type Option } from '../components'
 import { Ago } from '../Ago'
 import { tagActions } from '../tagActions'
 import { remoteStates, remoteStateText } from '../useTagRemotes'
@@ -134,7 +134,7 @@ function FileList({
   const rows: ReactNode[] = []
   let folder: string | undefined
   const sorted = tree ? [...files].sort((a, b) => a.path.localeCompare(b.path)) : files
-  for (const [index, f] of sorted.entries()) {
+  for (const f of sorted) {
     const [dir, name] = splitPath(f.path)
     if (tree && dir !== folder) {
       folder = dir
@@ -147,8 +147,7 @@ function FileList({
     }
     rows.push(
       <button
-        className="ws-file ws-enter"
-        style={{ '--i': index } as CSSProperties}
+        className="ws-file"
         data-nested={tree || undefined}
         key={f.path}
         data-current={f.path === path}
@@ -366,6 +365,8 @@ export function CommitDetail({
   const t = useTx()
   const { id, status, copy, context } = shared
   const { data, message } = useRead(id, status, { op: 'detail', hash: commit.hash })
+  // Under the list there is room for the files and the diff side by side; beside it they follow each other.
+  const split = useContext(Ui)!.prefs.historyLayout === 'bottom'
   const [picked, select] = useState('')
   const [copied, setCopied] = useState(false)
   const [filesOpen, setFilesOpen] = useState(true)
@@ -379,7 +380,7 @@ export function CommitDetail({
   const file = files.find((f) => f.path === path)
   const pick = (next: string) => {
     select(next)
-    requestAnimationFrame(() => flow.current?.querySelector('.ws-diff')?.scrollIntoView({ block: 'start' }))
+    if (!split) requestAnimationFrame(() => flow.current?.querySelector('.ws-diff')?.scrollIntoView({ block: 'start' }))
   }
   useEffect(() => {
     const onNav = (e: Event) => {
@@ -417,7 +418,7 @@ export function CommitDetail({
   const recommitted = Math.abs(Date.parse(commit.committerDate) - Date.parse(commit.date)) > 60_000
   return (
     <>
-      <div className="ws-flow hx-detail-fade" ref={flow} key={commit.hash}>
+      <div className={(split ? 'hx-under' : 'ws-flow') + ' hx-detail-fade'} ref={flow} key={commit.hash}>
         <div className="ws-info" aria-label={t('提交详情')}>
           <div className="ws-subject-row">
             <h2 className="selectable">{subject || <T>（无标题）</T>}</h2>
@@ -484,94 +485,54 @@ export function CommitDetail({
               />
             </div>
           )}
-          {body && <MessageBody body={body} />}
-          <dl className="ws-facts">
-            <div>
-              <dt>
-                <T>作者</T>
-              </dt>
-              <dd className="selectable">
-                <button
-                  className="ws-author"
-                  title={t('只看 {author} 的提交', { author: commit.author })}
-                  onClick={() => byAuthor(commit.author)}
-                >
-                  <Avatar name={commit.author} small />
-                  <strong>{commit.author}</strong>
-                </button>
-                <small title={fullTime(commit.date)}>
-                  <Ago date={commit.date} />
-                </small>
-              </dd>
-            </div>
-            {(committerDiffers || recommitted) && (
-              <div>
-                <dt>
-                  <T>提交者</T>
-                </dt>
-                <dd className="selectable">
-                  {committerDiffers && <Avatar name={commit.committer} small />}
-                  {committerDiffers && <strong>{commit.committer}</strong>}
-                  <small title={fullTime(commit.committerDate)}>
-                    <Ago date={commit.committerDate} />
-                  </small>
-                </dd>
-              </div>
-            )}
-            <div>
-              <dt>
-                <T>时间</T>
-              </dt>
-              <dd className="selectable">{fullTime(commit.date)}</dd>
-            </div>
-            <div>
-              <dt>
-                <T>哈希</T>
-              </dt>
-              <dd>
-                <button
-                  className="ws-hash"
-                  title={t('复制 {hash}', { hash: commit.hash })}
-                  onClick={() => {
-                    copy(commit.hash, '复制提交哈希').run()
-                    setCopied(true)
-                  }}
-                >
-                  <code>{short(commit.hash)}</code>
-                  {copied ? <Check className="ok" /> : <Copy />}
-                </button>
-              </dd>
-            </div>
-            {data?.signature && data.signature.state !== 'none' && (
-              <div>
-                <dt>
-                  <T>签名</T>
-                </dt>
-                <dd>
-                  <Signature signature={data.signature} className="hx-detail-signature selectable" />
-                </dd>
-              </div>
-            )}
+          <div className="ws-facts">
+            <button
+              className="ws-author"
+              title={t('只看 {author} 的提交', { author: commit.author })}
+              onClick={() => byAuthor(commit.author)}
+            >
+              <Avatar name={commit.author} small />
+              <strong>{commit.author}</strong>
+            </button>
+            <span className="selectable">{fullTime(commit.date)}</span>
+            <button
+              className="ws-hash"
+              title={t('复制 {hash}', { hash: commit.hash })}
+              onClick={() => {
+                copy(commit.hash, '复制提交哈希').run()
+                setCopied(true)
+              }}
+            >
+              <code>{short(commit.hash)}</code>
+              {copied ? <Check className="ok" /> : <Copy />}
+            </button>
             {!!commit.parents.length && (
-              <div>
-                <dt>
-                  <T>父提交</T>
-                </dt>
-                <dd>
-                  {commit.parents.map((hash) => (
-                    <button
-                      key={hash}
-                      className="ws-hash"
-                      title={loaded.has(hash) ? t('查看 {hash}', { hash }) : t('查看 {hash}（读取单个提交）', { hash })}
-                      onClick={() => choose(hash)}
-                    >
-                      <code>{short(hash)}</code>
-                    </button>
-                  ))}
-                </dd>
-              </div>
+              <span>
+                <T>父提交</T>
+                {commit.parents.map((hash) => (
+                  <button
+                    key={hash}
+                    className="ws-hash"
+                    title={loaded.has(hash) ? t('查看 {hash}', { hash }) : t('查看 {hash}（读取单个提交）', { hash })}
+                    onClick={() => choose(hash)}
+                  >
+                    <code>{short(hash)}</code>
+                  </button>
+                ))}
+              </span>
             )}
-          </dl>
+            {(committerDiffers || recommitted) && (
+              <span className="selectable">
+                <T>提交者</T>
+                {committerDiffers && <strong>{commit.committer}</strong>}
+                <span>{fullTime(commit.committerDate)}</span>
+              </span>
+            )}
+            {data?.signature && data.signature.state !== 'none' && (
+              <Signature signature={data.signature} className="hx-detail-signature selectable" />
+            )}
+          </div>
+          {body && <MessageBody body={body} />}
           {status.tags.some((x) => x.hash === commit.hash) && <CommitTags commit={commit} shared={shared} />}
           <Contains commit={commit} shared={shared} locate={locate} />
           {message ||
@@ -613,7 +574,7 @@ export function CommitDetail({
             hash={commit.hash}
             side="commit"
             menu={context}
-            flow
+            flow={!split}
           />
         ) : (
           data &&
@@ -627,7 +588,7 @@ export function CommitDetail({
           )
         )}
       </div>
-      <div className="ws-overview-slot" />
+      {!split && <div className="ws-overview-slot" />}
     </>
   )
 }

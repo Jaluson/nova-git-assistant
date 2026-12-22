@@ -1,9 +1,8 @@
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Vars } from '../../shared/i18n'
 import { Dialog } from './components'
 import { T, useTx, useTxPrimary } from './i18n'
 import { useSharedIndicator } from './indicator'
-import { SPRING_VARS } from './motion'
 import { match } from './repoList'
 
 /** `label` and `hint` are Chinese source texts; `labelVars` fills the placeholders of `label`. */
@@ -80,7 +79,6 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
           id="palette-list"
           role="listbox"
           ref={list}
-          style={SPRING_VARS as CSSProperties}
         >
           {shown.map((c, i) => (
             <div

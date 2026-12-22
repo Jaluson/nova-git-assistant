@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { bounds, isoDay, monthMarks, weeksOf } from '../src/renderer/src/activity'
+import { tempRepo } from './repo'
+
+describe('activity chart', () => {
+  const today = new Date(2026, 11, 22) // a Tuesday
+  test('53 weeks from Monday, the last one ending today', () => {
+    const weeks = weeksOf([{ date: '2026-12-22', count: 3, hash: 'h' }], today)
+    expect(weeks).toHaveLength(53)
+    expect(weeks[52].map((d) => d.date)).toEqual(['2026-12-21', '2026-12-22'])
+    expect(weeks[52][1]).toEqual({ date: '2026-12-22', count: 3, level: 1, hash: 'h' })
+    expect(weeks.slice(0, 52).every((w) => w.length === 7)).toBe(true)
+    expect(new Set(weeks.flat().map((d) => d.date)).size).toBe(52 * 7 + 2)
+  })
+  test('levels follow the quartiles, so one huge day leaves the others apart', () => {
+    expect(bounds([1, 2, 3, 400, 0])).toEqual([1, 2, 3])
+    expect(bounds([])).toEqual([0, 0, 0])
+    const levels = weeksOf(
+      [1, 2, 3, 400].map((count, i) => ({ date: `2026-12-1${i + 4}`, count, hash: 'x' })),
+      today,
+    ).at(-2)!.map((d) => d.level)
+    expect(levels).toEqual([1, 2, 3, 4, 0, 0, 0])
+  })
+  test('month labels keep their distance', () => {
+    const marks = monthMarks(weeksOf([], today))
+    expect(marks.length).toBeGreaterThan(10)
+    for (let i = 1; i < marks.length; i++) expect(marks[i].week - marks[i - 1].week).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('insights of a repository', () => {
+  let t: ReturnType<typeof tempRepo>
+  beforeEach(() => void (t = tempRepo('nova-insights-')))
+  afterEach(() => t.done())
+  const at = (daysAgo: number, author: string, message: string, files: Record<string, string>) => {
+    const date = new Date(Date.now() - daysAgo * 86_400_000)
+    date.setHours(12, 0, 0, 0)
+    vi.stubEnv('GIT_AUTHOR_DATE', date.toISOString())
+    vi.stubEnv('GIT_COMMITTER_DATE', date.toISOString())
+    vi.stubEnv('GIT_AUTHOR_NAME', author)
+    const hash = t.commit(message, files)
+    for (const key of ['GIT_AUTHOR_DATE', 'GIT_COMMITTER_DATE', 'GIT_AUTHOR_NAME']) vi.stubEnv(key, undefined)
+    return { hash, date: isoDay(date) }
+  }
+  test('an empty repository has nothing', async () => {
+    expect(await t.run({ op: 'insights' })).toEqual({ days: [], authors: [], files: [], total: 0, more: false })
+  })
+  test('counts days, people and files within their windows', async () => {
+    at(400, 'Old', 'too old', { 'old.txt': '1' })
+    at(200, 'Ann', 'last summer', { 'summer.txt': '1' })
+    at(5, 'Ann', 'one', { 'dir/ü a.txt': '1', 'gone.txt': '1' })
+    const two = at(5, 'Bo', 'two', { 'dir/ü a.txt': '2' })
+    t.cli('rm', '-q', 'gone.txt')
+    const three = at(3, 'Ann', 'three', {})
+    const got = await t.run({ op: 'insights' })
+    expect(got.total).toBe(4)
+    expect(got.days.slice(1)).toEqual([
+      { date: two.date, count: 2, hash: two.hash },
+      { date: three.date, count: 1, hash: three.hash },
+    ])
+    expect(got.authors.map((a) => [a.name, a.count])).toEqual([['Ann', 3], ['Bo', 1]])
+    // Deleted files and older changes are left out.
+    expect(got.files).toEqual([{ path: 'dir/ü a.txt', count: 2 }])
+    // A new commit is a new answer.
+    at(0, 'Bo', 'four', { 'x.txt': '1' })
+    expect((await t.run({ op: 'insights' })).total).toBe(5)
+  })
+})

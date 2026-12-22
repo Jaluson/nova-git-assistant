@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { History as HistoryIcon, SearchX } from 'lucide-react'
+import { History as HistoryIcon, Maximize2, Minimize2, SearchX } from 'lucide-react'
 import type { Commit } from '../../shared/ipc'
 import { refsKey, useRead } from './WorkspaceDiff'
 import { plainLabel } from './components'
@@ -26,6 +26,7 @@ import type { HistoryKeyId } from './history/keys'
 import { keyedEntry } from './history/commitActions'
 import { setActiveHistory } from './history/active'
 import type { Action, HistoryPanel, Shared } from './history/types'
+import type { Layout } from './Workspace'
 export { short, type Action, type Context, type Copy } from './history/types'
 
 
@@ -57,7 +58,7 @@ export function HistoryView({
   openChanges,
   ...shared
 }: Shared & {
-  layout: (list: ReactNode, detail: ReactNode) => ReactNode
+  layout: Layout
   /** Branches the commits are limited to (not saved with the filters). */
   scope?: string[]
   setScope?: (names?: string[]) => void
@@ -78,6 +79,11 @@ export function HistoryView({
   /** Opens a panel over the current one; the commit detail closes them all. */
   const setPanel = (next: HistoryPanel) => setPanels((stack) => (next.kind === 'detail' ? [] : [...stack, next]))
   const closePanel = () => setPanels((stack) => stack.slice(0, -1))
+  /** A panel (Blame, comparison, rebase…) enlarged over the list; closing the last panel ends it. */
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    if (panel.kind === 'detail') setFull(false)
+  }, [panel.kind])
   const root = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const [input, setInput] = useState(saved)
@@ -415,6 +421,20 @@ export function HistoryView({
       {pickedCommits.length > 1 && <BatchBar shared={shown} commits={pickedCommits} clear={selection.clear} />}
       <RewriteHost shared={shown} />
     </div>,
-    detailColumn(),
+    <>
+      {detailColumn()}
+      {panel.kind !== 'detail' && (
+        <button
+          className="ws-tool hx-full"
+          title={full ? t('还原面板大小') : t('放大到整个视图')}
+          aria-label={full ? t('还原面板大小') : t('放大到整个视图')}
+          aria-pressed={full}
+          onClick={() => setFull(!full)}
+        >
+          {full ? <Minimize2 /> : <Maximize2 />}
+        </button>
+      )}
+    </>,
+    { full: full && panel.kind !== 'detail' },
   )
 }

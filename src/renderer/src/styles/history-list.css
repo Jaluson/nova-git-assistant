@@ -8,7 +8,7 @@
   container: hx-list / inline-size;
 }
 
-/* --- rows: graph | avatar | title | refs | author | hash | time --- */
+/* --- rows: graph | refs, title | author | hash | time --- */
 .ws-root .ws-history .ws-commit {
   align-items: center;
   gap: 8px;
@@ -30,34 +30,42 @@
   flex: 1 1 auto;
 }
 .ws-root .ws-history .ws-commit-meta {
-  flex: 0 1 auto;
+  flex: none;
   gap: 8px;
 }
 .hx-list-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.hx-list-avatar {
-  position: relative;
-  display: inline-flex;
+/* As a table the last three are columns of fixed width, so they line up down the list. */
+.ws-history[data-table] .ws-commit-meta {
   flex: none;
+  gap: 16px;
+}
+.ws-history[data-table] .hx-list-author {
+  width: 150px;
+  max-width: none;
+}
+.ws-history[data-table] .ws-commit-hash {
+  width: 68px;
+}
+.ws-history[data-table] .ws-commit-time {
+  width: 92px;
+  margin: 0;
 }
 .hx-list-check {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
+  flex: none;
   display: grid;
   place-items: center;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: 2px;
   background: var(--accent);
-  color: var(--surface);
-  box-shadow: 0 0 0 1.5px var(--surface);
+  color: var(--accent-fg);
 }
 .hx-list-check svg {
   width: 8px;
@@ -70,15 +78,11 @@
 }
 
 /* --- density --- */
-.ws-history[data-density='compact'] .ws-commit-hash,
-.ws-history[data-density='compact'] .hx-list-author {
-  display: none;
-}
 .ws-history[data-density='comfortable'] .ws-commit {
   gap: 10px;
 }
 
-@container hx-list (max-width: 560px) {
+@container hx-list (max-width: 620px) {
   /* Still read by screen readers: clipped, not removed. */
   .hx-list-author {
     position: absolute;
@@ -87,34 +91,19 @@
     clip-path: inset(50%);
   }
 }
-@container hx-list (max-width: 420px) {
+@container hx-list (max-width: 500px) {
   .ws-history .ws-commit-hash {
     display: none;
   }
 }
 
 /* --- selection: the shared indicator glides between rows; the rows themselves stay unpainted --- */
-.hx-list-indicator::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--accent);
-}
 .ws-root .ws-history .ws-commit[data-current='true'] {
   background-color: transparent;
-  box-shadow: none;
 }
-.ws-root .ws-history .ws-commit[data-current='true']::before {
-  content: none;
-}
-/* Picked rows (Ctrl, Shift, x): a quiet tint and ring, never the strong "open" look. */
+/* Picked rows (Ctrl, Shift, x). */
 .ws-root .ws-history .ws-commit[data-picked='true'] {
-  background-color: color-mix(in srgb, var(--accent) 9%, transparent);
-  box-shadow: inset 0 0 0 1px var(--selected-ring);
+  background-color: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 /* --- commits that are not on the current branch --- */
@@ -139,10 +128,10 @@
 }
 
 /* --- WIP row and folded run --- */
-.hx-list-wip,
-.hx-list-fold {
+.ws-root :is(.hx-list-wip, .hx-list-fold) {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   height: var(--commit-h);
@@ -164,21 +153,12 @@
   color: var(--fg);
   font-weight: 600;
 }
-.hx-list-wip-branch {
-  color: var(--faint);
-  font-size: var(--fs-xs);
-}
 .hx-list-fold {
   color: var(--faint);
   font-size: var(--fs-xs);
 }
 .hx-list-fold:hover:not(:disabled) {
   color: var(--fg);
-}
-.hx-list-fold-label {
-  padding: 1px 8px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
 }
 
 /* --- the line between unpushed and pushed commits --- */
@@ -204,10 +184,6 @@
 }
 .hx-list-boundary-label {
   flex: none;
-  padding: 0 6px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
-  letter-spacing: 0.02em;
 }
 
 @media (prefers-reduced-motion: reduce) {

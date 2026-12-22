@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import { FolderGit2, FolderOpen, FolderPlus, GitFork, Keyboard, Settings, Star, TriangleAlert } from 'lucide-react'
 import { byRecent } from '../../shared/repos'
 import type { Action, State } from '../../shared/ipc'
@@ -110,11 +109,10 @@ export function Welcome({
               <T>最近的仓库</T>
             </h2>
             <div data-list>
-              {recent.map((r, i) => (
+              {recent.map((r) => (
                 <button
                   key={r.id}
                   title={r.path}
-                  style={{ '--i': Math.min(i, 8) } as CSSProperties}
                   disabled={busy}
                   onClick={() => manage({ op: 'visit', id: r.id })}
                 >

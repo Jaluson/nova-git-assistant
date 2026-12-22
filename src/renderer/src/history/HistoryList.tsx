@@ -18,10 +18,9 @@ import { useGraphLayout, type LayoutItem } from './graphLayout'
 import { Avatar, RefChips, Ui } from '../components'
 import { Ago } from '../Ago'
 import { visibleRange, WINDOW_MIN } from '../historyWindow'
-import { dayGroup, parseRefs, splitMatches, type Phrase } from '../format'
+import { dayGroup, fullTime, parseRefs, splitMatches, type Phrase } from '../format'
 import { T, useTx } from '../i18n'
 import { useSharedIndicator } from '../indicator'
-import { SPRING_VARS } from '../motion'
 import { commitActions, selectionActions } from './commitActions'
 import { defaultDisplay, type DisplayPrefs } from './displayPrefs'
 import { useCommitDrag } from './drag'
@@ -43,7 +42,7 @@ function Matched({ text, needle }: { text: string; needle: string }) {
 const HEADING_H = 26
 const BOUNDARY_H = 22
 /** Row heights of the three densities. */
-export const ROW_HEIGHT = { compact: 24, standard: 28, comfortable: 34 } as const
+export const ROW_HEIGHT = { compact: 22, standard: 24, comfortable: 30 } as const
 /** How long the pointer rests on a row before its card shows. */
 const HOVER_MS = 400
 
@@ -122,7 +121,7 @@ export function HistoryList({
   const sel = selection ?? own
   const picked = useMemo(() => new Set(sel.selection.picked), [sel.selection.picked])
   const drag = useCommitDrag(shared, list)
-  const fresh = useEnterHighlight(hashes)
+  const fresh = useEnterHighlight(hashes, filtered ? undefined : shared.id)
   const navKeys = useMemo(() => items.map((item) => itemKey(item, list)), [items, list])
   // React keys that survive a rewrite (hashes do not), so that rows move to their new place instead of being replaced.
   const rowKeys = useMemo(() => {
@@ -132,7 +131,12 @@ export function HistoryList({
 
   // A day heading starts each run of items of one day.
   const groups = useMemo(() => items.map((item) => dayGroup(list[firstOf(item)].date)), [items, list])
-  const heading = useMemo(() => groups.map((g, i) => i === 0 || dayKey(groups[i - 1]) !== dayKey(g)), [groups])
+  // Beside the detail the list is narrow and groups its days; as a table it has a date column instead.
+  const table = ui.prefs.historyLayout === 'bottom'
+  const heading = useMemo(
+    () => groups.map((g, i) => !table && (i === 0 || dayKey(groups[i - 1]) !== dayKey(g))),
+    [groups, table],
+  )
 
   // --- WIP row and pushed boundary ---
   const headAt = useMemo(() => list.findIndex((c) => c.hash === status.head), [list, status.head])
@@ -304,14 +308,7 @@ export function HistoryList({
     if (!e.buttons) rest(row)
   }
 
-  // Lines draw themselves in once when the history first appears.
-  const [draw, setDraw] = useState(true)
-  useEffect(() => {
-    const done = setTimeout(() => setDraw(false), 1000)
-    return () => clearTimeout(done)
-  }, [])
-
-  const x = (l: number) => 14 + l * 16
+  const x = (l: number) => 12 + l * 14
   const width = x(layout.width) + 2
   const reach = shared.reach
   const dayHeading = (i: number) => (
@@ -324,7 +321,7 @@ export function HistoryList({
   )
   // A window that starts in the middle of a day still shows that day's heading (it is sticky, so it would be
   // on screen anyway); the space above it is shortened by its height so the rows stay where they belong.
-  const carried = windowed && first > 0 && !heading[first]
+  const carried = !table && windowed && first > 0 && !heading[first]
   const headRow = headAt >= 0 ? layout.rows[headAt] : undefined
   const wipRow: GraphRow = headRow
     ? { ...headRow, through: layout.rows[0].through.filter((l) => l !== headRow.lane) }
@@ -338,7 +335,13 @@ export function HistoryList({
     const sync = outgoing.has(c.hash) ? 'out' : incoming.has(c.hash) ? 'in' : undefined
     const isPicked = picked.has(c.hash)
     const color = rowColor(row)
-    const click = (e: MouseEvent) => sel.click(c.hash, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })
+    const click = (e: MouseEvent) => {
+      // The details open on a click, so the card would only repeat them over the rows below. It stays away until the pointer leaves the row.
+      clearTimeout(timer.current)
+      setCard(undefined)
+      resting.current = c.hash
+      sel.click(c.hash, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })
+    }
     const multi = isPicked && sel.selection.picked.length > 1
     return (
       <button
@@ -377,22 +380,23 @@ export function HistoryList({
           width={width}
           height={h}
           head={head}
-          selected={selected === c.hash}
           merge={merge}
           wipAbove={wip && i === 0 && head}
         />
-        <span className="hx-list-avatar">
-          <Avatar name={c.author} small />
-          {isPicked && (
-            <span className="hx-list-check hx-pop" role="img" aria-label={t('已勾选')}>
-              <svg viewBox="0 0 12 12" aria-hidden="true">
-                <path d="M2.5 6.5l2.5 2.5 4.5-5.5" />
-              </svg>
-            </span>
-          )}
-        </span>
+        {isPicked && (
+          <span className="hx-list-check hx-pop" role="img" aria-label={t('已勾选')}>
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2.5 6.5l2.5 2.5 4.5-5.5" />
+            </svg>
+          </span>
+        )}
         <span className="ws-commit-text">
           <span className="ws-commit-title">
+            {c.refs && (
+              <span className="ws-commit-refs">
+                <RefChips refs={parseRefs(c.refs, remotes)} limit={table ? 4 : 2} />
+              </span>
+            )}
             <span className="ws-clip">{c.subject ? <Matched text={c.subject} needle={needle} /> : <T>（无标题）</T>}</span>
             {sync && (
               <span className="ws-sync-mark" data-dir={sync} title={sync === 'out' ? t('尚未推送到上游') : t('上游有此提交，尚未拉取')}>
@@ -401,14 +405,12 @@ export function HistoryList({
             )}
           </span>
           <small className="ws-commit-meta">
-            {c.refs && (
-              <span className="ws-commit-refs">
-                <RefChips refs={parseRefs(c.refs, remotes)} limit={2} />
-              </span>
-            )}
-            <span className="hx-list-author">{c.author}</span>
+            <span className="hx-list-author">
+              <Avatar name={c.author} small />
+              <span className="ws-clip">{c.author}</span>
+            </span>
             <code className="ws-commit-hash">{short(c.hash)}</code>
-            <span className="ws-commit-time">
+            <span className="ws-commit-time" title={fullTime(c.date)}>
               <Ago date={c.date} />
             </span>
           </small>
@@ -424,8 +426,8 @@ export function HistoryList({
       data-windowed={windowed || undefined}
       data-density={shown.density}
       className="ws-history"
-      data-draw={draw || undefined}
-      style={{ minWidth: width + 160, '--commit-h': h + 'px', ...SPRING_VARS } as CSSProperties}
+      data-table={table || undefined}
+      style={{ minWidth: width + 160, '--commit-h': h + 'px' } as CSSProperties}
       onPointerOver={hover}
       onPointerLeave={(e) => {
         delete e.currentTarget.dataset.hl
@@ -442,7 +444,7 @@ export function HistoryList({
       <div ref={indicator} className="shared-indicator hx-list-indicator" aria-hidden="true" />
       {wip && (
         <button type="button" className="hx-list-wip" data-testid="history-wip" onClick={onOpenWip}>
-          <GraphCell wip row={wipRow} x={x} width={width} height={h} head={false} selected={false} merge={false} />
+          <GraphCell wip row={wipRow} x={x} width={width} height={h} head={false} merge={false} />
           <span className="hx-list-wip-label">
             <T vars={{ count: status.changes.length }}>{'{count} 个未提交更改'}</T>
           </span>

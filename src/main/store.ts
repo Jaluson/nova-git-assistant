@@ -2,8 +2,20 @@ import { copyFile, readFile, rename, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { config, type Settings } from '../shared/ipc'
 import { defaultPrefs } from '../shared/defaults'
+/** Raised when a default changes and older files should follow it once. */
+const REVISION = 1
+/**
+ * One-time changes for files written before `REVISION`. Revision 1: violet was the default accent, so a file that
+ * says violet follows the new default, blue. Someone who picks violet afterwards keeps it, as the file is marked.
+ */
+function migrate(value: Settings): Settings {
+  if ((value.revision ?? 0) >= REVISION) return value
+  const { prefs } = value
+  return { ...value, revision: REVISION, prefs: { ...prefs, accent: prefs.accent === 'violet' ? 'blue' : prefs.accent } }
+}
 export class Store {
   value: Settings = {
+    revision: REVISION,
     git: '',
     repos: [],
     prefs: { ...defaultPrefs },
@@ -15,14 +27,17 @@ export class Store {
   constructor(private file: string) {}
   async load() {
     try {
-      this.value = config.parse(JSON.parse(await readFile(this.file, 'utf8')))
+      const read = config.parse(JSON.parse(await readFile(this.file, 'utf8')))
+      this.value = migrate(read)
+      // Written at once, so the change is made only this time. If it cannot be written, the next start tries again.
+      if (this.value !== read) await this.update(() => {}).catch(() => undefined)
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
       const backup = this.file + '.invalid-' + randomUUID()
       await copyFile(this.file, backup)
       this.warning = `配置不可读，原文件已备份到 ${backup}。`
       try {
-        this.value = config.parse(JSON.parse(await readFile(this.file + '.bak', 'utf8')))
+        this.value = migrate(config.parse(JSON.parse(await readFile(this.file + '.bak', 'utf8'))))
         this.warning += ' 已恢复上次备份。'
       } catch {
         this.warning += ' 暂用默认设置。'

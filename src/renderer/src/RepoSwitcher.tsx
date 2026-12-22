@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type ComponentType,
-  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
 } from 'react'
@@ -332,7 +331,6 @@ export default function RepoSwitcher(p: Props) {
                 <div
                   key={r.id}
                   className="sw-row"
-                  style={{ '--i': Math.min(n - 1, 8) } as CSSProperties}
                   data-id={r.id}
                   data-broken={broken || undefined}
                   onContextMenu={(e) => more(r, e)}

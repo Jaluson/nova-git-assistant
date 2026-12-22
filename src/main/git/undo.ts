@@ -2,6 +2,7 @@
 import type { UndoEntry } from '../../shared/ipc'
 import type { RepoCtx } from './context'
 import { updateRefs } from './plumbing'
+import { dropRecords, isId, limits, pruneRecords, readRecords, saveRecord } from './records'
 import { checkName, lines } from './shared'
 
 /** Operations whose ref moves are recorded. */
@@ -28,16 +29,11 @@ export const RECORDED = new Set([
   'abort',
   'undo',
 ])
-/** How many entries to keep and for how many days; set by the main process from the preferences. */
-export const limits = { keep: 50, days: 30 }
+export { limits }
 
 const NAMESPACE = 'refs/nova/undo'
 const HEADS = 'refs/heads/'
 const HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
-// Command lines stay far below the Windows limit (32k) with this many -p arguments.
-const MAX_PARENTS = 500
-// Ids are ms * 100 + a sequence number, so two entries in one millisecond still sort by number.
-const SEQUENCE = 100
 
 /** Where HEAD and the local branches pointed at one moment. */
 type Snapshot = {
@@ -62,16 +58,10 @@ type Stored = {
 type Entry = Stored & { id: string }
 
 const isBranchRef = (head: string) => head.startsWith(HEADS)
-/** An entry id: the ref's last part. */
-const isId = (id: string) => /^\d{1,20}$/.test(id)
 /** Whether two commits have the same files. */
 async function sameTree(ctx: RepoCtx, a: string, b: string) {
   const trees = lines(await ctx.git(['rev-parse', `${a}^{tree}`, `${b}^{tree}`]))
   return trees[0] === trees[1]
-}
-/** Deletes the refs in one transaction. */
-async function deleteRefs(ctx: RepoCtx, refs: string[]) {
-  if (refs.length) await ctx.git(['update-ref', '--stdin'], { input: refs.map((r) => `delete ${r}\n`).join('') })
 }
 
 async function snapshot(ctx: RepoCtx): Promise<Snapshot> {
@@ -106,44 +96,7 @@ function diff(op: string, a: Snapshot, b: Snapshot, time: number, ignoreHead: bo
 
 async function write(ctx: RepoCtx, stored: Stored, parents: string[]) {
   const tree = (await ctx.git(['mktree'], { input: '' })).trim()
-  const args = [
-    // An internal identity: the user may have none, and signing a bookkeeping commit would only prompt.
-    '-c',
-    'user.name=Nova Git',
-    '-c',
-    'user.email=nova@localhost',
-    '-c',
-    'commit.gpgsign=false',
-    'commit-tree',
-    tree,
-    ...[...new Set(parents)].slice(0, MAX_PARENTS).flatMap((p) => ['-p', p]),
-    '-F',
-    '-',
-  ]
-  const commit = (await ctx.git(args, { input: JSON.stringify(stored) })).trim()
-  const base = Math.floor(stored.time) * SEQUENCE
-  for (let i = 0; i < SEQUENCE; i++) {
-    try {
-      // An empty old value means the ref must not exist yet.
-      await ctx.git(['update-ref', `${NAMESPACE}/${base + i}`, commit, ''])
-      return
-    } catch (e) {
-      // Only a taken id is worth another try; anything else would fail the same way 99 more times.
-      const taken = (await ctx.git(['rev-parse', '--verify', '-q', `${NAMESPACE}/${base + i}`], { allowOne: true })).trim()
-      if (!taken || i === SEQUENCE - 1) throw e
-    }
-  }
-}
-
-/** Deletes entries beyond `limits.keep` and older than `limits.days`. */
-async function prune(ctx: RepoCtx, now: number) {
-  const ids = lines(await ctx.git(['for-each-ref', '--format=%(refname)', NAMESPACE]))
-    .map((r) => r.slice(NAMESPACE.length + 1))
-    .filter(isId)
-    .sort((a, b) => Number(b) - Number(a))
-  const oldest = now - limits.days * 86_400_000
-  const drop = ids.filter((id, i) => i >= limits.keep || Math.floor(Number(id) / SEQUENCE) < oldest)
-  await deleteRefs(ctx, drop.map((id) => `${NAMESPACE}/${id}`))
+  await saveRecord(ctx, NAMESPACE, stored.time, JSON.stringify(stored), tree, parents)
 }
 
 /** Runs a write and records the refs it moved (if any) as one entry. The write's own result is returned. */
@@ -177,7 +130,7 @@ export async function record<T>(ctx: RepoCtx, op: string, run: () => Promise<T>,
           ...(stored.head ? [before.headCommit] : []),
         ].filter(Boolean)
         await write(ctx, stored, parents)
-        await prune(ctx, time).catch(() => undefined)
+        await pruneRecords(ctx, NAMESPACE, time).catch(() => undefined)
       }
     } catch (e) {
       note = reason(e)
@@ -213,16 +166,7 @@ function parse(refname: string, text: string): Entry | undefined {
   }
 }
 
-async function entries(ctx: RepoCtx): Promise<Entry[]> {
-  const out = await ctx.git(['for-each-ref', '--format=%(refname)%00%(contents)', NAMESPACE])
-  const found: Entry[] = []
-  for (const line of lines(out)) {
-    const at = line.indexOf('\0')
-    const entry = parse(line.slice(0, at), line.slice(at + 1))
-    if (entry) found.push(entry)
-  }
-  return found.sort((a, b) => Number(b.id) - Number(a.id))
-}
+const entries = (ctx: RepoCtx) => readRecords(ctx, NAMESPACE, (id, text) => parse(`${NAMESPACE}/${id}`, text))
 
 /** What `undo` checks against: the refs now, whether an operation is running, whether tracked files are clean. */
 type Now = { cur: Snapshot; operation: string; dirty: () => Promise<boolean> }
@@ -361,7 +305,6 @@ export async function undo(ctx: RepoCtx, id: string): Promise<string> {
 }
 
 export async function undoClear(ctx: RepoCtx): Promise<string> {
-  const refs = lines(await ctx.git(['for-each-ref', '--format=%(refname)', NAMESPACE]))
-  await deleteRefs(ctx, refs)
+  await dropRecords(ctx, NAMESPACE)
   return '已清空操作记录'
 }

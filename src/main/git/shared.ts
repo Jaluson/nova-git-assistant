@@ -28,6 +28,10 @@ export function checkName(name: string) {
   if (/^[-+@]|[\s:~^?*[\\]|\.\.|@\{|^\.|\/$|\p{Cc}/u.test(name)) throw new Error('无效的分支或远程名称')
 }
 
+/** Arguments and input for a command that takes its paths on stdin, where a long list cannot exceed the command line. */
+export const FROM_STDIN = ['--pathspec-from-file=-', '--pathspec-file-nul']
+export const pathInput = (paths: Iterable<string>) => ({ input: [...paths].map((p) => p + '\0').join('') })
+
 export function checkPath(path: string) {
   if (
     /^[a-z]:/i.test(path) ||

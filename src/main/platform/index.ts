@@ -10,14 +10,16 @@ export function within(parent: string, child: string) {
   const r = relative(parent, child)
   return r === '' || (!r.startsWith('..') && !isAbsolute(r))
 }
-export async function choose(win: BrowserWindow, title: string, exe = false) {
+/** Lets the user pick a folder, the Git program or any other program; undefined when cancelled. */
+export async function choose(win: BrowserWindow, title: string, what: 'folder' | 'git' | 'program' = 'folder') {
   const result = await dialog.showOpenDialog(win, {
     title,
-    properties: exe ? ['openFile'] : ['openDirectory', 'createDirectory'],
+    properties: what === 'folder' ? ['openDirectory', 'createDirectory'] : ['openFile'],
+    ...(what === 'program' && process.platform === 'win32' && { filters: [{ name: 'exe', extensions: ['exe'] }] }),
   })
   if (result.canceled) return
   const path = await realpath(result.filePaths[0])
-  if (exe && basename(path).toLowerCase() !== (process.platform === 'win32' ? 'git.exe' : 'git'))
+  if (what === 'git' && basename(path).toLowerCase() !== (process.platform === 'win32' ? 'git.exe' : 'git'))
     throw Error('请选择 Git 可执行文件')
   return path
 }

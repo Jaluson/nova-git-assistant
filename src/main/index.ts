@@ -19,10 +19,13 @@ import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, realpath, readdir, stat } from 'node:fs/promises'
 import { z } from 'zod'
-import { action, askReply, command, type Action, type ScanResult, type State } from '../shared/ipc'
+import { action, askReply, command, type Action, type ScanResult, type State, type Status } from '../shared/ipc'
 import { cloneName } from '../shared/names'
+import { sideName } from '../shared/sides'
+import { checkEditor, findEditor, openEditor, openTerminal } from './platform/launch'
 import { activeRepo, byRecent, forgetRepo, visitRepo } from '../shared/repos'
 import { Git, invalidateRefs, redact } from './git'
+import { fileIn } from './git/files'
 import { limits as undoLimits } from './git/undo'
 import { Store } from './store'
 import { Tasks, verifySource } from './guard'
@@ -81,6 +84,11 @@ const reads = new Set([
   'predict',
   'rewritePreview',
   'undoLog',
+  'conflict',
+  'trashLog',
+  'trashDiff',
+  'lostCommits',
+  'insights',
 ])
 /** Commands that talk to a remote and wait their turn in the network queue. */
 const networkOps = new Set(['fetch', 'pull', 'push', 'pushTo', 'pushTag', 'pushBranch', 'deleteRemoteBranch', 'tagDeleteRemote', 'remoteTags'])
@@ -218,23 +226,17 @@ async function manage(a: Action): Promise<State> {
   if (a.op === 'trash') {
     // Recoverable: the file goes to the recycle bin. Only untracked files qualify.
     const root = repository(a.id).path
-    if (/^[\\/]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(a.path)) throw Error('无效的文件路径')
-    const file = await realpath(join(root, a.path)).catch(() => {
-      throw Error('文件在工作区中不存在')
-    })
-    const inside = relative(await realpath(root), file)
-    if (!inside || inside.startsWith('..') || isAbsolute(inside) || (await lstat(file)).isDirectory())
-      throw Error('无效的文件路径')
+    const file = await existingFile(root, a.path)
     await tasks.run(a.id, true, async (signal) => {
-      const state = await service(a.id, signal).execute(root, { op: 'status' })
-      if (typeof state !== 'object' || !('outgoing' in state) || !state.changes.some((c) => c.path === a.path && c.x === '?'))
+      const state = await readStatus(service(a.id, signal), root)
+      if (!state.changes.some((c) => c.path === a.path && c.x === '?'))
         throw Error('只有未跟踪的文件可以移到回收站')
       await confirm(win, '把此文件移到回收站？可从回收站恢复。', join(root, a.path))
       await shell.trashItem(file)
     })
   }
   if (a.op === 'chooseGit' || a.op === 'resetGit') {
-    const path = a.op === 'chooseGit' ? await choose(win, mt('选择受信任的 Git 程序'), true) : ''
+    const path = a.op === 'chooseGit' ? await choose(win, mt('选择受信任的 Git 程序'), 'git') : ''
     if (path !== undefined) {
       if (path) await confirm(win, '允许执行此程序作为 Git？', path)
       const next = await service('', new AbortController().signal, path).version()
@@ -252,15 +254,23 @@ async function manage(a: Action): Promise<State> {
   }
   if (a.op === 'revealFile') {
     // Shows the file selected in Explorer; never opens or runs it.
-    const root = repository(a.id).path
-    if (/^[\\/]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(a.path)) throw Error('无效的文件路径')
-    const file = await realpath(join(root, a.path)).catch(() => {
-      throw Error('文件在工作区中不存在')
+    revealItem(await existingFile(repository(a.id).path, a.path))
+  }
+  if (a.op === 'chooseEditor') await pickEditor()
+  if (a.op === 'resetEditor')
+    await store.update((v) => {
+      delete v.editor
     })
-    const inside = relative(await realpath(root), file)
-    if (!inside || inside.startsWith('..') || isAbsolute(inside) || (await lstat(file)).isDirectory())
-      throw Error('无效的文件路径')
-    revealItem(file)
+  if (a.op === 'openEditor') {
+    const root = await realpath(repository(a.id).path)
+    const target = a.path === undefined ? root : await existingFile(root, a.path)
+    const editor = store.value.editor ?? (await pickEditor(true))
+    if (editor) await openEditor(editor, target, root)
+  }
+  if (a.op === 'openTerminal') {
+    const root = await realpath(repository(a.id).path)
+    if (!(await stat(root)).isDirectory()) throw Error('目录不可用')
+    await openTerminal(root)
   }
   if (a.op === 'visit' || a.op === 'star' || a.op === 'forget') {
     repository(a.id)
@@ -412,9 +422,8 @@ async function manage(a: Action): Promise<State> {
     // Only a folder that the registered repository itself lists as a worktree; never an arbitrary path.
     const source = repository(a.id)
     const found = await tasks.run(a.id, false, async (signal) => {
-      const s = await service(a.id, signal).execute(source.path, { op: 'status' })
-      const list = typeof s === 'object' && 'worktrees' in s ? s.worktrees : []
-      return list.find((w) => samePath(w.path, a.path) && !w.prunable && !w.bare)?.path
+      const s = await readStatus(service(a.id, signal), source.path)
+      return s.worktrees.find((w) => samePath(w.path, a.path) && !w.prunable && !w.bare)?.path
     })
     if (!found || !(await stat(found).catch(() => undefined))?.isDirectory()) throw Error('找不到该工作树，请刷新')
     await reveal(found)
@@ -424,13 +433,12 @@ async function manage(a: Action): Promise<State> {
     const source = repository(a.id)
     await tasks.run(a.id, false, async (signal) => {
       const git = service(a.id, signal)
-      const s = await git.execute(source.path, { op: 'status' })
-      const list = typeof s === 'object' && 'worktrees' in s ? s.worktrees : []
-      const target = list.find((w) => samePath(w.path, a.path))
+      const s = await readStatus(git, source.path)
+      const target = s.worktrees.find((w) => samePath(w.path, a.path))
       if (!target || target.bare || target.prunable) throw Error('找不到该工作树，请刷新')
       const root = await realpath(target.path)
       if (!samePath(await realpath(await git.root(root)), root)) throw Error('工作树目录不可用')
-      const main = list.find((w) => w.main)?.path
+      const main = s.worktrees.find((w) => w.main)?.path
       await store.update((v) => {
         let entry = v.repos.find((r) => samePath(r.path, root))
         if (!entry) {
@@ -462,6 +470,35 @@ async function manage(a: Action): Promise<State> {
     micaSupported: micaSupported(),
     warning: [warning, store.warning].filter(Boolean).join('\n'),
   }
+}
+/** Reads the status, which is the one thing this command answers with. */
+const readStatus = async (git: Git, path: string, cached = false) => (await git.execute(path, { op: 'status', cached })) as Status
+/** The real path of an existing file of a working tree; anything outside it or a folder is refused. */
+async function existingFile(root: string, path: string) {
+  const file = await realpath(await fileIn(root, path)).catch((e: NodeJS.ErrnoException) => {
+    throw e.code ? Error('文件在工作区中不存在') : e
+  })
+  // The file itself may be a link that leads out.
+  if (!within(await realpath(root), file) || (await lstat(file)).isDirectory()) throw Error('无效的文件路径')
+  return file
+}
+/**
+ * Lets the user choose the program files are opened with and remembers it. With `suggest`, an installed VS Code is
+ * offered first. Undefined when the user backs out.
+ */
+async function pickEditor(suggest = false): Promise<string | undefined> {
+  const found = suggest ? await findEditor() : undefined
+  let path = found
+  if (!found || !(await ask(win, { message: '用 VS Code 作为外部编辑器？', detail: found, ok: '使用', cancel: '选择其他程序…' }))) {
+    path = await choose(win, mt('选择用来打开文件的编辑器'), 'program')
+    if (!path) return undefined
+    await checkEditor(path)
+    await confirm(win, '允许用这个程序打开仓库里的文件？', path)
+  }
+  await store.update((v) => {
+    v.editor = path
+  })
+  return path
 }
 /** Things that follow the repository list: the file watcher and the taskbar jump list. */
 function syncShell() {
@@ -530,7 +567,7 @@ function applyBackdrop() {
 }
 function desk(theme: 'system' | 'light' | 'dark') {
   const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
-  return dark ? '#111216' : '#eef0f4'
+  return dark ? '#252525' : '#f3f3f3'
 }
 /** Throws unless the message comes from the main frame of this window's page. Every channel goes through it. */
 function fromPage(e: Pick<IpcMainEvent, 'sender' | 'senderFrame'>) {
@@ -605,8 +642,8 @@ function register() {
     const plans = await Promise.all(
       parsed.data.map(async ({ id, remote }) => {
         const { path, name } = repository(id)
-        const s = await tasks.run(id, false, (signal) => service(id, signal).execute(path, { op: 'status' }))
-        if (typeof s !== 'object' || !('outgoing' in s) || s.detached || !s.upstream || !s.ahead) return undefined
+        const s = await tasks.run(id, false, (signal) => readStatus(service(id, signal), path))
+        if (s.detached || !s.upstream || !s.ahead) return undefined
         return { id, remote, name, head: s.head, branch: s.branch, upstream: s.upstream, ahead: s.ahead }
       }),
     )
@@ -666,8 +703,8 @@ function register() {
         )
       if (c.op === 'worktreeRemove') {
         // The main process looks at the worktree itself and asks; uncommitted work decides --force.
-        const s = await git.execute(path, { op: 'status' })
-        const target = typeof s === 'object' && 'worktrees' in s ? s.worktrees.find((w) => samePath(w.path, c.path)) : undefined
+        const s = await readStatus(git, path)
+        const target = s.worktrees.find((w) => samePath(w.path, c.path))
         if (!target || target.main || target.current) throw Error('只能删除其他的工作树，请刷新后重试')
         const dirty = target.prunable ? 0 : await git.dirty(target.path)
         await confirm(
@@ -684,19 +721,41 @@ function register() {
         )
         run = { ...c, force: dirty > 0 }
       }
-      if (c.op === 'discard')
-        await confirm(win, '丢弃以下文件的未暂存修改？无法撤销。', [path, ...c.files].join('\n'), true)
-      if (c.op === 'patch' && c.mode === 'discard')
-        await confirm(win, '丢弃选中的未暂存修改？无法撤销。', `${path}\n${c.path}（第 ${c.hunk + 1} 块）`, true)
-      if (c.op === 'resolveOurs' || c.op === 'resolveTheirs')
+      /**
+       * Asks before something that replaces files of the working tree, and says whether they can be brought back.
+       * Returns whether the user accepted losing the ones too big to keep a copy of.
+       */
+      const losing = async (message: string, files: string[], detail: string[]) => {
+        const big = await git.oversized(path, files)
         await confirm(
           win,
-          c.op === 'resolveOurs' ? '用当前分支（我方）的版本覆盖这些冲突文件？' : '用被合并一方（他方）的版本覆盖这些冲突文件？',
-          [path, ...c.files].join('\n'),
+          message,
+          [
+            path,
+            ...detail,
+            big.length ? '以下文件过大，不留副本，丢弃后无法恢复：' : '现在的内容会留一份副本，可以在“找回”中恢复。',
+            ...big,
+          ].join('\n'),
           true,
         )
-      if (c.op === 'abort')
-        await confirm(win, '中止正在进行的合并/拣选/还原？未提交的结果会被丢弃。', path, true)
+        return big.length > 0
+      }
+      if (c.op === 'discard')
+        run = { ...c, lossy: await losing('丢弃以下文件的未暂存修改？', c.files, c.files) }
+      if (c.op === 'patch' && c.mode === 'discard')
+        run = { ...c, lossy: await losing('丢弃选中的未暂存修改？', [c.path], [`${c.path}（第 ${c.hunk + 1} 块）`]) }
+      if (c.op === 'resolveOurs' || c.op === 'resolveTheirs') {
+        const s = await readStatus(git, path, true)
+        const { text, vars } = sideName(s.sides, c.op === 'resolveOurs' ? 'ours' : 'theirs')
+        run = { ...c, lossy: await losing('这些冲突文件整个采用一方的版本？', c.files, [mt('采用：{name}', { name: mt(text, vars) }), ...c.files]) }
+      }
+      if (c.op === 'abort') {
+        const s = await readStatus(git, path, true)
+        const changed = s.changes.filter((f) => f.x !== '?').map((f) => f.path)
+        run = { ...c, lossy: await losing('中止正在进行的合并、变基、拣选或还原？', changed, []) }
+      }
+      if (c.op === 'trashClear')
+        await confirm(win, '清空这个仓库里丢弃的更改？', `${path}\n清空后无法恢复。`, true)
       if (c.op === 'delete' || c.op === 'removeRemote' || c.op === 'tagDelete')
         await confirm(
           win,
@@ -717,8 +776,7 @@ function register() {
           `${path}\n${c.hash.slice(0, 8)}\n提交内的更改会保留在暂存区。`,
         )
       if (c.op === 'rebase') {
-        const before = await git.execute(path, { op: 'status' })
-        const on = typeof before === 'object' && 'branch' in before ? before : undefined
+        const on = await readStatus(git, path)
         await confirm(
           win,
           '变基当前分支？',
@@ -828,8 +886,8 @@ function register() {
         )
       }
       if (c.op === 'push') {
-        const before = await git.execute(path, { op: 'status' })
-        if (typeof before !== 'object' || !('outgoing' in before) || before.detached)
+        const before = await readStatus(git, path)
+        if (before.detached)
           throw Error('请先切换到本地分支')
         const target = before.upstream.startsWith(c.remote + '/')
           ? before.upstream
@@ -850,10 +908,8 @@ function register() {
             '推送当前分支？',
             [path, before.branch + ' → ' + target, before.upstream ? '' : '首次推送将设置上游。'].join('\n'),
           )
-        const now = await git.execute(path, { op: 'status' })
+        const now = await readStatus(git, path)
         if (
-          typeof now !== 'object' ||
-          !('outgoing' in now) ||
           now.head !== before.head ||
           now.branch !== before.branch ||
           now.upstream !== before.upstream

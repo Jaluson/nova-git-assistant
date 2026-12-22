@@ -202,7 +202,8 @@ try {
   await compare.waitFor({ state: 'detached' })
 
   // Worktrees: a second folder with another branch, opened as its own repository entry and removed again.
-  await page.getByRole('button', { name: '新建工作树' }).first().click()
+  await page.getByRole('button', { name: '添加仓库、分支、工作树或远程' }).click()
+  await page.getByRole('menuitem', { name: '新建工作树…' }).click()
   const form = page.locator('dialog[open]')
   await form.getByLabel('分支').fill('wt-feature')
   // The location follows the branch name until it is edited.
@@ -271,10 +272,11 @@ try {
   await beta.locator('.tree', { hasText: 'side' }).first().waitFor()
   assert.equal(await beta.getAttribute('data-live'), null)
   await page.locator('.repo strong', { hasText: /^delta$/ }).waitFor()
-  // Local branches, worktrees and remotes are separate sections; the remote branches sit under their remote.
+  // Local branches and remotes are separate sections; the remote branches sit under their remote. The only worktree is
+  // the repository itself, so that section is left out.
   assert.deepEqual(
     await beta.locator('.group-wrap.sub > details > summary').evaluateAll((list) => list.map((s) => s.firstChild.nextSibling?.textContent ?? s.textContent).map((t) => t.replace(/\d+$/, '').trim())),
-    ['本地分支', '工作树', '远程'],
+    ['本地分支', '远程'],
   )
   await beta.locator('.remote-block .tree', { hasText: 'origin' }).first().waitFor()
   await beta.locator('.remote-block .nested .tree', { hasText: 'main' }).first().waitFor()

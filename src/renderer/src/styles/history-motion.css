@@ -1,8 +1,7 @@
 /* ---------------------------------------------------------------------------
    History motion and state styles (R7). Only transform and opacity move; colours, durations and shadows come
    from tokens.css. Reduced motion: movement goes, fades and colour stay (see the media query at the end).
-   Class names: hx-skeleton*, hx-enter, hx-new, hx-slide-*, hx-pop, hx-bar, hx-stagger, hx-hover-card,
-   hx-presence, hx-state*, hx-assist*.
+   Class names: hx-skeleton*, hx-enter, hx-new, hx-pop, hx-ghost, hx-state*, hx-assist*.
    --------------------------------------------------------------------------- */
 
 /* ------------------------------------------------------------ skeleton --- */
@@ -86,54 +85,14 @@
   }
 }
 
-/* ------------------------------------------------------ panels and bars --- */
-.hx-slide-right {
-  animation: hx-slide-right var(--dur-modal) var(--ease) both;
-}
-@keyframes hx-slide-right {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-}
-.hx-bar {
-  animation: hx-bar-in var(--dur-modal) var(--ease) both;
-}
-.hx-bar[data-leaving='true'] {
-  animation: hx-bar-out var(--dur-exit) var(--ease-in) both;
-}
-@keyframes hx-bar-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-}
-@keyframes hx-bar-out {
-  to {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-}
-/* Check marks of multi-select pop in. */
+/* Check marks of multi-select fade in with a short rise. */
 .hx-pop {
   animation: hx-pop var(--dur-base) var(--ease) both;
 }
 @keyframes hx-pop {
   from {
     opacity: 0;
-    transform: scale(0.5);
-  }
-}
-
-/* Items that appear one after another (conflict files, expanded rows): set style={stagger(i)}. */
-.hx-stagger {
-  animation: hx-stagger-in var(--dur-base) var(--ease) both;
-  animation-delay: var(--stagger, 0ms);
-}
-@keyframes hx-stagger-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
 }
 
@@ -143,20 +102,6 @@
   z-index: 2;
   margin: 0;
   pointer-events: none;
-}
-
-/* The hover card grows out of its anchor; set transform-origin from popOrigin(). */
-.hx-hover-card {
-  animation: hx-card-in var(--dur-base) var(--ease) both;
-}
-/* hx-card-in itself, with its reduced-motion fade, is in history-toolbar.css: a second copy here, loaded later, would
-   replace the reduced one. */
-
-/* Rows being dragged lift; the others make room with the spring (--spring comes from SPRING_VARS). */
-.hx-lift {
-  box-shadow: var(--shadow-lift);
-  transform: scale(1.01);
-  transition: transform var(--dur-base) var(--ease);
 }
 
 /* -------------------------------------------------------- commit assist --- */
@@ -182,14 +127,6 @@
 }
 .hx-assist-hint[data-level='over'] {
   color: var(--st-del);
-}
-.hx-assist-chip {
-  padding: 1px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--fg);
-  cursor: pointer;
-  border: 0;
 }
 .hx-assist-files {
   margin: 0;
@@ -223,9 +160,8 @@
   flex-direction: column;
   max-height: 160px;
   overflow: auto;
-  border-radius: var(--radius-sm);
-  background: var(--raised);
-  box-shadow: var(--shadow-1);
+  border: 1px solid var(--line);
+  background: var(--surface);
 }
 .hx-assist-pick > button {
   text-align: left;
@@ -250,24 +186,8 @@
   .hx-enter {
     animation: none;
   }
-  /* Cards only fade. */
-  .hx-hover-card {
-    animation: hx-fade-only var(--dur-fast) linear both;
-  }
-  .hx-bar[data-leaving='true'] {
+  .hx-pop {
     animation: none;
-    opacity: 0;
-  }
-  /* Panels, bars, pops and conflict lists appear at once. */
-  .hx-slide-right,
-  .hx-bar,
-  .hx-pop,
-  .hx-stagger {
-    animation: none;
-  }
-  .hx-lift {
-    transform: none;
-    transition: none;
   }
   /* The history switches straight to the new state (docs/history-plan.md 6.5), fades included. What still plays: busy
      indicators (they say work is going on), the new-commit highlight, and the hover card's fade, all per that table. */
@@ -276,10 +196,5 @@
   :is(.hx-root, .ws-detail[data-view='history']) *::after {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
-  }
-}
-@keyframes hx-fade-only {
-  from {
-    opacity: 0;
   }
 }

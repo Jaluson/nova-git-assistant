@@ -18,8 +18,13 @@ import * as query from './query'
 import * as rewrite from './rewrite'
 import { predict } from './predict'
 import * as undo from './undo'
+import * as trash from './trash'
+import { ignore } from './ignore'
+import { insights } from './insights'
+import { copyIndex, withTemp } from './files'
+import { readConflict, resolveSide, resolveText, sidesOf } from './conflict'
 import { pushTo } from './pushTo'
-import { COMMIT_FORMAT, checkName, checkPath, lines, parseCommits, parseDetailFiles, parseNumstat, records } from './shared'
+import { COMMIT_FORMAT, FROM_STDIN, checkName, checkPath, lines, parseCommits, parseDetailFiles, parseNumstat, pathInput, records } from './shared'
 export { parseDetailFiles, parseNumstat } from './shared'
 export { redact }
 
@@ -184,6 +189,9 @@ function parseStatus(raw: string): Status {
 }
 
 
+/** Writes allowed while files are in conflict: resolving them, discarded changes, and what leaves the index alone. */
+const duringConflict = new Set(['stage', 'resolveOurs', 'resolveTheirs', 'resolveText', 'trashRestore', 'trashClear', 'ignore'])
+
 /** Any answer of `execute`. */
 type Answer = Output[keyof Output] | string
 
@@ -239,6 +247,10 @@ export class Git {
     return records(await this.run(path, ['status', '--porcelain=v1', '-z', '--untracked-files=normal'])).filter(
       (r) => /^[ MADRCUT?!]{2} /.test(r),
     ).length
+  }
+  /** Which of these files are too big for a snapshot, so that discarding them is final. */
+  oversized(path: string, files: string[]): Promise<string[]> {
+    return trash.oversized(path, files)
   }
   async init(path: string): Promise<void> {
     await this.run(path, ['init'])
@@ -463,6 +475,8 @@ export class Git {
           const identity = config
           s.branches = branchList(refs, merged)
           s.operation = paths
+          // Only a name for the page: a missing one must not cost the whole status.
+          const sides = s.changes.some((f) => f.conflict) ? sidesOf(ctx, s).catch(() => undefined) : undefined
           const set = new Set(lines(identity).filter((l) => /^user\.\w+ \S/.test(l)).map((l) => l.split(' ')[0]))
           s.identity = set.has('user.name') && set.has('user.email')
           const setting = (key: string) =>
@@ -482,6 +496,7 @@ export class Git {
             }
             ;[s.outgoing, s.incoming] = await Promise.all([range('@{upstream}..HEAD'), range('HEAD..@{upstream}')])
           }
+          if (sides) s.sides = await sides
           s.remotes = remoteEntries(remoteList)
           for (const line of lines(tags)) {
             const [ref, object, peeled, type, subject = ''] = line.split('\0')
@@ -606,6 +621,11 @@ export class Git {
         return undo.record(ctx, c.op, async () => {
           const op = await operation()
           if (!op) throw new Error('当前没有可以中止的合并、变基、拣选或还原')
+          const changed = (await state()).changes.filter((f) => f.x !== '?')
+          // What was staged and then edited again exists twice; the newer record is the one on disk.
+          const twice = changed.filter((f) => !f.conflict && f.x !== '.' && f.y !== '.').map((f) => f.path)
+          await trash.snapshotStaged(ctx, 'abortStaged', twice)
+          await trash.snapshot(ctx, c.op, changed.map((f) => f.path), { lossy: c.lossy })
           return write([op, '--abort'])
         })
       case 'continue':
@@ -613,8 +633,8 @@ export class Git {
           const op = await operation()
           if (!op) throw new Error('当前没有进行中的合并、变基、拣选或还原')
           if ((await state()).changes.some((f) => f.conflict)) throw new Error('还有冲突文件，请先解决并暂存')
-          // The default messages are kept; no editor opens.
-          if (op === 'merge') return write(['commit', '--no-edit'])
+          // The default messages are kept; no editor opens. Without one Git would leave its "# Conflicts" notes in.
+          if (op === 'merge') return write(['commit', '--no-edit', '--cleanup=strip'])
           return write(['-c', 'core.editor=true', op, '--continue'])
         })
       case 'compare': {
@@ -683,6 +703,16 @@ export class Git {
         return rewrite.rewritePreview(ctx, c.plan)
       case 'undoLog':
         return undo.undoLog(ctx)
+      case 'conflict':
+        return readConflict(ctx, c.path)
+      case 'trashLog':
+        return trash.trashLog(ctx)
+      case 'trashDiff':
+        return trash.trashDiff(ctx, c.id, c.path, diff)
+      case 'insights':
+        return insights(ctx)
+      case 'lostCommits':
+        return trash.lostCommits(ctx)
       case 'diff': {
         checkPath(c.path)
         if (c.side === 'commit') {
@@ -728,7 +758,7 @@ export class Git {
     const s = await state()
     return undo.RECORDED.has(c.op) ? undo.record(ctx, c.op, writeStep, c.op === 'undo' ? c.id : undefined) : writeStep()
     async function writeStep(): Promise<Answer> {
-    if (s.changes.some((f) => f.conflict) && !['stage', 'resolveOurs', 'resolveTheirs'].includes(c.op))
+    if (s.changes.some((f) => f.conflict) && !duringConflict.has(c.op))
       throw new Error('存在未解决的冲突，请先解决冲突并暂存')
     if ('remote' in c && !lines(await git(['remote'])).includes(c.remote)) throw new Error('远程不存在')
     switch (c.op) {
@@ -757,9 +787,8 @@ export class Git {
               : (await hasHead())
                 ? ['restore', '--staged']
                 : ['rm', '--cached']
-        return write([...args, '--pathspec-from-file=-', '--pathspec-file-nul'], {
-          input: [...paths].join('\0') + '\0',
-        })
+        if (c.op === 'discard') await trash.snapshot(ctx, c.op, [...paths], { lossy: c.lossy })
+        return write([...args, ...FROM_STDIN], pathInput(paths))
       }
       case 'patch': {
         checkPath(c.path)
@@ -768,21 +797,12 @@ export class Git {
         const text = await git(['diff', ...(c.mode === 'unstage' ? ['--cached'] : []), ...diff, '--', c.path])
         const patch = buildPatch(text, c.hunk, c.from, c.to, c.header, c.mode)
         const target = c.mode === 'discard' ? ['-R'] : c.mode === 'unstage' ? ['--cached', '-R'] : ['--cached']
+        if (c.mode === 'discard') await trash.snapshot(ctx, c.op, [c.path], { lossy: c.lossy })
         return write(['apply', ...target, '--recount', '--whitespace=nowarn', '-'], { input: patch })
       }
       case 'resolveOurs':
-      case 'resolveTheirs': {
-        const conflicted = new Set(s.changes.filter((f) => f.conflict).map((f) => f.path))
-        for (const file of c.files) {
-          checkPath(file)
-          if (!conflicted.has(file)) throw new Error('文件状态已变化，请刷新')
-        }
-        const input = c.files.join('\0') + '\0'
-        await git(['checkout', c.op === 'resolveOurs' ? '--ours' : '--theirs', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-          input,
-        })
-        return write(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { input })
-      }
+      case 'resolveTheirs':
+        return resolveSide(ctx, c.op === 'resolveOurs' ? 'ours' : 'theirs', c.files, c.lossy)
       case 'cherryPick':
       case 'revert': {
         if (s.changes.length) throw new Error('请先提交或储藏本地更改')
@@ -874,9 +894,41 @@ export class Git {
         return write(['reset', '--soft', parents[0]])
       }
       case 'stashPush': {
+        const message = c.message?.trim()
+        if (c.files) {
+          // A staged rename is only whole with the name it left.
+          const left = (f: Status['changes'][number]) => (f.x === 'R' && f.oldPath ? [f.oldPath] : [])
+          const paths = new Set<string>()
+          let untracked = false
+          for (const file of c.files) {
+            checkPath(file)
+            const change = s.changes.find((f) => f.path === file)
+            if (!change) throw new Error('文件状态已变化或操作不适用，请刷新')
+            for (const name of [file, ...left(change)]) paths.add(name)
+            untracked ||= change.x === '?'
+          }
+          const staged = s.changes.filter((f) => f.x !== '.' && f.x !== '?')
+          const chosen = staged.filter((f) => paths.has(f.path))
+          const others = staged.filter((f) => !paths.has(f.path)).flatMap((f) => [f.path, ...left(f)])
+          const unstage = async (names: string[], env?: Options['env']) => {
+            if (names.length && (await hasHead())) await git(['restore', '--staged', ...FROM_STDIN], { ...pathInput(names), env })
+          }
+          // git stash records the whole index whatever files it is given, and refuses a name the index lacks. So it
+          // works on a copy, in which the other files and the old names of renames are not staged. A failure
+          // leaves the real index as it was.
+          const output = await withTemp(async (folder) => {
+            const env = { GIT_INDEX_FILE: await copyIndex(ctx, folder) }
+            await unstage([...others.filter((name) => !paths.has(name)), ...chosen.flatMap(left)], env)
+            return write(
+              ['stash', 'push', ...(untracked ? ['--include-untracked'] : []), ...(message ? ['-m', message] : []), ...FROM_STDIN],
+              { ...pathInput(paths), env },
+            )
+          })
+          await unstage(chosen.flatMap((f) => [f.path, ...left(f)]))
+          return output
+        }
         const relevant = c.untracked ? s.changes : s.changes.filter((f) => f.x !== '?')
         if (!relevant.length) throw new Error('没有可储藏的更改')
-        const message = c.message?.trim()
         return write([
           'stash',
           'push',
@@ -1208,6 +1260,14 @@ export class Git {
         return undo.undo(ctx, c.id)
       case 'undoClear':
         return undo.undoClear(ctx)
+      case 'ignore':
+        return ignore(ctx, c.files, c.what)
+      case 'resolveText':
+        return resolveText(ctx, c)
+      case 'trashRestore':
+        return trash.trashRestore(ctx, c.id, c.files)
+      case 'trashClear':
+        return trash.trashClear(ctx)
       case 'pushTo':
         return pushTo(ctx, c)
       default:

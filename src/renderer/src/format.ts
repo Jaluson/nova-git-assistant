@@ -1,4 +1,8 @@
 import type { Vars } from '../../shared/i18n'
+import type { Status } from '../../shared/ipc'
+
+/** Whether a commit made now would include this change. */
+export const isStaged = (c: Status['changes'][number]) => !c.conflict && c.x !== '.' && c.x !== '?'
 
 export type RefKind = 'head' | 'local' | 'remote' | 'tag'
 export type Ref = { kind: RefKind; name: string }
@@ -41,10 +45,22 @@ export function relativeTime(iso: string, now = Date.now()): Phrase {
   return { text: iso.slice(0, 10) }
 }
 
-/** Full local time for tooltips. */
+let locale: string | undefined
+/** Dates are written the way the interface's main language writes them, not the system's. */
+export const setDateLocale = (lang: 'zh' | 'en') => void (locale = lang === 'en' ? 'en' : 'zh-CN')
+
+const formats = new Map<string, Intl.DateTimeFormat>()
+/** Making a formatter costs far more than using it, and lists write a date per row. */
+export function dateText(date: Date, options: Intl.DateTimeFormatOptions): string {
+  const key = locale + JSON.stringify(options)
+  let format = formats.get(key)
+  if (!format) formats.set(key, (format = new Intl.DateTimeFormat(locale, options)))
+  return format.format(date)
+}
+/** Full local time, to the minute. */
 export function fullTime(iso: string): string {
   const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? iso : dateText(date, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 export function initials(name: string): string {

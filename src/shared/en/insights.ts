@@ -1,0 +1,25 @@
+/** English for the repository overview (see i18n-en.ts). */
+export const insights: Record<string, string> = {
+  概况: 'Overview',
+  '概况 ({keys})': 'Overview ({keys})',
+  切换到概况: 'Switch to overview',
+  近一年每天的提交数: 'Commits per day over the last year',
+  '{date}：{count} 次提交': '{date}: {count} commits',
+  '{date}：没有提交': '{date}: no commits',
+  少: 'Less',
+  多: 'More',
+  '显示全部 {count} 项': 'Show all {count}',
+  '有了提交之后，这里会显示活跃度、贡献者和常改的文件。':
+    'Once there are commits, activity, contributors and often changed files show here.',
+  '{branch} 近一年有 {count} 次提交，来自 {people} 位作者': '{count} commits on {branch} in the last year, by {people} authors',
+  '提交太多，只统计了最近的一部分': 'Too many commits; only the most recent ones are counted',
+  常改的文件: 'Often changed files',
+  '近 90 天': 'Last 90 days',
+  '近 90 天没有改动。': 'No changes in the last 90 days.',
+  贡献者: 'Contributors',
+  近一年: 'Last year',
+  '近一年没有提交。': 'No commits in the last year.',
+  近期分支: 'Recent branches',
+  '没有本地分支。': 'No local branches.',
+  '查看 {name} 的提交': 'View the commits of {name}',
+}

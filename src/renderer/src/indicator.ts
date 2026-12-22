@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, type RefObject } from 'react'
 
 /**
  * Keeps one shared indicator over the element that matches `selector` inside `container`, so it
- * glides between rows as the selection moves. The indicator's transform springs (see .tree-indicator
+ * glides between rows as the selection moves. The indicator's transform glides (see .tree-indicator
  * in tokens.css); this hook only measures and writes straight to the DOM, so the list never re-renders.
  *
  * `container` must be positioned (position: relative) and must scroll, because the indicator uses
@@ -29,7 +29,7 @@ export function useSharedIndicator(
     mark.style.height = `${r.height}px`
     mark.style.transform = `translate3d(${r.left - b.left}px, ${r.top - b.top + box.scrollTop}px, 0)`
     mark.setAttribute('data-visible', '')
-    // The first placement lands without a transition; the spring only runs for later moves.
+    // The first placement lands without a transition; the glide only runs for later moves.
     if (!mark.hasAttribute('data-ready')) requestAnimationFrame(() => mark.setAttribute('data-ready', ''))
   }, [container, indicator, selector])
 

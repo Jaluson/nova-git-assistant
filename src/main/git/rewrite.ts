@@ -1,9 +1,9 @@
 // Owner: M2. Rewrites of the current branch's unpushed commits: reword, squash, fixup, drop, reorder, split.
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Command, RewriteAction, RewritePlan, RewritePreview, Status } from '../../shared/ipc'
 import type { RepoCtx } from './context'
+import { withTemp } from './files'
 import { canReplay, commitTree, mergeTrees, treeOf, updateRefs } from './plumbing'
 import { checkPath, lines, records } from './shared'
 
@@ -256,8 +256,7 @@ async function viaRebase(ctx: RepoCtx, plan: RewritePlan, checked: Plan): Promis
   }
   if (!todo.some((l) => l.startsWith('pick '))) todo.unshift('noop')
 
-  const dir = await mkdtemp(join(tmpdir(), 'nova-rebase-'))
-  try {
+  const stopped = await withTemp(async (dir) => {
     const script = join(dir, 'todo-editor.cjs')
     const todoFile = join(dir, 'todo.txt')
     await writeFile(script, EDITOR_SCRIPT)
@@ -285,9 +284,8 @@ async function viaRebase(ctx: RepoCtx, plan: RewritePlan, checked: Plan): Promis
         return '整理时遇到冲突，已停在变基中途。请解决冲突后继续，或中止变基回到整理前。'
       throw e
     }
-  } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
-  }
+  })
+  if (stopped) return stopped
   return done(moves.kept, plan.steps.length)
 }
 
@@ -346,8 +344,7 @@ export async function splitCommit(ctx: RepoCtx, c: Of<'splitCommit'>): Promise<s
   }
   if (assigned.size !== files.size) throw new Error('拆分的分组没有覆盖该提交改动的全部文件')
 
-  const dir = await mkdtemp(join(tmpdir(), 'nova-split-'))
-  try {
+  return withTemp(async (dir) => {
     const env = { GIT_INDEX_FILE: join(dir, 'index') }
     await ctx.git(['read-tree', parent], { env })
     let tip = parent
@@ -382,7 +379,5 @@ export async function splitCommit(ctx: RepoCtx, c: Of<'splitCommit'>): Promise<s
     return moves.kept
       ? `已把提交拆成 ${c.groups.length} 个；${moves.kept} 个在其他工作树检出的分支未移动`
       : `已把提交拆成 ${c.groups.length} 个`
-  } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
-  }
+  })
 }

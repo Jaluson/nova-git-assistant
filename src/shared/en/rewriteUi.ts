@@ -144,7 +144,6 @@ export const rewriteUi: Record<string, string> = {
   '这次整理前后没有对应的提交。': 'No corresponding commits before and after this rewrite.',
   // Operation log
   '操作记录': 'Operation log',
-  '操作记录：每一步移动分支的操作都可以撤销': 'Operation log: every step that moved a branch can be undone',
   '撤销也会记录，可以再撤销（重做）': 'Undos are logged too, so they can be undone (redo)',
   '清空操作记录': 'Clear operation log',
   '无法读取操作记录': 'Cannot read the operation log',

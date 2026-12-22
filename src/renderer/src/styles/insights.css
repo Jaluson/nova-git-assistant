@@ -1,0 +1,187 @@
+/* The repository overview: one chart and three plain lists. */
+.in-root {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px 24px;
+  container: insights / inline-size;
+}
+.in-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin: 0 0 14px;
+}
+.in-summary small {
+  color: var(--faint);
+}
+/* 53 weeks; they scroll sideways when there is no room for all, from the right end: the latest weeks show first. */
+.in-activity {
+  --in-0: light-dark(#ebebeb, #2d2d2d);
+  --in-1: light-dark(#b9d2f3, #1f3f68);
+  --in-2: light-dark(#7eacea, #2d61a5);
+  --in-3: light-dark(#3f7fdb, #4d8ce0);
+  --in-4: light-dark(#184f9f, #9cc4ff);
+  --in-cell: clamp(11px, calc((100cqi - 24px) / 53 - 2px), 16px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(18px, max-content) minmax(0, max-content);
+  gap: 4px 6px;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+.in-weeks {
+  grid-column: 2;
+  overflow-x: auto;
+  direction: rtl;
+  /* Room for the focus ring. */
+  padding: 0 2px 2px;
+  margin: 0 -2px;
+}
+.in-months,
+.in-days {
+  display: grid;
+  grid-template-columns: repeat(53, var(--in-cell));
+  gap: 2px;
+  direction: ltr;
+}
+.in-activity {
+  --in-months: calc(1.5em + 2px);
+}
+.in-months {
+  height: var(--in-months);
+}
+.in-months span {
+  width: 0;
+  white-space: nowrap;
+}
+.in-weekdays {
+  grid-column: 1;
+  padding-top: var(--in-months);
+}
+.in-weekdays,
+.in-days {
+  display: grid;
+  grid-template-rows: repeat(7, var(--in-cell));
+  row-gap: 2px;
+}
+.in-weekdays span {
+  line-height: var(--in-cell);
+}
+.in-root .in-days button {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  border-radius: 2px;
+}
+.in-root .in-days button:hover,
+.in-root .in-days button:focus-visible {
+  outline: 1px solid var(--fg);
+  outline-offset: 0;
+}
+.in-root .in-activity [data-level='0'] {
+  background: var(--in-0);
+}
+.in-root .in-activity [data-level='1'] {
+  background: var(--in-1);
+}
+.in-root .in-activity [data-level='2'] {
+  background: var(--in-2);
+}
+.in-root .in-activity [data-level='3'] {
+  background: var(--in-3);
+}
+.in-root .in-activity [data-level='4'] {
+  background: var(--in-4);
+}
+.in-scale {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+.in-scale i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.in-tip {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, calc(-100% - 6px));
+  padding: 3px 8px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--fg);
+  box-shadow: var(--shadow-pop);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.in-tables {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 4fr);
+  gap: 24px;
+  margin-top: 22px;
+}
+@container insights (width < 760px) {
+  .in-tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.in-table h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: inherit;
+}
+.in-table h3 small,
+.in-table li small,
+.in-table p {
+  color: var(--faint);
+  font-weight: 400;
+}
+.in-table p {
+  margin: 8px 6px;
+}
+.in-table ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.in-root .in-table li button {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--row-h, 24px);
+  padding: 0 6px;
+  gap: 8px;
+  border-radius: 0;
+  font-weight: 400;
+}
+.in-table li button:hover {
+  background: var(--hover);
+}
+.in-table li b {
+  margin-left: auto;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.in-table li small {
+  flex: none;
+  margin-left: auto;
+}
+.in-table li small + b {
+  margin-left: 0;
+  min-width: 4ch;
+  text-align: right;
+}
+.in-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

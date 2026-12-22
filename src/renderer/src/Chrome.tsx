@@ -121,9 +121,14 @@ export function ProgressLine({ busy, id }: { busy: boolean; id: string }) {
       data-busy={busy || undefined}
       data-indeterminate={(busy && percent < 0) || undefined}
     >
-      <i style={{ width: percent >= 0 ? percent + '%' : undefined }} />
+      <i style={{ transform: percent >= 0 ? `scaleX(${percent / 100})` : undefined }} />
     </div>
   )
+}
+/** How far the running Fetch, Pull or Push is, on its button. Git reports each of its phases from 0 to 100. */
+export function SyncPercent({ id }: { id: string }) {
+  const { percent } = useProgress(id)
+  return percent >= 0 ? <span className="badge sync-percent">{percent}%</span> : null
 }
 
 export function StatusBar({

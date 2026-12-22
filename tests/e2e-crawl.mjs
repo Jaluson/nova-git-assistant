@@ -186,8 +186,8 @@ async function handleDialog(context) {
     }
   }
 }
-/** Commands that leave the sample repository or the app; each has its own end-to-end test. */
-const leaves = /退出|关闭窗口|从列表移除|^打开工作树|^打开$|切换到此仓库|^切换仓库/
+/** Commands that leave the sample repository or the app, or start another program on the desktop. */
+const leaves = /终端中打开|外部编辑器中打开|退出|关闭窗口|从列表移除|^打开工作树|^打开$|切换到此仓库|^切换仓库/
 /** Normalised label: names, numbers and hashes vary between runs and repositories. */
 const shape = (label) =>
   label
@@ -334,10 +334,9 @@ async function home() {
     await idle()
   }
   // Panels and toggles an earlier step left behind: the comparison and a hidden sidebar.
-  for (const name of ['关闭比较', '展开侧栏']) {
-    const b = page.getByRole('button', { name, exact: true })
-    if (await b.isVisible().catch(() => false)) await b.click().catch(() => {})
-  }
+  const compare = page.getByRole('button', { name: '关闭比较', exact: true })
+  if (await compare.isVisible().catch(() => false)) await compare.click().catch(() => {})
+  if (!(await page.locator('.sidebar').isVisible())) await page.keyboard.press('Control+B')
   await idle()
   if (await page.locator('.repo strong', { hasText: /^repo$/ }).count()) return
   await page.keyboard.press('Control+K')
@@ -535,7 +534,7 @@ try {
   await idle()
   await page.getByRole('alert').filter({ hasText: '冲突' }).first().waitFor()
   // Each side on its own file first: the group menu's "mark all resolved" would clear both.
-  for (const [file, side] of [['c.txt', /^使用我方版本/], ['gone.txt', /^使用他方版本/]])
+  for (const [file, side] of [['c.txt', /^整个文件使用：.*（当前）/], ['gone.txt', /^整个文件使用：.*（并入）/]])
     await step(`冲突 ${file} → ${side.source}`, async () => {
       // The previous command's refresh can land just after the menu opens and closes it (its commands come from
       // the older status): open it again.

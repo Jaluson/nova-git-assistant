@@ -35,13 +35,17 @@ export type Options = {
   input?: string
   progress?: boolean
   allowOne?: boolean
+  /** Accepts the exit codes 1 to 127, with which `git merge-file` reports the number of conflicts. */
+  conflicts?: boolean
   binary?: boolean
   /** Extra environment for this call; only the keys in ALLOWED_ENV are accepted. */
   env?: Partial<Record<(typeof ALLOWED_ENV)[number], string>>
 }
-/** Environment a caller may set for one Git call: a temporary index, and the editors a scripted rebase uses. */
+/** Environment a caller may set for one Git call: a temporary index, plain pathspecs for the one
+ * command that refuses literal ones (check-ignore), and the editors a scripted rebase uses. */
 export const ALLOWED_ENV = [
   'GIT_INDEX_FILE',
+  'GIT_LITERAL_PATHSPECS',
   'GIT_SEQUENCE_EDITOR',
   'GIT_EDITOR',
   'GIT_REFLOG_ACTION',
@@ -154,7 +158,7 @@ export function run(
       signal.removeEventListener('abort', abort)
       if (pending && !failure) progress(redact(pending))
       if (failure) reject(failure)
-      else if (code === 0 || (options.allowOne && code === 1))
+      else if (code === 0 || (options.allowOne && code === 1) || (options.conflicts && code && code < 128))
         resolve(options.binary ? Buffer.concat(chunks).toString('base64') : stdout)
       else
         reject(

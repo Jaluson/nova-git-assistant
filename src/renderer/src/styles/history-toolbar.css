@@ -6,6 +6,7 @@
   min-width: 0;
 }
 .hx-tb-row {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -18,12 +19,39 @@
   flex: 1 1 260px;
   min-width: 0;
 }
+/* The search box holds the field and the options of a search: where it looks, regular expression, letter case. */
+.hx-tb-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding-right: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.hx-tb-box:focus-within {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+.hx-tb-box:has(input[aria-invalid='true']) {
+  border-color: var(--st-del);
+}
 .hx-tb-actions {
   display: flex;
   align-items: center;
   gap: 2px;
   margin-left: auto;
   padding: 0 8px 0 0;
+}
+/* The second language goes first when the bar is short; the tooltips still have both. */
+@container list-pane (width < 640px) {
+  .hx-tb-actions .hx-tool-text,
+  .hx-tool-text .bi-sub {
+    display: none;
+  }
 }
 /* Narrow windows: the actions drop under the search box instead of squeezing it. */
 @media (max-width: 520px) {
@@ -37,9 +65,6 @@
   font-size: var(--fs-xs);
   color: var(--st-del);
 }
-.hx-tb-search > input[aria-invalid='true'] {
-  border-color: var(--st-del);
-}
 
 /* ------------------------------------------------------------ buttons --- */
 .hx-tool {
@@ -48,8 +73,8 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 30px;
-  min-height: 30px;
+  min-width: 28px;
+  min-height: 26px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -103,8 +128,8 @@
   max-width: calc(100vw - 16px);
   overflow: auto;
   padding: 6px;
-  border-radius: var(--radius);
-  background: var(--surface);
+  border-radius: var(--overlay-radius);
+  background: var(--raised);
   box-shadow: var(--shadow-pop);
   transform-origin: top left;
   animation: hx-pop-in var(--dur-base) var(--ease);
@@ -119,11 +144,11 @@
   transform-origin: bottom left;
 }
 /* The scope menu hangs off the search box, not the whole bar. */
-.hx-pop[data-anchor='parent'] > .hx-menu-scope {
+.hx-popover[data-anchor='parent'] > .hx-menu-scope {
   position: absolute;
-  top: calc(100% - 2px);
+  top: calc(100% + 4px);
   left: auto;
-  right: 8px;
+  right: 40px;
   width: 160px;
 }
 .hx-menu {
@@ -213,11 +238,9 @@
 .hx-density {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
   margin: 0 4px;
-  padding: 2px;
   border-radius: var(--radius-sm);
-  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .hx-density button {
   min-height: 26px;
@@ -228,9 +251,8 @@
   font-size: var(--fs-xs);
 }
 .hx-density button[aria-checked='true'] {
-  background: var(--surface);
+  background: var(--selected-idle);
   color: var(--fg);
-  box-shadow: var(--shadow-1);
 }
 .hx-date {
   display: flex;
@@ -313,7 +335,7 @@
 @keyframes hx-pop-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-4px);
   }
 }
 
@@ -326,8 +348,8 @@
   max-height: calc(100vh - 16px);
   overflow: hidden;
   padding: 10px 12px;
-  border-radius: var(--card-radius);
-  background: var(--surface);
+  border-radius: var(--overlay-radius);
+  background: var(--raised);
   box-shadow: var(--shadow-pop);
   font-size: var(--fs-sm);
   pointer-events: none;
@@ -422,8 +444,8 @@
   height: 18px;
   padding: 0 6px;
   overflow: hidden;
-  border-radius: 6px;
-  background: var(--panel);
+  border-radius: var(--radius-sm);
+  background: var(--hover);
   font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -436,7 +458,7 @@
 @keyframes hx-card-in {
   from {
     opacity: 0;
-    transform: scale(0.94);
+    transform: translateY(-4px);
   }
 }
 

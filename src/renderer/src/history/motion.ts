@@ -4,12 +4,11 @@
 import {
   useEffect,
   useLayoutEffect,
-  useRef,
   useState,
   type CSSProperties,
   type RefObject,
 } from 'react'
-import { MOTION, SPRING, reducedMotion } from '../motion'
+import { EASE, EASE_IN, MOTION, reducedMotion } from '../motion'
 
 /** Whether the user asked for reduced motion; follows changes. */
 export function useReducedMotion(): boolean {
@@ -28,10 +27,10 @@ export function useReducedMotion(): boolean {
 
 /** A state to animate from, relative to the element's resting place. */
 export type Pose = { x?: number; y?: number; scale?: number; opacity?: number }
-export type SpringOptions = {
-  /** Defaults to MOTION.page (240ms); the spring easing is stretched over it. */
+export type MoveOptions = {
+  /** Defaults to MOTION.page. */
   ms?: number
-  /** Replaces the spring, e.g. an ease-in for exits. */
+  /** Defaults to EASE. */
   easing?: string
   delay?: number
 }
@@ -64,10 +63,10 @@ function play(el: Element, frames: Keyframe[], options: KeyframeAnimationOptions
 }
 
 /**
- * Springs `el` from `from` (relative to its resting place) to rest. Interruptible: it replaces an animation these
+ * Moves `el` from `from` (relative to its resting place) to rest. Interruptible: it replaces an animation these
  * primitives started on the same element earlier. Reduced motion: resolves at once, nothing is created.
  */
-export function springTo(el: Element, from: Pose, options: SpringOptions = {}): Promise<void> {
+export function moveTo(el: Element, from: Pose, options: MoveOptions = {}): Promise<void> {
   if (!canAnimate(el)) return Promise.resolve()
   return play(
     el,
@@ -75,7 +74,7 @@ export function springTo(el: Element, from: Pose, options: SpringOptions = {}): 
       { transform: transformOf(from), opacity: from.opacity ?? 1 },
       { transform: 'none', opacity: 1 },
     ],
-    { duration: options.ms ?? MOTION.page, easing: options.easing ?? SPRING.easing, delay: options.delay ?? 0 },
+    { duration: options.ms ?? MOTION.page, easing: options.easing ?? EASE, delay: options.delay ?? 0 },
   )
 }
 
@@ -114,7 +113,7 @@ export function flipChildren(container: HTMLElement): void {
     const inView = (top: number) => top < box.bottom && top + rect.height > box.top
     if (!inView(rect.top) && !inView(rect.top + dy)) continue
     if (++moved > FLIP_LIMIT) break
-    void springTo(el, { x: dx, y: dy })
+    void moveTo(el, { x: dx, y: dy })
   }
 }
 
@@ -143,24 +142,34 @@ export function freshKeys(previous: readonly string[] | undefined, keys: readonl
   return keys.slice(0, head).filter((k) => !seen.has(k))
 }
 
+/** The newest rows each repository's list last showed, so commits made while it was closed are still announced. */
+const lastShown = new Map<string, readonly string[]>()
+/** A commit was made on top of `head`: if the list was never open, what is above `head` counts as new when it opens. */
+export function expectAbove(id: string, head: string) {
+  if (!lastShown.has(id)) lastShown.set(id, [head])
+}
+
 /** How long a new row stays highlighted. */
 export const HIGHLIGHT_MS = 1000
 
 /**
  * Keys that are new since the last render (not on the first one, not rows appended by paging), for a one-off
  * highlight that lasts one second. Kept under reduced motion: it is a colour, not movement.
+ * `memory` names the list across closing and opening it again; undefined while a filter is on, when rows come and go
+ * for other reasons than being new.
  */
-export function useEnterHighlight(keys: readonly string[]): Set<string> {
-  const previous = useRef<readonly string[] | undefined>(undefined)
+export function useEnterHighlight(keys: readonly string[], memory: string | undefined): Set<string> {
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => {
-    const added = freshKeys(previous.current, keys)
-    previous.current = keys
+    if (memory === undefined) return
+    const added = freshKeys(lastShown.get(memory), keys)
+    // An empty list is one that has not loaded yet.
+    if (keys.length) lastShown.set(memory, keys.slice(0, 500))
     if (!added.length) return
     setFresh((old) => new Set([...old, ...added]))
     // No cleanup on purpose: a later change must not cancel this timer, or its keys would stay highlighted.
     setTimeout(() => setFresh((old) => new Set([...old].filter((k) => !added.includes(k)))), HIGHLIGHT_MS)
-  }, [keys])
+  }, [keys, memory])
   return fresh as Set<string>
 }
 
@@ -179,8 +188,7 @@ export function stagger(i: number): CSSProperties {
 const center = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
 
 /**
- * Folds `rows` into `target` (squash or fixup done): the rows shrink towards the target, which pops slightly and
- * settles. Rows end hidden (fill forwards); remove them when this resolves. Reduced motion: resolves at once.
+ * Folds `rows` into `target` (squash or fixup done): the rows shrink towards the target. Rows end hidden (fill forwards); remove them when this resolves. Reduced motion: resolves at once.
  */
 export async function collapseInto(rows: HTMLElement[], target: HTMLElement): Promise<void> {
   if (!rows.length || !canAnimate(target)) return
@@ -194,11 +202,10 @@ export async function collapseInto(rows: HTMLElement[], target: HTMLElement): Pr
           { transform: 'translate(0, 0) scale(1)', opacity: 1 },
           { transform: `translate(${to.x - from.x}px, ${to.y - from.y}px) scale(0.6)`, opacity: 0 },
         ],
-        { duration: MOTION.base, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+        { duration: MOTION.base, easing: EASE_IN, fill: 'forwards' },
       )
     }),
   )
-  await springTo(target, { scale: 1.03 }, { ms: MOTION.tab })
 }
 
 /** Slides `row` out to the left (a dropped commit); it stays hidden. Resolves when finished. Reduced motion: resolves at once. */
@@ -210,7 +217,7 @@ export async function slideOut(row: HTMLElement): Promise<void> {
       { transform: 'translateX(0)', opacity: 1 },
       { transform: 'translateX(-32px)', opacity: 0 },
     ],
-    { duration: MOTION.base, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+    { duration: MOTION.base, easing: EASE_IN, fill: 'forwards' },
   )
 }
 
@@ -291,22 +298,3 @@ export function playExits(container: HTMLElement, list: readonly string[]): void
     void (target ? collapseInto([g], target) : slideOut(g)).finally(() => g.remove())
   }
 }
-
-/* ------------------------------------------------------------ the rest of 6.5 --- */
-
-/** Pops `el` in (a check mark): scale 0.5 to 1 with the spring. Reduced motion: nothing. */
-export const popIn = (el: Element) => springTo(el, { scale: 0.5, opacity: 0 }, { ms: MOTION.base })
-
-/** Slides a panel in from the `edge` it comes from, 240ms. Reduced motion: nothing (it just appears). */
-export function slideIn(el: Element, edge: 'right' | 'left' | 'bottom' | 'top' = 'right'): Promise<void> {
-  const d = { right: [24, 0], left: [-24, 0], bottom: [0, 24], top: [0, -24] }[edge]
-  return springTo(el, { x: d[0], y: d[1], opacity: 0 }, { ms: MOTION.modal })
-}
-
-/** transform-origin (CSS) that makes a card at `card` grow out of its `anchor` (both as bounding boxes). */
-export function popOrigin(anchor: DOMRect, card: DOMRect): string {
-  const clamp = (v: number, max: number) => Math.round(Math.min(Math.max(v, 0), max))
-  const a = center(anchor)
-  return `${clamp(a.x - card.left, card.width)}px ${clamp(a.y - card.top, card.height)}px`
-}
-

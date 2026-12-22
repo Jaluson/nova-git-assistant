@@ -46,8 +46,6 @@ export const core: Record<string, string> = {
   '回到 HEAD': 'Back to HEAD',
   加载中: 'Loading',
   操作记录: 'Operation log',
-  '整理提交、重置、切换分支等操作会记入每个仓库的操作记录，可在历史中撤销；记录存放在仓库的 refs/nova/undo 下，不会被推送':
-    "Rewrites, resets, branch switches and similar operations are recorded in each repository's operation log and can be undone from the history. The log is kept under refs/nova/undo in the repository and is never pushed.",
   保留条数: 'Entries to keep',
   保留天数: 'Days to keep',
   '最近 {count} 条': 'Last {count}',
@@ -69,6 +67,5 @@ export const core: Record<string, string> = {
   还没有提交: 'No commits yet',
   '已加载的提交里没有这一天或更早的，请先加载更多': 'No loaded commit is from that day or earlier; load more first',
   搜索作者: 'Search authors',
-  '搜索提交信息、哈希或标签': 'Search messages, hashes or tags',
   '…另有 {count} 个': '…and {count} more',
 }

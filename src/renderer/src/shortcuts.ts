@@ -5,6 +5,7 @@ export const shortcuts = {
   refresh: { keys: ['F5', 'Ctrl+R'], label: '刷新仓库状态' },
   changes: { keys: ['Ctrl+1'], label: '切换到工作区' },
   history: { keys: ['Ctrl+2'], label: '切换到历史' },
+  insights: { keys: ['Ctrl+3'], label: '切换到概况' },
   stageAll: { keys: ['Ctrl+Shift+A'], label: '暂存全部未暂存文件' },
   commit: { keys: ['Ctrl+Enter'], label: '提交（在提交信息中）' },
   stash: { keys: ['Ctrl+Shift+S'], label: '储藏全部更改' },

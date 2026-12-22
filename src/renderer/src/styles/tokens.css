@@ -20,18 +20,14 @@
   --fs-md: 1rem;
   --fs-lg: 1.15rem;
   --fs-xl: 1.3rem;
-  --fs-2xl: 1.6rem;
 
   /* Shape and spacing: 4px grid. */
-  /* Three radius tiers: small (chips, fields, rows), default (controls), overlay (popups). Kept tight, closer to
-     Linear and VS Code than to soft bubbles. */
-  --radius-sm: 4px;
-  --row-radius: 4px;
-  --radius: 6px;
-  --overlay-radius: 10px;
-  /* Floating panels (nav, workspace, detail, bars) and the gap between them. */
-  --card-radius: 8px;
-  --card-gap: 4px;
+  /* Regions join edge to edge with 1px lines between them, so they have no radius, gap or shadow of their own.
+     Controls take 3px and popups 6px; list rows run square across the full width of their list (see .desk). */
+  --radius-sm: 3px;
+  --row-radius: 3px;
+  --radius: 3px;
+  --overlay-radius: 6px;
   /* Spacing steps for dense rows (4px grid, plus 2px and 6px) and icon sizes: sm inside rows, md for toolbars and
      buttons. Stroke is the one width every icon shares (see `svg` below). */
   --sp-1: 2px;
@@ -43,34 +39,36 @@
   --icon-stroke: 1.75;
   --pane-bar-h: max(36px, 1.5rem + 10px);
   --gap: 6px;
-  --row-h: 30px;
-  --commit-h: 44px;
+  --row-h: 24px;
+  --commit-h: 24px;
   --diff-lh: 1.5;
 
-  /* Neutrals: cool grays. */
-  --desk: light-dark(#eef0f4, #111216);
-  --surface: light-dark(#ffffff, #1b1c21);
-  --panel: light-dark(#f2f4f7, #212228);
-  --raised: light-dark(#ffffff, #282a31);
-  --line: light-dark(#dcdfe6, #2f313a);
-  --line-strong: light-dark(#c4c8d2, #404350);
+  /* Neutrals: pure greys, no hue. Colour is kept for meaning: branch lines, added and removed lines, file states,
+     the primary action and the focus ring. */
+  --desk: light-dark(#f3f3f3, #252525);
+  --surface: light-dark(#ffffff, #1e1e1e);
+  --panel: light-dark(#f3f3f3, #252525);
+  --raised: light-dark(#ffffff, #2b2b2b);
+  --line: light-dark(#dcdcdc, #383838);
+  --line-strong: light-dark(#c2c2c2, #4d4d4d);
   /* Text on --desk, --surface and --panel: --fg 13:1 or more, --muted 7:1, --faint 5:1 (tests/contrast.test.ts). */
-  --fg: light-dark(#14171d, #eceef3);
-  --muted: light-dark(#4a505c, #b0b4c0);
-  --faint: light-dark(#575e6d, #9a9faa);
+  --fg: light-dark(#1a1a1a, #e8e8e8);
+  --muted: light-dark(#4a4a4a, #b6b6b6);
+  --faint: light-dark(#5c5c5c, #a6a6a6);
   /* Decorative only (icons, rules), never body text. */
-  --ghost: light-dark(#8a909c, #6e7380);
+  --ghost: light-dark(#8c8c8c, #747474);
   /* Translucent, so it reads on --surface, --panel and --desk alike. Weaker than --selected. */
   --hover: color-mix(in srgb, var(--fg) 6%, transparent);
 
-  /* Brand. */
-  --accent: light-dark(#5b4fe0, #8f86ff);
-  --accent-strong: light-dark(#4a3fd0, #a59eff);
-  --accent-fg: light-dark(#ffffff, #14121f);
+  /* The one accent: primary action, focus and the open item. Blue unless settings say otherwise. */
+  --accent: light-dark(#1f66d1, #6ea8ff);
+  --accent-strong: light-dark(#1854b0, #8dbaff);
+  --accent-fg: light-dark(#ffffff, #0d1626);
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
-  /* The open item: a clear tint (--faint text keeps 4.5:1 on it), an inset ring, and an accent bar where a list draws one. */
+  /* The open item, as native lists draw it: a muted tint while the list has the focus, grey once it does not
+     (--faint text keeps 4.5:1 on both). */
   --selected: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  --selected-ring: color-mix(in srgb, var(--accent) 38%, transparent);
+  --selected-idle: color-mix(in srgb, var(--fg) 10%, transparent);
   --focus: var(--accent);
 
   /* Semantic status colors. */
@@ -80,14 +78,13 @@
   --st-ren: light-dark(#2d6cdf, #7aa7ff);
   --st-untracked: light-dark(#6b7280, #9aa0ab);
   --st-conflict: light-dark(#d9480f, #ff8b5c);
-  --green: var(--st-add);
   --red: var(--st-del);
   /* Solid close-button red of the window caption, and the hairline used on swatches and glyph rings. */
   --danger-solid: light-dark(#c42b36, #d9434e);
-  --ring: light-dark(#10183026, #ffffff26);
+  --ring: light-dark(#00000026, #ffffff26);
 
-  /* Commit graph lanes. Neighbouring hues are kept far apart (accent violet, teal, orange, magenta, red, olive). */
-  --lane-0: var(--accent);
+  /* Commit graph lanes. Neighbouring hues are kept far apart (blue, teal, orange, magenta, red, olive). */
+  --lane-0: light-dark(#2f6fdb, #6ea8ff);
   --lane-1: light-dark(#1b998b, #4fd1c0);
   --lane-2: light-dark(#d9822b, #f2a65a);
   --lane-3: light-dark(#c2378a, #ef7cc0);
@@ -109,49 +106,32 @@
   --syn-attr: light-dark(#8a5a00, #e6c271);
   --syn-prop: light-dark(#3a5ea8, #a9c6ff);
 
-  /* Soft layered shadows: a hairline ring, a short contact shadow and a long ambient one. */
-  --shadow-1:
-    0 0 0 1px light-dark(#10183008, #ffffff0d), 0 1px 2px light-dark(#1018300a, #0005),
-    0 6px 16px -8px light-dark(#10183014, #0008);
-  --shadow-pop:
-    0 0 0 1px light-dark(#1018300f, #ffffff14), 0 4px 10px -2px light-dark(#10183014, #0006),
-    0 16px 40px -8px light-dark(#10183030, #000c);
+  /* Only what floats above the page has a shadow: menus, dialogs and toasts. */
+  --shadow-pop: 0 0 0 1px light-dark(#0000001f, #ffffff1f), 0 6px 18px light-dark(#00000029, #00000080);
   /* Primary easing: a fast start that settles slowly. Entrances and most movement use it. */
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
   /* Exits accelerate away, so they read as quick and decisive. */
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  /* Mirrors MOTION in motion.ts. Values follow the design spec. */
+  /* Mirrors MOTION in motion.ts. Everything that moves takes 120 to 200ms. */
   --dur-fast: 120ms;
   --dur-base: 160ms;
   --dur-tab: 200ms;
-  --dur-modal: 240ms;
-  --dur-page: 240ms;
-  --dur-sidebar: 280ms;
-  --dur-slow: 320ms;
-  --dur-reveal: 420ms;
-  /* Per-job durations. Press is quick and release settles slower, so a control gives in and eases back. */
-  --dur-press: 80ms;
-  --dur-release: 180ms;
-  --dur-focus: 160ms;
+  --dur-modal: 160ms;
+  --dur-page: 160ms;
+  --dur-sidebar: 200ms;
+  --dur-slow: 200ms;
+  --dur-focus: 120ms;
   --dur-exit: 120ms;
-  /* Pressed scale: compact controls shrink a little; full-width rows only dip. */
-  --press-scale: 0.96;
-  --press-scale-row: 0.985;
-  /* Hover lift for cards: a 1px rise with a longer, softer shadow. */
-  --lift: translateY(-1px);
-  --shadow-lift:
-    0 0 0 1px light-dark(#10183008, #ffffff0d), 0 4px 10px -4px light-dark(#10183020, #0008),
-    0 12px 24px -12px light-dark(#10183026, #000a);
 
   accent-color: var(--accent);
   color: var(--fg);
   background: var(--desk);
 }
 /* Accent presets (settings → 外观). Each pair keeps 4.5:1 against --accent-fg. */
-:root[data-accent='blue'] {
-  --accent: light-dark(#2563eb, #6ea8ff);
-  --accent-strong: light-dark(#1d4fd8, #8dbaff);
-  --accent-fg: light-dark(#ffffff, #0d1626);
+:root[data-accent='violet'] {
+  --accent: light-dark(#5b4fe0, #8f86ff);
+  --accent-strong: light-dark(#4a3fd0, #a59eff);
+  --accent-fg: light-dark(#ffffff, #14121f);
 }
 :root[data-accent='green'] {
   --accent: light-dark(#16825d, #4cc99a);
@@ -164,9 +144,9 @@
   --accent-fg: light-dark(#ffffff, #231208);
 }
 :root[data-density='compact'] {
-  --row-h: 26px;
-  --commit-h: 38px;
-  --diff-lh: 1.5;
+  --row-h: 22px;
+  --commit-h: 22px;
+  --diff-lh: 1.4;
   --gap: 4px;
 }
 :root[data-theme='light'] {
@@ -253,45 +233,22 @@ button {
   transition:
     background-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease),
-    transform var(--dur-release) var(--ease);
+    box-shadow var(--dur-fast) var(--ease);
 }
 button:hover:not(:disabled) {
   background-color: var(--hover);
 }
-/* Press: the control gives in quickly. Its transition-duration is the one used on the way down;
-   releasing returns to the base durations above, which is the slower settle. */
+/* Press is a shade, at once: nothing shrinks or spreads. */
 button:active:not(:disabled) {
-  background-color: color-mix(in srgb, var(--fg) 9%, transparent);
-  transform: scale(var(--press-scale));
-  transition-duration: var(--dur-fast), var(--dur-fast), var(--dur-fast), var(--dur-press);
+  background-color: color-mix(in srgb, var(--fg) 12%, transparent);
+  transition-duration: 0s;
 }
 button:disabled {
   opacity: 0.42;
   transition-property: opacity;
   transition-duration: var(--dur-fast);
 }
-/* Rows (full-width list items) press less than compact controls: a 4% shrink on a wide row reads as a jump. */
-:is(
-    .ws-row,
-    .tree,
-    .popup,
-    .select-list,
-    .sw-list,
-    .palette,
-    .ov-table,
-    .cmp-commits,
-    .welcome-recent,
-    .ws-commit,
-    .ws-file,
-    .task-row
-  ) {
-  --press-scale: var(--press-scale-row);
-}
-/* Press ripple: a soft wash that spreads from the pointer (see trackPressOrigin in motion.ts).
-   Only compact controls get it. Rows, tools and menu items keep the press shade alone.
-   The same selector gives a control its own containing block, so its ripple stays on it. Rows and
-   tools are left out because their absolutely positioned markers and badges rely on an ancestor. */
+/* Badges and markers of a control are placed against it. Rows and tools are left out: theirs rely on an ancestor. */
 button:not(
     .ws-file,
     .ws-commit,
@@ -302,72 +259,28 @@ button:not(
   ) {
   position: relative;
 }
-button:not(
-    .ws-file,
-    .ws-commit,
-    .ws-main,
-    .ws-tool,
-    .sw-main,
-    :is(.ws-row, .tree, .popup, .select-list, .sw-list, .palette, .ov-table, .cmp-commits, .welcome-recent) button
-  )::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at var(--press-x, 50%) var(--press-y, 50%),
-    color-mix(in srgb, var(--fg) 14%, transparent) 0,
-    transparent 70%
-  );
-  opacity: 0;
-  transform: scale(0.5);
-  transform-origin: var(--press-x, 50%) var(--press-y, 50%);
-  transition:
-    opacity var(--dur-release) var(--ease),
-    transform var(--dur-release) var(--ease);
-}
-button:not(
-    .ws-file,
-    .ws-commit,
-    .ws-main,
-    .ws-tool,
-    .sw-main,
-    :is(.ws-row, .tree, .popup, .select-list, .sw-list, .palette, .ov-table, .cmp-commits, .welcome-recent) button
-  ):active:not(:disabled)::after {
-  opacity: 1;
-  transform: scale(1);
-  transition-duration: var(--dur-press);
-}
 button.primary {
-  background: var(--accent)
-    linear-gradient(to bottom, color-mix(in srgb, #fff 14%, transparent), transparent 60%);
+  background: var(--accent);
   color: var(--accent-fg);
-  min-height: 32px;
+  min-height: 28px;
   font-weight: 600;
   padding-inline: 14px;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 button.primary:not(:disabled):hover {
   background-color: var(--accent-strong);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 button.primary:focus-visible {
   outline-offset: 2px;
 }
-button.primary:active:not(:disabled) {
-  box-shadow: 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
-}
 button.primary:disabled {
   background: var(--hover);
   color: var(--muted);
-  box-shadow: none;
   opacity: 1;
 }
 button.secondary {
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line-strong);
-  min-height: 32px;
+  min-height: 28px;
   padding-inline: 12px;
 }
 input,
@@ -375,7 +288,7 @@ select,
 textarea {
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  padding: 6px 10px;
+  padding: 4px 8px;
   transition:
     border-color var(--dur-focus) var(--ease),
     box-shadow var(--dur-focus) var(--ease);
@@ -389,19 +302,11 @@ textarea:focus,
 select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
-  animation: focus-in var(--dur-focus) var(--ease);
-}
-/* The ring draws in from the element's edge instead of snapping on. */
-@keyframes focus-in {
-  from {
-    outline-color: transparent;
-    outline-offset: -6px;
-  }
 }
 input[type='checkbox'] {
   width: 15px;
@@ -411,19 +316,13 @@ input[type='checkbox'] {
   /* The native box keeps its look; a transparent outline gives the hover halo and the focus ring room. */
   outline: 2px solid transparent;
   outline-offset: 2px;
-  transition:
-    outline-color var(--dur-fast) var(--ease),
-    transform var(--dur-release) var(--ease);
+  transition: outline-color var(--dur-fast) var(--ease);
 }
 input[type='checkbox']:hover:not(:disabled) {
   outline-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 input[type='checkbox']:focus-visible {
   outline-color: var(--focus);
-}
-input[type='checkbox']:active:not(:disabled) {
-  transform: scale(0.88);
-  transition-duration: var(--dur-press);
 }
 svg {
   width: var(--icon-md);
@@ -447,8 +346,7 @@ kbd {
   color: var(--muted);
   background: var(--panel);
   border: 1px solid var(--line-strong);
-  border-bottom-width: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .spacer {
   flex: 1;
@@ -474,27 +372,27 @@ kbd {
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 .badge.accent {
-  color: var(--accent-fg);
-  background: var(--accent);
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
 }
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   max-width: 100%;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 6px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   vertical-align: 1px;
+  /* The label is grey; only its icon may take the colour of what it stands for (--chip). */
   --chip: var(--muted);
-  color: var(--chip);
-  background: color-mix(in srgb, var(--chip) 13%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip) 22%, transparent);
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
 }
 .chip > span {
   min-width: 0;
@@ -504,52 +402,41 @@ kbd {
 .chip svg {
   width: 11px;
   height: 11px;
-  stroke-width: 2.2;
+  color: var(--chip);
 }
+/* The current branch is the one that is bold. */
 .chip[data-kind='head'] {
-  --chip: var(--st-add);
-  color: light-dark(#fff, #0d2116);
-  background: var(--st-add);
-}
-.chip[data-kind='local'] {
-  --chip: var(--accent);
-}
-.chip[data-kind='remote'] {
-  --chip: var(--st-ren);
-}
-.chip[data-kind='tag'] {
-  --chip: var(--st-mod);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
 }
 .avatar {
   --hue: 250;
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
   font-size: 11px;
-  font-weight: 700;
-  color: light-dark(hsl(var(--hue) 55% 36%), hsl(var(--hue) 70% 82%));
-  background: light-dark(hsl(var(--hue) 70% 91%), hsl(var(--hue) 45% 26%));
+  font-weight: 600;
+  color: light-dark(hsl(var(--hue) 30% 32%), hsl(var(--hue) 30% 80%));
+  background: light-dark(hsl(var(--hue) 22% 88%), hsl(var(--hue) 16% 28%));
 }
 .avatar.small {
-  width: 20px;
-  height: 20px;
-  font-size: 10px;
+  width: 16px;
+  height: 16px;
+  font-size: 9px;
 }
-/* Colored status letter used in file rows. */
+/* Coloured status letter used in file rows: a letter, no box. */
 .st {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 6px;
-  font: 700 11px/1 var(--mono);
+  width: 14px;
+  height: 16px;
+  font: 700 12px/1 var(--mono);
   --st: var(--st-mod);
   color: var(--st);
-  background: color-mix(in srgb, var(--st) 14%, transparent);
 }
 .st:is([data-code='A'], [data-code='C']) {
   --st: var(--st-add);
@@ -602,7 +489,7 @@ kbd {
 .skeleton i {
   display: block;
   height: 10px;
-  border-radius: 5px;
+  border-radius: 2px;
   background: linear-gradient(
       90deg,
       transparent,
@@ -667,15 +554,12 @@ kbd {
   align-items: center;
 }
 .bar {
-  --radius: var(--radius-sm);
   height: 40px;
   flex: none;
   padding-left: 8px;
   gap: 2px;
-  margin: var(--card-gap) var(--card-gap) 0;
-  border-radius: var(--card-radius);
   background: var(--panel);
-  box-shadow: var(--shadow-1);
+  border-bottom: 1px solid var(--line);
   -webkit-app-region: drag;
 }
 .logo {
@@ -690,10 +574,9 @@ kbd {
   height: 100%;
 }
 .bar > .logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  margin-right: 4px;
+  width: 18px;
+  height: 18px;
+  margin: 0 6px 0 2px;
 }
 .bar .spacer {
   min-width: 48px;
@@ -720,40 +603,30 @@ body:has(dialog[open]) .crash-bar {
 }
 .bar button.repo {
   flex: 0 1 auto;
-  min-width: 150px;
-  max-width: min(480px, 36vw);
-  height: 32px;
-  justify-content: flex-start;
-  gap: 8px;
+  min-width: 60px;
+  max-width: min(260px, 24vw);
+  gap: 6px;
   color: var(--fg);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.bar button.branch {
+  flex: 0 1 auto;
+  min-width: 60px;
+  max-width: min(260px, 24vw);
+  gap: 6px;
+  color: var(--fg);
 }
 .repo strong {
   flex: 0 1 auto;
-  min-width: 48px;
+  min-width: 0;
   font-weight: 600;
 }
-.repo .chip {
-  flex: 0 10 auto;
-  min-width: 56px;
-  max-width: 60%;
-  padding: 0 2px;
-  gap: 4px;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  background: transparent;
-  box-shadow: none;
-}
-.repo .chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.repo > svg:last-child {
-  margin-left: auto;
-  color: var(--muted);
+:is(.repo, .branch) > svg:last-child {
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
 }
 .repo strong,
+.branch > span,
 .tree span,
 .outcome,
 .popup button span {
@@ -764,19 +637,14 @@ body:has(dialog[open]) .crash-bar {
 .sync {
   position: relative;
 }
-/* Fetch, Pull and Push share one pill; the pending count is neutral, the accent stays on the primary action. */
+/* Fetch, Pull and Push sit side by side as plain toolbar buttons. */
 .sync-group {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .sync-group .sync {
-  min-height: 26px;
-  padding-inline: 7px;
+  padding-inline: 9px;
 }
 .bar .sync.ready {
   color: var(--fg);
@@ -784,9 +652,6 @@ body:has(dialog[open]) .crash-bar {
 .bar .sync .badge.accent {
   color: var(--fg);
   background: color-mix(in srgb, var(--fg) 12%, transparent);
-}
-.bar .add-remote {
-  color: var(--accent);
 }
 .spin {
   animation: spin 900ms linear infinite;
@@ -805,10 +670,6 @@ body:has(dialog[open]) .crash-bar {
   width: 46px;
   border-radius: 0;
   min-height: 0;
-}
-/* The close button sits in the bar's top-right corner, so it takes the bar's corner radius. */
-.bar .window-controls .window-close {
-  border-top-right-radius: var(--card-radius);
 }
 /* Caption glyphs come from the system icon font, as in native Windows 11 windows. */
 .window-controls .caption::before {
@@ -836,49 +697,28 @@ body:has(dialog[open]) .crash-bar {
 
 /* -------------------------------------------------------- app shell --- */
 .desk {
-  --row-radius: 8px;
-  --row-h: 28px;
+  --row-radius: 0px;
   display: flex;
   min-height: 0;
   flex: 1;
   overflow: hidden;
-  /* The window background shows as the margin around the floating cards. */
-  padding: var(--card-gap);
-}
-[data-density='compact'] .desk {
-  --row-h: 24px;
 }
 .ws-pane,
 .ws-detail {
   background: var(--surface);
-  border-radius: var(--card-radius);
-  box-shadow: var(--shadow-1);
   overflow: hidden;
 }
 .nav {
   --nav-max: 34vw;
-  /* Dense tree rows (VS Code density) inside the card; the work area keeps the roomier --row-h. */
-  --row-h: 26px;
   flex: none;
   max-width: var(--nav-max);
   background: var(--panel);
   overflow: hidden;
-  border-radius: var(--card-radius);
-  box-shadow: var(--shadow-1);
-  transition:
-    width var(--dur-sidebar) var(--ease),
-    box-shadow var(--dur-sidebar) var(--ease);
+  transition: width var(--dur-sidebar) var(--ease);
 }
 /* While the divider drags, the width follows the pointer directly. */
 .nav[data-dragging] {
   transition: none;
-}
-[data-density='compact'] .nav {
-  --row-h: 22px;
-}
-/* Collapsed: the card disappears; the rail takes over. */
-.nav[data-collapsed] {
-  box-shadow: none;
 }
 /* Fixed-width body inside the animated nav: collapsing clips it instead of squeezing the text.
    Clamped the same way as the nav itself (--nav-max), so a narrow window reflows as before. */
@@ -891,14 +731,16 @@ body:has(dialog[open]) .crash-bar {
 :root {
   interpolate-size: allow-keywords;
 }
-.group::details-content {
+.group::details-content,
+.folder::details-content {
   block-size: 0;
   overflow: clip;
   transition:
     block-size var(--dur-tab) var(--ease),
     content-visibility var(--dur-tab) allow-discrete;
 }
-.group[open]::details-content {
+.group[open]::details-content,
+.folder[open]::details-content {
   block-size: auto;
 }
 
@@ -920,18 +762,18 @@ body:has(dialog[open]) .crash-bar {
   padding: 0 8px;
   background: var(--panel);
 }
-/* Hairlines are inset 12px from each edge, not full-bleed. Bars get one at the bottom, groups at the top. */
-:is(.search, .ws-bar, .ws-search)::after,
+/* Hairlines run edge to edge. Bars get one at the bottom, groups at the top. */
+:is(.search, .ws-bar, .hx-tb-row)::after,
 .group-wrap + .group-wrap::before {
   content: '';
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: 0;
+  right: 0;
   height: 1px;
   background: var(--line);
   pointer-events: none;
 }
-:is(.search, .ws-bar, .ws-search)::after {
+:is(.search, .ws-bar, .hx-tb-row)::after {
   bottom: 0;
 }
 .search svg {
@@ -949,6 +791,7 @@ body:has(dialog[open]) .crash-bar {
   background: var(--surface);
   border-color: var(--line);
   border-radius: var(--radius-sm);
+  text-overflow: ellipsis;
 }
 /* While the field is empty, the palette shortcut shows at its right end. */
 .search input:placeholder-shown {
@@ -974,10 +817,7 @@ body:has(dialog[open]) .crash-bar {
 }
 .group-wrap {
   position: relative;
-  margin: var(--sp-2);
-}
-.group-wrap + .group-wrap {
-  padding-top: var(--sp-2);
+  padding-block: var(--sp-2);
 }
 .group-wrap + .group-wrap::before {
   top: 0;
@@ -1036,25 +876,21 @@ body:has(dialog[open]) .crash-bar {
 }
 .group-extra {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: var(--sp-2);
+  right: var(--sp-2);
   display: flex;
   height: var(--row-h);
   align-items: center;
   transition: opacity var(--dur-fast) var(--ease);
 }
 /* Actions of a section inside a repository appear on hover and focus, like VS Code's view toolbars. They stay up
-   while the section is empty (the action is then the way in), while a filter is on or a check is running.
+   while a filter is on or a check is running.
    The top-level list keeps its add button in view. */
 .group-wrap.sub > .group-extra {
   height: calc(var(--row-h) - 4px);
   opacity: 0;
 }
-.group-wrap + .group-wrap > .group-extra {
-  top: var(--sp-2);
-}
 .group-wrap.sub:is(:hover, :focus-within) > .group-extra,
-.group-wrap.sub[data-empty] > .group-extra,
 .group-wrap.sub > .group-extra:has([data-on], [aria-busy='true']) {
   opacity: 1;
 }
@@ -1128,7 +964,7 @@ body:has(dialog[open]) .crash-bar {
 .tree button + button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
-/* "chosen" (the open repository or worktree) is drawn by the shared indicator below: tint and accent bar.
+/* "chosen" (the open repository or worktree) is drawn by the shared indicator below.
    "picked" is a row clicked for batch actions or Shift-range: a neutral outline only, so it never
    reads as the current item. */
 /* A selection highlight shared by one list: it glides between rows (indicator.ts places it).
@@ -1140,31 +976,23 @@ body:has(dialog[open]) .crash-bar {
   left: 0;
   z-index: 0;
   border-radius: var(--row-radius);
-  background: var(--selected);
-  box-shadow: inset 0 0 0 1px var(--selected-ring);
+  background: var(--selected-idle);
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
 }
+/* The list that has the focus shows its selection in the accent tint, the others in grey. */
+:focus-within > .shared-indicator {
+  background: var(--selected);
+}
 .shared-indicator[data-visible] {
   opacity: 1;
 }
-/* Moves only after the first placement (data-ready is set one frame later), using the spring from the list. */
+/* Moves only after the first placement (data-ready is set one frame later). */
 .shared-indicator[data-ready] {
   transition:
     opacity var(--dur-fast) var(--ease),
-    transform var(--spring-ms, var(--dur-sidebar)) var(--spring, var(--ease));
-}
-/* Sidebar: the accent bar at the chosen row's left edge. */
-.tree-indicator::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
+    transform var(--dur-fast) var(--ease);
 }
 .tree.picked {
   background: color-mix(in srgb, var(--fg) 6%, var(--surface));
@@ -1175,8 +1003,7 @@ body:has(dialog[open]) .crash-bar {
   color: var(--fg);
 }
 .tree button[aria-current] > svg {
-  color: var(--accent-strong);
-  stroke-width: 2.25;
+  color: var(--fg);
 }
 /* Secondary text on the tint stays at --muted, so it keeps its contrast there. The ahead/behind pills keep their own colours. */
 .tree.chosen :is(small:not(.track), .wt-branch) {
@@ -1212,26 +1039,17 @@ body:has(dialog[open]) .crash-bar {
   min-height: 26px;
   font-size: var(--fs-sm);
 }
-/* Ahead and behind counts use the same pill as the count badges, so the sidebar speaks one badge language. */
+/* Ahead and behind counts are plain numbers with their arrow. */
 .tree .track {
   flex: none;
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.tree .track[data-dir='in'] {
-  color: var(--st-ren);
-  background: color-mix(in srgb, var(--st-ren) 14%, transparent);
+  color: var(--muted);
 }
 .tree .track + .track {
-  margin-left: 2px;
+  margin-left: 0;
 }
 .nested {
   margin-left: 16px;
@@ -1307,36 +1125,6 @@ body:has(dialog[open]) .crash-bar {
   }
 }
 
-/* ------------------------------------------------------------ icon rail --- */
-.rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-  width: 40px;
-  padding: 4px 0;
-  border-radius: var(--card-radius);
-  background: var(--panel);
-  box-shadow: var(--shadow-1);
-  animation: appear var(--dur-base) var(--ease);
-}
-.rail button {
-  position: relative;
-  width: 32px;
-  min-height: 32px;
-  padding: 0;
-  color: var(--muted);
-}
-.rail button[aria-pressed='true'] {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.rail-line {
-  width: 18px;
-  margin: 4px 0;
-  border-top: 1px solid var(--line);
-}
 .dot {
   display: inline-block;
   width: 7px;
@@ -1344,52 +1132,44 @@ body:has(dialog[open]) .crash-bar {
   border-radius: 50%;
   background: var(--st-mod);
 }
-.rail .dot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  box-shadow: 0 0 0 2px var(--surface);
-}
 
 /* ---------------------------------------------------------- resizers --- */
-/* A 1px seam with a wider grab area on both sides. */
+/* The 1px line between two regions, with a wider grab area on both sides. */
 :where(.divider, .ws-resizer) {
   position: relative;
   z-index: 5;
-  flex: 0 0 var(--card-gap);
-  margin-inline: 0;
+  flex: 0 0 1px;
+  background: var(--line);
   cursor: col-resize;
   touch-action: none;
-  display: grid;
-  justify-items: center;
 }
 :is(.divider, .ws-resizer)::after {
   content: '';
-  width: 1px;
-  border-radius: 3px;
+  position: absolute;
+  inset: 0 -3px;
   background: transparent;
-  transition:
-    width var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.ws-resizer[aria-orientation='horizontal'] {
+  cursor: row-resize;
+}
+.ws-resizer[aria-orientation='horizontal']::after {
+  inset: -3px 0;
 }
 :is(.divider, .ws-resizer):focus-visible {
   outline: none;
 }
 :is(.divider, .ws-resizer):is(:hover, :active, :focus-visible)::after {
-  width: 3px;
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 /* --------------------------------------------------------- statusbar --- */
 .statusbar {
-  --radius: var(--radius-sm);
   min-height: 25px;
   flex: none;
   gap: 8px;
-  margin: 0 var(--card-gap) var(--card-gap);
-  border-radius: var(--card-radius);
   background: var(--panel);
-  box-shadow: var(--shadow-1);
+  border-top: 1px solid var(--line);
   padding: 0 6px 0 10px;
   font-size: var(--fs-sm);
   color: var(--muted);
@@ -1412,13 +1192,14 @@ body:has(dialog[open]) .crash-bar {
   padding-left: 8px;
   border-left: 1px solid var(--line-strong);
 }
-/* "Synced" reads as a positive state; a pending count keeps the normal text colour. */
-.statusbar .sync-state[data-clean] {
-  color: var(--st-add);
-}
 .statusbar .ref-name {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.statusbar .sync-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .statusbar .failed,
 .statusbar button {
@@ -1428,16 +1209,10 @@ body:has(dialog[open]) .crash-bar {
   font-weight: 600;
   color: var(--fg);
 }
-.statusbar .branch svg {
-  color: var(--accent);
-}
 .statusbar button {
   min-height: 22px;
   padding: 0 6px;
   font-size: inherit;
-}
-.statusbar .busy {
-  color: var(--accent);
 }
 .statusbar .busy .spinner {
   width: 12px;
@@ -1481,19 +1256,6 @@ body:has(dialog[open]) .crash-bar {
 }
 .swatches button:hover:not(:disabled) {
   background: var(--swatch);
-  transform: scale(1.08);
-}
-.swatches button:active:not(:disabled) {
-  transform: scale(var(--press-scale));
-}
-/* The chosen colour pops in: it starts a little small and settles at full size. */
-.swatches button[aria-checked='true'] {
-  animation: swatch-pick var(--dur-release) var(--ease);
-}
-@keyframes swatch-pick {
-  from {
-    transform: scale(0.7);
-  }
 }
 .swatches button[aria-checked='true'] {
   box-shadow:
@@ -1501,15 +1263,10 @@ body:has(dialog[open]) .crash-bar {
     0 0 0 4px var(--swatch);
 }
 .alert {
-  margin: 6px 8px;
-  padding: 8px 8px 8px 12px;
-  border-radius: var(--radius);
+  padding: 4px 8px 4px 12px;
   color: var(--st-del);
-  background: color-mix(in srgb, var(--st-del) 9%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-del) 25%, transparent);
-}
-.alert[data-shake] {
-  animation: shake var(--dur-slow) var(--ease);
+  background: color-mix(in srgb, var(--st-del) 8%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--st-del) 35%, transparent);
 }
 .alert span {
   flex: 1;
@@ -1527,92 +1284,80 @@ body:has(dialog[open]) .crash-bar {
 .start {
   flex: 1;
   display: grid;
-  place-items: center;
+  justify-items: center;
+  align-items: start;
   overflow: auto;
-  padding: 32px 20px;
+  padding: clamp(24px, 12vh, 120px) 24px 24px;
   background: var(--surface);
-  border-radius: var(--card-radius);
-  box-shadow: var(--shadow-1);
 }
+.start:has(> .loading) {
+  align-items: center;
+}
+/* Two plain columns: what to do on the left, the recent repositories on the right. */
 .welcome {
-  width: min(640px, 100%);
+  width: min(820px, 100%);
   display: grid;
-  gap: 22px;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 24px 40px;
+}
+.welcome > :is(.welcome-head, .welcome-state, .welcome-foot),
+.welcome-cards:not(:has(+ .welcome-recent)) {
+  grid-column: 1 / -1;
 }
 .welcome-head {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 .welcome-head .logo {
-  width: 48px;
-  height: 48px;
+  width: 32px;
+  height: 32px;
 }
 .welcome h1 {
   margin: 0;
-  font-size: var(--fs-2xl);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: var(--fs-xl);
+  font-weight: 600;
 }
 .welcome p {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--muted);
 }
 .welcome-cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  align-content: start;
+  gap: 2px;
 }
 .welcome-cards button {
   display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
   justify-items: start;
-  align-content: start;
-  gap: 4px;
-  padding: 14px;
-  min-height: 112px;
+  padding: 6px 8px;
   text-align: left;
   white-space: normal;
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-/* Cards rise on hover: slower than controls, so the lift reads as a deliberate move. */
-.welcome-cards button {
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-base) var(--ease),
-    transform var(--dur-base) var(--ease);
-}
-.welcome-cards button:hover:not(:disabled) {
-  background: var(--selected);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent),
-    var(--shadow-1);
-  transform: var(--lift);
-}
-.welcome-cards button:active:not(:disabled) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
-  transform: scale(var(--press-scale-row));
-  transition-duration: var(--dur-press);
 }
 .welcome-cards button > svg {
-  width: 22px;
-  height: 22px;
-  margin-bottom: 6px;
-  color: var(--accent);
+  color: var(--muted);
 }
 .welcome-cards strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 .welcome-cards small {
-  color: var(--muted);
-  line-height: 1.45;
+  grid-column: 2 / -1;
+  grid-row: 2;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
 }
 .welcome-cards kbd {
-  margin-top: 4px;
+  grid-row: 1;
+  grid-column: 3;
 }
 .welcome section > h2 {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
+  padding: 0 8px 4px;
+  border-bottom: 1px solid var(--line);
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
@@ -1620,11 +1365,8 @@ body:has(dialog[open]) .crash-bar {
 .welcome-recent button {
   width: 100%;
   justify-content: flex-start;
-  gap: 10px;
-  min-height: 38px;
-  border-radius: var(--row-radius);
-  /* Recent repositories enter one after another, 24ms apart, capped at 8 rows. */
-  animation: item-in var(--dur-base) calc(var(--i, 0) * 24ms) var(--ease) backwards;
+  gap: 8px;
+  min-height: 28px;
 }
 .welcome-recent button > svg {
   color: var(--muted);
@@ -1633,7 +1375,7 @@ body:has(dialog[open]) .crash-bar {
   color: var(--st-mod);
 }
 .welcome-recent strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 .welcome-recent small {
   flex: 1;
@@ -1647,14 +1389,11 @@ body:has(dialog[open]) .crash-bar {
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 12px 14px;
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
 }
 .welcome-state[data-tone='error'] {
-  background: color-mix(in srgb, var(--st-del) 8%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-del) 25%, transparent);
+  border-color: color-mix(in srgb, var(--st-del) 45%, transparent);
 }
 .welcome-state > svg {
   color: var(--st-del);
@@ -1664,6 +1403,8 @@ body:has(dialog[open]) .crash-bar {
   overflow-wrap: anywhere;
 }
 .welcome-foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
   color: var(--faint);
   font-size: var(--fs-sm);
   display: flex;
@@ -1685,6 +1426,7 @@ dialog {
   border: 0;
   border-radius: var(--overlay-radius);
   box-shadow: var(--shadow-pop);
+  --row-radius: 3px;
 }
 .popup {
   position: fixed;
@@ -1698,13 +1440,9 @@ dialog {
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   animation: pop-in var(--dur-fast) var(--ease);
   /* Menu.tsx sets the real origin inline, from the side the menu was placed on. */
   transform-origin: top left;
-}
-.popup button {
-  animation: item-in var(--dur-base) calc(var(--i, 0) * 14ms) var(--ease) backwards;
 }
 .popup button svg {
   flex: none;
@@ -1722,7 +1460,8 @@ dialog {
   width: 100%;
   justify-content: flex-start;
   text-align: left;
-  height: 30px;
+  height: 26px;
+  min-height: 26px;
 }
 /* One highlight per list: it follows focus, and hovering moves focus (focusOnHover). */
 .popup button:not(:focus) {
@@ -1842,10 +1581,6 @@ dialog {
   gap: 2px;
   border-radius: var(--row-radius);
 }
-/* Repositories in the switcher enter one after another, 14ms apart, capped at 8 rows. */
-.sw-row {
-  animation: item-in var(--dur-base) calc(var(--i, 0) * 14ms) var(--ease) backwards;
-}
 .sw-row:hover {
   background: var(--hover);
 }
@@ -1875,9 +1610,6 @@ dialog {
 .sw-mark svg {
   width: 16px;
   height: 16px;
-}
-.sw-main[aria-checked='true'] .sw-mark {
-  color: var(--accent);
 }
 .sw-text {
   display: flex;
@@ -1947,7 +1679,7 @@ dialog {
   display: block;
   width: 96px;
   height: 10px;
-  border-radius: 5px;
+  border-radius: 2px;
   background: color-mix(in srgb, var(--muted) 22%, transparent);
   animation: sw-pulse 1.2s ease-in-out infinite;
 }
@@ -2045,7 +1777,6 @@ dialog {
 @keyframes pop-out {
   to {
     opacity: 0;
-    transform: translateY(-3px) scale(0.98);
   }
 }
 @keyframes fade-out {
@@ -2058,37 +1789,30 @@ dialog {
     opacity: 0;
   }
 }
-/* Dialogs grow from 97% in place: no offset, so the eye stays on the centre. */
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translateY(-6px);
   }
 }
 @keyframes dialog-out {
   to {
     opacity: 0;
-    transform: scale(0.97);
-  }
-}
-@keyframes item-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
   }
 }
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(-3px) scale(0.98);
+    transform: translateY(-4px);
   }
 }
 .strip {
-  padding: 10px 10px 10px 18px;
+  padding: 6px 8px 6px 16px;
   justify-content: space-between;
+  border-bottom: 1px solid var(--line);
 }
 .strip strong {
-  font-size: var(--fs-lg);
+  font-weight: 600;
 }
 dialog {
   width: min(460px, 90vw);
@@ -2111,12 +1835,12 @@ dialog[data-leaving]::backdrop {
   animation: fade-out var(--dur-exit) var(--ease-in) forwards;
 }
 dialog::backdrop {
-  background: light-dark(#10183040, #0009);
+  background: light-dark(#00000033, #00000080);
 }
 .pad {
-  padding: 4px 18px 18px;
+  padding: 14px 16px 16px;
   display: grid;
-  gap: 14px;
+  gap: 12px;
   overflow-wrap: anywhere;
 }
 .pad label {
@@ -2175,7 +1899,7 @@ dialog:has(.ask) {
   font-size: var(--fs-sm);
 }
 .ask footer button.danger {
-  min-height: 32px;
+  min-height: 28px;
   padding-inline: 14px;
   font-weight: 600;
   color: #fff;
@@ -2199,7 +1923,6 @@ dialog:has(.merge-pick) {
   max-height: 46vh;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
 }
 .merge-list li + li {
   border-top: 1px solid var(--line);
@@ -2209,9 +1932,9 @@ dialog:has(.merge-pick) {
   grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
   gap: 2px 10px;
-  padding: 8px 12px;
+  padding: 5px 10px;
   font-weight: 400;
-  cursor: pointer;
+  cursor: default;
 }
 .merge-list li[data-applied] label {
   cursor: default;
@@ -2231,7 +1954,7 @@ dialog:has(.merge-pick) {
   grid-column: 2 / -1;
 }
 .logs {
-  padding: 4px 18px 18px;
+  padding: 14px 16px 16px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 65vh;
@@ -2252,7 +1975,7 @@ dialog:has(.logs) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 5px 0;
+  padding: 3px 0;
 }
 .keys > div + div {
   border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
@@ -2286,7 +2009,7 @@ dialog:has(.settings) {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 188px minmax(0, 1fr);
+  grid-template-columns: 176px minmax(0, 1fr);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -2295,7 +2018,9 @@ dialog:has(.settings) {
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 4px 6px 14px 14px;
+  padding: 8px 0 12px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
 }
 .settings-body {
   display: flex;
@@ -2328,9 +2053,7 @@ dialog:has(.settings) {
   font-weight: 600;
 }
 .settings-card {
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-top: 1px solid var(--line);
 }
 .settings-row {
   display: flex;
@@ -2338,8 +2061,8 @@ dialog:has(.settings) {
   justify-content: space-between;
   align-items: center;
   gap: 8px 16px;
-  min-height: 56px;
-  padding: 10px 12px 10px 14px;
+  min-height: 44px;
+  padding: 8px 2px;
 }
 .settings-row + .settings-row {
   border-top: 1px solid var(--line);
@@ -2367,7 +2090,7 @@ dialog:has(.settings) {
   max-width: 100%;
   margin: 3px 0 1px;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-sm);
   background: var(--hover);
   overflow: hidden;
@@ -2404,48 +2127,41 @@ dialog:has(.settings) {
   justify-content: flex-start;
   gap: 8px;
   min-width: 140px;
-  min-height: 32px;
-  padding: 0 8px 0 12px;
+  min-height: 28px;
+  padding: 0 6px 0 10px;
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   transition:
     background-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-focus) var(--ease),
-    transform var(--dur-release) var(--ease);
+    box-shadow var(--dur-focus) var(--ease);
 }
 .select-trigger:hover:not(:disabled) {
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  box-shadow: inset 0 0 0 1px var(--ghost);
 }
 .select-trigger:focus-visible,
 .select:has(:popover-open) .select-trigger {
   outline: none;
-  box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 0 0 3px var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .select-trigger > svg {
   margin-left: auto;
   color: var(--muted);
-  transition: rotate var(--dur-base) var(--ease);
-}
-.select:has(:popover-open) .select-trigger > svg {
-  rotate: 180deg;
 }
 .select small,
 .select-list small {
   padding: 1px 5px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--muted);
+  background: var(--hover);
 }
 .select-list {
   /* Fixed px sizes: the list must not move under the pointer while the font size is previewed. */
   font-size: 13px;
+  --row-radius: 3px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   position: fixed;
   inset: auto;
   margin: 0;
@@ -2454,7 +2170,7 @@ dialog:has(.settings) {
   padding: 4px;
   border: 0;
   color: var(--fg);
-  border-radius: var(--radius);
+  border-radius: var(--overlay-radius);
   background: var(--raised);
   box-shadow: var(--shadow-pop);
   transform-origin: top;
@@ -2482,7 +2198,7 @@ dialog:has(.settings) {
   align-items: center;
   flex: none;
   gap: 8px;
-  height: 30px;
+  height: 26px;
   padding: 0 12px 0 8px;
   border-radius: var(--row-radius);
   white-space: nowrap;
@@ -2502,11 +2218,8 @@ dialog:has(.settings) {
 
 .segmented {
   display: inline-flex;
-  padding: 2px;
-  gap: 2px;
   border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .segmented button {
   min-height: 26px;
@@ -2516,23 +2229,18 @@ dialog:has(.settings) {
 .segmented button[aria-pressed='true'] {
   color: var(--fg);
   font-weight: 600;
-  background: var(--raised);
-  box-shadow: var(--shadow-1);
+  background: var(--selected-idle);
 }
 /* Sliding variant: the pressed state is drawn by one thumb that moves between options. */
 .segmented.sliding {
   position: relative;
   isolation: isolate;
-  padding: 3px;
 }
 .segmented.sliding button {
-  min-height: 28px;
-  padding-inline: 14px;
-  transition: color var(--dur-base) var(--ease);
+  padding-inline: 12px;
 }
 .segmented.sliding button:is([aria-pressed='true'], :hover, :active) {
   background: none;
-  box-shadow: none;
 }
 .segmented.sliding button:hover:not([aria-pressed='true']) {
   color: var(--fg);
@@ -2545,19 +2253,14 @@ dialog:has(.settings) {
 .segmented-thumb {
   position: absolute;
   z-index: -1;
-  top: 3px;
-  bottom: 3px;
+  top: 1px;
+  bottom: 1px;
   left: 0;
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--raised);
-  box-shadow:
-    var(--shadow-1),
-    0 1px 3px light-dark(#10183014, #0005);
+  border-radius: 2px;
+  background: var(--selected-idle);
 }
 .segmented.sliding[data-ready] .segmented-thumb {
-  transition:
-    transform var(--spring-ms) var(--spring),
-    width var(--spring-ms) var(--spring);
+  transition: transform var(--dur-fast) var(--ease);
 }
 
 /* -------------------------------------------------------------- toast --- */
@@ -2581,8 +2284,8 @@ dialog:has(.settings) {
   align-items: center;
   gap: 8px;
   max-width: min(520px, 90vw);
-  padding: 6px 6px 6px 14px;
-  border-radius: var(--radius);
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--overlay-radius);
   color: var(--fg);
   background: var(--raised);
   box-shadow: var(--shadow-pop);
@@ -2596,14 +2299,11 @@ dialog:has(.settings) {
   box-shadow:
     var(--shadow-pop),
     inset 0 0 0 1px color-mix(in srgb, var(--st-del) 35%, transparent);
-  animation:
-    toast-in var(--dur-base) var(--ease),
-    shake var(--dur-tab) var(--dur-fast) var(--ease);
 }
 .toast[data-tone='error'] > svg {
   color: var(--st-del);
 }
-/* Leaving: placed after the error rule so it wins over the entrance shake. */
+/* Leaving. */
 .toast[data-leaving] {
   animation: toast-out var(--dur-exit) var(--ease) forwards;
   pointer-events: none;
@@ -2614,7 +2314,7 @@ dialog:has(.settings) {
   stroke-dashoffset: 0;
 }
 .toast .check path {
-  animation: draw 360ms 80ms var(--ease) backwards;
+  animation: draw var(--dur-tab) var(--ease) backwards;
 }
 .toast span {
   overflow-wrap: anywhere;
@@ -2638,16 +2338,6 @@ dialog:has(.settings) {
   to {
     opacity: 0;
     transform: translateY(4px);
-  }
-}
-@keyframes shake {
-  20%,
-  60% {
-    transform: translateX(-4px);
-  }
-  40%,
-  80% {
-    transform: translateX(4px);
   }
 }
 @keyframes draw {
@@ -2685,17 +2375,10 @@ dialog:has(.settings) {
   .bar {
     gap: 0;
   }
-  .welcome-cards {
-    grid-template-columns: 1fr;
-  }
-  .welcome-cards button {
-    min-height: 0;
-    grid-template-columns: auto 1fr;
-    column-gap: 12px;
-  }
-  .welcome-cards button > svg {
-    grid-row: span 3;
-    margin: 0;
+}
+@media (max-width: 720px) {
+  .welcome {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (forced-colors: active) {
@@ -2751,36 +2434,29 @@ dialog:has(.settings) {
 input[aria-invalid='true'] {
   box-shadow: inset 0 0 0 1px var(--st-del);
 }
-[data-pop] {
-  animation: num-pop var(--dur-base) var(--ease);
-}
-@keyframes num-pop {
-  40% {
-    transform: scale(1.25);
-  }
-}
 
-/* progress under the title bar */
+/* Drawn over the bottom edge of the title bar, so nothing below moves when a task starts or ends. */
 .progress-line {
   position: relative;
+  z-index: 6;
   flex: none;
-  height: 0;
+  height: 2px;
+  margin-top: -2px;
   overflow: hidden;
   opacity: 0;
+  pointer-events: none;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
-  transition:
-    height var(--dur-base) var(--ease),
-    opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 .progress-line[data-busy] {
-  height: 2px;
   opacity: 1;
 }
 .progress-line > i {
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width var(--dur-base) var(--ease);
+  transform-origin: left;
+  transition: transform var(--dur-base) var(--ease);
 }
 .progress-line[data-indeterminate] > i {
   width: 35%;
@@ -2809,7 +2485,7 @@ input[aria-invalid='true'] {
   background: var(--st-mod);
 }
 .statusbar .summary svg {
-  color: var(--st-add);
+  color: var(--muted);
 }
 
 /* log panel */
@@ -2875,7 +2551,7 @@ dialog:has(.palette) {
 }
 .palette input {
   width: 100%;
-  height: 38px;
+  height: 32px;
   font-size: var(--fs-md, 14px);
 }
 .palette [role='listbox'] {
@@ -2891,10 +2567,13 @@ dialog:has(.palette) {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 34px;
+  min-height: 28px;
   padding: 0 10px;
   border-radius: var(--row-radius);
   cursor: default;
+}
+.palette {
+  --row-radius: 3px;
 }
 .palette [role='option'] > svg {
   flex: none;
@@ -2906,8 +2585,9 @@ dialog:has(.palette) {
 .palette [role='option'] > .pal-text {
   flex: 1;
   min-width: 0;
-  display: grid;
-  padding-block: 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
 }
 .palette [role='option'] .pal-text > * {
   overflow: hidden;
@@ -2927,11 +2607,8 @@ dialog:has(.palette) {
 
 /* The completed guide takes one row, like a collapsed file group. */
 .onboard {
-  margin: 6px 6px 0;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
 }
 .onboard header {
   display: flex;
@@ -3015,22 +2692,17 @@ dialog:has(.palette) {
   flex: none;
   display: grid;
   place-items: center;
-  width: 20px;
+  width: 16px;
   height: 20px;
-  border-radius: 50%;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .onboard li[data-next] .onboard-mark {
-  color: var(--accent-fg);
-  background: var(--accent);
-  box-shadow: none;
+  color: var(--fg);
 }
 .onboard li[data-done] .onboard-mark {
   color: var(--st-add);
-  box-shadow: inset 0 0 0 1px var(--st-add);
 }
 .onboard-mark svg {
   width: 12px;
@@ -3047,9 +2719,6 @@ dialog:has(.palette) {
   display: inline-block;
   width: 22px;
   height: 22px;
-}
-.swatch-wrap:hover > .swatch-custom {
-  transform: scale(1.08);
 }
 .swatch-input {
   position: absolute;
@@ -3079,9 +2748,10 @@ dialog:has(.palette) {
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  min-height: 46px;
+  min-height: 30px;
   padding-block: 4px;
-  padding-inline: 12px;
+  padding-inline: 16px;
+  border-radius: 0;
   line-height: 1.25;
   text-align: start;
   white-space: normal;
@@ -3094,14 +2764,13 @@ dialog:has(.palette) {
 }
 .settings-nav button[aria-current='true'] {
   color: var(--fg);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--selected-idle);
 }
 .settings-status {
   /* Reserve the line so the layout does not jump when "已保存" appears. */
   min-height: 1.5em;
   margin-top: auto;
-  padding-inline: 12px;
+  padding-inline: 16px;
   font-size: var(--fs-sm);
   color: var(--faint);
 }
@@ -3114,6 +2783,8 @@ dialog:has(.palette) {
   .settings-side {
     gap: 2px;
     padding: 4px 14px 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
   }
   .settings-nav {
     flex-direction: row;
@@ -3134,15 +2805,12 @@ dialog:has(.palette) {
 .stepper {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
   border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .stepper button {
   width: 28px;
-  min-height: 28px;
+  min-height: 26px;
   padding: 0;
   color: var(--muted);
   background: transparent;
@@ -3175,7 +2843,7 @@ dialog:has(.palette) {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--line-strong);
+  background: var(--ghost);
   transition: background-color var(--dur-base) var(--ease);
 }
 .switch[aria-checked='true'] {
@@ -3188,10 +2856,8 @@ dialog:has(.palette) {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--raised);
-  box-shadow: var(--shadow-1);
-  /* The same critically damped spring as the segmented thumb, so every on/off control settles alike. */
-  transition: transform var(--spring-ms, var(--dur-base)) var(--spring, var(--ease));
+  background: #fff;
+  transition: transform var(--dur-fast) var(--ease);
 }
 .switch[aria-checked='true'] .switch-thumb {
   transform: translateX(16px);
@@ -3203,13 +2869,6 @@ dialog:has(.palette) {
 /* Unavailable choices are dimmed; the selected one stays readable in the accent colour. */
 .segmented[data-disabled] {
   opacity: 0.5;
-}
-.settings .segmented.sliding button[aria-pressed='true'] {
-  color: var(--accent-fg);
-}
-.settings .segmented-thumb {
-  background: var(--accent);
-  box-shadow: none;
 }
 /* Overlay scrollbar: the thumb shows while the list is hovered or focused. */
 .settings-main::-webkit-scrollbar-thumb {
@@ -3245,16 +2904,24 @@ body[data-dropping] .start {
 .stash-body {
   display: grid;
   grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr);
-  gap: 8px;
-  max-height: 55vh;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px 16px;
+  height: 55vh;
   min-height: 200px;
 }
-.stash-body > * {
+.stash-body > *,
+.stash-body > .ws-diff[data-flow] {
   min-width: 0;
   overflow: auto;
 }
 dialog:has(.stash-view) {
   width: min(900px, 94vw);
+}
+.stash-body > .ws-files {
+  display: block;
+}
+.stash-body .ws-file {
+  width: 100%;
 }
 .stash-view footer {
   display: flex;
@@ -3262,33 +2929,19 @@ dialog:has(.stash-view) {
   justify-content: flex-end;
 }
 
-/* a mica-style translucent chrome when the window material is enabled */
-:root[data-mica='on'] {
-  --desk: transparent;
-}
+/* The window material shows through the title bar only; everything below it is opaque. */
+:root[data-mica='on'],
 :root[data-mica='on'] body,
-:root[data-mica='on'] .bar,
-:root[data-mica='on'] .statusbar {
+:root[data-mica='on'] .bar {
   background: transparent;
 }
-:root[data-mica='on'] .nav,
-:root[data-mica='on'] .rail {
-  background: color-mix(in srgb, var(--panel) 86%, transparent);
-}
-:root[data-mica='on'] .ws-pane,
-:root[data-mica='on'] .ws-detail {
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
-}
 
-/* idle window: the toolbar loses its accent, like native Windows apps */
+/* idle window: the toolbar steps back, like native Windows apps */
 :root[data-blur] .bar {
-  filter: saturate(0.4);
-  opacity: 0.85;
+  color: var(--faint);
 }
-
-/* the sidebar fades its content in after the width changes */
-.nav {
-  animation: appear var(--dur-slow) var(--ease);
+:root[data-blur] .bar > * {
+  opacity: 0.75;
 }
 
 /* high contrast: rely on system colours, keep focus and selection visible */

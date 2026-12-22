@@ -16,7 +16,7 @@ import type { AskRequest, Prefs } from '../../shared/ipc'
 import type { Vars } from '../../shared/i18n'
 import { avatarHue, initials, splitMiddle, type Ref } from './format'
 import { useFlip } from './flip'
-import { SPRING_VARS, exitMs } from './motion'
+import { exitMs } from './motion'
 import { usePersisted } from './persist'
 import { T, useTx } from './i18n'
 
@@ -99,12 +99,11 @@ function MenuEntries({
 }) {
   const firstDanger = items.findIndex((item) => item !== '-' && item[2] === 'danger')
   return items.map((item, i) => {
-    const style = { '--i': Math.min(i, 8) } as CSSProperties
     if (item === '-') return <hr key={i} />
     const [label, act, tone] = item
     const nested = Array.isArray(act)
     return (
-      <div key={i} role="none" style={style}>
+      <div key={i} role="none">
         {i === firstDanger && i > 0 && items[i - 1] !== '-' && <hr />}
         <button
           role="menuitem"
@@ -304,15 +303,16 @@ export function Group({
   id?: string
   /** A section inside a repository node of the sidebar tree: tighter, with no divider line. */
   nested?: boolean
-  /** The section has nothing to show yet, so its actions stay in view; defaults to `count === 0`. */
+  /** The section has nothing to show, so a nested one is left out; defaults to `count === 0`. */
   empty?: boolean
 }) {
   const [open, setOpen] = usePersisted('fold:' + (id ?? name), true)
   const list = useRef<HTMLDivElement>(null)
   // Branches, tags and stashes that appear, disappear or reorder slide into place.
   useFlip(list)
+  if (empty && nested) return null
   return (
-    <div className={nested ? 'group-wrap sub' : 'group-wrap'} data-empty={empty || undefined}>
+    <div className={nested ? 'group-wrap sub' : 'group-wrap'}>
       <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
           <ChevronDown aria-hidden="true" />
@@ -354,7 +354,7 @@ export type Form = {
 /** One segment: value, content, and an optional tooltip. */
 export type Segment<T> = readonly [T, ReactNode, string?]
 /**
- * Segmented control with a thumb that springs to the pressed option. The thumb is measured
+ * Segmented control with a thumb that slides to the pressed option. The thumb is measured
  * from the pressed button, so options may have different widths and follow font-size changes.
  */
 export function Segmented<T extends string>({
@@ -398,7 +398,6 @@ export function Segmented<T extends string>({
       ref={ref}
       data-ready={ready || undefined}
       data-disabled={disabled || undefined}
-      style={SPRING_VARS as CSSProperties}
     >
       {thumb && <span className="segmented-thumb" style={thumb} aria-hidden="true" />}
       {options.map(([v, content, title]) => (
@@ -437,7 +436,6 @@ export function Switch({
       type="button"
       role="switch"
       className="switch"
-      style={SPRING_VARS as CSSProperties}
       aria-label={t(label)}
       aria-checked={checked}
       aria-describedby={describedBy}
@@ -897,6 +895,8 @@ export type UiApi = {
   copy: (text: string) => void
   /** Selects a working-tree file in Explorer. */
   reveal: (path: string) => void
+  /** Opens a working-tree file in the external editor. */
+  edit: (path: string) => void
 }
 export const Ui = createContext<UiApi | null>(null)
 

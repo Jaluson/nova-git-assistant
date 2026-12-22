@@ -84,8 +84,8 @@ export function useRead<C extends ReadCommand>(
 ) {
   const key = JSON.stringify(command)
   const fixed = immutable(command)
-  // History, merge candidates and a commit's tags depend only on refs and HEAD, not on the rest of the status (changes, stashes...).
-  const byRefs = command.op === 'history' || command.op === 'mergeCandidates' || command.op === 'tagInfo'
+  // History, the overview, merge candidates and a commit's tags depend only on refs and HEAD, not on the rest of the status (changes, stashes...).
+  const byRefs = command.op === 'history' || command.op === 'mergeCandidates' || command.op === 'tagInfo' || command.op === 'insights'
   const refs = useMemo(() => (byRefs ? refsKey(status) : ''), [byRefs, status])
   const dep: unknown = fixed ? '' : byRefs ? refs : status
   const memoryKey = fixed ? id + '\0' + key : ''
@@ -425,11 +425,11 @@ function DiffBody({
                   </span>
                   {expand && (
                     <>
-                      <button onClick={() => expand(20)}>
+                      <button title={t('每处多显示 20 行')} onClick={() => expand(20)}>
                         <UnfoldVertical aria-hidden="true" />
                         <T>每处多显示 20 行</T>
                       </button>
-                      <button onClick={() => expand(Infinity)}>
+                      <button title={t('显示完整文件')} onClick={() => expand(Infinity)}>
                         <T>显示完整文件</T>
                       </button>
                     </>
@@ -765,7 +765,12 @@ export function WorkspaceDiff({
     ...(context !== 3 ? ([['恢复默认上下文', () => setExtra({ path, context: 3 })]] as Option[]) : []),
     ['复制相对路径', () => ui.copy(path)],
     ['复制文件名', () => ui.copy(splitPath(path)[1])],
-    ...(side !== 'commit' ? ([['在资源管理器中显示', () => ui.reveal(path)]] as Option[]) : []),
+    ...(side !== 'commit'
+      ? ([
+          ['在外部编辑器中打开', () => ui.edit(path)],
+          ['在资源管理器中显示', () => ui.reveal(path)],
+        ] as Option[])
+      : []),
   ]
   return (
     <section className="ws-diff" data-flow={flow || undefined} ref={setRoot}>

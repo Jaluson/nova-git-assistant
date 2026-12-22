@@ -11,7 +11,7 @@
 }
 @keyframes hx-blame-in {
   from {
-    transform: translateX(24px);
+    transform: translateX(16px);
     opacity: 0;
   }
   to {
@@ -129,7 +129,7 @@
   gap: var(--sp-2);
   padding: var(--sp-4);
   background: var(--raised);
-  border-radius: var(--card-radius);
+  border-radius: var(--overlay-radius);
   box-shadow: var(--shadow-pop);
 }
 .hx-blame-ignored-item {
@@ -277,14 +277,14 @@
   gap: var(--sp-3);
   padding: 10px 12px;
   background: var(--raised);
-  border-radius: var(--card-radius);
+  border-radius: var(--overlay-radius);
   box-shadow: var(--shadow-pop);
   font-size: var(--fs-xs);
   animation: hx-blame-card-in var(--dur-fast) var(--ease) both;
 }
 @keyframes hx-blame-card-in {
   from {
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-4px);
     opacity: 0;
   }
   to {
@@ -470,7 +470,7 @@
 }
 .hx-blame-entry {
   background: var(--panel);
-  border-radius: var(--card-radius);
+  border-radius: var(--overlay-radius);
   overflow: hidden;
   flex: none;
 }

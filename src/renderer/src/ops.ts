@@ -1,10 +1,11 @@
 import type { Command } from '../../shared/ipc'
 
 /** Chinese names of Git commands and repository actions, for progress, logs and the task list. */
-export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath' | 'init' | 'locate' | 'trust' | 'scan' | 'addMany', string>> = {
+export const opNames: Partial<Record<Command['op'] | 'abortStaged' | 'clone' | 'add' | 'addPath' | 'init' | 'locate' | 'trust' | 'scan' | 'addMany', string>> = {
   stage: '暂存',
   unstage: '取消暂存',
   discard: '丢弃',
+  ignore: '忽略文件',
   commit: '提交',
   undoCommit: '撤销提交',
   create: '新建分支',
@@ -49,6 +50,14 @@ export const opNames: Partial<Record<Command['op'] | 'clone' | 'add' | 'addPath'
   splitCommit: '拆分提交',
   undo: '撤销操作',
   undoClear: '清空操作记录',
+  patch: '丢弃选中行',
+  abort: '中止',
+  abortStaged: '中止前暂存的版本',
+  resolveOurs: '采用一方的版本',
+  resolveTheirs: '采用一方的版本',
+  resolveText: '解决冲突',
+  trashRestore: '恢复丢弃的更改',
+  trashClear: '清空丢弃的更改',
   pushTo: '推送到此提交',
   speedup: 'Git 加速',
   compare: '比较分支',

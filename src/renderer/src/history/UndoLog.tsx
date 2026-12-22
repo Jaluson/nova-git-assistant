@@ -1,4 +1,5 @@
-// Owner: R6. The operation log: a toolbar button and the panel it opens, with an undo for every entry.
+// Owner: R6. The operation log: a toolbar button and the panel it opens, with an undo for every entry, and beside it the
+// tabs that bring back discarded changes and lost commits.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ArrowRight, Eye, History, RotateCcw, Trash2 } from 'lucide-react'
 import type { UndoEntry } from '../../../shared/ipc'
@@ -8,6 +9,8 @@ import { T, useTx } from '../i18n'
 import { opName } from '../ops'
 import { errorText } from '../session'
 import { refsKey } from '../WorkspaceDiff'
+import { Segmented } from '../components'
+import { LostList, TrashList, takeWanted, type RecoveryTab } from './Recovery'
 import { EmptyState, Skeleton } from './States'
 import { stagger } from './motion'
 import { short, type Shared } from './types'
@@ -44,6 +47,10 @@ export function UndoLog({ shared }: { shared: Shared }) {
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState('')
+  const [tab, setTab] = useState<RecoveryTab>('log')
+  /** Counts the writes made here, so the lists read again. */
+  const [writes, setWrites] = useState(0)
+  const [kept, setKept] = useState(0)
   // Only the newest read may show: an older answer arriving late must not replace it.
   const seq = useRef(0)
   const refs = refsKey(shared.status)
@@ -90,6 +97,19 @@ export function UndoLog({ shared }: { shared: Shared }) {
     }
   }, [])
 
+  // Another part of the app (a notice, the command palette) can ask for one of the tabs.
+  useEffect(() => {
+    const show = () => {
+      const next = takeWanted()
+      if (!next) return
+      setTab(next)
+      if (!panel.current!.matches(':popover-open')) panel.current!.showPopover()
+    }
+    show()
+    addEventListener('nova:recover', show)
+    return () => removeEventListener('nova:recover', show)
+  }, [])
+
   async function undo(entry: UndoEntry) {
     setBusy(entry.id)
     setNote('')
@@ -99,8 +119,9 @@ export function UndoLog({ shared }: { shared: Shared }) {
   }
   async function clear() {
     setBusy('*')
-    await shared.write({ op: 'undoClear' })
+    await shared.write({ op: tab === 'trash' ? 'trashClear' : 'undoClear' })
     setBusy('')
+    setWrites((n) => n + 1)
     load()
   }
   async function showChanges(entry: UndoEntry) {
@@ -127,27 +148,37 @@ export function UndoLog({ shared }: { shared: Shared }) {
         data-testid="undo-log-button"
         popoverTarget={id}
         aria-label={t('操作记录')}
-        title={t('操作记录：每一步移动分支的操作都可以撤销')}
+        title={t('操作记录与找回：撤销操作，恢复丢弃的更改和丢失的提交')}
       >
         <History aria-hidden="true" />
       </button>
       <div ref={panel} id={id} popover="auto" className="hx-ul" data-testid="undo-log" role="dialog" aria-label={t('操作记录')}>
         <header className="hx-panel-head">
-          <strong>
-            <T>操作记录</T>
-          </strong>
-          <small>
-            <T>撤销也会记录，可以再撤销（重做）</T>
-          </small>
-          <button
-            className="hx-icon"
-            disabled={!entries?.length || !!busy}
-            onClick={() => void clear()}
-            aria-label={t('清空操作记录')}
-            title={t('清空操作记录')}
-          >
-            <Trash2 aria-hidden="true" />
-          </button>
+          <Segmented
+            label={t('找回')}
+            value={tab}
+            onChange={(next) => {
+              setTab(next)
+              setNote('')
+            }}
+            options={[
+              ['log', <T>操作</T>, t('撤销也会记录，可以再撤销（重做）')],
+              ['trash', <T>丢弃的更改</T>],
+              ['lost', <T>丢失的提交</T>],
+            ]}
+          />
+          <span className="spacer" />
+          {tab !== 'lost' && (
+            <button
+              className="hx-icon"
+              disabled={!(tab === 'log' ? entries?.length : kept) || !!busy}
+              onClick={() => void clear()}
+              aria-label={tab === 'log' ? t('清空操作记录') : t('清空丢弃的更改')}
+              title={tab === 'log' ? t('清空操作记录') : t('清空丢弃的更改')}
+            >
+              <Trash2 aria-hidden="true" />
+            </button>
+          )}
         </header>
         {note && (
           <p className="hx-ul-note" role="status">
@@ -155,7 +186,11 @@ export function UndoLog({ shared }: { shared: Shared }) {
           </p>
         )}
         <div className="hx-ul-scroll">
-          {error ? (
+          {!open ? null : tab === 'trash' ? (
+            <TrashList shared={shared} version={writes} changed={() => setWrites((n) => n + 1)} count={setKept} />
+          ) : tab === 'lost' ? (
+            <LostList shared={shared} version={refs} close={() => panel.current?.hidePopover()} />
+          ) : error ? (
             <EmptyState
               error
               title={<T>无法读取操作记录</T>}

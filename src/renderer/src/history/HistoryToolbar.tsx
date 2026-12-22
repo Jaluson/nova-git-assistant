@@ -86,7 +86,7 @@ export function HistoryToolbar({
       ? tp('搜索作者')
       : input.scope === 'code'
         ? tp('搜索增删的代码，回车确认')
-        : tp('搜索提交信息、哈希或标签')
+        : tp('搜索提交、哈希或标签')
   /** A search option changed: re-run an applied search right away, otherwise just remember it for Enter. */
   const change = (patch: Partial<Filters>) => {
     const next = { ...input, ...patch }
@@ -109,70 +109,72 @@ export function HistoryToolbar({
             submit()
           }}
         >
-          <Search aria-hidden="true" />
-          <input
-            type="search"
-            data-testid="history-search"
-            aria-label={t(searchLabels[input.scope])}
-            aria-invalid={!!problem || undefined}
-            aria-describedby={problem ? 'hx-search-problem' : undefined}
-            placeholder={placeholder}
-            value={input.query}
-            maxLength={256}
-            onChange={(e) => {
-              setInput({ ...input, query: e.target.value })
-              if (!e.target.value && filters.query) close(apply, { ...input, query: '' })
-            }}
-          />
-          <Popover
-            open={menu === 'scope'}
-            setOpen={(o) => setMenu(o ? 'scope' : null)}
-            title={t('搜索范围：提交信息、作者或代码内容')}
-            label={t('搜索范围')}
-            testid="history-search-scope"
-            text={t(scopeNames[input.scope])}
-            role="menu"
-            parent
-            panelClass="hx-menu hx-menu-scope"
-          >
-            {SCOPES.map((scope) => (
-              <button
-                key={scope}
-                type="button"
-                role="menuitemradio"
-                aria-checked={input.scope === scope}
-                data-testid={'history-search-scope-' + scope}
-                onClick={() => {
-                  setMenu(null)
-                  change({ scope })
-                }}
-              >
-                <T>{scopeNames[scope]}</T>
-              </button>
-            ))}
-          </Popover>
-          <button
-            type="button"
-            className="ws-tool hx-tool"
-            aria-pressed={input.regex}
-            title={t('把输入当作正则表达式')}
-            aria-label={t('正则表达式')}
-            data-testid="history-search-regex"
-            onClick={() => change({ regex: !input.regex })}
-          >
-            <Regex />
-          </button>
-          <button
-            type="button"
-            className="ws-tool hx-tool"
-            aria-pressed={input.caseSensitive}
-            title={t('区分大小写')}
-            aria-label={t('区分大小写')}
-            data-testid="history-search-case"
-            onClick={() => change({ caseSensitive: !input.caseSensitive })}
-          >
-            <CaseSensitive />
-          </button>
+          <span className="hx-tb-box">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              data-testid="history-search"
+              aria-label={t(searchLabels[input.scope])}
+              aria-invalid={!!problem || undefined}
+              aria-describedby={problem ? 'hx-search-problem' : undefined}
+              placeholder={placeholder}
+              value={input.query}
+              maxLength={256}
+              onChange={(e) => {
+                setInput({ ...input, query: e.target.value })
+                if (!e.target.value && filters.query) close(apply, { ...input, query: '' })
+              }}
+            />
+            <Popover
+              open={menu === 'scope'}
+              setOpen={(o) => setMenu(o ? 'scope' : null)}
+              title={t('搜索范围：提交信息、作者或代码内容')}
+              label={t('搜索范围')}
+              testid="history-search-scope"
+              text={t(scopeNames[input.scope])}
+              role="menu"
+              parent
+              panelClass="hx-menu hx-menu-scope"
+            >
+              {SCOPES.map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={input.scope === scope}
+                  data-testid={'history-search-scope-' + scope}
+                  onClick={() => {
+                    setMenu(null)
+                    change({ scope })
+                  }}
+                >
+                  <T>{scopeNames[scope]}</T>
+                </button>
+              ))}
+            </Popover>
+            <button
+              type="button"
+              className="ws-tool hx-tool"
+              aria-pressed={input.regex}
+              title={t('把输入当作正则表达式')}
+              aria-label={t('正则表达式')}
+              data-testid="history-search-regex"
+              onClick={() => change({ regex: !input.regex })}
+            >
+              <Regex />
+            </button>
+            <button
+              type="button"
+              className="ws-tool hx-tool"
+              aria-pressed={input.caseSensitive}
+              title={t('区分大小写')}
+              aria-label={t('区分大小写')}
+              data-testid="history-search-case"
+              onClick={() => change({ caseSensitive: !input.caseSensitive })}
+            >
+              <CaseSensitive />
+            </button>
+          </span>
           <button
             type="button"
             className="ws-tool hx-tool"
@@ -184,7 +186,7 @@ export function HistoryToolbar({
             <GitBranch />
           </button>
           <Popover
-                        open={menu === 'filters'}
+            open={menu === 'filters'}
             setOpen={(o) => setMenu(o ? 'filters' : null)}
             icon={<SlidersHorizontal />}
             title={t('筛选：作者、路径、时间')}
@@ -227,7 +229,7 @@ export function HistoryToolbar({
         <div className="hx-tb-actions">
           {onJump && (
             <Popover
-                            open={menu === 'jump'}
+              open={menu === 'jump'}
               setOpen={(o) => setMenu(o ? 'jump' : null)}
               icon={<LocateFixed />}
               title={t('跳转到 HEAD、上游、分支或日期')}
@@ -247,7 +249,7 @@ export function HistoryToolbar({
           )}
           {display && setDisplay && (
             <Popover
-                            open={menu === 'display'}
+              open={menu === 'display'}
               setOpen={(o) => setMenu(o ? 'display' : null)}
               icon={<Eye />}
               title={t('显示：淡化、第一父提交、折叠、密度、隐藏与收藏分支')}
@@ -420,18 +422,11 @@ function Popover({
         onClick={() => setOpen(!open)}
       >
         {icon}
-        {text && <span>{text}</span>}
+        {text && <span className="hx-tool-text">{text}</span>}
         {!!badge && <span className="badge accent">{badge}</span>}
       </button>
       {open && (
-        <div
-          ref={panel}
-          id={id}
-          role={role}
-          aria-label={label}
-          className={'hx-pop-panel ' + (panelClass ?? '')}
-          onKeyDown={arrows}
-        >
+        <div ref={panel} id={id} role={role} aria-label={label} className={'hx-pop-panel ' + (panelClass ?? '')} onKeyDown={arrows}>
           {children}
         </div>
       )}
@@ -541,15 +536,7 @@ function JumpMenu({ names, upstream, go }: { names: string[]; upstream?: string;
   )
 }
 
-function DisplayMenu({
-  display,
-  setDisplay,
-  branches,
-}: {
-  display: DisplayPrefs
-  setDisplay: (patch: Partial<DisplayPrefs>) => void
-  branches: string[]
-}) {
+function DisplayMenu({ display, setDisplay, branches }: { display: DisplayPrefs; setDisplay: (patch: Partial<DisplayPrefs>) => void; branches: string[] }) {
   const t = useTx()
   const toggles = [
     ['dimOthers', '淡化非当前分支的提交'],

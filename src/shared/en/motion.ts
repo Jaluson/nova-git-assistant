@@ -11,7 +11,6 @@ export const motion: Record<string, string> = {
   最近提交的作者: 'Authors of recent commits',
   '历史中取不到邮箱；不填时只写名字': 'Emails are not in the history. Without one, only the name is written',
   最近的提交里没有作者: 'No authors in recent commits',
-  提交类型建议: 'Commit type suggestions',
   添加协作者: 'Add co-author',
   '修改上次提交会并入 {n} 个已暂存的文件': 'Amending takes in {n} staged files',
   '没有已暂存的文件，只会修改提交说明': 'No staged files. Only the message changes',

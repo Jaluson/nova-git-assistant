@@ -29,7 +29,9 @@ test('a preference update carries only the fields sent; old configs gain the new
   const old = { theme: 'dark', font: 13, left: 240, middle: 360 }
   expect(config.parse({ prefs: old, git: '', repos: [], width: 1, height: 1 }).prefs).toEqual({
     ...old,
-    accent: 'violet',
+    accent: 'blue',
+    historyLayout: 'bottom',
+    historySplit: 45,
     primaryLang: 'zh',
     secondaryLang: 'en',
     undoKeep: 50,
@@ -44,8 +46,34 @@ test('a preference update carries only the fields sent; old configs gain the new
     pullMode: 'ff',
     prune: false,
     notify: true,
-    mica: true,
+    mica: false,
   })
+})
+test('the old default accent becomes the new one once; a later choice of it stays', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'nova-store-'))
+  try {
+    const file = join(dir, 'nova.json')
+    const prefs = { theme: 'dark', font: 13, left: 240, middle: 360, accent: 'violet', mica: true }
+    const old = JSON.stringify({ prefs, git: '', repos: [], width: 1, height: 1 })
+    await writeFile(file, old)
+    const first = new Store(file)
+    await first.load()
+    expect(first.value.prefs).toMatchObject({ accent: 'blue', mica: true })
+    // The file it replaced is kept as the backup.
+    expect(await readFile(file + '.bak', 'utf8')).toBe(old)
+    expect(JSON.parse(await readFile(file, 'utf8')).prefs.accent).toBe('blue')
+    await first.update((v) => (v.prefs.accent = 'violet'))
+    const second = new Store(file)
+    await second.load()
+    expect(second.value.prefs.accent).toBe('violet')
+    // Other accents are a choice and never change.
+    await writeFile(file, JSON.stringify({ prefs: { ...prefs, accent: 'green' }, git: '', repos: [], width: 1, height: 1 }))
+    const green = new Store(file)
+    await green.load()
+    expect(green.value.prefs.accent).toBe('green')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 test('concurrent writes cannot overlap, cancellation releases task', async () => {
   const tasks = new Tasks()

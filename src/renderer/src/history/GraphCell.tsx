@@ -21,12 +21,12 @@ function turn(x1: number, y1: number, x2: number, y2: number) {
 
 function Line({ row, l, d, dash }: { row: GraphRow; l: number; d: string; dash?: boolean }) {
   const c = laneColor(row, l)
-  return <path d={d} stroke={lane(c)} data-lc={c} pathLength={dash ? undefined : 1} strokeDasharray={dash ? '2 4' : undefined} />
+  return <path d={d} stroke={lane(c)} data-lc={c} strokeDasharray={dash ? '2 4' : undefined} />
 }
 
 /**
  * The graph of one commit row: lines passing through, lines to its parents and its node.
- * Merge commits are hollow circles, HEAD is a filled circle with a glow. `wip` draws the uncommitted-changes
+ * Merge commits are hollow circles; the dot of HEAD is a little larger. `wip` draws the uncommitted-changes
  * row instead (a dashed hollow circle in the lane of `row`, the HEAD row, joined to it with a dashed line);
  * `wipAbove` makes the HEAD row itself draw the dashed line that arrives from the WIP row.
  */
@@ -36,14 +36,12 @@ export function GraphCell({
   width,
   height,
   head,
-  selected,
   merge,
   wip,
   wipAbove,
 }: Geometry & {
   row: GraphRow
   head: boolean
-  selected: boolean
   merge: boolean
   wip?: boolean
   wipAbove?: boolean
@@ -58,7 +56,7 @@ export function GraphCell({
           <Line key={l} row={row} l={l} d={`M${x(l)} 0v${height}`} />
         ))}
         <path d={`M${cx} ${mid}V${height}`} stroke={own} data-lc={rowColor(row)} strokeDasharray="3 3" />
-        <circle className="hx-graph-wip" cx={cx} cy={mid} r={4.5} fill="var(--surface)" stroke={own} strokeWidth={2} strokeDasharray="2.5 2.5" />
+        <circle className="hx-graph-wip" cx={cx} cy={mid} r={3.5} fill="var(--surface)" stroke={own} strokeWidth={1.5} strokeDasharray="2 2" />
       </svg>
     )
   }
@@ -73,20 +71,10 @@ export function GraphCell({
         <Line key={'p' + l} row={row} l={l} d={turn(cx, mid, x(l), height)} />
       ))}
       {row.external && <path d={`M${cx} ${mid}v${mid - 4}`} strokeDasharray="3 3" stroke={own} />}
-      {head && <circle className="ws-halo hx-graph-glow" cx={cx} cy={mid} r={10.5} fill={own} stroke="none" />}
-      {(head || selected) && <circle className="ws-halo" cx={cx} cy={mid} r={8} fill={own} stroke="none" />}
       {merge ? (
-        <circle className="ws-node hx-graph-merge" cx={cx} cy={mid} r={4.5} fill="var(--surface)" stroke={own} strokeWidth={2} />
+        <circle className="ws-node hx-graph-merge" cx={cx} cy={mid} r={3.5} fill="var(--surface)" stroke={own} strokeWidth={1.5} />
       ) : (
-        <circle
-          className="ws-node"
-          cx={cx}
-          cy={mid}
-          r={head ? 5.5 : 4.5}
-          fill={own}
-          stroke="var(--surface)"
-          strokeWidth={head ? 2 : 1.5}
-        />
+        <circle className="ws-node" cx={cx} cy={mid} r={head ? 5 : 3.5} fill={own} stroke="none" />
       )}
     </svg>
   )

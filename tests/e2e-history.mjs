@@ -94,9 +94,9 @@ try {
     assert.ok(n > 0 && n < 120, `rows in the window: ${n}`)
   }
   await bounded()
-  // The list keeps its full height, so the scrollbar is the size of a list of 420 commits (standard rows are 28px).
+  // The list keeps its full height, so the scrollbar is the size of a list of 420 commits (standard rows are 24px).
   const height = await scroller.evaluate((el) => el.scrollHeight)
-  assert.ok(height >= COMMITS * 28, `scroll height ${height}`)
+  assert.ok(height >= COMMITS * 24, `scroll height ${height}`)
 
   // Scrolled to the very bottom, the oldest commit is there; at the top, the newest.
   await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight))
@@ -105,9 +105,15 @@ try {
   await scroller.evaluate((el) => (el.scrollTop = 0))
   await rowOf(`c${COMMITS - 1}`).waitFor()
   await bounded()
+  // Beside the details the list is grouped by day; the table below the tabs has a date column instead.
+  assert.equal(await page.locator('.ws-day').count(), 0)
+  await page.getByRole('button', { name: '把提交详情放到右侧' }).click()
   // Every heading that is drawn has its commit (no heading left alone), and one is always on top while scrolling.
   await scroller.evaluate((el) => (el.scrollTop = 6000))
   await page.locator('.ws-day').first().waitFor()
+  await bounded()
+  await page.getByRole('button', { name: '把提交详情放到下方' }).click()
+  await page.locator('.ws-day').first().waitFor({ state: 'detached' })
   await bounded()
 
   // The sidebar's tag scrolls the list to its commit and selects it, though its row did not exist before.

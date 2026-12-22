@@ -4,12 +4,7 @@
 @keyframes hx-detail-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
-  }
-}
-@keyframes hx-detail-fade-only {
-  from {
-    opacity: 0;
+    transform: translateY(4px);
   }
 }
 .hx-detail-fade {
@@ -21,27 +16,72 @@
   }
 }
 
+/* Under the list: the commit and its files on the left, the diff on the right, each scrolling on its own. */
+.hx-under {
+  display: grid;
+  grid-template-columns: minmax(260px, 36%) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.hx-under > .ws-info {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.hx-under > .ws-info + * {
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+@container workspace (width < 640px) {
+  .hx-under {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .hx-under > .ws-info + * {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+/* Enlarges a panel over the list. */
+.ws-root .hx-full {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 6;
+  min-height: 26px;
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
+}
+
 /* Contains. */
 .hx-detail-contains {
   margin: 6px 0;
 }
-.hx-detail-containshead {
+.ws-root .hx-detail-containshead {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 6px;
   width: 100%;
-  padding: 4px 2px;
+  padding: 0;
   background: none;
   border: 0;
   color: var(--fg);
   font-weight: 600;
   text-align: left;
 }
+.hx-detail-containshead {
+  white-space: nowrap;
+}
 .hx-detail-containshead small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 400;
   color: var(--faint);
 }
 .hx-detail-containshead svg {
+  flex: none;
   width: var(--icon-sm);
   height: var(--icon-sm);
   transform: rotate(-90deg);
@@ -71,14 +111,15 @@
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  padding: 1px 8px;
-  border-radius: 999px;
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
   border: 0;
-  background: var(--panel);
+  background: var(--hover);
   color: var(--fg);
 }
 .hx-detail-chip:not(:disabled):hover {
-  background: var(--accent-soft);
+  background: var(--selected-idle);
 }
 .hx-detail-chip[data-kind='remote'] {
   color: var(--muted);
@@ -130,7 +171,7 @@
 @keyframes hx-detail-rise {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(8px);
   }
 }
 .hx-detail-batchwrap {
@@ -149,7 +190,7 @@
   gap: 4px;
   max-width: calc(100% - 16px);
   padding: 4px 6px;
-  border-radius: var(--radius);
+  border-radius: var(--overlay-radius);
   background: var(--raised);
   box-shadow: var(--shadow-pop);
   animation: hx-detail-rise var(--dur-base) var(--ease);
@@ -202,7 +243,7 @@
   padding: 1px 8px;
   border-radius: var(--radius-sm);
   background: var(--surface);
-  box-shadow: var(--shadow-1);
+  border: 1px solid var(--line);
 }
 .hx-detail-end svg {
   width: var(--icon-sm);

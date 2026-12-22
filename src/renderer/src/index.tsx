@@ -6,6 +6,7 @@ import {
   GitBranch,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Archive,
   CloudDownload,
   RefreshCw,
   Settings as SettingsIcon,
@@ -14,10 +15,6 @@ import {
   AlertCircle,
   Keyboard,
   X,
-  Files,
-  History,
-  Archive,
-  GitBranchPlus,
   Globe,
   FolderOpen,
   FolderPlus,
@@ -30,11 +27,12 @@ import {
   Menu,
   Ask,
   Dialog,
-  Avatar,
   Prompt,
   Toasts,
   Ui,
   menuAt,
+  type Option,
+  type Options,
   type PlainOption,
   grouped,
   type Form,
@@ -51,10 +49,12 @@ import { activeHistory } from './history/active'
 import { contextCommands } from './history/contextCommands'
 import { Palette, type Command as PaletteCommand } from './Palette'
 import { Settings, type SaveState } from './Settings'
-import { LogPanel, ProgressLine, ShortcutList, StatusBar, WindowControls } from './Chrome'
+import { LogPanel, ProgressLine, SyncPercent, ShortcutList, StatusBar, WindowControls } from './Chrome'
 import { keyLabel, useShortcuts } from './shortcuts'
 import { addLog, clearProgress, errorText, reportProgress } from './session'
+import { askRecovery } from './history/Recovery'
 import { opName } from './ops'
+import { setDateLocale } from './format'
 import { unpushedTags, useTagRemotes } from './useTagRemotes'
 import { TaskCenter, useTasks } from './TaskCenter'
 import { byRecent } from '../../shared/repos'
@@ -67,13 +67,14 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { readStored, writeStored } from './persist'
 import { isWindows11 } from './platform'
 import { applyAccent } from './accent'
-import { duration, MOTION, trackPressOrigin } from './motion'
 import './styles/tokens.css'
 import './styles/i18n.css'
 // Loaded last on purpose: its reduced-motion keyframes replace the same-named ones in the other sheets.
 import './styles/motion.css'
 /** Writes whose success notice offers to undo them from the operation log. */
 const undoOffered = new Set(['rewrite', 'splitCommit', 'resetTo', 'cherryPick', 'revert', 'rebase', 'merge', 'checkout', 'undo'])
+/** Writes that keep a copy of what they replace (see trash.ts); the notice afterwards offers it back. */
+const restoreOffered = new Set(['discard', 'patch', 'resolveOurs', 'resolveTheirs', 'resolveText', 'abort', 'trashRestore'])
 const api = window.nova
 /** Asks the open diff or file list to move; see WorkspaceDiff and History. */
 const nav = (kind: 'file' | 'hunk', step: number) =>
@@ -167,6 +168,8 @@ function App() {
     [prefs?.primaryLang, prefs?.secondaryLang],
   )
   const t = useCallback((template: string, vars?: Vars) => tx(template, lang, vars), [lang])
+  // Set while rendering, so the dates drawn in this pass already follow a language change.
+  setDateLocale(lang.primaryLang)
   // The merge picker belongs to the repository it was opened in; switching away closes it for good.
   useEffect(() => setMerging(undefined), [id])
   const sidebarDragOrigin = useRef(0)
@@ -265,6 +268,8 @@ function App() {
       a.op === 'star' ||
       a.op === 'open' ||
       a.op === 'revealFile' ||
+      a.op === 'openEditor' ||
+      a.op === 'openTerminal' ||
       a.op === 'openLogs' ||
       a.op === 'group'
     if (!quiet) {
@@ -415,6 +420,7 @@ function App() {
     const started = Date.now()
     const r = await exec(withPrefs(c), rid)
     if (r.error === undefined && undoOffered.has(c.op)) void offerUndo(c.op, rid, started)
+    if (r.error === undefined && restoreOffered.has(c.op) && !(c.op === 'patch' && c.mode !== 'discard')) void offerRestore(c.op, rid, started)
     return r.error === undefined ? (r.output ?? '') : null
   }
   /**
@@ -430,6 +436,22 @@ function App() {
     // A write that moved nothing made no entry: the newest one is then an older operation's.
     if (!entry || entry.op !== op || entry.time < started) return notify(label)
     notify({ ...label, action: [op === 'undo' ? '重做' : '撤销', () => void undoEntry(rid, entry.id)] })
+  }
+  /** Says files were replaced, with a button that puts the copy made just before back. Silent when nothing was lost. */
+  async function offerRestore(op: Command['op'], rid: string, started: number) {
+    const entry = await api.run(rid, { op: 'trashLog' }).then(
+      (list) => list[0],
+      () => undefined,
+    )
+    if (!entry || ![op, op + 'Staged'].includes(entry.op) || entry.time < started) {
+      if (op === 'trashRestore') notify({ message: '已恢复丢弃的更改' })
+      return
+    }
+    notify({
+      message: op === 'trashRestore' ? '已恢复；文件里更新的改动也留了副本' : '{label} 完成，原内容留有副本',
+      vars: { label: opName(op) },
+      action: ['恢复', () => void write({ op: 'trashRestore', id: entry.id }, rid)],
+    })
   }
   /** Undoes one operation log entry of a repository (the main process confirms first and shows what moves). */
   async function undoEntry(rid: string, id: string) {
@@ -585,47 +607,27 @@ function App() {
       off()
     }
   }, [flush])
-  /**
-   * Runs a change to the look and, motion permitting, reveals it in a circle growing from the clicked control.
-   * The change happens inside the view transition's update callback: the old snapshot is taken first, and
-   * React commits the new preferences (flushSync) before the new snapshot, so the circle shows the real
-   * before and after. Transitions are off while it runs, otherwise the snapshot catches colours mid-way.
-   */
-  function reveal(apply: () => void, from: HTMLElement) {
-    if (!document.startViewTransition || !duration(MOTION.reveal)) return apply()
+  /** Runs a change to the look in one step: with transitions off, colours do not drift across the window at different speeds. */
+  function swapLook(apply: () => void) {
     const root = document.documentElement
-    const r = from.getBoundingClientRect()
-    const x = r.left + r.width / 2
-    const y = r.top + r.height / 2
-    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-    const transition = document.startViewTransition(() => {
-      root.classList.add('view-switching')
-      flushSync(apply)
-      // Resolve styles while transitions are still off, so none start when the class is removed.
-      void root.offsetHeight
-    })
-    transition.ready
-      .then(() =>
-        root.animate(
-          { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-          { duration: MOTION.reveal, easing: 'cubic-bezier(0.2, 0, 0, 1)', pseudoElement: '::view-transition-new(root)' },
-        ),
-      )
-      .catch(() => {})
-    transition.finished.catch(() => {}).finally(() => root.classList.remove('view-switching'))
+    root.classList.add('view-switching')
+    flushSync(apply)
+    // Resolve styles while transitions are still off, so none start when the class is removed.
+    void root.offsetHeight
+    root.classList.remove('view-switching')
   }
-  function switchTheme(theme: Prefs['theme'], from: HTMLElement) {
-    reveal(() => {
+  function switchTheme(theme: Prefs['theme']) {
+    swapLook(() => {
       save({ theme })
       document.documentElement.dataset.theme = theme
-    }, from)
+    })
   }
-  function switchAccent(accent: Prefs['accent'], from: HTMLElement) {
-    reveal(() => {
+  function switchAccent(accent: Prefs['accent']) {
+    swapLook(() => {
       save({ accent })
       document.documentElement.dataset.accent = accent
       if (prefs) applyAccent(document.documentElement, accent, prefs.accentColor)
-    }, from)
+    })
   }
   async function copy(text: string) {
     try {
@@ -756,6 +758,7 @@ function App() {
     refresh: doRefresh,
     changes: () => status && switchView('changes'),
     history: () => status && switchView('history'),
+    insights: () => status && switchView('insights'),
     stageAll: () => {
       const files = status?.changes.filter((c) => !c.conflict && c.y !== '.').map((c) => c.path) ?? []
       if (ready && files.length && files.length <= 5000) void write({ op: 'stage', files })
@@ -781,6 +784,8 @@ function App() {
       r.id === id ? [] : [['切换到此仓库', () => manage({ op: 'visit', id: r.id })]],
       [
         ['在资源管理器中显示', () => manage({ op: 'open', id: r.id })],
+        ['在外部编辑器中打开', () => manage({ op: 'openEditor', id: r.id })],
+        ['在终端中打开', () => manage({ op: 'openTerminal', id: r.id })],
         ['复制路径', () => copy(r.path)],
       ],
       [
@@ -793,6 +798,19 @@ function App() {
     openSwitcher(undefined)
     menu({ x, y, items })
   }
+  /** The branches worked on last, to switch to; the rest are one search away in the palette. */
+  function branchMenu(s: Status): Options {
+    const others = s.branches
+      .filter((b) => !b.remote && (s.detached || b.name !== s.branch) && !s.worktrees.some((w) => !w.current && w.branch === b.name))
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
+    return grouped(
+      others.slice(0, 12).map((b): Option => [b.name, () => ready && switchBranch(prompt, write, s, b.name)]),
+      [
+        ['新建分支…', () => ready && branchPrompt(prompt, write, localNames)],
+        ...(others.length > 12 ? ([['查找其他分支…', () => setPalette(true)]] as Option[]) : []),
+      ],
+    )
+  }
   function toggleSwitcher(e: React.MouseEvent<HTMLElement>) {
     if (switcher) return openSwitcher(undefined)
     menu(undefined)
@@ -804,6 +822,7 @@ function App() {
     save,
     copy: (text: string) => void copy(text),
     reveal: (path: string) => void manage({ op: 'revealFile', id, path }),
+    edit: (path: string) => void manage({ op: 'openEditor', id, path }),
   }
   const paletteCommands: PaletteCommand[] = [
     { label: '刷新状态', keys: keyLabel('refresh').split(' / ')[0], run: doRefresh },
@@ -819,6 +838,7 @@ function App() {
       ? ([
           { label: '切换到工作区', keys: keyLabel('changes'), run: () => switchView('changes') },
           { label: '切换到历史', keys: keyLabel('history'), run: () => switchView('history') },
+          { label: '切换到概况', keys: keyLabel('insights'), run: () => switchView('insights') },
           // The commands for the commit(s) focused or picked in the open history; unusable ones say why.
           ...(view === 'history'
             ? (() => {
@@ -833,6 +853,24 @@ function App() {
                   : []
               })()
             : []),
+          { label: '在外部编辑器中打开仓库', run: () => manage({ op: 'openEditor', id }) },
+          { label: '在终端中打开仓库', run: () => manage({ op: 'openTerminal', id }) },
+          {
+            label: '找回丢弃的更改…',
+            hint: '恢复丢弃的文件和选中行',
+            run: () => {
+              switchView('history')
+              askRecovery('trash')
+            },
+          },
+          {
+            label: '找回丢失的提交…',
+            hint: '被重置、改写或随分支删除的提交',
+            run: () => {
+              switchView('history')
+              askRecovery('lost')
+            },
+          },
           { label: '新建分支…', keys: keyLabel('newBranch'), run: () => branchPrompt(prompt, write, localNames) },
           ...(status.changes.length
             ? [{ label: '储藏全部更改…', keys: keyLabel('stash'), run: () => stashPrompt(prompt, write, true) }]
@@ -912,18 +950,24 @@ function App() {
             aria-expanded={!!switcher}
             onClick={toggleSwitcher}
           >
-            {active && <Avatar name={active.name} small />}
             <strong>
               <T>{active?.name ?? '选择仓库'}</T>
             </strong>
-            {status && (
-              <span className="chip" data-kind="local" title={status.branch || undefined}>
-                <GitBranch />
-                <span>{status.branch || <T>未提交</T>}</span>
-              </span>
-            )}
             <ChevronDown />
           </button>
+          {status && (
+            <button
+              className="branch"
+              title={status.branch || t('未提交')}
+              aria-label={t('当前分支 {name}，切换分支', { name: status.branch || t('未提交') })}
+              aria-haspopup="menu"
+              onClick={(e) => menu(menuAt(e, branchMenu(status)))}
+            >
+              <GitBranch />
+              <span>{status.branch || <T>未提交</T>}</span>
+              <ChevronDown />
+            </button>
+          )}
           <button
             title={t('添加或克隆仓库')}
             aria-label={t('添加或克隆仓库')}
@@ -977,13 +1021,32 @@ function App() {
                 >
                   {busy === label ? <RefreshCw className="spin" /> : <Icon />}
                   <span className="remote-label">{label}</span>
-                  {!!count && <span className="badge accent">{count}</span>}
+                  {busy === label ? <SyncPercent id={id} /> : !!count && <span className="badge accent">{count}</span>}
                 </button>
               ))}
             </div>
           )}
+          <button
+            className="sync"
+            title={t('储藏更改 ({keys})', { keys: keyLabel('stash') })}
+            aria-label={t('储藏更改')}
+            aria-haspopup="menu"
+            disabled={!ready || !status.changes.length}
+            onClick={(e) =>
+              menu(
+                menuAt(e, [
+                  ['储藏已跟踪的更改…', () => stashPrompt(prompt, write, false)],
+                  ['储藏全部（含未跟踪）…', () => stashPrompt(prompt, write, true)],
+                ]),
+              )
+            }
+          >
+            <Archive />
+            <span className="remote-label">
+              <T>储藏</T>
+            </span>
+          </button>
           <div className="spacer" />
-          <span className="separator" aria-hidden="true" />
           <button
             title={t('刷新 ({keys})', { keys: keyLabel('refresh') })}
             aria-label={t('刷新')}
@@ -1017,7 +1080,7 @@ function App() {
         </header>
         <ProgressLine busy={!!busy} id={managing ? '' : id} />
         {(error || state?.warning) && (
-          <div className="alert" role="alert" data-shake={error ? error : undefined}>
+          <div className="alert" role="alert">
             <AlertCircle />
             <span className="selectable">
               <T>{error || state?.warning || ''}</T>
@@ -1113,56 +1176,6 @@ function App() {
                 />
               )}
             </>
-          )}
-          {state && width === 0 && (
-            <nav className="rail" aria-label={t('快捷导航')}>
-              <button
-                title={t('展开侧栏 ({keys})', { keys: keyLabel('sidebar') })}
-                aria-label={t('展开侧栏')}
-                onClick={() => save({ left: 240 })}
-              >
-                <PanelLeft />
-              </button>
-              {status && (
-                <>
-                  <span className="rail-line" aria-hidden="true" />
-                  <button
-                    title={t('工作区 ({keys})', { keys: keyLabel('changes') })}
-                    aria-label={t('工作区视图')}
-                    aria-pressed={view === 'changes'}
-                    onClick={() => switchView('changes')}
-                  >
-                    <Files />
-                    {!!status.changes.length && <span className="dot" aria-hidden="true" />}
-                  </button>
-                  <button
-                    title={t('历史 ({keys})', { keys: keyLabel('history') })}
-                    aria-label={t('历史视图')}
-                    aria-pressed={view === 'history'}
-                    onClick={() => switchView('history')}
-                  >
-                    <History />
-                  </button>
-                  <span className="rail-line" aria-hidden="true" />
-                  <button
-                    title={t('新建分支 ({keys})', { keys: keyLabel('newBranch') })}
-                    aria-label={t('新建分支…')}
-                    disabled={!ready}
-                    onClick={() => branchPrompt(prompt, write, localNames)}
-                  >
-                    <GitBranchPlus />
-                  </button>
-                  <button
-                    title={t('储藏全部更改 ({keys})', { keys: keyLabel('stash') })}
-                    aria-label={t('储藏全部更改…')}
-                    disabled={!ready || !status.changes.length}
-                    onClick={() => stashPrompt(prompt, write, true)}
-                  >
-                    <Archive />
-                  </button>
-                </>
-              )}
-            </nav>
           )}
           {overview && state ? (
             <Overview
@@ -1390,7 +1403,6 @@ window.addEventListener('focus', focus)
 const hot = import.meta.hot
 const root: Root = (hot?.data.root as Root | undefined) ?? createRoot(document.getElementById('root')!)
 if (hot) hot.data.root = root
-trackPressOrigin()
 root.render(
   <ErrorBoundary>
     <App />

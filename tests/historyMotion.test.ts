@@ -5,11 +5,8 @@ import {
   freshKeys,
   motionKeys,
   parseTranslate,
-  popIn,
-  popOrigin,
-  slideIn,
   slideOut,
-  springTo,
+  moveTo,
   stagger,
   staggerMs,
 } from '../src/renderer/src/history/motion'
@@ -52,9 +49,7 @@ describe('under reduced motion', () => {
   it('creates no animation and resolves at once', async () => {
     const a = fakeElement()
     const b = fakeElement()
-    await springTo(a, { y: 10 })
-    await popIn(a)
-    await slideIn(a)
+    await moveTo(a, { y: 10 })
     await slideOut(a)
     await collapseInto([a], b)
     expect(a.calls).toHaveLength(0)
@@ -76,24 +71,23 @@ describe('under reduced motion', () => {
 })
 
 describe('with motion', () => {
-  it('springs from a pose to rest', async () => {
+  it('moves from a pose to rest', async () => {
     const el = fakeElement()
-    await springTo(el, { x: 10, scale: 0.5, opacity: 0 })
+    await moveTo(el, { x: 10, scale: 0.5, opacity: 0 })
     expect(el.calls).toHaveLength(1)
     const [from, to] = el.calls[0].frames
     expect(from.transform).toBe('translate(10px, 0px) scale(0.5)')
     expect(from.opacity).toBe(0)
     expect(to.transform).toBe('none')
-    expect(el.calls[0].options.easing).toMatch(/^linear\(/)
+    expect(el.calls[0].options.easing).toBe('cubic-bezier(0.2, 0, 0, 1)')
   })
-  it('collapses rows towards the target, then settles the target', async () => {
+  it('collapses rows towards the target, which stays still', async () => {
     const target = fakeElement({ left: 0, top: 0, width: 100, height: 20 })
     const row = fakeElement({ left: 0, top: 100, width: 100, height: 20 })
     await collapseInto([row], target)
     expect(row.calls[0].options.fill).toBe('forwards')
     expect(row.calls[0].frames[1].transform).toContain('translate(0px, -100px)')
-    expect(target.calls).toHaveLength(1)
-    expect(target.calls[0].frames[0].transform).toContain('scale(1.03)')
+    expect(target.calls).toHaveLength(0)
   })
   it('slides a dropped row left and keeps it hidden', async () => {
     const row = fakeElement()
@@ -104,8 +98,7 @@ describe('with motion', () => {
   })
   it('only animates transform and opacity', async () => {
     const el = fakeElement()
-    await slideIn(el, 'bottom')
-    await popIn(el)
+    await moveTo(el, { y: 24, opacity: 0 })
     for (const call of el.calls) for (const f of call.frames) expect(Object.keys(f).filter((k) => k !== 'offset' && k !== 'easing').sort()).toEqual(['opacity', 'transform'])
   })
   it('FLIP: moves a visible row from its old place, once it has been seen', () => {
@@ -164,10 +157,6 @@ describe('with motion', () => {
     expect(staggerMs(10)).toBe(300)
     expect(staggerMs(99)).toBe(300)
     expect((stagger(99) as Record<string, string>)['--stagger']).toBe('300ms')
-  })
-  it('places the hover card origin at its anchor', () => {
-    const r = (left: number, top: number, width: number, height: number) => ({ left, top, width, height }) as DOMRect
-    expect(popOrigin(r(0, 0, 100, 20), r(0, 30, 200, 100))).toBe('50px 0px')
   })
 })
 

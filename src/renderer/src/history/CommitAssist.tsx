@@ -4,19 +4,14 @@ import type { Status } from '../../../shared/ipc'
 import { T, useTx, useTxPrimary } from '../i18n'
 import { useRead } from '../WorkspaceDiff'
 import {
-  COMMIT_TYPES,
   addCoAuthor,
-  applyType,
   coAuthorsOf,
   distinctAuthors,
   lintMessage,
-  parseConventional,
-  suggestTypes,
   type LintCode,
 } from '../commitMessage'
+import { isStaged } from '../format'
 import '../styles/history-motion.css'
-
-const STAGED = (c: Status['changes'][number]) => !c.conflict && c.x !== '.' && c.x !== '?'
 
 /** What each hint says; the texts are written out so the i18n scan can find them. */
 function Hint({ code }: { code: LintCode }) {
@@ -102,9 +97,9 @@ function AuthorPicker({
 }
 
 /**
- * Under the commit form. With `lint` it shows type suggestions (from the staged files) and format hints for the
- * subject; always offers adding co-authors from recent authors; with `amend` it lists the staged files that the
- * amended commit takes in. `message` is the whole message (subject first); `setMessage` replaces it.
+ * Between the message and the commit button, and only there when it has something to say. With `lint` it shows format
+ * hints for the subject; it lists the co-authors, picks more from recent authors, and with `amend` lists the staged
+ * files that the amended commit takes in. `message` is the whole message (subject first); `setMessage` replaces it.
  */
 export function CommitAssist({
   id,
@@ -113,6 +108,8 @@ export function CommitAssist({
   setMessage,
   amend,
   lint,
+  picking,
+  close,
 }: {
   id: string
   status: Status
@@ -120,55 +117,39 @@ export function CommitAssist({
   setMessage: (m: string) => void
   amend: boolean
   lint: boolean
+  /** The co-author picker is open (its button is in the form's last row); `close` shuts it after a pick. */
+  picking: boolean
+  close: () => void
 }) {
   const t = useTx()
-  const [picking, setPicking] = useState(false)
-  const staged = useMemo(() => status.changes.filter(STAGED), [status.changes])
+  const staged = useMemo(() => status.changes.filter(isStaged), [status.changes])
   const hints = lint ? lintMessage(message) : []
-  const current = parseConventional(message).type
-  const suggested = useMemo(
-    () => (lint ? suggestTypes(staged.map((c) => c.path)) : []),
-    [lint, staged],
-  )
   const coAuthors = coAuthorsOf(message)
+  if (!hints.length && !coAuthors.length && !picking && !amend) return null
   return (
     <div className="hx-assist" data-testid="commit-assist">
-      {lint && (
-        <div className="hx-assist-row" role="group" aria-label={t('提交类型建议')}>
-          {[...new Set([...suggested, ...COMMIT_TYPES.slice(0, 7)])].slice(0, 8).map((type) => (
-            <button
-              key={type}
-              type="button"
-              className="hx-assist-chip"
-              aria-pressed={current === type}
-              data-suggested={suggested.includes(type) ? 'true' : undefined}
-              onClick={() => setMessage(applyType(message, type))}
-            >
-              {type}
-            </button>
-          ))}
-        </div>
-      )}
       {hints.map((h) => (
         <div key={h.code} className="hx-assist-hint" data-level={h.level === 'info' ? undefined : h.level} role="status">
           <Hint code={h.code} />
         </div>
       ))}
-      <div className="hx-assist-row">
-        <button type="button" className="secondary" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-          <T>添加协作者</T>
-        </button>
-        {coAuthors.map((p) => (
-          <span key={p.email ?? p.name}>{p.name}</span>
-        ))}
-      </div>
+      {!!coAuthors.length && (
+        <div className="hx-assist-row">
+          <span className="hx-assist-hint">
+            <T>协作者</T>
+          </span>
+          {coAuthors.map((p) => (
+            <span key={p.email ?? p.name}>{p.name}</span>
+          ))}
+        </div>
+      )}
       {picking && (
         <AuthorPicker
           id={id}
           status={status}
           message={message}
           setMessage={setMessage}
-          close={() => setPicking(false)}
+          close={close}
         />
       )}
       {amend && (

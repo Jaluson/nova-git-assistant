@@ -2,6 +2,7 @@
   position: relative;
   container: workspace / inline-size;
   display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -10,13 +11,46 @@
 .ws-root [hidden] {
   display: none !important;
 }
-.ws-view {
+/* The open view, under the tabs. */
+.ws-stage {
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
-/* Switching views: the view that comes in rises 6px and fades in. The outgoing view leaves at once,
+.ws-view,
+.ws-panes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+/* The history's detail under its list. */
+.ws-panes[data-stacked] {
+  flex-direction: column;
+}
+.ws-panes[data-stacked] > .ws-pane {
+  width: 100%;
+  max-width: none;
+  min-height: 90px;
+}
+.ws-pane[data-closed] {
+  display: none;
+}
+/* A panel enlarged over the list; the list keeps its size (and scroll place) out of sight. */
+.ws-panes[data-full] {
+  position: relative;
+}
+.ws-panes[data-full] > :is(.ws-pane, .ws-resizer) {
+  visibility: hidden;
+}
+.ws-panes[data-full] > .ws-detail {
+  position: absolute;
+  inset: 0;
+  background: var(--surface);
+}
+/* Switching views: the view that comes in rises 4px and fades in. The outgoing view leaves at once,
    so nothing waits on an exit and a fast Ctrl+1 / Ctrl+2 never queues animations. */
 .ws-view:not([hidden]) {
   animation: view-in var(--dur-page) var(--ease);
@@ -24,7 +58,7 @@
 @keyframes view-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
 }
 /* The outgoing view fades for 120ms, stacked over the incoming one, then unmounts. It takes no pointer input. */
@@ -85,25 +119,22 @@
 .ws-tabs .segmented.sliding {
   align-self: stretch;
   padding: 0;
-  gap: 4px;
-  background: transparent;
+  gap: 0;
   box-shadow: none;
 }
+/* Tabs: the open one has a line under it. */
 .ws-tabs .segmented-thumb {
   top: auto;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: 0;
   background: var(--accent);
-  box-shadow: none;
 }
 .ws-tabs .segmented.sliding button {
-  padding-inline: 8px;
-  gap: 5px;
-}
-.ws-tabs .segmented svg {
-  width: 14px;
-  height: 14px;
+  align-self: stretch;
+  padding-inline: 10px;
+  gap: 6px;
+  border-radius: 0;
 }
 .ws-tabs .segmented .badge {
   height: 16px;
@@ -114,28 +145,14 @@
   color: var(--muted);
   min-height: 28px;
 }
-.ws-tabs .ws-tool:first-of-type:not(.ws-toggle) {
-  margin-left: auto;
-}
-.ws-tabs .segmented + .ws-toggle {
-  margin-left: auto;
-}
-.ws-bar:has(> button:only-child) {
-  padding: 0 4px;
-  justify-content: center;
-}
-
-/* -------------------------------------------------------- file lists --- */
-/* The history's list column: toolbar, list and the batch bar floating over the list's foot. */
+/* The history's toolbar with its scrolling list under it; without a bounded height here the list could not be windowed. */
 .hx-root {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  position: relative;
 }
-/* The history list draws only the rows near the viewport, with spacers for the rest; the browser must not shift
-   the scroll position to keep some row in place while rows come and go. */
 .hx-list-scroll {
   overflow-anchor: none;
 }
@@ -145,17 +162,17 @@
   min-height: 0;
   overscroll-behavior: contain;
 }
-.ws-group {
-  margin: 4px 6px;
+[data-flip-root] {
+  position: relative;
 }
 .ws-group + .ws-group {
-  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 .ws-row {
   position: relative;
   border-radius: var(--row-radius);
   min-height: var(--row-h);
-  padding: 0 4px;
+  padding: 0 8px 0 4px;
   gap: 0;
 }
 .ws-row:has(.ws-main):not([data-current='true']):hover {
@@ -163,7 +180,7 @@
 }
 .ws-root .ws-row > button:not(.ws-main, .primary) {
   padding: 0 5px;
-  min-height: 24px;
+  min-height: 20px;
   color: var(--muted);
 }
 .ws-change > button:not(.ws-main) {
@@ -193,19 +210,12 @@
 }
 .ws-root [data-current='true'],
 .ws-root button[data-current='true']:not(:disabled):hover {
-  background: var(--selected);
-  box-shadow: inset 0 0 0 1px var(--selected-ring);
+  background: var(--selected-idle);
 }
-.ws-root .ws-change[data-current='true']::before,
-.ws-root .ws-file[data-current='true']::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--accent);
+/* As in a native list: the open row is tinted while its list has the focus, and grey once it does not. */
+.ws-root :is(.ws-scroll, .ws-files):focus-within [data-current='true'],
+.ws-root :is(.ws-scroll, .ws-files):focus-within button[data-current='true']:not(:disabled):hover {
+  background: var(--selected);
 }
 .ws-groupbar {
   color: var(--muted);
@@ -243,9 +253,6 @@
   font-size: var(--fs-sm);
   direction: rtl;
   text-align: left;
-}
-[data-current='true'] .ws-name {
-  font-weight: 600;
 }
 .ws-clip {
   display: block;
@@ -326,8 +333,6 @@
 .ws-error {
   color: var(--fg);
   flex-wrap: wrap;
-  margin: 10px;
-  border-radius: var(--radius);
   background: color-mix(in srgb, var(--st-del) 8%, var(--surface));
 }
 .ws-error > svg {
@@ -339,18 +344,17 @@
 }
 
 /* --------------------------------------------------------- commit form --- */
+/* Sits under the diff: the subject on one line, the description beside or below it, the actions on the last line. */
 .ws-form {
-  --radius: 10px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
-  margin: 0 6px 6px;
-  border-radius: var(--card-radius);
-  background: var(--panel);
-  padding: 10px;
-  border: 1px solid var(--line);
-  max-height: 55%;
+  flex: none;
+  max-height: 60%;
+  padding: 8px;
   overflow: auto;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
 }
 .ws-summary-field {
   position: relative;
@@ -362,32 +366,13 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
-/* Length meter along the bottom edge: fills toward the 72-character limit, coloured by level. */
-.ws-summary-field::after {
-  content: '';
-  position: absolute;
-  left: 6px;
-  bottom: -1px;
-  height: 2px;
-  width: calc((100% - 12px) * var(--fill, 0));
-  border-radius: 2px;
-  background: var(--accent);
-  transition: width var(--dur-base) var(--ease);
-}
-.ws-summary-field:has(.ws-count[data-level='warn'])::after {
-  background: var(--st-mod);
-}
-.ws-summary-field:has(.ws-count[data-level='over'])::after {
-  background: var(--st-del);
-}
 .ws-summary-field:focus-within {
   border-color: var(--focus);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--focus);
 }
 .ws-summary-field input {
   flex: 1;
-  padding: 5px 8px;
-  font-weight: 500;
+  padding: 4px 8px;
   border: none;
   background: transparent;
 }
@@ -395,7 +380,7 @@
   box-shadow: none;
 }
 .ws-summary-field .ws-tool {
-  min-height: 24px;
+  min-height: 22px;
   color: var(--muted);
 }
 .ws-count {
@@ -415,9 +400,9 @@
   /* Grows with its content up to a limit; the grip sets a taller field by hand. */
   resize: vertical;
   field-sizing: content;
-  min-height: 38px;
-  max-height: 50vh;
-  padding: 5px 8px;
+  min-height: 44px;
+  max-height: 30vh;
+  padding: 4px 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
@@ -425,31 +410,21 @@
 .ws-form textarea:focus {
   outline: none;
   border-color: var(--focus);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--focus);
 }
-/* One status line above the actions: what is missing, or what will be committed. */
-.ws-form-status {
-  padding: 0 2px;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-.ws-form-status[data-state='ready'] {
-  color: var(--st-add);
-}
-.ws-form-status[data-state='blocked'] {
-  color: var(--st-mod);
+/* What keeps the button disabled, beside it. */
+.ws-form-why {
+  color: var(--faint);
+  font-size: var(--fs-sm);
 }
 .ws-form-foot {
-  gap: 6px;
+  gap: 4px 12px;
   padding: 0;
   flex-wrap: wrap;
   font-size: var(--fs-code);
 }
 .ws-form-foot .ws-split {
   margin-left: auto;
-}
-.ws-form-foot .primary {
-  min-height: 28px;
 }
 .ws-check {
   display: inline-flex;
@@ -459,8 +434,7 @@
   color: var(--muted);
 }
 .ws-check:has(input:checked) {
-  color: var(--accent);
-  font-weight: 600;
+  color: var(--fg);
 }
 .ws-check:has(input:disabled) {
   opacity: 0.5;
@@ -469,35 +443,37 @@
 /* ------------------------------------------------------------ history --- */
 .ws-search {
   position: relative;
-  padding: 8px;
+  padding: 4px 8px;
 }
-.ws-search > svg {
+.ws-search svg:where(.hx-tb-box > *) {
   position: absolute;
-  left: 18px;
+  left: 8px;
   width: 15px;
   height: 15px;
   color: var(--faint);
   pointer-events: none;
 }
-.ws-search > input {
+.hx-tb-box > input {
   min-width: 0;
   flex: 1;
-  height: 30px;
-  padding-left: 30px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  height: 26px;
+  padding-left: 28px;
+  background: transparent;
+  border: 0;
 }
-.ws-root .ws-search > .ws-tool {
+.hx-tb-box > input:focus {
+  box-shadow: none;
+}
+.ws-root .ws-search .ws-tool {
   position: relative;
-  min-height: 30px;
+  min-height: 22px;
   color: var(--muted);
 }
 .ws-root .ws-tool[aria-pressed='true'] {
   color: var(--accent);
   background: var(--accent-soft);
 }
-.ws-search > .ws-tool .badge {
+.ws-search .ws-tool .badge {
   position: absolute;
   top: -3px;
   right: -3px;
@@ -514,8 +490,8 @@
   display: grid;
   gap: 8px;
   padding: 10px;
-  border-radius: var(--radius);
-  background: var(--surface);
+  border-radius: var(--overlay-radius);
+  background: var(--raised);
   box-shadow: var(--shadow-pop);
   animation: ws-in var(--dur-fast) var(--ease);
 }
@@ -526,7 +502,7 @@
   color: var(--muted);
 }
 .ws-filters input {
-  height: 30px;
+  height: 26px;
 }
 .ws-filters-row {
   display: flex;
@@ -542,7 +518,6 @@
   border-bottom: 1px solid var(--line);
 }
 .ws-active-filters .chip {
-  --chip: var(--accent);
   padding-right: 2px;
   max-width: 100%;
 }
@@ -561,7 +536,7 @@
   color: var(--muted);
 }
 .ws-history {
-  padding: 0 4px 4px;
+  padding: 0 0 4px;
 }
 /* Search matches fade in as the query changes, so a new highlight does not pop. */
 .ws-commit mark {
@@ -580,15 +555,6 @@
   color: var(--faint);
   font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
-}
-/* A hairline after the label separates day groups without boxing them in. */
-.ws-day::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  margin-left: 4px;
-  background: linear-gradient(to right, var(--line), transparent);
 }
 .ws-day svg.ws-graph {
   height: 26px;
@@ -606,26 +572,9 @@
   content-visibility: auto;
   contain-intrinsic-block-size: var(--commit-h);
 }
-/* Hover and selection take the tint of the row's own lane, so the row reads as part of its branch. */
 .ws-root .ws-commit:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--lc) 7%, var(--hover));
+  background-color: var(--hover);
 }
-.ws-root .ws-commit[data-current='true'] {
-  background-color: color-mix(in srgb, var(--lc) 12%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lc) 22%, transparent);
-}
-.ws-root .ws-commit[data-current='true']::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--lc);
-  animation: bar-in var(--dur-base) var(--ease);
-}
-
 .ws-commit[data-merge] .ws-commit-title > .ws-clip {
   color: var(--muted);
 }
@@ -660,23 +609,16 @@
   min-width: 0;
 }
 .ws-commit-text .ws-commit-meta {
-  font-size: var(--fs-xs);
-  color: var(--faint);
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
-.ws-commit-meta code {
-  font-size: 0.95em;
-  padding: 0 4px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
-}
-/* Branch and tag badges sit on the meta line, so the subject keeps the whole first line.
-   The badges take whatever room the hash and time leave; they shrink (and "+N" folds the rest)
-   before the hash or the time ever gets cut. */
+/* Branch and tag names come before the subject; the subject gives way first, then "+N" folds the names. */
 .ws-commit-refs {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
+  max-width: 55%;
   min-width: 0;
   overflow: hidden;
 }
@@ -695,12 +637,6 @@
 .ws-commit-hash {
   flex: none;
 }
-.ws-commit-refs .chip[data-kind='local'] {
-  --chip: var(--lc);
-}
-.ws-commit-refs .chip[data-kind='head'] {
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--st-add) 35%, transparent);
-}
 .ws-commit-time {
   flex: none;
   margin-left: auto;
@@ -708,56 +644,23 @@
 }
 .ws-sync-mark {
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 6px;
-  font: 700 var(--fs-xs) / 1 var(--mono);
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.ws-sync-mark[data-dir='in'] {
-  color: var(--st-ren);
-  background: color-mix(in srgb, var(--st-ren) 14%, transparent);
+  font: var(--fs-sm) / 1 var(--mono);
+  color: var(--muted);
 }
 .ws-root mark {
   color: inherit;
   border-radius: 2px;
   background: color-mix(in srgb, var(--st-mod) 32%, transparent);
 }
-[data-current='true'] .ws-commit-title > .ws-clip {
-  font-weight: 600;
-}
 svg.ws-graph {
   flex: none;
   max-width: none;
   fill: none;
-  stroke-width: 2;
+  stroke-width: 1.5;
   stroke-linecap: round;
 }
 .ws-commit svg.ws-graph {
   height: var(--commit-h);
-}
-.ws-graph .ws-node {
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform var(--dur-fast) var(--ease);
-}
-.ws-commit:hover .ws-graph .ws-node {
-  transform: scale(1.3);
-}
-.ws-graph .ws-halo {
-  opacity: 0.2;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: halo-in var(--dur-slow) var(--ease);
-}
-@keyframes halo-in {
-  from {
-    transform: scale(0.4);
-    opacity: 0;
-  }
 }
 .ws-root .ws-more {
   display: block;
@@ -765,8 +668,6 @@ svg.ws-graph {
   margin: 4px 6px;
   height: 32px;
   color: var(--accent);
-  font-weight: 600;
-  background: var(--accent-soft);
 }
 .ws-end {
   display: flex;
@@ -794,8 +695,8 @@ svg.ws-graph {
   overscroll-behavior: contain;
 }
 .ws-info {
-  padding: 16px 18px 10px;
-  line-height: 1.55;
+  padding: 10px 12px 8px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .ws-info + .ws-diff {
@@ -809,8 +710,8 @@ svg.ws-graph {
 .ws-subject-row h2 {
   flex: 1;
   margin: 0;
-  font-size: var(--fs-xl);
-  font-weight: 700;
+  font-size: var(--fs-lg);
+  font-weight: 600;
   line-height: 1.4;
   color: var(--fg);
 }
@@ -820,7 +721,7 @@ svg.ws-graph {
   flex: none;
 }
 .ws-root .ws-subject-tools button {
-  min-height: 28px;
+  min-height: 24px;
   color: var(--muted);
 }
 .ws-root svg.ok {
@@ -838,17 +739,16 @@ button.ws-chip-btn {
   padding: 0;
   gap: 0;
   max-width: 100%;
-  border-radius: 6px;
 }
 button.ws-chip-btn:hover:not(:disabled) .chip {
-  background: color-mix(in srgb, var(--chip) 24%, transparent);
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
 }
 /* Tags of the commit: name, who made it and its message, and (once asked) which remotes have it. */
 .ws-tags {
   display: grid;
   gap: 8px;
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--line);
 }
 .ws-tags-head {
@@ -882,8 +782,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 }
 .ws-root button.ws-tag-name {
   min-height: 24px;
-  padding: 0 8px;
-  color: var(--st-mod);
+  padding: 0 6px;
 }
 .ws-tag-by {
   color: var(--muted);
@@ -951,11 +850,10 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   font-size: var(--fs-code);
 }
 .ws-body-text code {
-  padding: 1px 5px;
-  border-radius: 6px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
   color: var(--fg);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--hover);
 }
 .ws-root .ws-more-text {
   min-height: 24px;
@@ -1003,53 +901,42 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   display: flex;
   flex: none;
 }
-.ws-stack .avatar {
-  box-shadow: 0 0 0 2px var(--surface);
-}
-.ws-stack .avatar + .avatar {
-  margin-left: -4px;
+.ws-stack {
+  gap: 2px;
 }
 .ws-people small {
   color: var(--faint);
   font-size: var(--fs-xs);
 }
+/* Who, when and which commit, on one line that wraps when it must. */
 .ws-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 6px 16px;
-  margin: 14px 0 0;
-  font-size: var(--fs-sm);
-}
-.ws-facts > div {
-  display: contents;
-}
-.ws-facts dt {
-  color: var(--faint);
-  line-height: 24px;
-}
-.ws-facts dd {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ws-facts > span {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  margin: 0;
-  min-height: 24px;
-  min-width: 0;
+  min-height: 22px;
 }
 .ws-facts strong {
   font-weight: 600;
   color: var(--fg);
 }
-.ws-root .ws-facts small {
-  color: var(--faint);
-  font-size: inherit;
+.ws-root .ws-author {
+  min-height: 22px;
+  padding: 0 4px;
+  margin-inline: -4px;
 }
 .ws-root .ws-hash {
-  min-height: 22px;
-  padding: 0 7px;
-  border-radius: 8px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
+  min-height: 20px;
+  padding: 0 4px;
+  margin-inline: -4px;
   font-size: var(--fs-sm);
 }
 .ws-hash svg {
@@ -1061,7 +948,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 16px -4px 4px;
+  margin: 10px -4px 2px;
   font-size: var(--fs-sm);
 }
 .ws-root .ws-files-toggle {
@@ -1081,9 +968,6 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 .ws-view-toggle {
   display: flex;
   margin-left: auto;
-  padding: 2px;
-  border-radius: var(--radius);
-  background: var(--panel);
 }
 .ws-root .ws-view-toggle button {
   min-height: 22px;
@@ -1096,30 +980,28 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 }
 .ws-root .ws-view-toggle button[aria-pressed='true'] {
   color: var(--fg);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
+  background: var(--selected-idle);
 }
 .statbar {
   display: inline-flex;
   gap: 2px;
 }
 .statbar i {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
+  width: 7px;
+  height: 7px;
   background: var(--st-del);
 }
 .statbar i[data-kind='add'] {
   background: var(--st-add);
 }
 .ws-files {
-  margin: 0 -10px;
+  margin: 0 -12px;
 }
 .ws-root .ws-file {
   position: relative;
   width: 100%;
   gap: 8px;
-  padding: 0 8px;
+  padding: 0 12px;
 }
 .ws-root .ws-file[data-nested] {
   padding-left: 26px;
@@ -1168,7 +1050,6 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 }
 .ws-root .ws-copy-lines {
   color: var(--accent);
-  background: var(--accent-soft);
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
@@ -1218,7 +1099,6 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
     opacity: 0;
   }
 }
-.ws-skeleton-code,
 .skeleton.code {
   font: var(--fs-code) / var(--diff-lh) var(--mono);
 }
@@ -1273,9 +1153,6 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 .ws-code-frame[data-right='true'] .ws-fade[data-side='right'] {
   opacity: 1;
 }
-.ws-hunk + .ws-hunk {
-  margin-top: 6px;
-}
 .ws-gap {
   position: sticky;
   left: 0;
@@ -1288,11 +1165,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   font: var(--fs-sm) var(--font, inherit);
   font-family: inherit;
   color: var(--faint);
-  background: repeating-linear-gradient(
-    -45deg,
-    transparent 0 6px,
-    color-mix(in srgb, var(--fg) 3%, transparent) 6px 12px
-  );
+  background: var(--panel);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1301,6 +1174,14 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   padding: 0 6px;
   font-size: var(--fs-xs);
   color: var(--accent);
+}
+.ws-gap,
+.ws-gap button {
+  white-space: nowrap;
+}
+/* One line per gap: the buttons are read at a glance, their second language is in the tooltip. */
+.ws-gap .bi-sub {
+  display: none;
 }
 .ws-gap button svg {
   width: 13px;
@@ -1312,8 +1193,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   display: flex;
   align-items: stretch;
   width: 100%;
-  border-radius: var(--row-radius);
-  background: color-mix(in srgb, var(--st-ren) 6%, var(--surface));
+  background: var(--panel);
 }
 .ws-hunk-bar .ws-hunk-head {
   flex: 1;
@@ -1347,17 +1227,15 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   position: sticky;
   left: 0;
   display: flex;
-  width: calc(100% - 12px);
-  margin-inline: 6px;
-  min-height: 28px;
+  width: 100%;
+  min-height: 24px;
   justify-content: flex-start;
   gap: 8px;
   padding: 0 10px;
-  border-radius: var(--row-radius);
+  border-radius: 0;
   font-family: inherit;
   color: var(--fg);
-  background: color-mix(in srgb, var(--st-ren) 6%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--st-ren) 12%, transparent);
+  background: var(--panel);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1365,14 +1243,11 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   flex: none;
   width: 14px;
   height: 14px;
-  color: var(--st-ren);
+  color: var(--muted);
   transition: transform var(--dur-base) var(--ease);
 }
 .ws-hunk-head[aria-expanded='false'] svg {
   transform: rotate(-90deg);
-}
-.ws-hunk-head .ws-section {
-  font-weight: 600;
 }
 .ws-section-none {
   color: var(--muted);
@@ -1500,11 +1375,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   position: static;
 }
 .ws-blank {
-  background: repeating-linear-gradient(
-    -45deg,
-    transparent 0 5px,
-    color-mix(in srgb, var(--fg) 4%, transparent) 5px 10px
-  );
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
 }
 /* Syntax colors. */
 .tk-kw {
@@ -1553,13 +1424,11 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   inset: 4px 0;
   pointer-events: auto;
   cursor: pointer;
-  border-radius: 3px;
 }
 .ws-overview i {
   position: absolute;
   left: 0;
   right: 0;
-  border-radius: 1px;
   background: var(--st-mod);
 }
 .ws-overview i[data-kind='add'] {
@@ -1572,7 +1441,6 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   position: absolute;
   left: -2px;
   right: -2px;
-  border-radius: 3px;
   background: color-mix(in srgb, var(--fg) 10%, transparent);
 }
 .ws-preview {
@@ -1622,18 +1490,15 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   color: var(--faint);
   font-size: var(--fs-sm);
 }
-/* The pane holding keyboard focus gets a faint outline. */
-.ws-pane:has(:focus-visible),
-.ws-detail:has(:focus-visible),
-.nav:has(:focus-visible) {
-  outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  outline-offset: -1px;
-}
-
 /* --------------------------------------------------------- responsive --- */
 /* The tabs and the guide bar keep their second language only where there is room for it on one line; the tooltip still has both. */
 @container list-pane (width < 400px) {
-  :is(.ws-tabs .segmented, .onboard header) .bi-sub {
+  .onboard header .bi-sub {
+    display: none;
+  }
+}
+@container workspace (width < 520px) {
+  .ws-tabs .segmented .bi-sub {
     display: none;
   }
 }
@@ -1643,12 +1508,6 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   }
 }
 @container list-pane (width < 280px) {
-  .ws-tabs .segmented.sliding button {
-    padding-inline: 4px;
-  }
-  .ws-tabs .segmented svg {
-    display: none;
-  }
 }
 /* The files heading keeps to one line; its second language gives way first. */
 .ws-files-toggle {
@@ -1681,8 +1540,8 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
     stroke: CanvasText;
   }
 }
-@container workspace (width < 460px) {
-  .ws-view {
+@container workspace (width < 480px) {
+  .ws-panes {
     flex-direction: column;
     gap: 1px;
     background: var(--line);
@@ -1690,10 +1549,10 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   .ws-pane {
     width: 100% !important;
     max-width: none;
-    height: 50%;
+    height: 45%;
   }
-  .ws-pane:has(.ws-body[hidden]) {
-    height: var(--pane-bar-h);
+  .ws-panes > .ws-detail {
+    background: var(--surface);
   }
   .ws-resizer {
     display: none;
@@ -1737,19 +1596,9 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   background: var(--hover);
 }
 
-/* history graph: lines draw in once, hovering a lane dims the others */
+/* history graph: hovering a lane dims the others */
 .ws-graph path {
   transition: opacity var(--dur-fast) var(--ease);
-}
-.ws-history[data-draw] .ws-graph path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw-line 700ms var(--ease) forwards;
-}
-@keyframes draw-line {
-  to {
-    stroke-dashoffset: 0;
-  }
 }
 .ws-history[data-hl] .ws-graph path:not([data-lc]) {
   opacity: 0.35;
@@ -1776,10 +1625,8 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 6px 6px 0;
   padding: 0 4px 0 8px;
-  border-radius: var(--radius);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-bottom: 1px solid var(--line);
 }
 .ws-filterbar > svg {
   flex: none;
@@ -1798,18 +1645,21 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 .ws-banner,
 .ws-conflict {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   align-items: flex-start;
-  margin: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius);
-  font-size: var(--fs-xs);
+  padding: 6px 10px;
+  font-size: var(--fs-sm);
   line-height: 1.45;
 }
 .ws-banner {
   color: var(--fg);
   background: color-mix(in srgb, var(--st-mod) 12%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-mod) 30%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+.ws-banner > span {
+  flex: 1;
+  min-width: 0;
 }
 .ws-banner > svg,
 .ws-conflict > svg {
@@ -1821,13 +1671,14 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 }
 .ws-conflict {
   background: color-mix(in srgb, var(--st-del) 8%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-del) 28%, transparent);
+  border-bottom: 1px solid var(--line);
 }
 .ws-conflict > svg {
   color: var(--st-del);
 }
+/* The buttons go below when the text would have less than this beside them. */
 .ws-conflict > div {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
   display: grid;
   gap: 2px;
@@ -1864,7 +1715,6 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .ws-group[data-over] {
-  border-radius: var(--radius);
   outline: 2px dashed var(--accent);
   outline-offset: -2px;
   background: color-mix(in srgb, var(--accent) 6%, transparent);
@@ -1877,56 +1727,15 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 .ws-identity {
   display: grid;
   gap: 6px;
-  padding: 10px;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--st-mod) 40%, transparent);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--st-mod) 10%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-mod) 28%, transparent);
 }
 .ws-identity small {
   color: var(--muted);
 }
 .ws-identity button {
   justify-self: end;
-}
-.ws-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-/* Each commit type has its own colour, so the chosen type reads at a glance. */
-.ws-chips button[data-type='feat'] {
-  --chip: var(--st-add);
-}
-.ws-chips button[data-type='fix'] {
-  --chip: var(--st-del);
-}
-.ws-chips button[data-type='docs'] {
-  --chip: var(--st-ren);
-}
-.ws-chips button[data-type='refactor'] {
-  --chip: var(--st-mod);
-}
-.ws-chips button[data-type='perf'] {
-  --chip: var(--lane-2);
-}
-.ws-chips button[data-type='test'] {
-  --chip: var(--lane-1);
-}
-.ws-chips button[data-type='chore'] {
-  --chip: var(--muted);
-}
-.ws-chips button {
-  min-height: 24px;
-  padding: 0 6px;
-  border-radius: var(--row-radius);
-  font-size: var(--fs-sm);
-  color: var(--chip, var(--muted));
-}
-.ws-chips button[aria-pressed='true'] {
-  color: var(--chip, var(--accent));
-  font-weight: 600;
-  background: color-mix(in srgb, var(--chip, var(--accent)) 16%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip, var(--accent)) 45%, transparent);
 }
 .ws-split {
   display: inline-flex;
@@ -1944,10 +1753,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 }
 button[data-done] .tick {
   stroke-dasharray: 24;
-  animation: draw 360ms var(--ease) backwards;
-}
-button[data-done] {
-  background: var(--st-add);
+  animation: draw var(--dur-tab) var(--ease) backwards;
 }
 /* Commit in flight: a small spinner in the button's own foreground colour, label kept for stable width. */
 button.primary[aria-busy='true'] > .spinner {
@@ -1956,10 +1762,6 @@ button.primary[aria-busy='true'] > .spinner {
   border-width: 2px;
   border-color: color-mix(in srgb, var(--accent-fg) 35%, transparent);
   border-top-color: var(--accent-fg);
-}
-/* A failed commit shakes once; reduced motion empties the keyframes, so nothing moves there. */
-button.primary[data-failed] {
-  animation: shake var(--dur-tab) var(--ease);
 }
 
 /* image comparison */
@@ -2014,66 +1816,18 @@ button.primary[data-failed] {
 
 /* narrow windows: keep toolbar actions to their icons */
 @media (max-width: 800px) {
-  .ws-banner,
-  .ws-conflict {
-    flex-wrap: wrap;
-  }
   .stash-body {
     grid-template-columns: 1fr;
+    grid-template-rows: fit-content(35%) minmax(0, 1fr);
   }
 }
 @media (forced-colors: active) {
-  .ws-chips button[aria-pressed='true'],
   .ws-preview-modes button[aria-pressed='true'] {
     outline: 2px solid Highlight;
   }
 }
 
 /* ------------------------------------------------------ motion polish --- */
-/* Short, purposeful entrances. All of them are switched off by the reduced-motion rule in tokens.css. */
-@keyframes bar-in {
-  from {
-    transform: scaleY(0.3);
-    opacity: 0;
-  }
-}
-@keyframes row-in {
-  from {
-    opacity: 0;
-    transform: translateX(-6px);
-  }
-}
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-/* The selection marker grows in where it lands. */
-.ws-root .ws-change[data-current='true']::before,
-.ws-root .ws-file[data-current='true']::before {
-  animation: bar-in var(--dur-base) var(--ease);
-}
-/* Files of a commit enter one after another, 14ms apart, capped at 8 so long lists finish quickly.
-   The list remounts per commit, so this plays each time a commit is picked. */
-.ws-file.ws-enter {
-  animation: item-in var(--dur-base) calc(min(var(--i, 0), 8) * 14ms) var(--ease) backwards;
-}
-/* A file that moves between 未暂存 and 已暂存 slides into its new group, so the move is visible. */
-.ws-change {
-  animation: row-in var(--dur-base) var(--ease);
-}
-/* Switching between 工作区 and 历史, or picking another commit, fades the new content in. */
-.ws-body > *,
-/* The commit detail is keyed by hash, so each selection plays this once: a short fade with a 6px rise. */
-.ws-info {
-  animation: rise-in var(--dur-fast) var(--ease);
-}
-.ws-root .ws-commit {
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
-}
 
 /* Shown by ErrorBoundary in place of the app after a render error. */
 .crash {
@@ -2110,7 +1864,6 @@ button.primary[data-failed] {
   padding: 10px 14px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
   background: var(--surface);
   font-size: 12px;
   text-align: start;
