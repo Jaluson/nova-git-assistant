@@ -6,6 +6,7 @@ import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
 import { fullTime } from '@/lib/format'
 import { SkeletonRows } from '@/ui/Skeleton'
+import { MoreRows } from '@/ui/MoreRows'
 import { Ago } from '@/ui/Ago'
 import { EmptyState } from '@/ui/EmptyState'
 import { tip } from '@/ui/Tooltip'
@@ -125,9 +126,9 @@ function TrashItem({ shared, entry, busy, restore }: { shared: Shared; entry: Tr
         ))}
         {entry.files.length > files.length && (
           <li>
-            <button className="link" onClick={() => setAll(true)}>
+            <MoreRows within=".hx-rc-files" row=".hx-rc-file" at={files.length} expand={() => setAll(true)}>
               <T vars={{ count: entry.files.length - files.length }}>{'另有 {count} 个文件'}</T>
-            </button>
+            </MoreRows>
           </li>
         )}
       </ul>

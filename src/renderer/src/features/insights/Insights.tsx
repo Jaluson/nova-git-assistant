@@ -3,6 +3,7 @@ import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { dateText, fullTime } from '@/lib/format'
 import { EmptyState } from '@/ui/EmptyState'
+import { MoreRows } from '@/ui/MoreRows'
 import { Ago } from '@/ui/Ago'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass, Glass } from '@/ui/Glass'
@@ -133,9 +134,9 @@ function Table<R>({ title, note, rows, empty, row }: { title: string; note: stri
         </p>
       )}
       {rows.length > shown.length && (
-        <button className="link" onClick={() => setAll(true)}>
+        <MoreRows within=".in-table" row="li button" at={shown.length} expand={() => setAll(true)}>
           <T vars={{ count: rows.length }}>{'显示全部 {count} 项'}</T>
-        </button>
+        </MoreRows>
       )}
     </section>
   )

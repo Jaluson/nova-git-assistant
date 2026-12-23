@@ -185,6 +185,22 @@ button.primary:disabled {
   opacity: 1;
   transition-property: background-color, color;
 }
+/* "Show all" under a list: centred, small and faint, so it does not read as one more row. */
+button.more-rows {
+  width: 100%;
+  gap: 4px;
+  min-height: var(--row-h);
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+button.more-rows:hover {
+  color: var(--fg);
+}
+button.more-rows svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
 button.secondary {
   min-height: var(--control-h);
   padding-inline: 12px;
