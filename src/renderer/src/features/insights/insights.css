@@ -124,14 +124,26 @@
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 4fr);
   gap: var(--gutter);
-  margin-top: 0;
+  /* The columns fill what is left of the window and each list scrolls by itself, so a long one does not stretch the rest.
+     In a window too low for that, the page scrolls instead. */
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
-  align-items: stretch;
+  min-height: 24rem;
 }
 @container insights (width < 760px) {
   .in-tables {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    flex: none;
   }
+}
+.in-table {
+  display: flex;
+  flex-direction: column;
+}
+.in-table > button {
+  flex: none;
+  align-self: flex-start;
 }
 .in-table h3 {
   display: flex;
@@ -152,8 +164,10 @@
 }
 .in-table ul {
   list-style: none;
-  margin: 0;
-  padding: 0;
+  overflow-y: auto;
+  /* Room for the focus ring. */
+  margin: -3px;
+  padding: 3px;
 }
 .in-root .in-table li button {
   justify-content: flex-start;
