@@ -24,11 +24,11 @@
   min-height: 0;
   gap: var(--gutter);
 }
-.hx-under > .ws-info {
-  min-width: 0;
+.hx-under > .ui-panel > .ws-info {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  flex: 1;
 }
 @container workspace (width < 640px) {
   .hx-under {
@@ -65,8 +65,12 @@
   font-weight: 600;
   text-align: left;
 }
+/* One line: the name keeps its width, the hint after it is cut short. */
 .hx-detail-containshead {
   white-space: nowrap;
+}
+.hx-detail-containshead > span {
+  flex: none;
 }
 .hx-detail-containshead small {
   min-width: 0;

@@ -540,7 +540,13 @@ button.ws-chip-btn {
 }
 /* The files heading keeps to one line; its second language gives way first. */
 .ws-files-toggle {
+  min-width: 0;
   white-space: nowrap;
+}
+.ws-files-toggle .bi-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @container workspace (width < 480px) {
   .ws-files-toggle .bi-sub {

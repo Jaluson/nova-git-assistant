@@ -327,7 +327,9 @@ function Contains({
     <section className="hx-detail-contains" data-testid="contains" aria-label={t('包含于')}>
       <button className="hx-detail-containshead" aria-expanded={asked} onClick={() => setAsked(!asked)}>
         <IconChevronDown aria-hidden="true" data-open={asked || undefined} />
-        <T>包含于</T>
+        <span>
+          <T>包含于</T>
+        </span>
         {!asked && (
           <small>
             <T>点击查看包含此提交的分支和标签</T>

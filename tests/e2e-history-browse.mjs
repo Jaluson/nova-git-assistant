@@ -291,6 +291,21 @@ try {
     assert.ok((await child.count()) === 0 || (await child.isDisabled()), '最新提交没有子提交')
   })
 
+  await section('F6 下方布局：提交详情在自己的面板内滚动，不压住状态栏', async () => {
+    await rowByHash(page, h.u5).click()
+    const info = page.locator('.hx-under .ws-info')
+    await info.waitFor()
+    const box = await info.evaluate((el) => ({
+      overflow: getComputedStyle(el).overflowY,
+      bottom: el.getBoundingClientRect().bottom,
+      sheet: el.closest('.ui-panel').getBoundingClientRect().bottom,
+      bar: document.querySelector('.statusbar').getBoundingClientRect().top,
+    }))
+    assert.equal(box.overflow, 'auto')
+    assert.ok(box.bottom <= box.sheet + 0.5, `详情底部 ${box.bottom} 超出面板 ${box.sheet}`)
+    assert.ok(box.sheet <= box.bar + 0.5, `面板底部 ${box.sheet} 压住状态栏 ${box.bar}`)
+  })
+
   // ---- F7 hover card -------------------------------------------------------------------------------------------------
   await section('F7 悬停卡片：完整说明、trailer，移开后消失', async () => {
     const row = rowByHash(page, h.u5)
