@@ -1,10 +1,12 @@
 // Owner: R6. Dialogs of the rewrite menu that need more than a form: splitting a commit by files, and picking the
 // commit another one is folded into. They are opened through `requestDialog` and drawn by one `RewriteHost`.
 import { useContext, useId, useMemo, useState, useSyncExternalStore } from 'react'
-import { Plus, X } from 'lucide-react'
+import { IconClose, IconPlus } from '@/icons'
 import type { Commit, DetailFile } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { Dialog, Leave } from '@/ui/Dialog'
+import { Select } from '@/ui/Select'
+import { tip } from '@/ui/Tooltip'
 import { useRead } from '@/git/useRead'
 import { PathLabel } from '@/git/PathLabel'
 import { type Shared, short } from './types'
@@ -143,15 +145,15 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
                       className="hx-icon"
                       disabled={messages.length <= MIN_GROUPS}
                       aria-label={t('删除第 {n} 个提交', { n: g + 1 })}
-                      title={t('删除第 {n} 个提交', { n: g + 1 })}
+                      {...tip(t('删除第 {n} 个提交', { n: g + 1 }))}
                       onClick={() => removeGroup(g)}
                     >
-                      <X aria-hidden="true" />
+                      <IconClose aria-hidden="true" />
                     </button>
                   </div>
                 ))}
                 <button type="button" className="secondary" disabled={messages.length >= MAX_GROUPS} onClick={addGroup}>
-                  <Plus aria-hidden="true" />
+                  <IconPlus aria-hidden="true" />
                   <T>再加一个提交</T>
                 </button>
               </fieldset>
@@ -159,17 +161,12 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
                 {files.map((f, i) => (
                   <li key={f.path}>
                     <PathLabel path={f.path} oldPath={f.oldPath} />
-                    <select
-                      aria-label={t('{path} 放进哪个提交', { path: f.path })}
-                      value={assigned[i]}
-                      onChange={(e) => setAssign(assigned.map((a, j) => (j === i ? Number(e.target.value) : a)))}
-                    >
-                      {messages.map((_, g) => (
-                        <option key={g} value={g}>
-                          {t('第 {n} 个', { n: g + 1 })}
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      label={t('{path} 放进哪个提交', { path: f.path })}
+                      value={assigned[i]!}
+                      options={messages.map((_, g) => ({ value: g, label: t('第 {n} 个', { n: g + 1 }) }))}
+                      onChange={(group) => setAssign(assigned.map((a, j) => (j === i ? group : a)))}
+                    />
                   </li>
                 ))}
               </ul>
@@ -240,7 +237,7 @@ export function FixupPicker({
                 data-autofocus={c.hash === targets[0]!.hash || undefined}
               />
               <code>{short(c.hash)}</code>
-              <span title={c.subject}>{c.subject}</span>
+              <span {...tip(c.subject)}>{c.subject}</span>
             </label>
           ))}
         </div>

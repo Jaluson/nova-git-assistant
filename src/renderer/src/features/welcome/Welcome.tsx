@@ -1,9 +1,12 @@
-import { FolderGit2, FolderOpen, FolderPlus, GitFork, Keyboard, Settings, Star, TriangleAlert } from 'lucide-react'
+import { IconFolderOpen, IconFolderPlus, IconFork, IconKeyboard, IconRepo, IconSettings, IconStar, IconWarn } from '@/icons'
 import type { Action, State } from '@shared/ipc'
 import { byRecent } from '@shared/repos'
 import { keyLabel } from '@/lib/shortcuts'
 import { T, useTx } from '@/lib/i18n'
 import type { PlainOption } from '@/ui/Menu'
+import { tip } from '@/ui/Tooltip'
+import { Glass } from '@/ui/Glass'
+import { WelcomeArt } from '@/art'
 import appIcon from '@/assets/app-icon.png'
 
 export function Logo() {
@@ -15,9 +18,9 @@ export function Logo() {
 }
 
 const cards = [
-  { icon: FolderOpen, title: '打开仓库', text: '添加本机已有的 Git 仓库根目录。', key: keyLabel('open') },
-  { icon: FolderPlus, title: '初始化仓库', text: '把一个普通目录变成新的 Git 仓库。' },
-  { icon: GitFork, title: '克隆仓库', text: '从 HTTPS、SSH 或本地地址复制到空目录。' },
+  { icon: IconFolderOpen, title: '打开仓库', text: '添加本机已有的 Git 仓库根目录。', key: keyLabel('open') },
+  { icon: IconFolderPlus, title: '初始化仓库', text: '把一个普通目录变成新的 Git 仓库。' },
+  { icon: IconFork, title: '克隆仓库', text: '从 HTTPS、SSH 或本地地址复制到空目录。' },
 ]
 
 export function Welcome({
@@ -44,7 +47,8 @@ export function Welcome({
   if (loading && !failed)
     return (
       <div className="start">
-        <div className="loading" role="status">
+        <div className="loading" data-glass="thick" role="status">
+          <Glass />
           <span className="spinner" aria-hidden="true" />
           {active ? <T vars={{ name: active.name }}>{'正在读取 {name}…'}</T> : <T>正在启动…</T>}
         </div>
@@ -54,24 +58,25 @@ export function Welcome({
   const noGit = !!state && !state.version
   return (
     <div className="start">
-      <div className="welcome">
+      <div className="welcome" data-glass="thick">
+        <Glass />
         <div className="welcome-head">
-          <Logo />
-          <div>
-            <h1>Nova-Git 助手</h1>
-            <p>
-              <T>本地优先的 Git 工作台，使用系统安装的 Git。</T>
-            </p>
-          </div>
+          <WelcomeArt />
+          <h1>
+            <T>打开一个仓库开始</T>
+          </h1>
+          <p>
+            <T>也可以把文件夹拖到窗口里</T>
+          </p>
         </div>
         {noGit ? (
           <div className="welcome-state" data-tone="error" role="alert">
-            <TriangleAlert aria-hidden="true" />
+            <IconWarn aria-hidden="true" />
             <span>
               <T>未找到可用的 Git。请安装 Git for Windows，或在设置中指定 git.exe。</T>
             </span>
             <button className="secondary" onClick={settings}>
-              <Settings />
+              <IconSettings />
               <T>配置 Git</T>
             </button>
           </div>
@@ -79,7 +84,7 @@ export function Welcome({
           failed &&
           active && (
             <div className="welcome-state" data-tone="error" role="alert">
-              <TriangleAlert aria-hidden="true" />
+              <IconWarn aria-hidden="true" />
               <span>
                 <T vars={{ name: active.name }}>{'无法读取 {name}，请检查路径是否仍存在以及 Git 配置。'}</T>
               </span>
@@ -112,11 +117,11 @@ export function Welcome({
               {recent.map((r) => (
                 <button
                   key={r.id}
-                  title={r.path}
+                  {...tip(r.path)}
                   disabled={busy}
                   onClick={() => manage({ op: 'visit', id: r.id })}
                 >
-                  {r.star ? <Star className="star" fill="currentColor" aria-label={t('已收藏')} /> : <FolderGit2 />}
+                  {r.star ? <IconStar className="star" fill="currentColor" aria-label={t('已收藏')} /> : <IconRepo />}
                   <strong>{r.name}</strong>
                   <small>{r.path}</small>
                 </button>
@@ -125,7 +130,7 @@ export function Welcome({
           </section>
         )}
         <div className="welcome-foot">
-          <Keyboard aria-hidden="true" />
+          <IconKeyboard aria-hidden="true" />
           <span>
             <T>按</T> <kbd>{keyLabel('help')}</kbd> <T>查看全部快捷键</T>
           </span>

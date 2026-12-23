@@ -30,7 +30,8 @@ describe.each([
 ] as const)('token contrast, %s theme', (_theme, i) => {
   const c = (name: string) => pair(name)[i]
   const grounds = ['desk', 'surface', 'panel']
-  const floors = { fg: 12, muted: 7, faint: 4.5 }
+  // The soft look comes from hue and layers: body text keeps at least 10:1, not the 12:1 of the look before.
+  const floors = { fg: 10, muted: 7, faint: 4.5 }
   for (const [text, floor] of Object.entries(floors))
     for (const ground of grounds)
       it(`--${text} on --${ground} is at least ${floor}:1`, () => {

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { API, AskRequest, TaskInfo } from '../shared/ipc'
+import type { API, AppRequest, AskRequest, TaskInfo } from '../shared/ipc'
 /** Listens for a message from the main process; the returned function stops listening. */
 function subscribe<T>(channel: string, fn: (value: T) => void) {
   const listener = (_: unknown, value: T) => fn(value)
@@ -40,7 +40,7 @@ const api: API = {
     }
   },
   onShortcut(fn) {
-    const listener = (_: unknown, name: 'refresh' | 'reload') => fn(name)
+    const listener = (_: unknown, name: AppRequest) => fn(name)
     ipcRenderer.on('shortcut', listener)
     return () => {
       ipcRenderer.removeListener('shortcut', listener)
@@ -64,6 +64,6 @@ const api: API = {
   onBeforeClose: (fn) => subscribe<void>('before-close', () => fn(() => ipcRenderer.send('close-ready'))),
   logError: (message) => ipcRenderer.send('log-error', String(message).slice(0, 4000)),
   onAsk: (fn) => subscribe<AskRequest>('ask', fn),
-  replyAsk: (id, ok) => ipcRenderer.invoke('ask-reply', { id, ok }),
+  replyAsk: (id, ok, more) => ipcRenderer.invoke('ask-reply', { id, ok, ...more }),
 }
 contextBridge.exposeInMainWorld('nova', api)

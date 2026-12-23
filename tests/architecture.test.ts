@@ -101,3 +101,11 @@ test('no import cycles', () => {
   for (const f of files) visit(f, [])
   expect(cycles).toEqual([])
 })
+
+test('the order of the style layers is set before any component joins one', () => {
+  expect(/^import .*$/m.exec(text.get('app/main.tsx')!)![0]).toBe("import '@/styles/index.css'")
+})
+test('hints are ours: no system tooltips', () => {
+  const titled = /<[a-z][\w-]*(?:\s+(?:[\w-]+(?:=(?:"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\}))?|\{\.\.\.(?:[^{}]|\{[^{}]*\})*\}))*?\s+title=/
+  expect(files.filter((f) => f.endsWith('.tsx') && titled.test(text.get(f)!))).toEqual([])
+})

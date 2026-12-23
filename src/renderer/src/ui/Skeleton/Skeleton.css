@@ -1,0 +1,73 @@
+@layer ui {
+  /* Loading placeholders. They appear only after a moment, so quick loads never flash. */
+  .skeleton,
+  .hx-skeleton,
+  .loading {
+    animation: fade-in var(--dur-fast) 300ms ease-out backwards;
+  }
+  /* What came before it already stood in for a while (useHeld). */
+  [data-late] > :is(.skeleton, .hx-skeleton) {
+    animation-delay: 0s;
+  }
+  .skeleton {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+  .skeleton.rows {
+    gap: 18px;
+  }
+  .hx-skeleton {
+    display: grid;
+    align-content: start;
+    padding: 0 12px;
+  }
+  .hx-skeleton-row {
+    display: flex;
+    align-items: center;
+  }
+  .skeleton i,
+  .hx-skeleton-row::before {
+    content: '';
+    display: block;
+    height: 9px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--accent) 17%, transparent);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  .hx-skeleton-row::before {
+    width: 62%;
+  }
+  :is(.skeleton i, .hx-skeleton-row:nth-child(3n + 1)::before):nth-child(3n + 1) {
+    width: 72%;
+  }
+  .skeleton i:nth-child(3n + 2),
+  .hx-skeleton-row:nth-child(3n)::before {
+    width: 46%;
+  }
+  .skeleton i:nth-child(3n) {
+    width: 86%;
+  }
+  .loading {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    color: var(--muted);
+  }
+  .spinner {
+    display: inline-block;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid color-mix(in srgb, currentColor 24%, transparent);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: spin 800ms linear infinite;
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.45;
+    }
+  }
+}

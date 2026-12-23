@@ -1,6 +1,6 @@
 // Owner: R5. The history of a few lines (`git log -L`): the commits that changed them, each with the diff of those lines.
 import { memo, useMemo } from 'react'
-import { GitCommitHorizontal, ListTree, TextCursorInput } from 'lucide-react'
+import { IconCommit, IconListTree, IconTextField } from '@/icons'
 import type { LineHistoryEntry } from '@shared/ipc'
 import { highlight, langOf, type State, type Token } from '@/lib/highlight'
 import { parseDiff } from '@/lib/diffParse'
@@ -9,6 +9,7 @@ import { fullTime } from '@/lib/format'
 import { Avatar } from '@/ui/Avatar'
 import { Ago } from '@/ui/Ago'
 import { EmptyState } from '@/ui/EmptyState'
+import { tip } from '@/ui/Tooltip'
 import { useRead } from '@/git/useRead'
 import { type Shared, short } from './types'
 import { PanelHead } from './Blame'
@@ -69,20 +70,20 @@ const Entry = memo(function Entry({
       <div className="hx-blame-entry-head">
         <Avatar name={commit.author} small />
         <div className="hx-blame-entry-text">
-          <strong className="selectable" title={commit.subject}>
+          <strong className="selectable" {...tip(commit.subject)}>
             {commit.subject}
           </strong>
           <span>
-            {commit.author} · <span title={fullTime(commit.date)}><Ago date={commit.date} /></span> · <code>{short(commit.hash)}</code>
+            {commit.author} · <span {...tip(fullTime(commit.date))}><Ago date={commit.date} /></span> · <code>{short(commit.hash)}</code>
           </span>
         </div>
         {shared.goto && (
           <button
-            title={t('在历史中查看此提交')}
+            {...tip(t('在历史中查看此提交'))}
             aria-label={t('在历史中查看此提交')}
             onClick={() => shared.goto!(commit.hash)}
           >
-            <GitCommitHorizontal />
+            <IconCommit />
           </button>
         )}
       </div>
@@ -147,7 +148,7 @@ export function LineHistory(props: { shared: Shared; path: string; from: number;
       aria-label={t('行历史：{path}', { path })}
     >
       <PanelHead
-        icon={<TextCursorInput />}
+        icon={<IconTextField />}
         title={path}
         sub={
           <>
@@ -164,11 +165,11 @@ export function LineHistory(props: { shared: Shared; path: string; from: number;
       >
         {shared.open && (
           <button
-            title={t('查看这个文件的 Blame')}
+            {...tip(t('查看这个文件的 Blame'))}
             aria-label={t('查看这个文件的 Blame')}
             onClick={() => shared.open!({ kind: 'blame', path, hash })}
           >
-            <ListTree />
+            <IconListTree />
           </button>
         )}
       </PanelHead>
@@ -176,7 +177,7 @@ export function LineHistory(props: { shared: Shared; path: string; from: number;
         message
       ) : !data ? null : data.length === 0 ? (
         <EmptyState
-          icon={<TextCursorInput aria-hidden="true" />}
+          icon={<IconTextField aria-hidden="true" />}
           title={<T>没有找到这几行的历史</T>}
           text={<T>这些行可能还没有提交过，或所选范围超出了文件。</T>}
         />

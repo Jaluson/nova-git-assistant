@@ -1,8 +1,12 @@
-import { createContext, type ReactNode, useEffect, useRef } from 'react'
-import { X } from 'lucide-react'
+import { createContext, type ReactNode, useLayoutEffect, useRef } from 'react'
+import { IconClose } from '@/icons'
 import type { Vars } from '@shared/i18n'
 import { T, useTx } from '@/lib/i18n'
-import { exitMs } from '@/motion/timing'
+import { usePresence } from '@/motion/presence'
+import { MOTION } from '@/motion/timing'
+import { FloatGlass } from '@/ui/Glass'
+import { tip } from '@/ui/Tooltip'
+import './Dialog.css'
 
 /** Lets content inside a dialog close it with the exit animation: leave(() => ...). */
 export const Leave = createContext<(then: () => void) => void>((then) => then())
@@ -21,30 +25,24 @@ export function Dialog({
   backdropClose?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const leaving = useRef(false)
   const t = useTx()
   // Where the pointer went down: a drag that starts inside and ends on the backdrop must not close.
   const pressedOnBackdrop = useRef(false)
-  useEffect(() => {
+  // Shown before it comes in: usePresence runs next, on a dialog that is on the page.
+  useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
     // Elements with tabindex -1 (such as hidden pointer overlays) are not the dialog's first focus.
     el.querySelector<HTMLElement>('[data-autofocus], input:not([tabindex="-1"]), textarea, select, .primary')?.focus()
     return () => el.close()
   }, [])
-  const leave = (then: () => void) => {
-    const ms = exitMs()
-    if (leaving.current) return
-    if (!ms) return then()
-    leaving.current = true
-    ref.current!.dataset.leaving = ''
-    setTimeout(then, ms)
-  }
+  const leave = usePresence(ref, 'translateY(10px) scale(0.97)', MOTION.modal)
   return (
     <Leave.Provider value={leave}>
       <dialog
         aria-label={t(title, vars)}
         ref={ref}
+        className="float"
         onCancel={(e) => {
           e.preventDefault()
           leave(close)
@@ -56,12 +54,13 @@ export function Dialog({
           if (backdropClose && pressedOnBackdrop.current && e.target === e.currentTarget) leave(close)
         }}
       >
+        <FloatGlass />
         <header className="strip">
           <strong>
             <T vars={vars}>{title}</T>
           </strong>
-          <button title={t('关闭')} aria-label={t('关闭')} onClick={() => leave(close)}>
-            <X />
+          <button type="button" aria-label={t('关闭')} {...tip(t('关闭'))} onClick={() => leave(close)}>
+            <IconClose />
           </button>
         </header>
         {children}

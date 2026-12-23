@@ -1,0 +1,111 @@
+/* The tabs and the guide bar keep their second language only where there is room for it on one line; the tooltip still has both. */
+@container list-pane (width < 400px) {
+  .onboard header .bi-sub {
+    display: none;
+  }
+}
+
+/* The completed guide takes one row, like a collapsed file group. */
+.onboard {
+  padding: 0 6px;
+  margin: 6px 6px 0;
+  background: var(--accent-soft);
+  border-radius: 10px;
+}
+.onboard header {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: max(12px, var(--fs-sm));
+}
+.onboard header button {
+  min-height: var(--row-h);
+  border-radius: var(--row-radius);
+}
+.onboard header button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 4px;
+}
+.onboard header svg {
+  width: 14px;
+  height: 14px;
+}
+.onboard header small {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  gap: 2px;
+  font-size: inherit;
+}
+.onboard header small svg {
+  color: var(--st-add);
+}
+/* Folds in one step, and the steps rise into place, like the groups of a list (ui/Group). */
+.onboard-fold {
+  display: none;
+}
+.onboard-fold[data-open] {
+  display: block;
+  animation: rise-in var(--dur-base) var(--ease);
+}
+.onboard ol {
+  list-style: none;
+  margin: 4px 6px 8px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.onboard header button:first-child > svg:first-child {
+  transition: transform var(--dur-base) var(--ease);
+}
+.onboard header button[aria-expanded='true'] > svg:first-child {
+  transform: rotate(90deg);
+}
+.onboard li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--muted);
+}
+.onboard li[data-next] {
+  color: var(--fg);
+}
+.onboard li div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.onboard small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.onboard-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.onboard li[data-next] .onboard-mark {
+  color: var(--fg);
+}
+.onboard li[data-done] .onboard-mark {
+  color: var(--st-add);
+}
+.onboard-mark svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* high contrast: rely on system colours, keep focus and selection visible */
+@media (forced-colors: active) {
+  .onboard,
+  .ws-conflict,
+  .ws-banner {
+    border: 1px solid CanvasText;
+  }
+}

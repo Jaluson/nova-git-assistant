@@ -123,7 +123,9 @@ type RefReads = [string, string, string, string, string, string, Worktree[]]
 const refCache = new Map<string, { at: number; generation: number; reads: Promise<RefReads> }>()
 let generation = 0
 export const REFS_TTL = 20000
-export function invalidateRefs() {
+/** Forgets them: of one working tree (its watcher saw a change), or of all after a write by the app. */
+export function invalidateRefs(cwd?: string) {
+  if (cwd) return void refCache.delete(cwd)
   generation++
   refCache.clear()
 }

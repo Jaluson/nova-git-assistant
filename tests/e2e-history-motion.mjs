@@ -16,7 +16,7 @@ import { mkdirSync, rmSync, writeFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   createSandbox, buildScenario, launchApp, closeApp, failureShot, repoRoot,
-  rowByHash, contextClick, closeMenu, submitPrompt, confirmMain, isConfirm, esc, openHistory,
+  rowByHash, contextClick, closeMenu, submitPrompt, confirmMain, isConfirm, openHistory,
 } from './fixtures/big-repo.mjs'
 
 const motionDir = join(repoRoot, '.test-output', 'motion')
@@ -59,7 +59,7 @@ const SAMPLER = `(() => {
               const tr = norm(cs.transform), op = cs.opacity, bg = cs.backgroundColor, sw = cs.strokeWidth
               let rec = seen.get(el)
               if (!rec) {
-                rec = { tag: el.tagName.toLowerCase(), cls: String(el.getAttribute('class') || '').slice(0, 60),
+                rec = { tag: el.tagName.toLowerCase(), cls: String(el.getAttribute('class') || (el.parentElement?.closest('.skeleton') ? 'hx-skeleton-row' : '')).slice(0, 60),
                   testid: el.getAttribute('data-testid') || '', first: t, vis: null,
                   tr: new Set(), op: new Set(), bg: new Set(), sw: new Set(), trace: [], last: '' }
                 seen.set(el, rec)
@@ -116,9 +116,9 @@ async function sample(page, roots, ms, trigger) {
 const MOVE = /transform|translate|scale|rotate/
 
 /** What a frame log shows: which elements and animations moved, faded or changed colour mid-way. */
-/** Busy indicators keep running in both modes (styles/motion.css): they say work goes on, they are not decoration. */
+/** Busy indicators keep running in both modes (ui/Skeleton): they say work goes on, they are not decoration. */
 const BUSY_CLASS = /(^|\s)(spinner|hx-skeleton(-row)?)(\s|$)/
-const BUSY_ANIMATION = /^(spin|shimmer)$/
+const BUSY_ANIMATION = /^(spin|breathe)$/
 
 function summarize(full) {
   const log = {
@@ -179,8 +179,7 @@ async function setAction(page, panel, subject, action) {
     await select.selectOption(at[0])
   } else {
     await select.click()
-    await page.getByRole('option').or(page.getByRole('menuitem')).or(page.getByRole('menuitemradio'))
-      .filter({ hasText: new RegExp('^\\s*' + esc(action), 'i') }).first().click()
+    await page.locator(`[role=option][data-value="${action}"]`).click()
   }
 }
 async function toggleDisplay(page, pattern) {

@@ -1,10 +1,13 @@
 // Owner: R3. The history's search box, filter panel, jump and display menus, and the active filter chips.
 import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CaseSensitive, Eye, EyeOff, GitBranch, LocateFixed, Regex, Search, SlidersHorizontal, Star, X } from 'lucide-react'
+import { IconBranch, IconClose, IconEye, IconEyeOff, IconLetterCase, IconLocate, IconRegex, IconSearch, IconSliders, IconStar } from '@/icons'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { useOnHide } from '@/motion/Stage'
 import { Select } from '@/ui/Select'
 import { Lbl, plainLabel } from '@/ui/label'
+import { tip } from '@/ui/Tooltip'
+import { FloatGlass } from '@/ui/Glass'
+import { useLinger } from '@/motion/presence'
 import {
   type ActiveFilter,
   blank,
@@ -106,7 +109,7 @@ export function HistoryToolbar({
           }}
         >
           <span className="hx-tb-box">
-            <Search aria-hidden="true" />
+            <IconSearch aria-hidden="true" />
             <input
               type="search"
               data-testid="history-search"
@@ -152,39 +155,39 @@ export function HistoryToolbar({
               type="button"
               className="ws-tool hx-tool"
               aria-pressed={input.regex}
-              title={t('把输入当作正则表达式')}
+              {...tip(t('把输入当作正则表达式'))}
               aria-label={t('正则表达式')}
               data-testid="history-search-regex"
               onClick={() => change({ regex: !input.regex })}
             >
-              <Regex />
+              <IconRegex />
             </button>
             <button
               type="button"
               className="ws-tool hx-tool"
               aria-pressed={input.caseSensitive}
-              title={t('区分大小写')}
+              {...tip(t('区分大小写'))}
               aria-label={t('区分大小写')}
               data-testid="history-search-case"
               onClick={() => change({ caseSensitive: !input.caseSensitive })}
             >
-              <CaseSensitive />
+              <IconLetterCase />
             </button>
           </span>
           <button
             type="button"
             className="ws-tool hx-tool"
             aria-pressed={filters.current}
-            title={filters.current ? t('正在只看当前分支，点击恢复所有分支') : t('只看当前分支的提交')}
+            {...tip(filters.current ? t('正在只看当前分支，点击恢复所有分支') : t('只看当前分支的提交'))}
             aria-label={t('仅当前分支')}
             onClick={() => close(apply, { ...input, current: !filters.current })}
           >
-            <GitBranch />
+            <IconBranch />
           </button>
           <Popover
             open={menu === 'filters'}
             setOpen={(o) => setMenu(o ? 'filters' : null)}
-            icon={<SlidersHorizontal />}
+            icon={<IconSliders />}
             title={t('筛选：作者、路径、时间')}
             label={t('筛选')}
             pressed={!!active.length}
@@ -227,7 +230,7 @@ export function HistoryToolbar({
             <Popover
               open={menu === 'jump'}
               setOpen={(o) => setMenu(o ? 'jump' : null)}
-              icon={<LocateFixed />}
+              icon={<IconLocate />}
               title={t('跳转到 HEAD、上游、分支或日期')}
               label={t('跳转')}
               testid="history-jump"
@@ -247,7 +250,7 @@ export function HistoryToolbar({
             <Popover
               open={menu === 'display'}
               setOpen={(o) => setMenu(o ? 'display' : null)}
-              icon={<Eye />}
+              icon={<IconEye />}
               title={t('显示：淡化、第一父提交、折叠、密度、隐藏与收藏分支')}
               label={t('显示')}
               testid="history-display"
@@ -268,19 +271,19 @@ export function HistoryToolbar({
       {!!active.length && (
         <div className="ws-active-filters" role="group" aria-label={t('当前筛选')}>
           {active.map(({ name, chip }) => (
-            <span key={name} className="chip" title={plainLabel(chip, t)}>
+            <span key={name} className="chip" {...tip(plainLabel(chip, t))}>
               <span>
                 <Lbl label={chip} />
               </span>
               <button
                 aria-label={t('清除{name}筛选', { name: t(name) })}
-                title={t('清除{name}筛选', { name: t(name) })}
+                {...tip(t('清除{name}筛选', { name: t(name) }))}
                 onClick={() => {
                   if (name === '分支') return setScope?.(undefined)
                   close(apply, { ...filters, ...clearOne(name) })
                 }}
               >
-                <X />
+                <IconClose />
               </button>
             </span>
           ))}
@@ -343,6 +346,10 @@ function Popover({
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useId()
+  const drawn = useLinger(panel, open, 'translateY(-6px) scale(0.985)')
+  // What it held, for as long as it takes to leave.
+  const last = useRef(children)
+  if (open) last.current = children
   const close = useRef(setOpen)
   close.current = setOpen
   useOnHide(() => setOpen(false))
@@ -415,16 +422,25 @@ function Popover({
         aria-haspopup={role}
         aria-controls={open ? id : undefined}
         aria-label={label}
-        title={title}
+        {...tip(title)}
         onClick={() => setOpen(!open)}
       >
         {icon}
         {text && <span className="hx-tool-text">{text}</span>}
         {!!badge && <span className="badge accent">{badge}</span>}
       </button>
-      {open && (
-        <div ref={panel} id={id} role={role} aria-label={label} className={'hx-pop-panel ' + (panelClass ?? '')} onKeyDown={arrows}>
-          {children}
+      {drawn && (
+        <div
+          ref={panel}
+          id={id}
+          role={role}
+          aria-label={label}
+          className={'hx-pop-panel float ' + (panelClass ?? '')}
+          inert={!open}
+          onKeyDown={arrows}
+        >
+          <FloatGlass />
+          <div className="hx-pop-body">{open ? children : last.current}</div>
         </div>
       )}
     </span>
@@ -493,7 +509,7 @@ function JumpMenu({ names, upstream, go }: { names: string[]; upstream?: string;
         className="hx-item"
         data-testid="history-jump-upstream"
         disabled={upstream === ''}
-        title={upstream === '' ? t('当前分支没有上游') : upstream}
+        {...tip(upstream === '' ? t('当前分支没有上游') : upstream)}
         onClick={() => go({ kind: 'upstream' })}
       >
         <T>跳到上游</T>
@@ -524,7 +540,7 @@ function JumpMenu({ names, upstream, go }: { names: string[]; upstream?: string;
         empty={t('没有分支')}
         row={(name) => (
           <button type="button" className="hx-item" onClick={() => go({ kind: 'branch', value: name })}>
-            <GitBranch aria-hidden="true" />
+            <IconBranch aria-hidden="true" />
             <span>{name}</span>
           </button>
         )}
@@ -585,26 +601,26 @@ function DisplayMenu({ display, setDisplay, branches }: { display: DisplayPrefs;
           const favorite = display.favorite.includes(name)
           return (
             <div className="hx-branch" data-hidden={hidden || undefined}>
-              <span title={name}>{name}</span>
+              <span {...tip(name)}>{name}</span>
               <button
                 type="button"
                 className="hx-mini"
                 aria-pressed={favorite}
                 aria-label={t('收藏 {name}', { name })}
-                title={favorite ? t('取消收藏') : t('收藏：排在分支筛选最前，并占用最先的分支线')}
+                {...tip(favorite ? t('取消收藏') : t('收藏：排在分支筛选最前，并占用最先的分支线'))}
                 onClick={() => setDisplay({ favorite: flip(display.favorite, name) })}
               >
-                <Star />
+                <IconStar />
               </button>
               <button
                 type="button"
                 className="hx-mini"
                 aria-pressed={hidden}
                 aria-label={t('隐藏 {name}', { name })}
-                title={hidden ? t('取消隐藏') : t('隐藏：历史中不再显示只属于它的提交')}
+                {...tip(hidden ? t('取消隐藏') : t('隐藏：历史中不再显示只属于它的提交'))}
                 onClick={() => setDisplay({ hidden: flip(display.hidden, name) })}
               >
-                {hidden ? <EyeOff /> : <Eye />}
+                {hidden ? <IconEyeOff /> : <IconEye />}
               </button>
             </div>
           )

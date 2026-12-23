@@ -1,5 +1,6 @@
 import { useTx } from '@/lib/i18n'
 import { plainLabel } from '@/ui/label'
+import { tip } from '@/ui/Tooltip'
 import type { Action } from './context'
 
 export function ActionButton({ action }: { action: Action }) {
@@ -8,7 +9,7 @@ export function ActionButton({ action }: { action: Action }) {
   return (
     <button
       type="button"
-      title={text}
+      {...tip(text)}
       aria-label={text}
       className={action.danger ? 'ws-danger' : ''}
       disabled={action.disabled}

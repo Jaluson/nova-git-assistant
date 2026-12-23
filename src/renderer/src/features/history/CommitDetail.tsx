@@ -1,26 +1,15 @@
 // Owner: R4. The selected commit: message, facts, tags, files and the diff of the picked file.
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  Copy,
-  Ellipsis,
-  Folder,
-  FolderTree,
-  GitBranch,
-  GitCommitHorizontal,
-  GitCompare,
-  List,
-  Tag,
-} from 'lucide-react'
+import { IconArrowDown, IconArrowUp, IconBranch, IconCheck, IconChevronDown, IconCommit, IconCopy, IconFolder, IconFolderTree, IconGitCompare, IconList, IconMore, IconTag } from '@/icons'
 import type { Commit, DetailFile } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, parseRefs, splitPath } from '@/lib/format'
 import { Avatar } from '@/ui/Avatar'
 import type { Option } from '@/ui/Menu'
 import { Ago } from '@/ui/Ago'
+import { tip } from '@/ui/Tooltip'
+import { EmptyState } from '@/ui/EmptyState'
+import { Panel } from '@/ui/Panel'
 import { inlineCode, isPersonTrailer, parseMessage } from '@/git/commitMessage'
 import type { Context, Copy as CopyAction } from '@/git/context'
 import { FileIcon } from '@/git/FileIcon'
@@ -79,7 +68,7 @@ function MessageBody({ body }: { body: string }) {
       )}
       {long && (
         <button className="ws-more-text" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <ChevronDown aria-hidden="true" />
+          <IconChevronDown aria-hidden="true" />
           {open ? <T>收起</T> : <T vars={{ count: lines }}>{'展开全部（{count} 行）'}</T>}
         </button>
       )}
@@ -102,7 +91,7 @@ function MessageBody({ body }: { body: string }) {
           </span>
           <span className="selectable">
             {people.map((t, i) => (
-              <span key={i} title={`${t.key}: ${t.value}`}>
+              <span key={i} {...tip(`${t.key}: ${t.value}`)}>
                 {i > 0 && '、'}
                 {t.name}
                 <small>
@@ -146,8 +135,8 @@ function FileList({
     if (tree && dir !== folder) {
       folder = dir
       rows.push(
-        <div key={'d' + dir} className="ws-folder" title={dir || t('仓库根目录')}>
-          <Folder aria-hidden="true" />
+        <div key={'d' + dir} className="ws-folder" {...tip(dir || t('仓库根目录'))}>
+          <IconFolder aria-hidden="true" />
           <span className="ws-clip">{dir ? dir.slice(0, -1) : <T>（根目录）</T>}</span>
         </div>,
       )
@@ -168,7 +157,7 @@ function FileList({
         {tree ? (
           <>
             <FileIcon path={f.path} />
-            <span className="ws-path" title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
+            <span className="ws-path" {...tip(f.oldPath ? `${f.oldPath} → ${f.path}` : f.path)}>
               <span className="ws-name">{name}</span>
             </span>
           </>
@@ -200,7 +189,7 @@ function CommitTags({ commit, shared }: { commit: Commit; shared: Shared }) {
     <section className="ws-tags" aria-label={t('标签')}>
       <div className="ws-tags-head">
         <span>
-          <Tag aria-hidden="true" />
+          <IconTag aria-hidden="true" />
           <T>标签</T>
         </span>
         {!!status.remotes.length && !!data?.length && (
@@ -215,7 +204,7 @@ function CommitTags({ commit, shared }: { commit: Commit; shared: Shared }) {
             <div className="ws-tag-line">
               <button
                 className="ws-tag-name"
-                title={t('标签 {name}：复制、推送或删除', { name: tag.name })}
+                {...tip(t('标签 {name}：复制、推送或删除', { name: tag.name }))}
                 aria-haspopup="menu"
                 onClick={(e) =>
                   context(e, tagActions(status, { name: tag.name, hash: commit.hash }, (text) => copy(text, '复制标签名').run(), write, tagRemotes.recheck))
@@ -224,7 +213,7 @@ function CommitTags({ commit, shared }: { commit: Commit; shared: Shared }) {
                 <b className="selectable">{tag.name}</b>
               </button>
               {tag.annotated && (
-                <span className="badge" title={t('附注标签：带说明和署名')}>
+                <span className="badge" {...tip(t('附注标签：带说明和署名'))}>
                   <T>附注</T>
                 </span>
               )}
@@ -238,7 +227,7 @@ function CommitTags({ commit, shared }: { commit: Commit; shared: Shared }) {
             {answers && (
               <div className="ws-tag-remotes">
                 {remoteStates(status.remotes, answers, tag).map((r) => (
-                  <span key={r.remote} className="ws-tag-remote" data-state={r.state} title={r.error}>
+                  <span key={r.remote} className="ws-tag-remote" data-state={r.state} {...tip(r.error)}>
                     <T vars={{ remote: r.remote }}>{remoteStateText[r.state]}</T>
                   </span>
                 ))}
@@ -290,10 +279,10 @@ function ContainsList({
                   className="hx-detail-chip"
                   data-kind={g.kind}
                   disabled={!go}
-                  title={go ? t('在历史中定位 {name}', { name }) : name}
+                  {...tip(go ? t('在历史中定位 {name}', { name }) : name)}
                   onClick={go}
                 >
-                  {g.kind === 'tag' ? <Tag aria-hidden="true" /> : <GitBranch aria-hidden="true" />}
+                  {g.kind === 'tag' ? <IconTag aria-hidden="true" /> : <IconBranch aria-hidden="true" />}
                   <span className="hx-detail-clip">{name}</span>
                 </button>
               )
@@ -337,7 +326,7 @@ function Contains({
   return (
     <section className="hx-detail-contains" data-testid="contains" aria-label={t('包含于')}>
       <button className="hx-detail-containshead" aria-expanded={asked} onClick={() => setAsked(!asked)}>
-        <ChevronDown aria-hidden="true" data-open={asked || undefined} />
+        <IconChevronDown aria-hidden="true" data-open={asked || undefined} />
         <T>包含于</T>
         {!asked && (
           <small>
@@ -429,58 +418,57 @@ export function CommitDetail({
   return (
     <>
       <div className={(split ? 'hx-under' : 'ws-flow') + ' hx-detail-fade'} ref={flow} inert={passing || undefined}>
+        <Sheet on={split}>
         <div className="ws-info" aria-label={t('提交详情')}>
           <div className="ws-subject-row">
             <h2 className="selectable">{subject || <T>（无标题）</T>}</h2>
             <div className="ws-subject-tools">
               <button
                 data-testid="commit-nav-parent"
-                title={parent ? t('上一个（父）提交 {hash}', { hash: short(parent) }) : t('没有父提交')}
+                {...tip(parent ? t('上一个（父）提交 {hash}', { hash: short(parent) }) : t('没有父提交'))}
                 aria-label={t('转到父提交')}
                 disabled={!parent}
                 onClick={() => parent && choose(parent)}
               >
-                <ArrowUp />
+                <IconArrowUp />
               </button>
               <button
                 data-testid="commit-nav-child"
-                title={
-                  child
+                {...tip(child
                     ? children!.length > 1
                       ? t('下一个（子）提交 {hash}（共 {count} 个）', { hash: short(child), count: children!.length })
                       : t('下一个（子）提交 {hash}', { hash: short(child) })
-                    : t('没有已加载的子提交')
-                }
+                    : t('没有已加载的子提交'))}
                 aria-label={t('转到子提交')}
                 disabled={!child}
                 onClick={() => child && choose(child)}
               >
-                <ArrowDown />
+                <IconArrowDown />
               </button>
               {shared.open && (
                 <button
-                  title={t('与当前工作区比较')}
+                  {...tip(t('与当前工作区比较'))}
                   aria-label={t('与工作区比较')}
                   onClick={() => shared.open!({ kind: 'compare', from: commit.hash, to: 'work' })}
                 >
-                  <GitCompare />
+                  <IconGitCompare />
                 </button>
               )}
               <button
-                title={copied ? t('已复制') : t('复制提交哈希 {hash}', { hash: commit.hash })}
+                {...tip(copied ? t('已复制') : t('复制提交哈希 {hash}', { hash: commit.hash }))}
                 aria-label={t('复制提交哈希')}
                 onClick={() => {
                   copy(commit.hash, '复制提交哈希').run()
                   setCopied(true)
                 }}
               >
-                {copied ? <Check className="ok" /> : <Copy />}
+                {copied ? <IconCheck className="ok" /> : <IconCopy />}
               </button>
-              <button title={t('在此创建标签…')} aria-label={t('在此创建标签')} onClick={() => tagPrompt(shared, commit)}>
-                <Tag />
+              <button {...tip(t('在此创建标签…'))} aria-label={t('在此创建标签')} onClick={() => tagPrompt(shared, commit)}>
+                <IconTag />
               </button>
-              <button title={t('更多提交操作')} aria-label={t('提交操作')} onClick={(e) => context(e, commitActions(shared, commit))}>
-                <Ellipsis />
+              <button {...tip(t('更多提交操作'))} aria-label={t('提交操作')} onClick={(e) => context(e, commitActions(shared, commit))}>
+                <IconMore />
               </button>
             </div>
           </div>
@@ -498,7 +486,7 @@ export function CommitDetail({
           <div className="ws-facts">
             <button
               className="ws-author"
-              title={t('只看 {author} 的提交', { author: commit.author })}
+              {...tip(t('只看 {author} 的提交', { author: commit.author }))}
               onClick={() => byAuthor(commit.author)}
             >
               <Avatar name={commit.author} small />
@@ -507,14 +495,14 @@ export function CommitDetail({
             <span className="selectable">{fullTime(commit.date)}</span>
             <button
               className="ws-hash"
-              title={t('复制 {hash}', { hash: commit.hash })}
+              {...tip(t('复制 {hash}', { hash: commit.hash }))}
               onClick={() => {
                 copy(commit.hash, '复制提交哈希').run()
                 setCopied(true)
               }}
             >
               <code>{short(commit.hash)}</code>
-              {copied ? <Check className="ok" /> : <Copy />}
+              {copied ? <IconCheck className="ok" /> : <IconCopy />}
             </button>
             {!!commit.parents.length && (
               <span>
@@ -523,7 +511,7 @@ export function CommitDetail({
                   <button
                     key={hash}
                     className="ws-hash"
-                    title={loaded.has(hash) ? t('查看 {hash}', { hash }) : t('查看 {hash}（读取单个提交）', { hash })}
+                    {...tip(loaded.has(hash) ? t('查看 {hash}', { hash }) : t('查看 {hash}（读取单个提交）', { hash }))}
                     onClick={() => choose(hash)}
                   >
                     <code>{short(hash)}</code>
@@ -554,18 +542,18 @@ export function CommitDetail({
                     aria-expanded={filesOpen}
                     onClick={() => setFilesOpen(!filesOpen)}
                   >
-                    <ChevronDown aria-hidden="true" />
+                    <IconChevronDown aria-hidden="true" />
                     <T>更改的文件</T>
                     <span className="badge">{files.length}</span>
                   </button>
                   <Stat {...total} />
                   <StatBar {...total} />
                   <span className="ws-view-toggle" role="group" aria-label={t('文件列表显示方式')}>
-                    <button aria-pressed={!tree} title={t('平铺列表')} aria-label={t('平铺列表')} onClick={() => setTree(false)}>
-                      <List />
+                    <button aria-pressed={!tree} {...tip(t('平铺列表'))} aria-label={t('平铺列表')} onClick={() => setTree(false)}>
+                      <IconList />
                     </button>
-                    <button aria-pressed={tree} title={t('按目录分组')} aria-label={t('按目录分组')} onClick={() => setTree(true)}>
-                      <FolderTree />
+                    <button aria-pressed={tree} {...tip(t('按目录分组'))} aria-label={t('按目录分组')} onClick={() => setTree(true)}>
+                      <IconFolderTree />
                     </button>
                   </span>
                 </div>
@@ -575,6 +563,8 @@ export function CommitDetail({
               </>
             ))}
         </div>
+        </Sheet>
+        <Sheet on={split}>
         {file ? (
           <WorkspaceDiff
             id={id}
@@ -589,16 +579,20 @@ export function CommitDetail({
         ) : (
           data &&
           !files.length && (
-            <div className="ws-empty">
-              <GitCommitHorizontal aria-hidden="true" />
-              <span>
-                <T>此提交没有文件变化</T>
-              </span>
-            </div>
+            <EmptyState icon={<IconCommit aria-hidden="true" />} text={<T>此提交没有文件变化</T>} />
           )
         )}
+        </Sheet>
       </div>
       {!split && <div className="ws-overview-slot" />}
     </>
+  )
+}
+
+/** A sheet of its own when there is room for two side by side; else its content joins the one around it. */
+function Sheet({ on, children }: { on?: boolean; children: ReactNode }) {
+  if (!on) return children
+  return (
+    <Panel>{children}</Panel>
   )
 }

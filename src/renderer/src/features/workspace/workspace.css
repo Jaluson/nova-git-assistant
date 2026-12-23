@@ -1,0 +1,450 @@
+.ws-root {
+  position: relative;
+  container: workspace / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  color: var(--fg);
+}
+.ws-root [hidden] {
+  display: none !important;
+}
+/* The history's detail under its list. */
+.ws-panes[data-stacked] {
+  flex-direction: column;
+}
+.ws-panes[data-stacked] > .ws-pane {
+  width: 100%;
+  max-width: none;
+  min-height: 90px;
+}
+.ws-pane[data-closed] {
+  display: none;
+}
+/* A panel enlarged over the list; the list keeps its size (and scroll place) out of sight. */
+.ws-panes[data-full] {
+  position: relative;
+}
+.ws-panes[data-full] > :is(.ws-pane, .ws-resizer) {
+  visibility: hidden;
+}
+.ws-pane {
+  flex: none;
+  container: list-pane / inline-size;
+  max-width: max(240px, 100% - clamp(240px, 56%, 440px) - 1px);
+}
+.ws-root button:where(:not(.primary, .secondary)) {
+  padding: 0 6px;
+  gap: 6px;
+}
+.ws-root small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.ws-root code {
+  font-family: var(--mono);
+}
+.ws-bar {
+  position: relative;
+  padding: 0 10px;
+  min-height: var(--pane-bar-h);
+  flex: none;
+}
+.ws-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+[data-flip-root] {
+  position: relative;
+}
+.ws-group + .ws-group {
+  margin-top: 10px;
+}
+.ws-row {
+  position: relative;
+  border-radius: var(--row-radius);
+  min-height: var(--row-h);
+  padding: 0 8px 0 4px;
+  gap: 0;
+}
+.ws-row:has(.ws-main):not([data-current='true']):hover {
+  background: var(--hover);
+}
+.ws-root .ws-row > button:not(.ws-main, .primary) {
+  padding: 0 5px;
+  min-height: 20px;
+  color: var(--muted);
+}
+.ws-change > button:not(.ws-main) {
+  opacity: 0;
+}
+.ws-change:is(:hover, :focus-within, [data-current='true']) > button {
+  opacity: 1;
+}
+.ws-root button.ws-danger:not(:disabled):hover {
+  color: var(--st-del);
+}
+.ws-root .ws-main {
+  flex: 1;
+  text-align: left;
+  gap: 8px;
+}
+.ws-root .ws-main:not(:disabled):hover {
+  background: transparent;
+}
+.ws-root [data-current='true'],
+.ws-root button[data-current='true']:not(:disabled):hover {
+  background: var(--selected-idle);
+}
+.ws-groupbar {
+  color: var(--muted);
+  font-size: max(12px, var(--fs-sm));
+  padding: 0;
+}
+.ws-groupbar .ws-main {
+  font-weight: 600;
+  gap: 4px;
+}
+.ws-groupbar .ws-main svg {
+  width: 14px;
+  height: 14px;
+}
+/* The last commit, under "nothing to commit". */
+.ws-empty .ws-last {
+  max-width: min(100%, 480px);
+  min-width: 0;
+  min-height: 24px;
+  color: var(--fg);
+}
+.ws-last svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.ws-last small {
+  flex: none;
+  color: var(--muted);
+}
+.ws-last .bi-sub {
+  display: none;
+}
+/* One key with its meaning: they wrap as pairs, never inside a pair. */
+.ws-empty .ws-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: none;
+  white-space: nowrap;
+}
+.ws-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  padding: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.ws-note .spinner {
+  width: 14px;
+  height: 14px;
+}
+.ws-error {
+  color: var(--fg);
+  flex-wrap: wrap;
+  background: color-mix(in srgb, var(--st-del) 8%, transparent);
+  border-radius: 10px;
+  margin: 6px;
+}
+.ws-error > svg {
+  color: var(--st-del);
+}
+.ws-error span {
+  flex: 1;
+  min-width: 160px;
+}
+/* Sits under the diff: the subject on one line, the description beside or below it, the actions on the last line. */
+.ws-summary-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+  border-radius: var(--radius);
+  background: var(--well);
+  box-shadow: var(--well-edge);
+}
+.ws-summary-field:focus-within {
+  box-shadow: var(--focus-ring);
+  background: var(--well-focus);
+}
+.ws-summary-field input {
+  flex: 1;
+  padding: 6px 12px;
+  background: transparent;
+  box-shadow: none;
+}
+.ws-summary-field input:focus {
+  box-shadow: none;
+}
+.ws-summary-field .ws-tool {
+  min-height: 22px;
+  color: var(--muted);
+}
+.ws-count {
+  margin-inline: 2px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ws-count[data-level='warn'] {
+  color: var(--st-mod);
+}
+.ws-count[data-level='over'] {
+  color: var(--st-del);
+}
+.ws-form textarea {
+  display: block;
+  width: 100%;
+  /* Grows with its content up to a limit; the grip sets a taller field by hand. */
+  resize: vertical;
+  field-sizing: content;
+  min-height: 52px;
+  max-height: 30vh;
+  padding: 8px 12px;
+}
+/* What keeps the button disabled, beside it. */
+.ws-form-why {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.ws-form-foot {
+  gap: 4px 12px;
+  padding: 0;
+  flex-wrap: wrap;
+  font-size: var(--fs-code);
+}
+/* The button and what it still waits for wrap together and stay at the right edge. */
+.ws-form-go {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.ws-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.ws-check:has(input:checked) {
+  color: var(--fg);
+}
+.ws-check:has(input:disabled) {
+  opacity: 0.5;
+}
+.ws-root .ws-tool[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.ws-root mark {
+  color: inherit;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--st-mod) 32%, transparent);
+}
+.ws-detail {
+  position: relative;
+}
+.ws-root svg.ok {
+  color: var(--st-add);
+}
+/* The button keeps its whole text: what stands before it gets a line of its own. */
+@container commit-form (width < 26rem) {
+  .ws-form-go {
+    display: contents;
+  }
+  .ws-form-go > .ws-split {
+    flex: 1 1 100%;
+  }
+  .ws-form-go > .ws-split > .primary:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+/* A low window: one line for the description until it is written in. */
+@media (height < 620px) {
+  .ws-form textarea {
+    min-height: 36px;
+  }
+}
+@container commit-form (width < 54rem) {
+  .ws-form-foot .bi-sub {
+    display: none;
+  }
+}
+@container workspace (width < 480px) {
+  .ws-pane {
+    width: 100% !important;
+    max-width: none;
+    height: 45%;
+  }
+}
+
+/* workspace list */
+.ws-filterbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 8px;
+}
+.ws-filterbar > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
+}
+.ws-filterbar input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.ws-banner,
+.ws-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: flex-start;
+  padding: 6px 10px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.ws-banner {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--st-mod) 11%, transparent);
+  border-radius: 10px;
+  margin: 6px 6px 0;
+}
+.ws-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+.ws-banner > svg,
+.ws-conflict > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--st-mod);
+}
+.ws-conflict {
+  background: color-mix(in srgb, var(--st-del) 9%, transparent);
+  border-radius: 10px;
+  margin: 6px 6px 0;
+}
+.ws-conflict > svg {
+  color: var(--st-del);
+}
+/* The buttons go below when the text would have less than this beside them. */
+.ws-conflict > div {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.ws-conflict small {
+  color: var(--muted);
+}
+.ws-conflict button {
+  flex: none;
+}
+.ws-dirgroup + .ws-dirgroup {
+  margin-top: 2px;
+}
+.ws-dirhead {
+  padding: 4px 8px 2px;
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-change[data-marked] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ws-group[data-over] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.ws-change[data-dragging] {
+  opacity: 0.5;
+}
+
+/* commit form */
+.ws-identity {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--st-mod) 11%, transparent);
+}
+.ws-identity small {
+  color: var(--muted);
+}
+.ws-identity button {
+  justify-self: end;
+}
+.ws-split {
+  display: inline-flex;
+}
+.ws-split > .primary:first-child:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ws-split-more {
+  min-width: 28px;
+  padding: 0 4px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+button[data-done] .tick {
+  stroke-dasharray: 24;
+  animation: draw var(--dur-base) var(--ease) backwards;
+}
+/* Commit in flight: a small spinner in the button's own foreground colour, label kept for stable width. */
+button.primary[aria-busy='true'] > .spinner {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+  border-color: color-mix(in srgb, var(--accent-fg) 35%, transparent);
+  border-top-color: var(--accent-fg);
+}
+.ws-groupbar .badge {
+  min-width: 0;
+  padding: 0 2px;
+  background: transparent;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.ws-scroll {
+  padding: 6px 8px 10px;
+}
+
+.ws-none {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--faint);
+}
+button.ws-form-why {
+  min-height: 0;
+  color: var(--accent-text, var(--accent));
+}

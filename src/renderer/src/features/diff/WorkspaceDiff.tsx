@@ -1,11 +1,12 @@
 import { Fragment, type ReactNode, useContext, useMemo, useState } from 'react'
-import { Columns2, Copy, Ellipsis, FoldVertical, Minus, Pilcrow, Plus, Rows3, Undo2, WrapText } from 'lucide-react'
+import { IconColumns, IconCopy, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconRows, IconUndo, IconWrap } from '@/icons'
 import type { Command, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
 import { fileKind, splitPath } from '@/lib/format'
 import { useHeld } from '@/motion/held'
 import type { Option } from '@/ui/Menu'
+import { tip } from '@/ui/Tooltip'
 import { diffOf, type Side, useRead } from '@/git/useRead'
 import type { Menu } from '@/git/context'
 import { Ui } from '@/git/services'
@@ -124,7 +125,7 @@ export function WorkspaceDiff({
             {(!!parsed.notes.length || big) && (
               <div className="ws-notes">
                 {big && (
-                  <span className="chip" title={t('差异超过 4000 行，为保持流畅已关闭语法高亮和行内差异')}>
+                  <span className="chip" {...tip(t('差异超过 4000 行，为保持流畅已关闭语法高亮和行内差异'))}>
                     <T>大文件：已简化显示</T>
                   </span>
                 )}
@@ -187,7 +188,7 @@ export function WorkspaceDiff({
                 )
               }
             >
-              {side === 'work' ? <Plus aria-hidden="true" /> : <Minus aria-hidden="true" />}
+              {side === 'work' ? <IconPlus aria-hidden="true" /> : <IconMinus aria-hidden="true" />}
               {side === 'work' ? <T>暂存选中行</T> : <T>取消暂存选中行</T>}
             </button>
             {side === 'work' && (
@@ -198,7 +199,7 @@ export function WorkspaceDiff({
                   patcher.run('discard', current.hunk, current.from, current.to, parsed!.hunks[current.hunk].header)
                 }
               >
-                <Undo2 aria-hidden="true" />
+                <IconUndo aria-hidden="true" />
                 <T>丢弃选中行</T>
               </button>
             )}
@@ -207,10 +208,10 @@ export function WorkspaceDiff({
         {picked && (
           <button
             className="ws-tool ws-copy-lines"
-            title={t('复制选中的行（Esc 取消选择）')}
+            {...tip(t('复制选中的行（Esc 取消选择）'))}
             onClick={() => ui.copy(picked.map((l) => l.text).join('\n'))}
           >
-            <Copy aria-hidden="true" />
+            <IconCopy aria-hidden="true" />
             <T vars={{ count: picked.length }}>{'复制 {count} 行'}</T>
           </button>
         )}
@@ -218,44 +219,44 @@ export function WorkspaceDiff({
           <button
             className="ws-tool"
             aria-pressed={space}
-            title={space ? t('显示空白变化') : t('忽略空白变化')}
+            {...tip(space ? t('显示空白变化') : t('忽略空白变化'))}
             aria-label={t('忽略空白变化')}
             onClick={() => setSpace(!space)}
           >
-            <Pilcrow />
+            <IconPilcrow />
           </button>
           <button
             className="ws-tool"
             aria-pressed={wrap || split}
             disabled={split}
-            title={split ? t('并排视图总是自动换行') : wrap ? t('关闭自动换行') : t('自动换行')}
+            {...tip(split ? t('并排视图总是自动换行') : wrap ? t('关闭自动换行') : t('自动换行'))}
             aria-label={t('自动换行')}
             onClick={() => ui.save({ wrap: !wrap })}
           >
-            <WrapText />
+            <IconWrap />
           </button>
           <button
             className="ws-tool"
             aria-pressed={split}
-            title={split ? t('切换为统一视图') : t('切换为并排视图')}
+            {...tip(split ? t('切换为统一视图') : t('切换为并排视图'))}
             aria-label={t('并排视图')}
             onClick={() => ui.save({ split: !split })}
           >
-            {split ? <Columns2 /> : <Rows3 />}
+            {split ? <IconColumns /> : <IconRows />}
           </button>
           {context !== 3 && (
             <button
               className="ws-tool"
-              title={t('恢复默认上下文')}
+              {...tip(t('恢复默认上下文'))}
               aria-label={t('恢复默认上下文')}
               onClick={() => setExtra({ path, context: 3 })}
             >
-              <FoldVertical />
+              <IconFold />
             </button>
           )}
         </span>
-        <button className="ws-tool" title={t('更多操作')} aria-label={t('差异更多操作')} onClick={(e) => menu(e, actions)}>
-          <Ellipsis />
+        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('差异更多操作')} onClick={(e) => menu(e, actions)}>
+          <IconMore />
         </button>
       </div>
       <div className="ws-diff-body" inert={held || undefined} data-late={late || undefined}>

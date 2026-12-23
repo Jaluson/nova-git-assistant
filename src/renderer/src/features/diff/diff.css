@@ -1,0 +1,554 @@
+.ws-pane,
+.ws-detail,
+.ws-body,
+.ws-diff {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ws-info {
+  padding: 14px 16px 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ws-diff .ws-bar {
+  gap: 8px;
+  padding-inline: 14px 8px;
+}
+.ws-diff[data-flow] {
+  flex: none;
+  overflow: visible;
+}
+.ws-diff[data-flow] > .ws-bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--cover);
+}
+.ws-diff-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.ws-diff .ws-bar .ws-tool {
+  min-height: 28px;
+  color: var(--muted);
+}
+.ws-root .ws-copy-lines {
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.ws-diff-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.ws-diff[data-flow] .ws-diff-body {
+  flex: none;
+}
+.skeleton.code {
+  font: var(--fs-code) / var(--diff-lh) var(--mono);
+}
+.ws-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 14px;
+}
+.ws-code-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.ws-code {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre;
+  tab-size: 4;
+  font: var(--fs-code) / var(--diff-lh) var(--mono);
+  padding-bottom: 12px;
+  padding: 2px 8px 12px;
+}
+.ws-diff[data-flow] .ws-code {
+  overflow-y: hidden;
+  padding-bottom: 24px;
+}
+.ws-code:focus-visible {
+  outline-offset: -2px;
+}
+.ws-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease);
+}
+.ws-fade[data-side='left'] {
+  left: 11ch;
+  background: linear-gradient(90deg, var(--cover), transparent);
+}
+.ws-fade[data-side='right'] {
+  right: 0;
+  background: linear-gradient(-90deg, var(--cover), transparent);
+}
+.ws-code-frame[data-left='true'] .ws-fade[data-side='left'],
+.ws-code-frame[data-right='true'] .ws-fade[data-side='right'] {
+  opacity: 1;
+}
+.ws-gap {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 26px;
+  padding: 0 10px;
+  font: var(--fs-sm) var(--font, inherit);
+  font-family: inherit;
+  color: var(--faint);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ws-root .ws-gap button {
+  min-height: 22px;
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  color: var(--accent);
+}
+.ws-gap,
+.ws-gap button {
+  white-space: nowrap;
+}
+/* One line per gap: the buttons are read at a glance, their second language is in the tooltip. */
+.ws-gap .bi-sub {
+  display: none;
+}
+.ws-gap button svg {
+  width: 13px;
+  height: 13px;
+}
+.ws-hunk-bar {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+.ws-hunk-bar .ws-hunk-head {
+  flex: 1;
+  min-width: 0;
+}
+.ws-hunk-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding-right: 8px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.ws-hunk-bar:is(:hover, :focus-within) .ws-hunk-actions {
+  opacity: 1;
+}
+.ws-hunk-actions button {
+  min-height: 22px;
+  padding: 0 7px;
+  font-size: var(--fs-xs);
+  gap: 4px;
+}
+.ws-hunk-actions button svg {
+  width: 12px;
+  height: 12px;
+}
+.ws-hunk-actions .danger {
+  color: var(--st-del);
+}
+.ws-root .ws-hunk-head {
+  position: sticky;
+  left: 0;
+  display: flex;
+  width: 100%;
+  min-height: 26px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  color: var(--fg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ws-hunk-head svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  transition: transform var(--dur-base) var(--ease);
+}
+.ws-hunk-head[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.ws-section-none {
+  color: var(--muted);
+}
+.ws-hunk-head code {
+  flex: none;
+  margin-left: auto;
+  cursor: inherit;
+  font-size: var(--fs-xs);
+  color: var(--faint);
+}
+.ws-line {
+  display: flex;
+  min-width: max-content;
+  min-height: calc(var(--diff-lh) * 1em);
+}
+.ws-line .ln {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  user-select: none;
+  -webkit-user-select: none;
+  width: 5.5ch;
+  padding-right: 1ch;
+  text-align: right;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.ws-line .ln + .ln {
+  left: 5.5ch;
+}
+.ws-line .sign {
+  flex: none;
+  width: 2.5ch;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ws-line code {
+  padding-right: 16px;
+  white-space: pre;
+  color: inherit;
+}
+.ws-line:hover .ln {
+  color: var(--fg);
+}
+.ws-line:hover {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--fg) 4%, transparent);
+}
+.ws-add {
+  background: var(--add-bg);
+}
+.ws-add .ln {
+  color: var(--st-add);
+}
+.ws-add .sign {
+  color: var(--st-add);
+}
+.ws-del {
+  background: var(--del-bg);
+}
+.ws-del .ln {
+  color: var(--st-del);
+}
+.ws-del .sign {
+  color: var(--st-del);
+}
+.ws-add mark {
+  background: var(--add-word);
+}
+.ws-del mark {
+  background: var(--del-word);
+}
+.ws-line mark {
+  border-radius: 2px;
+  /* Comments read on the deeper tint as well. */
+  --faint: var(--muted);
+}
+.ws-spaceonly code {
+  text-decoration: underline dashed color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+.ws-picked,
+.ws-picked.ws-add,
+.ws-picked.ws-del {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.ws-picked .ln {
+  color: var(--accent);
+}
+.ws-eof code {
+  color: var(--faint);
+  font-style: italic;
+}
+/* Wrapped lines: no horizontal scroll and the gutter stays in place. */
+.ws-code[data-wrap] {
+  white-space: normal;
+  overflow-x: hidden;
+}
+.ws-code[data-wrap] .ws-line {
+  min-width: 0;
+}
+.ws-code[data-wrap] .ws-line code {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ws-srow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.ws-half .ln {
+  position: static;
+}
+.ws-blank {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+/* Syntax colors. */
+.tk-kw {
+  color: var(--syn-kw);
+}
+.tk-str {
+  color: var(--syn-str);
+}
+.tk-num,
+.tk-lit {
+  color: var(--syn-num);
+}
+.tk-com {
+  color: var(--faint);
+  font-style: normal;
+}
+.tk-fn {
+  color: var(--syn-fn);
+}
+.tk-type {
+  color: var(--syn-type);
+}
+.tk-tag {
+  color: var(--syn-tag);
+}
+.tk-attr {
+  color: var(--syn-attr);
+}
+.tk-prop {
+  color: var(--syn-prop);
+}
+/* Change map beside the scrollbar. */
+.ws-overview-slot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 10px;
+  width: 6px;
+  pointer-events: none;
+}
+.ws-detail > .ws-overview-slot {
+  top: 0;
+}
+.ws-overview {
+  position: absolute;
+  inset: 4px 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.ws-overview i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--st-mod);
+}
+.ws-overview i[data-kind='add'] {
+  background: var(--st-add);
+}
+.ws-overview i[data-kind='del'] {
+  background: var(--st-del);
+}
+.ws-overview b {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.ws-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  padding: 14px;
+}
+.ws-preview figure {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.ws-preview figcaption {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--st-del);
+}
+.ws-preview figure[data-side='after'] figcaption {
+  color: var(--st-add);
+}
+.ws-preview figcaption small {
+  font-weight: 400;
+}
+/* Images fade in over 200ms once they are in the DOM, so a slow decode does not pop in. */
+.ws-preview img {
+  animation: fade-in var(--dur-base) var(--ease);
+}
+.ws-preview img,
+.ws-preview-none {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  max-height: 360px;
+  min-height: 80px;
+  object-fit: contain;
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 0 25%, transparent 0 50%) 0 0 /
+    16px 16px;
+}
+.ws-preview-none {
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+@container workspace (width < 650px) {
+  .ws-line .ln {
+    width: 4.5ch;
+    font-size: 0.9em;
+    padding-right: 0.5ch;
+  }
+  .ws-line .ln + .ln {
+    left: 4.5ch;
+  }
+  .ws-fade[data-side='left'] {
+    left: 9ch;
+  }
+}
+/* Folds in one step, like the groups of a list (ui/Group): a long hunk is not laid out again on every frame. */
+/* A grid, so that it is as wide as its longest line and the diff scrolls sideways. */
+.ws-hunk-fold {
+  display: grid;
+}
+.ws-hunk-fold[data-folded] {
+  display: none;
+}
+.ws-hunk-fold[data-unfolded] {
+  animation: rise-in var(--dur-base) var(--ease);
+}
+.ws-hunk-lines {
+  overflow: clip;
+}
+.ws-code[data-big] .ws-hunk {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
+}
+.ws-line-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+/* image comparison */
+.ws-preview-wrap {
+  display: grid;
+  gap: 8px;
+}
+.ws-preview-modes {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 14px 0;
+}
+.ws-preview-modes button {
+  min-height: 24px;
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+}
+.ws-preview-modes button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--fg);
+}
+.ws-preview-modes input {
+  flex: 1;
+  max-width: 260px;
+  accent-color: var(--accent);
+}
+.ws-preview-stack {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 0 14px 14px;
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 0 25%, transparent 0 50%) 0 0 /
+    16px 16px;
+  overflow: hidden;
+}
+.ws-preview-stack img {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  max-height: 420px;
+  box-shadow: none;
+  background: none;
+}
+.ws-preview-stack[data-mode='swipe'] .front {
+  clip-path: inset(0 0 0 var(--amount));
+}
+.ws-preview-stack[data-mode='onion'] .front {
+  opacity: calc(var(--amount) / 100%);
+}
+@media (forced-colors: active) {
+  .ws-preview-modes button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+}
+@media (forced-colors: active) {
+  .ws-line[data-change] {
+    forced-color-adjust: none;
+  }
+}
+
+/* Changed lines that follow each other read as one block. */
+.ws-line {
+  border-radius: var(--radius-sm);
+}
+.ws-add + .ws-add,
+.ws-del + .ws-del {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.ws-add:has(+ .ws-add),
+.ws-del:has(+ .ws-del) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+/* The numbers stay while the code moves sideways; only then do they need a ground. */
+.ws-code-frame[data-left='true'] .ws-line .ln {
+  background: var(--cover);
+}
+.ws-code-frame[data-left='true'] .ws-add .ln {
+  background: linear-gradient(var(--add-bg)) var(--cover);
+}
+.ws-code-frame[data-left='true'] .ws-del .ln {
+  background: linear-gradient(var(--del-bg)) var(--cover);
+}

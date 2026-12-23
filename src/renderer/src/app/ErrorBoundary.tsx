@@ -1,6 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { TriangleAlert, X } from 'lucide-react'
+import { IconClose } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
+import { tip } from '@/ui/Tooltip'
+import { CrashedArt } from '@/art'
 
 type State = { error?: Error; copied: boolean }
 
@@ -26,7 +28,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
         <div className="crash-bar">
           <CrashClose />
         </div>
-        <TriangleAlert aria-hidden="true" />
+        <CrashedArt />
         <h1>
           <T>界面出错了</T>
         </h1>
@@ -56,8 +58,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 function CrashClose() {
   const t = useTx()
   return (
-    <button aria-label={t('关闭')} title={t('关闭')} onClick={() => void window.nova?.windowControl('close')}>
-      <X />
+    <button aria-label={t('关闭')} {...tip(t('关闭'))} onClick={() => void window.nova?.windowControl('close')}>
+      <IconClose />
     </button>
   )
 }

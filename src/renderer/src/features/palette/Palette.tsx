@@ -1,12 +1,27 @@
-import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useMemo, useRef, useState } from 'react'
 import type { Vars } from '@shared/i18n'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { useSharedIndicator } from '@/motion/indicator'
 import { Dialog } from '@/ui/Dialog'
 import { match } from '@/git/repoList'
+import { readStored, writeStored } from '@/lib/persist'
 
 /** `label` and `hint` are Chinese source texts; `labelVars` fills the placeholders of `label`. */
-export type Command = { label: string; labelVars?: Vars; hint?: string; icon?: ReactNode; keys?: string; run: () => void }
+export type Command = {
+  label: string
+  labelVars?: Vars
+  hint?: string
+  icon?: ReactNode
+  keys?: string
+  /** Where it is listed before anything is typed: about the open commit, a repository or ref to go to, else a command. */
+  group?: 'object' | 'place'
+  run: () => void
+}
+
+const RECENT = 'palette-recent'
+const keyOf = (c: Command) => c.label + JSON.stringify(c.labelVars ?? '')
+/** Places are found by typing; before that only so many are listed. */
+const PLACES = 8
 
 /** Ctrl+K: type to find an action, a branch or a repository, Enter to run it. */
 export function Palette({ commands, close }: { commands: Command[]; close: () => void }) {
@@ -17,7 +32,20 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
   const t = useTx()
   const tp = useTxPrimary()
   useSharedIndicator(list, mark, '[role=option][aria-selected=true]')
-  const shown = useMemo(
+  const typed = !!query.trim()
+  const [used] = useState(() => readStored<string[]>(RECENT, []))
+  /** Before anything is typed: what the open view is about, what was used last, where to go, then every command. */
+  const sections = useMemo(() => {
+    const last = used.map((key) => commands.find((c) => c.group !== 'object' && keyOf(c) === key)).filter((c) => !!c)
+    const rest = commands.filter((c) => !last.includes(c))
+    return [
+      { title: '当前提交', list: rest.filter((c) => c.group === 'object') },
+      { title: '最近使用', list: last },
+      { title: '仓库与分支', list: rest.filter((c) => c.group === 'place').slice(0, PLACES) },
+      { title: '全部命令', list: rest.filter((c) => !c.group) },
+    ].filter((s) => s.list.length)
+  }, [commands, used])
+  const found = useMemo(
     () =>
       commands
         // Both languages are searchable: the Chinese source and the text shown now.
@@ -36,9 +64,14 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
         .map((x) => x.c),
     [commands, query, t],
   )
+  const shown = typed ? found : sections.flatMap((s) => s.list)
+  /** The heading above an option, by the option's place. */
+  const heads = new Map<number, string>()
+  if (!typed) sections.reduce((from, s) => (heads.set(from, s.title), from + s.list.length), 0)
   const index = Math.min(at, Math.max(0, shown.length - 1))
   const run = (c: Command | undefined) => {
     if (!c) return
+    writeStored(RECENT, [keyOf(c), ...used.filter((k) => k !== keyOf(c))].slice(0, 5))
     close()
     // Let the dialog unmount first so the command's own prompt or dialog opens cleanly.
     setTimeout(c.run, 0)
@@ -46,7 +79,10 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
   const move = (to: number) => {
     const next = (to + shown.length) % shown.length
     setAt(next)
-    list.current?.children[next]?.scrollIntoView({ block: 'nearest' })
+    const row = list.current?.querySelector('#palette-' + next)
+    // The first of a section brings its heading along.
+    ;(heads.has(next) ? row?.previousElementSibling : undefined)?.scrollIntoView({ block: 'nearest' })
+    row?.scrollIntoView({ block: 'nearest' })
   }
   return (
     <Dialog title="命令面板" close={close}>
@@ -81,8 +117,13 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
           ref={list}
         >
           {shown.map((c, i) => (
+            <Fragment key={keyOf(c) + (c.hint ?? '')}>
+            {heads.has(i) && (
+              <div className="pal-head" role="presentation">
+                <T>{heads.get(i)!}</T>
+              </div>
+            )}
             <div
-              key={c.label + JSON.stringify(c.labelVars ?? '') + (c.hint ?? '')}
               id={'palette-' + i}
               role="option"
               aria-selected={i === index}
@@ -102,15 +143,30 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
               </div>
               {c.keys && <kbd>{c.keys}</kbd>}
             </div>
+            </Fragment>
           ))}
           {!shown.length && (
             <div className="hint">
               <T>没有匹配的命令</T>
             </div>
           )}
-          {/* Last child, so the option indexes used by move() still match the rendered rows. */}
           <span className="shared-indicator" ref={mark} aria-hidden="true" />
         </div>
+        <footer className="pal-foot" aria-hidden="true">
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd>
+            <T>选择</T>
+          </span>
+          <span>
+            <kbd>Enter</kbd>
+            <T>执行</T>
+          </span>
+          <span>
+            <kbd>Esc</kbd>
+            <T>关闭</T>
+          </span>
+        </footer>
       </div>
     </Dialog>
   )

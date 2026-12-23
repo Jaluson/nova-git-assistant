@@ -1,0 +1,37 @@
+/* narrow windows: keep toolbar actions to their icons */
+@media (max-width: 800px) {
+  .stash-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: fit-content(35%) minmax(0, 1fr);
+  }
+}
+.stash-view {
+  gap: 10px;
+}
+.stash-body {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px 16px;
+  height: 55vh;
+  min-height: 200px;
+}
+.stash-body > *,
+.stash-body > .ws-diff[data-flow] {
+  min-width: 0;
+  overflow: auto;
+}
+dialog:has(.stash-view) {
+  width: min(900px, 94vw);
+}
+.stash-body > .ws-files {
+  display: block;
+}
+.stash-body .ws-file {
+  width: 100%;
+}
+.stash-view footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

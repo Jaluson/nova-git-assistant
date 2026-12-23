@@ -1,6 +1,6 @@
 // Owner: R6. The operation log: a toolbar button and the panel it opens, with an undo for every entry, and beside it the
 // tabs that bring back discarded changes and lost commits.
-import { ArrowRight, Eye, History, RotateCcw, Trash2 } from 'lucide-react'
+import { IconArrowRight, IconEye, IconHistory, IconTrash, IconTurnBack } from '@/icons'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { UndoEntry } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
@@ -10,9 +10,12 @@ import { Segmented } from '@/ui/Segmented'
 import { EmptyState } from '@/ui/EmptyState'
 import { SkeletonRows } from '@/ui/Skeleton'
 import { Ago } from '@/ui/Ago'
+import { tip } from '@/ui/Tooltip'
+import { FloatGlass } from '@/ui/Glass'
 import { refsKey } from '@/git/useRead'
 import { errorText } from '@/git/session'
 import { opName } from '@/git/ops'
+import { NoLogArt } from '@/art'
 import { type Shared, short } from './types'
 import { LostList, type RecoveryTab, takeWanted, TrashList } from './Recovery'
 
@@ -31,7 +34,7 @@ function Ends({ before, after }: { before: string; after: string }) {
   return (
     <span className="hx-ul-ends">
       {before ? <code>{short(before)}</code> : <T>（新建）</T>}
-      <ArrowRight aria-hidden="true" />
+      <IconArrowRight aria-hidden="true" />
       {after ? <code>{short(after)}</code> : <T>（已删除）</T>}
     </span>
   )
@@ -151,11 +154,12 @@ export function UndoLog({ shared }: { shared: Shared }) {
         data-testid="undo-log-button"
         popoverTarget={id}
         aria-label={t('操作记录')}
-        title={t('操作记录与找回：撤销操作，恢复丢弃的更改和丢失的提交')}
+        {...tip(t('操作记录与找回：撤销操作，恢复丢弃的更改和丢失的提交'))}
       >
-        <History aria-hidden="true" />
+        <IconHistory aria-hidden="true" />
       </button>
-      <div ref={panel} id={id} popover="auto" className="hx-ul" data-testid="undo-log" role="dialog" aria-label={t('操作记录')}>
+      <div ref={panel} id={id} popover="auto" className="hx-ul float" data-pop data-testid="undo-log" role="dialog" aria-label={t('操作记录')}>
+        <FloatGlass />
         <header className="hx-panel-head">
           <Segmented
             label={t('找回')}
@@ -177,9 +181,9 @@ export function UndoLog({ shared }: { shared: Shared }) {
               disabled={!(tab === 'log' ? entries?.length : kept) || !!busy}
               onClick={() => void clear()}
               aria-label={tab === 'log' ? t('清空操作记录') : t('清空丢弃的更改')}
-              title={tab === 'log' ? t('清空操作记录') : t('清空丢弃的更改')}
+              {...tip(tab === 'log' ? t('清空操作记录') : t('清空丢弃的更改'))}
             >
-              <Trash2 aria-hidden="true" />
+              <IconTrash aria-hidden="true" />
             </button>
           )}
         </header>
@@ -207,7 +211,7 @@ export function UndoLog({ shared }: { shared: Shared }) {
           ) : !entries ? (
             <SkeletonRows rows={4} height={48} />
           ) : !entries.length ? (
-            <EmptyState icon={<History aria-hidden="true" />} title={<T>还没有操作记录</T>} text={<T>提交、合并、变基等会移动分支的操作会记录在这里。</T>} />
+            <EmptyState icon={<NoLogArt />} title={<T>还没有操作记录</T>} text={<T>提交、合并、变基等会移动分支的操作会记录在这里。</T>} />
           ) : (
             <ul className="hx-ul-list">
               {entries.map((entry, i) => {
@@ -219,14 +223,14 @@ export function UndoLog({ shared }: { shared: Shared }) {
                       <strong>
                         <T>{opName(entry.op)}</T>
                       </strong>
-                      <time dateTime={iso} title={fullTime(iso)}>
+                      <time dateTime={iso} {...tip(fullTime(iso))}>
                         <Ago date={iso} />
                       </time>
                     </div>
                     <ul className="hx-ul-refs">
                       {entry.refs.slice(0, SHOWN_REFS).map((r) => (
                         <li key={r.name}>
-                          <span className="hx-ul-ref" title={r.name}>
+                          <span className="hx-ul-ref" {...tip(r.name)}>
                             {refName(r.name)}
                           </span>
                           <Ends before={r.before} after={r.after} />
@@ -248,18 +252,18 @@ export function UndoLog({ shared }: { shared: Shared }) {
                     <div className="hx-ul-actions">
                       {rewrite && (
                         <button className="secondary" onClick={() => void showChanges(entry)}>
-                          <Eye aria-hidden="true" />
+                          <IconEye aria-hidden="true" />
                           <T>查看改动</T>
                         </button>
                       )}
                       <button
                         className="secondary"
                         disabled={!entry.undoable || !!busy}
-                        title={entry.undoable || !entry.reason ? undefined : t(entry.reason)}
+                        {...tip(entry.undoable || !entry.reason ? undefined : t(entry.reason))}
                         aria-label={t(entry.step === 'redo' ? '重做 {op}' : '撤销 {op}', { op: opName(entry.op) })}
                         onClick={() => void undo(entry)}
                       >
-                        <RotateCcw aria-hidden="true" />
+                        <IconTurnBack aria-hidden="true" />
                         {/* Undoing the undo that the redo stack holds is a redo. */}
                         <T>{entry.step === 'redo' ? '重做' : '撤销'}</T>
                       </button>

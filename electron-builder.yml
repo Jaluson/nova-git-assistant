@@ -15,4 +15,12 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/installerSidebar.bmp
+  installerHeader: build/installerHeader.bmp
+  # Follows the language of Windows; Chinese when it is neither.
+  multiLanguageInstaller: true
+  installerLanguages: [zh_CN, en_US]
   artifactName: Nova-Git-Assistant-${version}-${arch}-Setup.${ext}

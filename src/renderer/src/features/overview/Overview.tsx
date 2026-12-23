@@ -1,30 +1,18 @@
-import {
-  ArrowDownToLine,
-  ArrowRight,
-  ArrowUpFromLine,
-  Check,
-  CircleAlert,
-  CloudDownload,
-  FolderSearch,
-  GitBranch,
-  Minus,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  Star,
-  Tags,
-  TriangleAlert,
-  X,
-} from 'lucide-react'
+import { IconAlert, IconArrowRight, IconBranch, IconCheck, IconClose, IconFetch, IconFolderSearch, IconMinus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { type BatchOp, type Filter, groupNames, passes, planBatch, type Step } from '@shared/batch'
 import type { Action, Repo, ScanResult, State, Summary } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { Dialog, type Form } from '@/ui/Dialog'
 import { Ago } from '@/ui/Ago'
+import { Select } from '@/ui/Select'
+import { tip } from '@/ui/Tooltip'
+import { Glass } from '@/ui/Glass'
 import { errorText } from '@/git/session'
 import { groupPrompt } from '@/git/prompts/group'
 import { opName } from '@/git/ops'
+import { NoResultsArt, NoRepoArt } from '@/art'
+import { useFullTurn } from '@/motion/turn'
 
 const api = window.nova
 
@@ -39,10 +27,10 @@ const filters: [Filter, string][] = [
   ['behind', '落后'],
   ['problem', '有问题'],
 ]
-const batchOps: { op: BatchOp; label: string; icon: typeof CloudDownload; hint: string }[] = [
-  { op: 'fetch', label: 'Fetch', icon: CloudDownload, hint: '获取远程更新，不修改工作区' },
-  { op: 'pull', label: 'Pull', icon: ArrowDownToLine, hint: '仅快进拉取；有已跟踪改动或冲突的仓库会跳过' },
-  { op: 'push', label: 'Push', icon: ArrowUpFromLine, hint: '只推送已有上游且领先的分支，执行前在系统对话框中逐个列出确认' },
+const batchOps: { op: BatchOp; label: string; icon: typeof IconFetch; hint: string }[] = [
+  { op: 'fetch', label: 'Fetch', icon: IconFetch, hint: '获取远程更新，不修改工作区' },
+  { op: 'pull', label: 'Pull', icon: IconPull, hint: '仅快进拉取；有已跟踪改动或冲突的仓库会跳过' },
+  { op: 'push', label: 'Push', icon: IconPush, hint: '只推送已有上游且领先的分支，执行前在系统对话框中逐个列出确认' },
 ]
 /** Sort key: starred first, then by group (ungrouped last), then by name. */
 const order = (r: Repo) => [r.star ? 0 : 1, r.group ? 0 : 1, r.group ?? '', r.name.toLowerCase()] as const
@@ -78,6 +66,7 @@ type Props = {
  */
 export function Overview(p: Props) {
   const t = useTx()
+  const { turning, onAnimationIteration } = useFullTurn(p.loading)
   const tp = useTxPrimary()
   const [filter, setFilter] = useState<Filter>('all')
   const [group, setGroup] = useState('')
@@ -131,13 +120,14 @@ export function Overview(p: Props) {
   }
   const allPicked = shown.length > 0 && shown.every((r) => picked.has(r.id))
   return (
-    <section className="overview" aria-label={t('仓库总览')}>
+    <section className="overview" aria-label={t('仓库总览')} data-glass="thick">
+      <Glass />
       <header className="ov-head">
         <h2>
           <T>仓库总览</T>
         </h2>
         <div className="ov-search">
-          <Search aria-hidden="true" />
+          <IconSearch aria-hidden="true" />
           <input
             type="search"
             aria-label={t('搜索仓库、路径或分组')}
@@ -146,19 +136,19 @@ export function Overview(p: Props) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <button title={t('重新读取所有仓库的状态')} onClick={p.reload} disabled={p.loading}>
-          <RefreshCw className={p.loading ? 'spin' : undefined} />
+        <button {...tip(t('重新读取所有仓库的状态'))} onClick={p.reload} disabled={p.loading}>
+          <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
           <T>刷新</T>
         </button>
         <button
-          title={t('选择一个父目录，找出其中的 Git 仓库并批量添加')}
+          {...tip(t('选择一个父目录，找出其中的 Git 仓库并批量添加'))}
           onClick={() => p.manage({ op: 'scan' })}
         >
-          <FolderSearch />
+          <IconFolderSearch />
           <T>扫描添加</T>
         </button>
-        <button title={t('关闭总览')} aria-label={t('关闭总览')} onClick={p.close}>
-          <X />
+        <button {...tip(t('关闭总览'))} aria-label={t('关闭总览')} onClick={p.close}>
+          <IconClose />
         </button>
       </header>
       <div className="ov-bar">
@@ -173,15 +163,13 @@ export function Overview(p: Props) {
             )
           })}
           {!!groups.length && (
-            <select className="ov-group" aria-label={t('按分组筛选')} value={group} onChange={(e) => setGroup(e.target.value)}>
-              <option value="">{t('所有分组')}</option>
-              {groups.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-              <option value={'\0'}>{t('未分组')}</option>
-            </select>
+            <Select
+              className="ov-group"
+              label="按分组筛选"
+              value={group}
+              options={[{ value: '', label: '所有分组' }, ...groups.map((g) => ({ value: g, label: g })), { value: '\0', label: '未分组' }]}
+              onChange={setGroup}
+            />
           )}
         </div>
         <div className="ov-actions" role="toolbar" aria-label={t('批量操作')}>
@@ -195,7 +183,7 @@ export function Overview(p: Props) {
           {batchOps.map(({ op, label, icon: Icon, hint }) => (
             <button
               key={op}
-              title={t(hint)}
+              {...tip(t(hint))}
               disabled={!targets.length || p.loading}
               onClick={() => void start(op, targets)}
             >
@@ -205,15 +193,15 @@ export function Overview(p: Props) {
           ))}
           <button
             disabled={!selected.length}
-            title={t('把选中的仓库放进一个分组；留空则移出分组')}
+            {...tip(t('把选中的仓库放进一个分组；留空则移出分组'))}
             onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
           >
-            <Tags />
+            <IconTags />
             <T>分组…</T>
           </button>
           {!!runningIds.length && (
             <button onClick={() => p.cancel(runningIds)}>
-              <X />
+              <IconClose />
               <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
             </button>
           )}
@@ -285,9 +273,15 @@ export function Overview(p: Props) {
         ) : (
           <div className="ov-empty">
             {p.state.repos.length ? (
-              <T>没有符合筛选条件的仓库</T>
+              <>
+                <NoResultsArt />
+                <strong>
+                  <T>没有符合筛选条件的仓库</T>
+                </strong>
+              </>
             ) : (
               <>
+                <NoRepoArt />
                 <strong>
                   <T>还没有仓库</T>
                 </strong>
@@ -295,7 +289,7 @@ export function Overview(p: Props) {
                   <T>扫描一个存放项目的文件夹，可以一次添加其中所有的 Git 仓库。</T>
                 </span>
                 <button className="primary" onClick={() => p.manage({ op: 'scan' })}>
-                  <FolderSearch />
+                  <IconFolderSearch />
                   <T>扫描添加</T>
                 </button>
               </>
@@ -356,7 +350,7 @@ function Row({
   else if (missing)
     status = (
       <span className="ov-state" data-tone="error">
-        <TriangleAlert />
+        <IconWarn />
         <T>目录已移动或删除</T>
         <button className="link" onClick={locate}>
           <T>重新定位</T>
@@ -365,35 +359,35 @@ function Row({
     )
   else if (result?.state === 'failed')
     status = (
-      <span className="ov-state" data-tone="error" title={result.message}>
-        <CircleAlert />
+      <span className="ov-state" data-tone="error" {...tip(result.message)}>
+        <IconAlert />
         <span className="ov-msg">
           <T vars={{ op: opName(result.op), message: result.message ?? '' }}>{'{op} 失败：{message}'}</T>
         </span>
         <button className="link" onClick={() => retry(result.op)}>
-          <RotateCcw />
+          <IconTurnBack />
           <T>重试</T>
         </button>
       </span>
     )
   else if (error)
     status = (
-      <span className="ov-state" data-tone="error" title={error}>
-        <CircleAlert />
+      <span className="ov-state" data-tone="error" {...tip(error)}>
+        <IconAlert />
         <span className="ov-msg">{error}</span>
       </span>
     )
   else if (result?.state === 'ok')
     status = (
       <span className="ov-state" data-tone="ok">
-        <Check />
+        <IconCheck />
         <T vars={{ op: opName(result.op) }}>{'{op} 完成'}</T>
       </span>
     )
   else if (result?.state === 'skipped')
     status = (
-      <span className="ov-state" title={result.message}>
-        <Minus />
+      <span className="ov-state" {...tip(result.message)}>
+        <IconMinus />
         <span className="ov-msg">
           <T vars={{ op: opName(result.op), message: result.message ?? '' }}>{'跳过 {op}：{message}'}</T>
         </span>
@@ -402,14 +396,21 @@ function Row({
   else if (s?.conflicts)
     status = (
       <span className="ov-state" data-tone="error">
-        <CircleAlert />
+        <IconAlert />
         <T vars={{ count: s.conflicts }}>{'{count} 个冲突'}</T>
       </span>
     )
-  else if (s && !s.changes && !s.ahead && !s.behind)
+  else if (s && (s.changes || s.ahead || s.behind))
+    status = (
+      <span className="ov-state">
+        <span className="dot" aria-hidden="true" />
+        <T>{s.ahead && s.behind ? '已与上游分叉' : s.behind ? '可以拉取' : s.changes ? '有未提交的更改' : '可以推送'}</T>
+      </span>
+    )
+  else if (s)
     status = (
       <span className="ov-state" data-tone="ok">
-        <Check />
+        <IconCheck />
         <T>干净</T>
       </span>
     )
@@ -420,7 +421,7 @@ function Row({
       </td>
       <td className="ov-repo">
         <div>
-          {repo.star && <Star className="star" fill="currentColor" aria-label={t('已收藏')} />}
+          {repo.star && <IconStar className="star" fill="currentColor" aria-label={t('已收藏')} />}
           <strong>{repo.name}</strong>
           {current && (
             <span className="badge">
@@ -428,7 +429,7 @@ function Row({
             </span>
           )}
           {repo.group && <span className="ov-tag">{repo.group}</span>}
-          <small title={repo.path}>{repo.path}</small>
+          <small {...tip(repo.path)}>{repo.path}</small>
         </div>
       </td>
       <td>
@@ -436,9 +437,9 @@ function Row({
           <span
             className="chip"
             data-kind="local"
-            title={s.upstream ? t('上游 {upstream}', { upstream: s.upstream }) : t('没有上游分支')}
+            {...tip(s.upstream ? t('上游 {upstream}', { upstream: s.upstream }) : t('没有上游分支'))}
           >
-            <GitBranch />
+            <IconBranch />
             <span>
               {s.detached ? (
                 <T vars={{ hash: s.head?.slice(0, 7) ?? '' }}>{'分离于 {hash}'}</T>
@@ -458,12 +459,12 @@ function Row({
         {s && (s.ahead || s.behind) ? (
           <span className="ov-sync">
             {!!s.ahead && (
-              <span data-dir="ahead" title={t('领先上游 {count} 个提交', { count: s.ahead })}>
+              <span data-dir="ahead" {...tip(t('领先上游 {count} 个提交', { count: s.ahead }))}>
                 ↑{s.ahead}
               </span>
             )}
             {!!s.behind && (
-              <span data-dir="behind" title={t('落后上游 {count} 个提交', { count: s.behind })}>
+              <span data-dir="behind" {...tip(t('落后上游 {count} 个提交', { count: s.behind }))}>
                 ↓{s.behind}
               </span>
             )}
@@ -482,12 +483,12 @@ function Row({
       <td className="ov-status">{status}</td>
       <td className="ov-open">
         <button
-          title={current ? t('回到工作台') : t('打开此仓库')}
+          {...tip(current ? t('回到工作台') : t('打开此仓库'))}
           aria-label={t('打开 {name}', { name: repo.name })}
           disabled={missing}
           onClick={open}
         >
-          <ArrowRight />
+          <IconArrowRight />
         </button>
       </td>
     </tr>
@@ -564,7 +565,7 @@ export function ScanDialog({
                       }
                     />
                     <strong>{f.name}</strong>
-                    <span title={f.path}>{f.known ? <T>已在列表中</T> : f.path}</span>
+                    <span {...tip(f.path)}>{f.known ? <T>已在列表中</T> : f.path}</span>
                   </label>
                 </li>
               ))}

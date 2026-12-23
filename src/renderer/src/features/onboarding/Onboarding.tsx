@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronRight, X } from 'lucide-react'
+import { IconCheck, IconChevronRight, IconClose } from '@/icons'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { usePersisted } from '@/lib/persist'
+import { tip } from '@/ui/Tooltip'
 
 /** Three-step first-use guide; each step ticks itself off from the repository's real state. */
 export function Onboarding({ status, staged }: { status: Status; staged: number }) {
@@ -25,7 +26,7 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
   }, [show])
   if (!shown || (!fresh && open === undefined)) return null
   const steps = [
-    { done: true, title: '打开仓库', text: '从左上角切换仓库。' },
+    { done: true, title: '打开仓库', text: '顶部每个标签是一个打开的仓库。' },
     {
       done: staged > 0 || committed,
       title: '暂存更改',
@@ -39,27 +40,26 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
     <section className="onboard" aria-label={t('新手引导')}>
       <header ref={header}>
         <button aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
-          <ChevronRight />{/* Turns to point down when open: see .onboard header button[aria-expanded]. */}
+          <IconChevronRight />{/* Turns to point down when open: see .onboard header button[aria-expanded]. */}
           <T>三步开始</T>
           {next === -1 && (
             <small>
-              <Check />
+              <IconCheck />
               <T>已完成</T>
             </small>
           )}
         </button>
-        <button title={t('不再显示')} aria-label={t('关闭新手引导')} onClick={() => show(false)}>
-          <X />
+        <button {...tip(t('不再显示'))} aria-label={t('关闭新手引导')} onClick={() => show(false)}>
+          <IconClose />
         </button>
       </header>
-      {/* Folds by animating the grid track, not by toggling hidden, so the steps slide open and closed. */}
       <div className="onboard-fold" data-open={expanded || undefined} inert={!expanded ? true : undefined}>
         <div className="onboard-clip">
           <ol>
             {steps.map((s, i) => (
               <li key={s.title} data-done={s.done || undefined} data-next={i === next || undefined}>
                 <span className="onboard-mark" aria-hidden="true">
-                  {s.done ? <Check /> : i + 1}
+                  {s.done ? <IconCheck /> : i + 1}
                 </span>
                 <div>
                   <strong>

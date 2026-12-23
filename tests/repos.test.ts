@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { activeRepo, byRecent, forgetRepo, visitRepo } from '../src/shared/repos'
+import { activeRepo, byRecent, closeTab, forgetRepo, moveTab, openTabs, visitRepo } from '../src/shared/repos'
 import { config, type Settings } from '../src/shared/ipc'
 
 const repo = (id: string, opened?: number) => ({ id, name: id, path: 'C:\\' + id, star: false, opened })
@@ -40,4 +40,63 @@ test('forgetting the open repository opens the most recent remaining one', () =>
   expect(s.active).toBe('c')
   forgetRepo(s, 'c')
   expect(activeRepo(s)).toBeUndefined()
+})
+
+const tabs = (s: Settings) => openTabs(s).map((r) => r.id)
+
+test('a config from before there were tabs has its open repository as the only tab', () => {
+  expect(tabs(settings([repo('a'), repo('b')], 'b'))).toEqual(['b'])
+  expect(tabs(settings([repo('a'), repo('b')]))).toEqual(['a'])
+  expect(tabs(settings([]))).toEqual([])
+})
+
+test('visiting opens one tab per repository, at the end', () => {
+  const s = settings([repo('a'), repo('b'), repo('c')], 'a')
+  visitRepo(s, 'c', 1)
+  visitRepo(s, 'b', 2)
+  visitRepo(s, 'c', 3)
+  expect(tabs(s)).toEqual(['a', 'c', 'b'])
+  expect(activeRepo(s)?.id).toBe('c')
+})
+
+test('removed and repeated ids in the saved tabs are left out', () => {
+  const s = { ...settings([repo('a'), repo('b')], 'gone'), tabs: ['gone', 'b', 'a', 'b'] }
+  expect(tabs(s)).toEqual(['b', 'a'])
+  expect(activeRepo(s)?.id).toBe('b')
+})
+
+test('closing the open tab shows the one to its right, else to its left, else none', () => {
+  const s = { ...settings([repo('a'), repo('b'), repo('c')], 'b'), tabs: ['a', 'b', 'c'] }
+  closeTab(s, 'b')
+  expect([tabs(s), s.active]).toEqual([['a', 'c'], 'c'])
+  closeTab(s, 'c')
+  expect([tabs(s), s.active]).toEqual([['a'], 'a'])
+  closeTab(s, 'a')
+  expect(tabs(s)).toEqual([])
+  expect(activeRepo(s)).toBeUndefined()
+  expect(s.repos).toHaveLength(3)
+})
+
+test('closing a tab in the background, or one that is not open, keeps the open one', () => {
+  const s = { ...settings([repo('a'), repo('b'), repo('c')], 'b'), tabs: ['a', 'b'] }
+  closeTab(s, 'a')
+  closeTab(s, 'c')
+  expect([tabs(s), s.active]).toEqual([['b'], 'b'])
+})
+
+test('a moved tab lands at the position asked for and the open one stays open', () => {
+  const s = { ...settings([repo('a'), repo('b'), repo('c')], 'b'), tabs: ['a', 'b', 'c'] }
+  moveTab(s, 'a', 2)
+  expect(tabs(s)).toEqual(['b', 'c', 'a'])
+  moveTab(s, 'a', 0)
+  moveTab(s, 'b', 99)
+  expect([tabs(s), s.active]).toEqual([['a', 'c', 'b'], 'b'])
+  closeTab(s, 'c')
+  expect(() => moveTab(s, 'c', 0)).toThrow()
+})
+
+test('forgetting a repository closes its tab', () => {
+  const s = { ...settings([repo('a', 9), repo('b'), repo('c')], 'b'), tabs: ['b', 'c'] }
+  forgetRepo(s, 'b')
+  expect([tabs(s), s.active]).toEqual([['c'], 'c'])
 })

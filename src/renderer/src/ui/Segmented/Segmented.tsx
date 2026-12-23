@@ -1,5 +1,8 @@
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useTx } from '@/lib/i18n'
+import { type ReactNode, useRef } from 'react'
+import { T as Text, useTx } from '@/lib/i18n'
+import { useSharedIndicator } from '@/motion/indicator'
+import { tip } from '@/ui/Tooltip'
+import './Segmented.css'
 
 /** One segment: value, content, and an optional tooltip. */
 export type Segment<T> = readonly [T, ReactNode, string?]
@@ -22,44 +25,27 @@ export function Segmented<T extends string>({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const t = useTx()
-  const [thumb, setThumb] = useState<CSSProperties>()
-  useLayoutEffect(() => {
-    const el = ref.current!
-    const place = () => {
-      const on = el.querySelector<HTMLElement>('button[aria-pressed=true]')
-      setThumb(on ? { width: on.offsetWidth, transform: `translateX(${on.offsetLeft}px)` } : undefined)
-    }
-    place()
-    const observer = new ResizeObserver(place)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [value])
-  // Skip the slide on first paint so the thumb does not fly in from the left edge.
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setReady(true))
-    return () => cancelAnimationFrame(frame)
-  }, [])
+  const thumb = useRef<HTMLSpanElement>(null)
+  useSharedIndicator(ref, thumb, 'button[aria-pressed=true]', true)
   return (
     <div
-      className="segmented sliding"
+      className="segmented"
       role="group"
       aria-label={t(label)}
       ref={ref}
-      data-ready={ready || undefined}
       data-disabled={disabled || undefined}
     >
-      {thumb && <span className="segmented-thumb" style={thumb} aria-hidden="true" />}
+      <span className="segmented-thumb" ref={thumb} aria-hidden="true" />
       {options.map(([v, content, title]) => (
         <button
           key={v}
           type="button"
-          title={title && t(title)}
+          {...tip(title && t(title))}
           disabled={disabled}
           aria-pressed={value === v}
           onClick={(e) => value !== v && onChange(v, e.currentTarget)}
         >
-          {content}
+          {typeof content === 'string' ? <Text>{content}</Text> : content}
         </button>
       ))}
     </div>

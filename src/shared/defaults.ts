@@ -5,14 +5,14 @@ import type { Prefs } from './ipc'
  * config agree. Type-only import from ipc keeps the zod schemas out of the renderer bundle.
  */
 export const defaultPrefs: Prefs = {
-  theme: 'system',
+  theme: 'light',
   font: 13,
   left: 230,
   middle: 350,
   historyLayout: 'bottom',
   historySplit: 45,
-  accent: 'blue',
-  accentColor: '#6d5dfc',
+  accent: 'mist',
+  accentColor: '#4f7a68',
   density: 'comfortable',
   wrap: false,
   split: false,
@@ -22,6 +22,9 @@ export const defaultPrefs: Prefs = {
   prune: false,
   notify: true,
   mica: false,
+  backdrop: 'mountains',
+  edgeLight: true,
+  closeAction: 'ask',
   primaryLang: 'zh',
   secondaryLang: 'en',
   undoKeep: 50,

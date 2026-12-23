@@ -1,13 +1,16 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { History as HistoryIcon, Maximize2, Minimize2, SearchX } from 'lucide-react'
+import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { IconMaximize, IconMinimize } from '@/icons'
 import type { Commit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { writeStored } from '@/lib/persist'
 import { useHeld } from '@/motion/held'
-import type { HistoryPanel, Layout } from '@/git/context'
+import { tip } from '@/ui/Tooltip'
+import { type HistoryPanel, type Layout } from '@/git/context'
+import { Ui } from '@/git/services'
 import { blank, buildActive, type Filters, looksLikeHash, regexProblem, savedFilters } from '@/git/filters'
 import { refsKey, useRead, useReadyCommit } from '@/git/useRead'
 import { ipcError } from '@/git/useTagRemotes'
+import { NoResultsArt, NoFileArt, NoCommitsArt } from '@/art'
 import type { Shared } from './types'
 import { useDisplayPrefs } from './displayPrefs'
 import { reachable } from './commitReach'
@@ -63,6 +66,7 @@ export function HistoryView({
 }) {
   const { id, status } = shared
   const t = useTx()
+  const ui = useContext(Ui)!
   const [saved] = useState(() => savedFilters(id))
   const [display, setDisplay] = useDisplayPrefs(id)
   // The panels opened one from another (Blame, then the history of some of its lines): closing one goes back a step.
@@ -342,7 +346,7 @@ export function HistoryView({
       />
     ) : (
       <div className="ws-empty">
-        <HistoryIcon aria-hidden="true" />
+        {!message && <NoFileArt />}
         <span>{message ? <T>正在读取历史…</T> : <T>选择提交查看详情</T>}</span>
       </div>
     )
@@ -389,7 +393,7 @@ export function HistoryView({
         {(page.previous.length ? message : listed.message) ||
           (!list.length ? (
             <div className="ws-empty">
-              {filtered ? <SearchX aria-hidden="true" /> : <HistoryIcon aria-hidden="true" />}
+              {filtered ? <NoResultsArt /> : <NoCommitsArt />}
               <strong>{filtered ? <T>没有匹配的提交</T> : <T>暂无提交</T>}</strong>
               <span>
                 {filtered ? (
@@ -428,15 +432,15 @@ export function HistoryView({
       {panel.kind !== 'detail' && (
         <button
           className="ws-tool hx-full"
-          title={full ? t('还原面板大小') : t('放大到整个视图')}
+          {...tip(full ? t('还原面板大小') : t('放大到整个视图'))}
           aria-label={full ? t('还原面板大小') : t('放大到整个视图')}
           aria-pressed={full}
           onClick={() => setFull(!full)}
         >
-          {full ? <Minimize2 /> : <Maximize2 />}
+          {full ? <IconMinimize /> : <IconMaximize />}
         </button>
       )}
     </>,
-    { full: full && panel.kind !== 'detail' },
+    { full: full && panel.kind !== 'detail', bare: panel.kind === 'detail' && !!detailed && ui.prefs.historyLayout === 'bottom' },
   )
 }

@@ -1,28 +1,28 @@
 /**
  * Durations (ms) shared by script-driven animation; CSS reads the same values from --dur-* in tokens.css.
- * Everything stays between 120 and 200 ms: motion says where something went, it never holds the user up.
+ * Motion says where something came from and where it went. It never holds the user up: whatever moves can be cut short.
  */
 export const MOTION = {
-  fast: 120,
-  /** Dropdowns, popovers and menus. */
-  base: 160,
-  /** Tab switches inside a view. */
-  tab: 200,
-  /** Dialogs and other modal surfaces. */
-  modal: 160,
+  /** A control giving way under the pointer. */
+  press: 100,
+  /** Hover, focus, hints. */
+  fast: 140,
+  /** Menus, lists and other popovers. */
+  base: 200,
+  /** The time a spring (motion/spring.ts) takes to come to rest: tabs, the selected ground, rows changing places. */
+  spring: 340,
   /** Switching between the main views. */
-  page: 160,
-  /** Sidebar width changes (Ctrl+B). */
-  sidebar: 200,
-  /** The longest move: a row that travels to another list. */
-  slow: 200,
-  /** Focus ring; see --dur-focus. */
-  focus: 120,
-  /** Exit of menus, toasts and dialogs; see --dur-exit. */
-  exit: 120,
+  page: 280,
+  /** Dialogs and other modal surfaces. */
+  modal: 280,
+  /** The sidebar opening, and folding away. */
+  open: 300,
+  shut: 220,
+  /** Whatever leaves. */
+  exit: 160,
 } as const
-/** The one easing for things that arrive or move (--ease in tokens.css): quick start, no overshoot. */
-export const EASE = 'cubic-bezier(0.2, 0, 0, 1)'
+/** The one easing for things that arrive or move (--ease in tokens.css): quick start, long settle, no overshoot. */
+export const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 /** For things that leave (--ease-in in tokens.css). */
 export const EASE_IN = 'cubic-bezier(0.4, 0, 1, 1)'
 /** Whether the user asked the system for less motion. Script animation must check this before playing. */

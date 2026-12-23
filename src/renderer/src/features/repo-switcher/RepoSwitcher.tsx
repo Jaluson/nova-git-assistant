@@ -1,9 +1,11 @@
 import { type ComponentType, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, CircleAlert, Ellipsis, FolderGit2, GitBranch, Search, Star, TriangleAlert } from 'lucide-react'
+import { IconAlert, IconBranch, IconCheck, IconMore, IconRepo, IconSearch, IconStar, IconWarn } from '@/icons'
 import type { Repo, Status, Summary } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
-import { exitMs } from '@/motion/timing'
+import { usePresence } from '@/motion/presence'
 import { MiddleText } from '@/ui/MiddleText'
+import { FloatGlass } from '@/ui/Glass'
+import { tip } from '@/ui/Tooltip'
 import { arrange, duplicateNames, isError, parentFolder, type RepoInfo, type RepoInfoState, summarize } from '@/git/repoList'
 
 /** An action row below the repository list. */
@@ -48,31 +50,31 @@ function Meta({ info, current }: { info: RepoInfoState; current: boolean }) {
     )
   if (isError(info))
     return (
-      <span className="sw-meta sw-bad" title={t(info.error)}>
-        <TriangleAlert aria-hidden="true" />
+      <span className="sw-meta sw-bad" {...tip(t(info.error))}>
+        <IconWarn aria-hidden="true" />
         <span>{current ? <T>无法读取状态</T> : <T>未找到或无法读取</T>}</span>
       </span>
     )
   const branch = info.detached ? t('分离 HEAD') : info.branch || t('未提交')
   return (
     <span className="sw-meta">
-      <span className="chip" data-kind="local" title={info.detached ? t('分离 HEAD') : info.branch || t('尚无提交')}>
-        <GitBranch aria-hidden="true" />
+      <span className="chip" data-kind="local" {...tip(info.detached ? t('分离 HEAD') : info.branch || t('尚无提交'))}>
+        <IconBranch aria-hidden="true" />
         <MiddleText text={branch} />
       </span>
       {info.ahead > 0 && (
-        <span className="sw-sync" title={t('领先上游 {count} 个提交，可推送', { count: info.ahead })}>
+        <span className="sw-sync" {...tip(t('领先上游 {count} 个提交，可推送', { count: info.ahead }))}>
           ↑{info.ahead}
         </span>
       )}
       {info.behind > 0 && (
-        <span className="sw-sync" title={t('落后上游 {count} 个提交，可拉取', { count: info.behind })}>
+        <span className="sw-sync" {...tip(t('落后上游 {count} 个提交，可拉取', { count: info.behind }))}>
           ↓{info.behind}
         </span>
       )}
       {info.conflicts > 0 && (
-        <span className="sw-conflict" title={t('{count} 个文件存在冲突', { count: info.conflicts })}>
-          <CircleAlert aria-hidden="true" />
+        <span className="sw-conflict" {...tip(t('{count} 个文件存在冲突', { count: info.conflicts }))}>
+          <IconAlert aria-hidden="true" />
           <T vars={{ count: info.conflicts }}>{'{count} 个冲突'}</T>
         </span>
       )}
@@ -90,7 +92,6 @@ export function RepoSwitcher(p: Props) {
   const [infos, setInfos] = useState<Record<string, RepoInfoState>>({})
   const props = useRef(p)
   props.current = p
-  const leaving = useRef(false)
   const sections = useMemo(() => arrange(p.repos, query, p.current?.id), [p.repos, query, p.current?.id])
   const dup = useMemo(() => duplicateNames(p.repos), [p.repos])
   const order = sections.flatMap((s) => s.repos)
@@ -183,15 +184,9 @@ export function RepoSwitcher(p: Props) {
         ? { error: '目录已移动或删除' }
         : (infos[r.id] ?? known(r.id))
 
-  // Plays the switcher's exit, then hands over to the owner's close. The first call wins, so the
-  // outside-click, Escape and choose paths cannot close it twice.
+  const leave = usePresence(root, 'translateY(-6px) scale(0.985)')
   function dismiss() {
-    if (leaving.current) return
-    leaving.current = true
-    const ms = exitMs()
-    if (!ms) return props.current.close()
-    root.current!.dataset.leaving = ''
-    setTimeout(() => props.current.close(), ms)
+    leave(() => props.current.close())
   }
   function nav() {
     return Array.from(root.current!.querySelectorAll<HTMLElement>('[data-nav]'))
@@ -268,15 +263,16 @@ export function RepoSwitcher(p: Props) {
   return (
     <div
       ref={root}
-      className="switcher"
+      className="switcher float"
       role="dialog"
       aria-label={t('切换仓库')}
       style={{ left, top, maxHeight: Math.max(240, innerHeight - top - 12), minWidth: Math.min(300, innerWidth - 16) }}
       onKeyDown={onKeyDown}
     >
+      <FloatGlass />
       {searchable && (
         <label className="sw-search">
-          <Search aria-hidden="true" />
+          <IconSearch aria-hidden="true" />
           <input
             ref={input}
             value={query}
@@ -324,11 +320,11 @@ export function RepoSwitcher(p: Props) {
                     role="menuitemradio"
                     aria-checked={isCurrent}
                     className="sw-main"
-                    title={n <= 9 ? `${r.path}\n${t('按 {n} 切换', { n })}` : r.path}
+                    {...tip(n <= 9 ? `${r.path}\n${t('按 {n} 切换', { n })}` : r.path)}
                     onClick={() => choose(r)}
                   >
                     <span className="sw-mark" aria-hidden="true">
-                      {isCurrent ? <Check /> : <FolderGit2 />}
+                      {isCurrent ? <IconCheck /> : <IconRepo />}
                     </span>
                     <span className="sw-text">
                       <span className="sw-name">
@@ -338,7 +334,7 @@ export function RepoSwitcher(p: Props) {
                       <Meta info={info} current={isCurrent} />
                     </span>
                     {!!info && !isError(info) && info.changes > 0 && (
-                      <span className="badge accent" title={t('{count} 个未提交改动', { count: info.changes })}>
+                      <span className="badge accent" {...tip(t('{count} 个未提交改动', { count: info.changes }))}>
                         {info.changes}
                       </span>
                     )}
@@ -356,7 +352,7 @@ export function RepoSwitcher(p: Props) {
                       </button>
                       <button
                         className="danger"
-                        title={t('仅从列表移除，不删除文件')}
+                        {...tip(t('仅从列表移除，不删除文件'))}
                         onClick={() => {
                           memory.delete(r.id)
                           p.onForget(r)
@@ -370,22 +366,22 @@ export function RepoSwitcher(p: Props) {
                     className="sw-star"
                     role="menuitemcheckbox"
                     aria-checked={r.star}
-                    title={r.star ? t('取消收藏') : t('收藏（置顶）')}
+                    {...tip(r.star ? t('取消收藏') : t('收藏（置顶）'))}
                     aria-label={t(r.star ? '取消收藏 {name}' : '收藏 {name}', { name: r.name })}
                     data-on={r.star || undefined}
                     onClick={() => p.onStar(r)}
                   >
-                    <Star />
+                    <IconStar />
                   </button>
                   <button
                     className="sw-more"
                     role="menuitem"
                     aria-haspopup="menu"
-                    title={t('更多操作')}
+                    {...tip(t('更多操作'))}
                     aria-label={t('{name} 更多操作', { name: r.name })}
                     onClick={(e) => more(r, e)}
                   >
-                    <Ellipsis />
+                    <IconMore />
                   </button>
                 </div>
               )

@@ -2,20 +2,11 @@
 // primitive degrades under prefers-reduced-motion: it resolves at once and creates no animation, except
 // where its doc says what it keeps instead (the enter highlight stays, as a colour change).
 import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useState } from 'react'
+import { useMedia } from '@/lib/useMedia'
 import { EASE, EASE_IN, MOTION, reducedMotion } from './timing'
 
 /** Whether the user asked for reduced motion; follows changes. */
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(reducedMotion)
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return
-    const query = matchMedia('(prefers-reduced-motion: reduce)')
-    const on = () => setReduced(query.matches)
-    query.addEventListener('change', on)
-    return () => query.removeEventListener('change', on)
-  }, [])
-  return reduced
-}
+export const useReducedMotion = () => useMedia('(prefers-reduced-motion: reduce)')
 
 /* ------------------------------------------------------------------ helpers --- */
 

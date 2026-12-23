@@ -39,6 +39,12 @@ export function Stage({ show, layers }: { show: string; layers: readonly Layer[]
   const { leaving, fading } = now
   /** The last drawing of each view that is (or may again be) on the page. */
   const drawn = useRef(new Map<string, ReactNode>())
+  // A turn of its own (the old view starts to fade, or is gone) changes nothing in the views, so they are not drawn again.
+  const from = useRef<readonly Layer[]>(undefined)
+  const same = from.current === layers && turn.show === show
+  from.current = layers
+  // A view no longer offered (a closed tab) is not kept.
+  for (const name of drawn.current.keys()) if (!layers.some((l) => l.name === name)) drawn.current.delete(name)
 
   useEffect(() => {
     if (!leaving) return
@@ -63,7 +69,9 @@ export function Stage({ show, layers }: { show: string; layers: readonly Layer[]
       {layers.map(({ name, render, keep }) => {
         const open = name === show
         const left = name === leaving
-        if (open) drawn.current.set(name, render())
+        if (open) {
+          if (!same || !drawn.current.has(name)) drawn.current.set(name, render())
+        }
         else if (!left && !keep) drawn.current.delete(name)
         if (!drawn.current.has(name)) return null
         return (

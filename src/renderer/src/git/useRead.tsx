@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { RotateCw, TriangleAlert } from 'lucide-react'
+import { IconTurnOn, IconWarn } from '@/icons'
 import type { Command, Commit, Output, Result, Status } from '@shared/ipc'
 import { T } from '@/lib/i18n'
 import { HOLD_MS, recentCache } from '@/motion/held'
@@ -151,10 +151,10 @@ export function useRead<C extends ReadCommand>(
     <Skeleton kind={skeleton} lines={skeleton === 'text' ? 3 : 8} />
   ) : current.error ? (
     <div className="ws-note ws-error selectable" role="alert">
-      <TriangleAlert aria-hidden="true" />
+      <IconWarn aria-hidden="true" />
       <span>{current.error.replace(/^Error: (?:Error invoking remote method '[^']+': )?(?:Error: )?/, '')}</span>
       <button className="secondary" onClick={() => retry((n) => n + 1)}>
-        <RotateCw aria-hidden="true" />
+        <IconTurnOn aria-hidden="true" />
         <T>重试</T>
       </button>
     </div>

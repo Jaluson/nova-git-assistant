@@ -13,5 +13,5 @@
     "noUnusedParameters": true,
     "paths": { "@/*": ["./src/renderer/src/*"], "@shared/*": ["./src/shared/*"] }
   },
-  "include": ["src", "tests/**/*.ts", "electron.vite.config.ts"]
+  "include": ["src", "tools", "tests/**/*.ts", "electron.vite.config.ts"]
 }

@@ -1,0 +1,85 @@
+@layer ui {
+  .art {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .art-tinted {
+    fill: light-dark(#9dbbbd, #6f8f97);
+    fill-opacity: 0.42;
+  }
+  .art-clear {
+    fill: light-dark(#fbfdfd, #48555c);
+    fill-opacity: 0.86;
+    stroke: light-dark(#6f8d9559, #dbe9ee40);
+  }
+  .art-line {
+    stroke: var(--accent);
+    stroke-width: 1.8;
+    stroke-dasharray: 1;
+  }
+  .art-line.warm {
+    stroke: var(--lane-2);
+  }
+  .art-soft {
+    stroke: light-dark(#8fa5aa, #8b9ba1);
+    stroke-width: 1.7;
+  }
+  .art-dashed {
+    stroke: var(--accent);
+    stroke-width: 1.6;
+    stroke-dasharray: 3 4;
+  }
+  .art-faint {
+    stroke: light-dark(#7f979d, #8b9ba1);
+    stroke-width: 1.4;
+    opacity: 0.55;
+  }
+  .art-node {
+    fill: light-dark(#f8fbfa, #3a454b);
+    stroke: var(--accent);
+    stroke-width: 1.8;
+  }
+  .art-node.warm {
+    stroke: var(--lane-2);
+  }
+  .art-lens {
+    fill: light-dark(#ffffffb3, #59686f99);
+    stroke: var(--accent);
+    stroke-width: 1.8;
+  }
+  .art-disc {
+    stroke: light-dark(#fff, #48555c);
+    stroke-width: 1.8;
+    fill: light-dark(#6a8f77, #7aa287);
+  }
+  .art-disc.warm {
+    fill: light-dark(#b5805b, #b98a68);
+  }
+  .art-disc.bad {
+    fill: light-dark(#b0695e, #bb7a70);
+  }
+  .art-sign {
+    stroke: #fff;
+    stroke-width: 2.2;
+    stroke-dasharray: 1;
+  }
+  /* The sheets settle and the lines are drawn, once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .art :is(.art-back, .art-front, .art-mark) {
+      animation: rise-in var(--dur-open) var(--ease) backwards;
+    }
+    .art .art-front {
+      animation-delay: 50ms;
+    }
+    .art .art-mark {
+      animation-delay: 110ms;
+    }
+    .art :is(.art-line, .art-sign) {
+      animation: draw calc(var(--dur-open) * 2) 160ms var(--ease) backwards;
+    }
+  }
+}

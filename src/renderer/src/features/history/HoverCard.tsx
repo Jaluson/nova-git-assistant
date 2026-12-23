@@ -1,10 +1,11 @@
 // Owner: R3. The card shown when the pointer rests on a commit row (or the keyboard focuses one).
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { GitBranch, Tag } from 'lucide-react'
+import { IconBranch, IconTag } from '@/icons'
 import type { Commit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime } from '@/lib/format'
 import { Avatar } from '@/ui/Avatar'
+import { FloatGlass } from '@/ui/Glass'
 import { useRead } from '@/git/useRead'
 import { parseMessage } from '@/git/commitMessage'
 import { type Shared, short } from './types'
@@ -64,11 +65,13 @@ export function HoverCard({ commit, anchor, shared, id }: { commit: Commit; anch
       ref={ref}
       id={id}
       role="tooltip"
-      className="hx-card"
+      className="hx-card float"
+      data-fade
       data-testid="hover-card"
       data-ready={place ? '' : undefined}
       style={{ width: Math.min(WIDTH, innerWidth - 2 * EDGE), left: place?.left ?? 0, top: place?.top ?? 0, transformOrigin: place?.origin }}
     >
+      <FloatGlass />
       <CardBody commit={commit} shared={shared} />
     </div>
   )
@@ -142,7 +145,7 @@ function Containing({ commit, shared, label }: { commit: Commit; shared: Shared;
       </span>
       {names.slice(0, CONTAINS_SHOWN).map(({ name, tag }) => (
         <span key={(tag ? 't:' : 'b:') + name} className="hx-card-ref">
-          {tag ? <Tag aria-hidden="true" /> : <GitBranch aria-hidden="true" />}
+          {tag ? <IconTag aria-hidden="true" /> : <IconBranch aria-hidden="true" />}
           {name}
         </span>
       ))}

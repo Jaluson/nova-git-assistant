@@ -1,0 +1,486 @@
+/* A repository whose folder moved or vanished. */
+.repo-missing {
+  color: var(--st-conflict);
+  flex: none;
+}
+
+/* Repository groups in the sidebar reuse the branch folder look. */
+.repo-group > summary svg:nth-child(2) {
+  color: var(--ghost);
+}
+
+/* A repository of the sidebar tree: fold toggle and repository row; when open, its sections follow in .repo-body. */
+.repo-row {
+  display: flex;
+  align-items: center;
+}
+.repo-row.in-folder {
+  margin-left: 14px;
+}
+.repo-row > .tree {
+  flex: 1;
+  min-width: 0;
+}
+.repo-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  min-height: var(--row-h);
+  padding: 0;
+  color: var(--muted);
+  border-radius: var(--row-radius);
+}
+.repo-toggle:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.repo-toggle svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  transition: transform var(--dur-base) var(--ease);
+}
+.repo-row:not([data-open]) .repo-toggle svg {
+  transform: rotate(-90deg);
+}
+/* The indent guide sits under the fold toggle's centre and is a hairline, as in VS Code. */
+.repo-body {
+  margin-left: 12px;
+  padding-left: 0;
+}
+/* Sections inside a repository: tighter than the sidebar's own groups, and no divider line between them. */
+.group-wrap.sub {
+  padding-block: 3px;
+}
+.group-wrap.sub > .group-extra {
+  top: 0;
+}
+.tree .track[data-dir='gone'] {
+  color: var(--st-del);
+}
+
+/* Worktrees in the sidebar: folder name, then the branch checked out there. */
+.tree .wt-branch {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.tree .wt-lock {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+
+/* Several branches selected in the sidebar: the action bar above the lists. */
+.sel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  font-size: var(--fs-sm);
+  margin: 0 8px 4px;
+  background: var(--accent-soft);
+  border-radius: 10px;
+}
+.sel-bar > strong {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+.sel-bar button {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--row-radius);
+}
+.sel-bar .sel-clear {
+  margin-left: auto;
+}
+
+/* The dot in a sidebar tag row: whether the remotes have the tag, as of the last check. */
+.tag-sync {
+  --state: var(--muted);
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 6px 0 4px;
+  border-radius: 50%;
+  background: var(--state);
+}
+.tag-sync[data-state='ok'] {
+  --state: var(--st-add);
+}
+.tag-sync[data-state='diff'],
+.tag-sync[data-state='error'] {
+  --state: var(--st-del);
+}
+.tag-sync[data-state='none'] {
+  --state: var(--st-mod);
+}
+.group-extra button[data-on] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+/* Loading placeholders. They appear only after 150ms so quick loads never flash. */
+/* The content before it already stood in for a while (useHeld). */
+/* A modal dialog covers the title bar, but drag regions follow the layout and would still move the
+   window through the backdrop. They are switched off while a dialog is open. */
+.tree span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Fetch, Pull and Push sit side by side as plain toolbar buttons. */
+/* Caption glyphs come from the system icon font, as in native Windows 11 windows. */
+/* Views that take each other's place (Stage.tsx). The open one is opaque from the start; the one it replaces lies over
+   it, waits until there is something to see underneath, and fades out. At no point does the window show through. */
+/* While the divider drags, the width follows the pointer directly. */
+/* Fixed-width body inside the animated nav: collapsing clips it instead of squeezing the text.
+   Clamped the same way as the nav itself (--nav-max), so a narrow window reflows as before. */
+/* Groups fold by animating the details content, not by snapping open and closed. */
+.folder::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size var(--dur-base) var(--ease),
+    content-visibility var(--dur-base) allow-discrete;
+}
+.folder[open]::details-content {
+  block-size: auto;
+}
+.sidebar {
+  container: sidebar / inline-size;
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.search {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: auto;
+  padding: 8px 8px 6px;
+  flex: none;
+}
+/* Hairlines run edge to edge. Bars get one at the bottom, groups at the top. */
+.search svg {
+  position: absolute;
+  left: 18px;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.search input {
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 6px 0 32px;
+  text-overflow: ellipsis;
+}
+/* While the field is empty, the palette shortcut shows at its right end. */
+.search input:placeholder-shown {
+  padding-right: 66px;
+}
+.search-kbd {
+  position: absolute;
+  right: 15px;
+  top: calc(50% + 1px);
+  translate: 0 -50%;
+  height: 19px;
+  min-width: 0;
+  padding: 0 5px;
+  font-size: var(--fs-2xs);
+  color: var(--faint);
+  pointer-events: none;
+}
+.search input:not(:placeholder-shown) ~ .search-kbd {
+  display: none;
+}
+.group-wrap {
+  position: relative;
+  padding-block: 6px;
+}
+/* Hint shown in an empty list, with an icon that says what the list would hold. */
+.hint-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.hint-empty > svg {
+  flex: none;
+  margin-top: 0.3em; /* sits on the first line when the text wraps to several */
+  width: 14px;
+  height: 14px;
+  color: var(--ghost);
+}
+/* Sections inside a repository read as quiet labels: smaller, and shorter than the rows they hold. */
+.group-wrap.sub > .group > summary {
+  min-height: calc(var(--row-h) - 4px);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.02em;
+}
+.group-extra {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  display: flex;
+  height: var(--row-h);
+  align-items: center;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+/* Actions of a section inside a repository appear on hover and focus, like VS Code's view toolbars. They stay up
+   while a filter is on or a check is running.
+   The top-level list keeps its add button in view. */
+.group-wrap.sub > .group-extra {
+  height: calc(var(--row-h) - 4px);
+  opacity: 0;
+}
+.group-wrap.sub:is(:hover, :focus-within) > .group-extra,
+.group-wrap.sub > .group-extra:has([data-on], [aria-busy='true']) {
+  opacity: 1;
+}
+.group-extra button {
+  min-height: 22px;
+  padding: 0 var(--sp-3);
+  color: var(--muted);
+  border-radius: var(--row-radius);
+}
+.group-extra svg,
+.tree button > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.tree {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--row-radius);
+}
+.tree button {
+  min-height: var(--row-h);
+  border-radius: inherit;
+  padding: 0 5px;
+}
+.tree button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  gap: var(--sp-3);
+  padding-left: var(--sp-4);
+  min-width: 0;
+}
+.tree button:first-child > span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.tree button:first-child > svg {
+  color: var(--muted);
+}
+.tree small {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Keep the menu in the tab order without reserving space in every row. */
+.tree button + button {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+  color: var(--muted);
+}
+.tree:is(:hover, :focus-within) {
+  background: var(--hover);
+}
+.tree:is(:hover, :focus-within) button + button {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+}
+.tree button:hover:not(:disabled) {
+  background: transparent;
+}
+.tree button + button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+/* "chosen" (the open repository or worktree) is drawn by the shared indicator below.
+   "picked" is a row clicked for batch actions or Shift-range: a neutral outline only, so it never
+   reads as the current item. */
+/* A selection highlight shared by one list: it glides between rows (indicator.ts places it).
+   The rows it marks keep their aria-current / aria-selected state and paint no background of their own.
+   The indicator sits inside the scrolling container, so it scrolls with the rows. */
+/* The list that has the focus shows its selection in the accent tint, the others in grey. */
+/* Moves only after the first placement (data-ready is set one frame later). */
+.tree.picked {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.tree button[aria-current] {
+  font-weight: 600;
+  color: var(--fg);
+}
+.tree button[aria-current] > svg {
+  color: var(--fg);
+}
+/* Secondary text on the tint stays at --muted, so it keeps its contrast there. The ahead/behind pills keep their own colours. */
+.tree.chosen :is(small:not(.track), .wt-branch) {
+  color: var(--muted);
+}
+.tree button:first-child > .star {
+  color: var(--st-mod);
+}
+.hint {
+  padding: 4px 12px 6px;
+  color: var(--faint);
+  font-size: var(--fs-code);
+  line-height: 1.6;
+}
+.sidebar .hint {
+  padding: var(--sp-1) var(--sp-2) var(--sp-2) 20px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.hint kbd {
+  font-size: var(--fs-xs);
+  padding: 0 4px;
+  height: 19px;
+}
+.hint-action {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.hint-action button {
+  min-height: 26px;
+  font-size: var(--fs-sm);
+}
+/* Ahead and behind counts are plain numbers with their arrow. */
+.tree .track {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.tree .track + .track {
+  margin-left: 0;
+}
+.nested {
+  margin-left: 16px;
+}
+.folder > summary span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--row-h);
+  padding-left: 8px;
+  border-radius: var(--row-radius);
+  color: var(--muted);
+  list-style: none;
+  cursor: default;
+}
+.folder > summary::-webkit-details-marker {
+  display: none;
+}
+.folder > summary:hover {
+  background: var(--hover);
+}
+.folder > summary svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.folder > summary > svg:first-child {
+  transition: transform var(--dur-base) var(--ease);
+}
+.folder:not([open]) > summary > svg:first-child {
+  transform: rotate(-90deg);
+}
+.folder > summary small {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+.tree.in-folder {
+  margin-left: 14px;
+}
+@container sidebar (width < 210px) {
+  .group-wrap {
+    margin-inline: 4px;
+  }
+  .tree button:first-child {
+    gap: 4px;
+    padding-left: 6px;
+  }
+  .tree small:not(.track) {
+    display: none;
+  }
+  .tree .track {
+    padding-inline: 2px;
+    max-width: none;
+  }
+  .tree .track + .track {
+    margin-left: 0;
+  }
+  .nested {
+    margin-left: 12px;
+  }
+}
+/* Sliding variant: the pressed state is drawn by one thumb that moves between options. */
+/* Keep the bold width out of the layout so the thumb never has to chase a resizing label. */
+/* Leaving. */
+/* Between the narrowest sidebar and the default width: keep names readable, drop the second label. */
+@container sidebar (width < 300px) {
+  .tree button:first-child {
+    gap: 6px;
+  }
+  .tree small:not(.track) {
+    max-width: 35%;
+  }
+  .nested {
+    margin-left: 12px;
+  }
+}
+@media (forced-colors: active) {
+  .tree.chosen,
+    .tree.picked {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}
+
+/* branch list: merged branches fade, clone/folder drop hint */
+.tree[data-merged] > button:first-child {
+  color: var(--faint);
+}
+.tree[data-merged] > button:first-child svg {
+  opacity: 0.6;
+}
+
+/* The search stays; the tree scrolls under it. */
+.side-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 8px 10px;
+}
+.search .search-kbd {
+  position: absolute;
+}

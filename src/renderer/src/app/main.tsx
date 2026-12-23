@@ -1,7 +1,9 @@
+// First: it names the order of the cascade layers, which the sheets of the components then join.
+import '@/styles/index.css'
+import './styles.css'
 import { createRoot, type Root } from 'react-dom/client'
 import { ErrorBoundary } from './ErrorBoundary'
 import { App } from './App'
-import '@/styles/index.css'
 // Window-wide listeners: drag and drop, zoom, uncaught errors, list keys.
 import './window'
 

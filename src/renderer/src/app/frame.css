@@ -1,0 +1,608 @@
+/* The window: tabs, toolbar, sidebar, page, status bar. Sheets of glass with the landscape between them; no rules. */
+#root {
+  overflow: hidden;
+}
+
+/* ---- tabs ---- */
+.title {
+  /* Over the landscape, which is positioned. */
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 46px;
+  padding-left: var(--gutter);
+  -webkit-app-region: drag;
+}
+.title :is(button, .tab) {
+  -webkit-app-region: no-drag;
+}
+/* A dialog covers the window, but drag regions follow the layout and would still move it. */
+body:has(dialog[open]) :is(.title, .crash-bar) {
+  -webkit-app-region: no-drag;
+}
+.title > .logo {
+  width: 20px;
+  height: 20px;
+  margin: 0 6px 0 4px;
+}
+.title .spacer {
+  min-width: 40px;
+}
+.tabs {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  height: 34px;
+  margin: 0 2px;
+  /* Room for the shadow of the open tab. */
+  padding: 1px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  isolation: isolate;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: 10px;
+  background: var(--lift);
+  box-shadow: var(--lift-edge);
+  transform-origin: 0 50%;
+  visibility: hidden;
+}
+.tab-pill[data-visible] {
+  visibility: visible;
+}
+.tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  max-width: 220px;
+  align-items: center;
+  min-width: 104px;
+  height: 32px;
+  border-radius: 10px;
+}
+.tab .tab-name {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 7px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 26px 0 13px;
+  border-radius: 10px;
+  color: var(--muted);
+  --tap: 1;
+}
+.tab:not([data-open]) .tab-name:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.tab .tab-name:is([aria-selected='true'], [aria-selected='true']:hover) {
+  background: none;
+  color: var(--fg);
+}
+.tab strong {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Holds the width of the bold name, so a tab does not change size when it opens. */
+.tab strong::after {
+  content: attr(data-text);
+  height: 0;
+  overflow: hidden;
+  font-weight: var(--fw-strong);
+  visibility: hidden;
+}
+.tab[data-open] strong {
+  font-weight: var(--fw-strong);
+}
+.tab small {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lane-2);
+}
+.tab-ahead {
+  flex: none;
+  color: var(--accent-strong);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-medium);
+}
+.tab .spinner {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+.tab-warn {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--st-mod);
+}
+.tab .tab-close {
+  position: absolute;
+  right: 6px;
+  width: 20px;
+  min-height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.tab:is(:hover, [data-open], :focus-within) .tab-close {
+  opacity: 1;
+}
+.tab-close svg {
+  width: 12px;
+  height: 12px;
+}
+/* While one is dragged the others make room, and it carries its own ground. */
+.tabs[data-dragging] .tab-pill {
+  visibility: hidden;
+}
+.tabs[data-dragging] .tab:not([data-held]) {
+  transition: transform var(--dur-base) var(--ease);
+}
+.tab[data-held] {
+  z-index: 1;
+  background: var(--lift);
+  box-shadow: var(--lift-edge), 0 8px 18px -8px light-dark(#24343c57, #00000080);
+}
+.window-controls {
+  display: flex;
+  align-self: stretch;
+  margin-left: 6px;
+}
+.window-controls button {
+  width: 46px;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  color: var(--muted);
+  --tap: 1;
+}
+.window-controls svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  overflow: visible;
+}
+.window-controls .window-close:is(:hover, :active) {
+  background: var(--danger-solid);
+  color: #fff;
+}
+
+/* ---- toolbar ---- */
+.bar {
+  container: toolbar / inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: max(44px, var(--control-h) + 14px);
+  margin: 0 var(--gutter);
+  padding: 0 7px;
+}
+.bar > * {
+  flex: none;
+}
+.bar > .spacer {
+  flex: 1 1 8px;
+  min-width: 8px;
+}
+.bar .branch {
+  max-width: min(240px, 22cqw);
+  padding-inline: 10px 8px;
+  font-weight: var(--fw-medium);
+}
+.bar .branch > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar .branch > svg:last-child {
+  width: 13px;
+  height: 13px;
+  color: var(--faint);
+}
+/* On glass already: the views need no well of their own. */
+.bar .segmented {
+  margin: 0 4px;
+  background: none;
+  box-shadow: none;
+}
+.bar .segmented button {
+  gap: 6px;
+  min-width: 76px;
+}
+.bar .segmented button[aria-pressed='true'] {
+  font-weight: var(--fw-strong);
+}
+.bar .view-tool {
+  color: var(--muted);
+}
+.sync-group {
+  display: flex;
+  gap: 2px;
+}
+.sync {
+  gap: 7px;
+  padding-inline: 10px;
+}
+.sync > svg {
+  color: var(--muted);
+}
+.bar .sync .badge {
+  min-width: 16px;
+  height: 16px;
+}
+.bar .refresh[data-running] > svg {
+  animation: spin 0.9s linear infinite;
+}
+@container toolbar (width < 1080px) {
+  .remote-label .bi-sub,
+  .segmented .bi-sub {
+    display: none;
+  }
+}
+@container toolbar (width < 900px) {
+  .sync .remote-label {
+    display: none;
+  }
+  .sync {
+    padding-inline: 8px;
+  }
+  .bar .segmented button {
+    min-width: 0;
+  }
+}
+/* A thin line along the bottom of the toolbar while Git reports how far it is. */
+.progress-line {
+  position: absolute;
+  inset: auto 14px 0;
+  height: 1.5px;
+  overflow: hidden;
+  border-radius: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-in);
+}
+.progress-line[data-busy] {
+  opacity: 1;
+  transition-delay: 120ms;
+}
+.progress-line > i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--dur-base) linear;
+}
+.progress-line[data-indeterminate] > i {
+  width: 28%;
+  transform: none;
+  animation: along 1.5s linear infinite;
+}
+@keyframes along {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(460%);
+  }
+}
+
+/* ---- an error of the open repository ---- */
+.alert {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: var(--gutter) var(--gutter) 0;
+  padding: 7px 8px 7px 14px;
+  border: 0;
+  border-radius: var(--panel-radius);
+  color: var(--st-del);
+  background: color-mix(in srgb, var(--st-del) 9%, var(--surface));
+  box-shadow: var(--shadow-panel);
+  animation: rise-in var(--dur-base) var(--ease);
+}
+.alert > span {
+  flex: 1;
+  max-height: 82px;
+  overflow: auto;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ---- sidebar and page ---- */
+.desk {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: var(--gutter) var(--gutter) 0;
+}
+.nav {
+  flex: none;
+  max-width: 34vw;
+  min-height: 0;
+  margin-right: var(--gutter);
+}
+.nav[data-collapsed] {
+  position: absolute;
+  inset: var(--gutter) auto 0 var(--gutter);
+  z-index: 1;
+  visibility: hidden;
+}
+/* The gap between two sheets is what resizes them. */
+:is(.divider, .ws-resizer) {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  background: none;
+  width: var(--gutter);
+  outline: none;
+  cursor: col-resize;
+  touch-action: none;
+}
+.divider {
+  margin-left: calc(-1 * var(--gutter));
+}
+.ws-panes[data-stacked] > .ws-resizer {
+  width: auto;
+  height: var(--gutter);
+  cursor: row-resize;
+}
+:is(.divider, .ws-resizer)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 3px;
+  height: 36px;
+  margin: auto;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.ws-panes[data-stacked] > .ws-resizer::after {
+  width: 36px;
+  height: 3px;
+}
+:is(.divider, .ws-resizer):is(:hover, :active, :focus-visible)::after {
+  opacity: 0.7;
+}
+/* Views that take each other's place (motion/Stage.tsx). The open one is there from the start; the one it replaces
+   lies over it, waits until there is something to see underneath, and fades out. */
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.stage-layer {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+}
+.stage-layer[data-leaving] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.stage-layer[data-leaving='fade'] {
+  animation: fade-out var(--dur-exit) var(--ease-in) forwards;
+}
+
+/* ---- the panes of a view ---- */
+.ws-panes > :is(.ws-pane, .ws-detail) {
+  overflow: visible;
+}
+.ws-panes > .ws-pane {
+  flex: none;
+  max-width: max(240px, 100% - clamp(240px, 56%, 440px) - var(--gutter));
+}
+.ws-panes[data-stacked] > .ws-pane {
+  max-width: none;
+}
+.ws-body,
+.ws-detail[data-glass] {
+  border-radius: var(--panel-radius);
+}
+.ws-panes[data-full] > .ws-detail {
+  background: none;
+}
+.ws-sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+@container workspace (width < 480px) {
+  .ws-panes {
+    flex-direction: column;
+    gap: var(--gutter);
+    background: none;
+  }
+  .ws-panes > .ws-detail {
+    background: none;
+  }
+  .ws-panes > .ws-pane {
+    max-width: none;
+  }
+  .ws-panes .ws-form {
+    max-height: none;
+  }
+  /* One above the other: their sizes are fixed, so nothing is left to drag. */
+  .ws-panes > .ws-resizer {
+    display: none;
+  }
+}
+
+/* ---- status bar ---- */
+.statusbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 var(--gutter);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.island {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 24px;
+  padding: 0 3px;
+  border-radius: 9px;
+  box-shadow: 0 1px 2px light-dark(#24343c14, #00000038);
+}
+.island > .g > .g-tint {
+  --t: calc(var(--thin) + 0.24);
+}
+.island > :not(.g, [hidden], [popover]) {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: inherit;
+}
+.island > .sr-only {
+  position: absolute;
+}
+.island svg {
+  width: 14px;
+  height: 14px;
+}
+.island > .upstream {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.statusbar .ref-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.statusbar .sync-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.statusbar .summary .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lane-2);
+}
+.statusbar .outcome:empty {
+  display: none;
+}
+.statusbar .outcome {
+  max-width: 34vw;
+  overflow: hidden;
+}
+.statusbar .outcome.failed {
+  color: var(--st-del);
+}
+.statusbar .spinner {
+  width: 11px;
+  height: 11px;
+}
+@media (width < 900px) {
+  .statusbar .last-fetch,
+  .statusbar .bi-sub {
+    display: none;
+  }
+  .nav {
+    max-width: 26vw;
+  }
+}
+@media (forced-colors: active) {
+  .progress-line > i {
+    background: Highlight;
+  }
+}
+.ws-panes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.ws-panes[data-full] > .ws-detail {
+  position: absolute;
+  inset: 0;
+}
+.ws-form {
+  container: commit-form / inline-size;
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  max-height: 60%;
+  margin-top: var(--gutter);
+  padding: 12px;
+}
+/* Folded away while there are conflicts: one line that says why, and the way out. */
+.ws-form-folded {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ws-form-folded > button {
+  flex: none;
+}
+/* A toggle in the title bar says its state to a screen reader; the panel it opens says it to the eye. */
+.title > button[aria-pressed='true']:not(:hover) {
+  background: none;
+}
+.title > .logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.statusbar .spacer {
+  min-width: 0;
+}

@@ -1,5 +1,5 @@
 import { type DragEvent, useContext, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Minus, Plus, Undo2 } from 'lucide-react'
+import { IconChevronDown, IconChevronRight, IconMinus, IconPlus, IconUndo } from '@/icons'
 import type { Change, LineCount, Status } from '@shared/ipc'
 import { sideName } from '@shared/sides'
 import { ignoreRule } from '@shared/ignoreRule'
@@ -10,6 +10,7 @@ import { useFlipAcross } from '@/motion/flip'
 import { lbl } from '@/ui/label'
 import type { Option } from '@/ui/Menu'
 import { MiddleText } from '@/ui/MiddleText'
+import { tip } from '@/ui/Tooltip'
 import type { Action, Context, HistoryPanel, Manage, Write } from '@/git/context'
 import { Ui } from '@/git/services'
 import { PathLabel } from '@/git/PathLabel'
@@ -56,10 +57,13 @@ export function ChangeGroup({
   sides,
   stash,
   recover,
+  dragging,
 }: {
   sides: Status['sides']
   /** Asks for a message, then stashes only these files. */
   stash: (files: string[]) => void
+  /** Files of this list are being dragged, or no longer. */
+  dragging: (on: boolean) => void
   /** Opens the list of discarded changes. */
   recover: () => void
   hasConflict: boolean
@@ -118,7 +122,7 @@ export function ChangeGroup({
               : selectedMany
                 ? '所选暂存'
                 : '暂存',
-        icon: index ? <Minus /> : <Plus />,
+        icon: index ? <IconMinus /> : <IconPlus />,
         disabled,
         run: () => void write({ op: index ? 'unstage' : 'stage', files }),
       },
@@ -131,7 +135,7 @@ export function ChangeGroup({
           : selectedMany
             ? lbl('丢弃所选（{count}）', { count: tracked.length })
             : '丢弃更改',
-        icon: <Undo2 />,
+        icon: <IconUndo />,
         danger: true,
         disabled: busy || hasConflict || tracked.length > MANY,
         run: () => void write({ op: 'discard', files: tracked }),
@@ -214,6 +218,8 @@ export function ChangeGroup({
     const files = targets(c).map((t) => t.path)
     e.dataTransfer.setData(dragType(index ? 'index' : 'work'), JSON.stringify(files))
     e.dataTransfer.effectAllowed = 'move'
+    // Not in this event: a change of the page at once would end the drag in Chromium.
+    setTimeout(() => dragging(true))
   }
   const accepts = (e: DragEvent) => !conflict && !busy && e.dataTransfer.types.includes(dragType(dropFrom))
   const row = (c: Change) => {
@@ -230,15 +236,16 @@ export function ChangeGroup({
         data-marked={marked || undefined}
         draggable={!conflict}
         onDragStart={(e) => dragStart(e, c)}
+        onDragEnd={() => dragging(false)}
       >
         <button
           className="ws-main"
-          title={[
+          {...tip([
             `${t(labels[code] || code)} · ${where}`,
             t('单击查看差异 · 双击{action} · Ctrl/Shift 多选 · 空格暂存或取消 · 可拖到另一组', {
               action: index ? '取消暂存' : '暂存',
             }),
-          ].join('\n')}
+          ].join('\n'))}
           aria-pressed={selected === c.path}
           onClick={(e) => click(e, c)}
           onKeyDown={(e) => key(e, c)}
@@ -305,7 +312,7 @@ export function ChangeGroup({
           onClick={() => setFold(!fold)}
           onContextMenu={(e) => context(e, [...actions(items, true), ...(index || conflict ? [] : (['-', ['找回丢弃的更改…', recover]] as Option[]))])}
         >
-          {fold ? <ChevronRight /> : <ChevronDown />}
+          {fold ? <IconChevronRight /> : <IconChevronDown />}
           <T>{title}</T>
           <span className="badge">{items.length}</span>
         </button>
@@ -316,7 +323,7 @@ export function ChangeGroup({
           {folders
             ? folders.map(([dir, rows]) => (
                 <div key={dir} className="ws-dirgroup">
-                  <div className="ws-dirhead" data-flip={title + '\n' + dir} title={dir || t('仓库根目录')}>
+                  <div className="ws-dirhead" data-flip={title + '\n' + dir} {...tip(dir || t('仓库根目录'))}>
                     {dir ? <MiddleText text={dir} /> : <T>（根目录）</T>}
                     <span className="badge">{rows.length}</span>
                   </div>

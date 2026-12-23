@@ -60,6 +60,7 @@ export function paletteCommands(actions: Actions): PaletteCommand[] {
                 return open
                   ? contextCommands(open.shared, open.commits).map((c) => ({
                       label: c.label,
+                      group: 'object' as const,
                       keys: c.keys,
                       hint: c.disabled,
                       run: c.disabled ? () => notify({ message: c.disabled! }) : c.run,
@@ -104,12 +105,14 @@ export function paletteCommands(actions: Actions): PaletteCommand[] {
               const elsewhere = status.worktrees.find((w) => !w.current && w.branch === b.name)
               return elsewhere
                 ? {
+                    group: 'place' as const,
                     label: '打开工作树 {branch}',
                     labelVars: { branch: b.name },
                     hint: elsewhere.path,
                     run: () => void manage({ op: 'openWorktree', id, path: elsewhere.path }),
                   }
                 : {
+                    group: 'place' as const,
                     label: '切换分支 {branch}',
                     labelVars: { branch: b.name },
                     hint: '分支',
@@ -121,6 +124,7 @@ export function paletteCommands(actions: Actions): PaletteCommand[] {
             ? [{ label: '检查标签是否已推送', hint: '询问每个远程是否已有这些标签', run: () => void checkTags() }]
             : []),
           ...status.tags.map((x) => ({
+            group: 'place' as const,
             label: '查看标签 {name}',
             labelVars: { name: x.name },
             hint: tagRemotes.unpushed ? (tagRemotes.unpushed.has(x.name) ? '未推送的标签' : '已推送的标签') : '标签',
@@ -131,6 +135,7 @@ export function paletteCommands(actions: Actions): PaletteCommand[] {
     ...byRecent(state?.repos ?? [])
       .filter((r) => r.id !== id)
       .map((r) => ({
+        group: 'place' as const,
         label: '切换仓库 {name}',
         labelVars: { name: r.name },
         hint: r.path,

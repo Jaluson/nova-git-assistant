@@ -1,10 +1,12 @@
 import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react'
-import { ChartNoAxesColumn } from 'lucide-react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { dateText, fullTime } from '@/lib/format'
 import { EmptyState } from '@/ui/EmptyState'
 import { Ago } from '@/ui/Ago'
+import { tip } from '@/ui/Tooltip'
+import { FloatGlass, Glass } from '@/ui/Glass'
+import { NoCommitsArt } from '@/art'
 import { blank, type Filters } from '@/git/filters'
 import { useRead } from '@/git/useRead'
 import { FileIcon } from '@/git/FileIcon'
@@ -43,7 +45,8 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
     grid.current!.querySelector<HTMLElement>(`[data-at="${w}-${d}"]`)?.focus()
   }
   return (
-    <div className="in-activity">
+    <div className="in-activity" data-glass="thick">
+      <Glass />
       <div className="in-weekdays" aria-hidden="true">
         {[0, 2, 4].map((d) => (
           <span key={d} style={{ gridRow: d + 1 }}>
@@ -97,8 +100,9 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
         <T>多</T>
       </div>
       {tip && (
-        <div className="in-tip" role="presentation" style={{ left: tip.x, top: tip.y }}>
-          {text(tip.day)}
+        <div className="in-tip float" data-fade role="presentation" style={{ left: tip.x, top: tip.y }}>
+          <FloatGlass />
+          <span>{text(tip.day)}</span>
         </div>
       )}
     </div>
@@ -109,7 +113,8 @@ function Table<R>({ title, note, rows, empty, row }: { title: string; note: stri
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, 10)
   return (
-    <section className="in-table">
+    <section className="in-table" data-glass="thick">
+      <Glass />
       <h3>
         <T>{title}</T>
         <small>
@@ -144,12 +149,19 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
     () => status.branches.filter((b) => !b.remote).sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.name < b.name ? -1 : 1)),
     [status.branches],
   )
-  if (!data) return <div className="in-root">{message}</div>
+  if (!data)
+    return (
+      <div className="in-blank" data-glass="thick">
+        <Glass />
+        {message}
+      </div>
+    )
   if (!data.total && !branches.length)
     return (
-      <div className="in-root">
+      <div className="in-blank" data-glass="thick">
+        <Glass />
         <EmptyState
-          icon={<ChartNoAxesColumn aria-hidden="true" />}
+          icon={<NoCommitsArt />}
           title={<T>还没有提交</T>}
           text={<T>有了提交之后，这里会显示活跃度、贡献者和常改的文件。</T>}
         />
@@ -175,7 +187,7 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           rows={data.files}
           empty="近 90 天没有改动。"
           row={(f) => (
-            <button title={t('查看 {name} 的提交', { name: f.path })} onClick={() => open({ filters: { ...blank, path: f.path, current: true } })}>
+            <button {...tip(t('查看 {name} 的提交', { name: f.path }))} onClick={() => open({ filters: { ...blank, path: f.path, current: true } })}>
               <FileIcon path={f.path} />
               <PathLabel path={f.path} />
               <b>{f.count}</b>
@@ -189,7 +201,7 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           empty="近一年没有提交。"
           row={(a) => (
             <button
-              title={[t('查看 {name} 的提交', { name: a.name }), fullTime(a.last)].join('\n')}
+              {...tip([t('查看 {name} 的提交', { name: a.name }), fullTime(a.last)].join('\n'))}
               onClick={() => open({ filters: { ...blank, author: a.name, days: 365, current: true } })}
             >
               <span className="in-name">{a.name}</span>
@@ -206,7 +218,7 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           rows={branches}
           empty="没有本地分支。"
           row={(b) => (
-            <button title={t('查看 {name} 的提交', { name: b.name })} onClick={() => open({ branch: b.name })}>
+            <button {...tip(t('查看 {name} 的提交', { name: b.name }))} onClick={() => open({ branch: b.name })}>
               <span className="in-name">{b.name}</span>
               <small>
                 <Ago date={b.date} />

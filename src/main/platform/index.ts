@@ -30,11 +30,14 @@ export async function reveal(path: string) {
 export function revealItem(path: string) {
   shell.showItemInFolder(path)
 }
-type AskOptions = { message: string; detail?: string; ok?: string; cancel?: string; danger?: boolean }
+type AskOptions = { message: string; detail?: string; ok?: string; cancel?: string; danger?: boolean; other?: string; remember?: string }
+/** `other`: went ahead the second way; `remember`: the box to keep the answer was ticked. */
+export type Answer = { ok: boolean; other?: boolean; remember?: boolean }
+const no: Answer = { ok: false }
 /** A question with its defaults filled in. */
-type Asked = { message: string; detail: string; ok: string; cancel: string; danger: boolean }
+type Asked = { message: string; detail: string; ok: string; cancel: string; danger: boolean; other?: string; remember?: string }
 /** A question of a window, from asked until answered. `timer` moves it to the system dialog if the page stops confirming it. */
-type Pending = { id: number; q: Asked; done: (ok: boolean) => void; timer?: ReturnType<typeof setTimeout> }
+type Pending = { id: number; q: Asked; done: (answer: Answer) => void; timer?: ReturnType<typeof setTimeout> }
 /** The questions of one window: at most one is on its page at a time; the rest wait here, in order. */
 type Lane = { open?: Pending; waiting: Pending[] }
 const lanes = new WeakMap<BrowserWindow, Lane>()
@@ -52,15 +55,21 @@ function laneOf(win: BrowserWindow): Lane {
  * loading, moves to the system dialog instead, so it never waits on a page that cannot show it.
  * Resolves true only when the confirm button is pressed.
  */
-export function ask(win: BrowserWindow, o: AskOptions): Promise<boolean> {
+export function ask(win: BrowserWindow, o: Omit<AskOptions, 'other' | 'remember'>): Promise<boolean> {
+  return askMore(win, o).then((a) => a.ok)
+}
+/** Like `ask`, for a question with a second way to go ahead or an answer to keep. */
+export function askMore(win: BrowserWindow, o: AskOptions): Promise<Answer> {
   const web = win.webContents
-  if (win.isDestroyed() || web.isDestroyed() || web.isCrashed()) return Promise.resolve(false)
+  if (win.isDestroyed() || web.isDestroyed() || web.isCrashed()) return Promise.resolve(no)
   const q: Asked = {
     message: o.message,
     detail: o.detail ?? '',
     ok: o.ok ?? '确认',
     cancel: o.cancel ?? '取消',
     danger: o.danger ?? false,
+    other: o.other,
+    remember: o.remember,
   }
   return new Promise((done) => {
     laneOf(win).waiting.push({ id: ++asked, q, done })
@@ -96,40 +105,41 @@ function release(win: BrowserWindow, pending: Pending) {
   return true
 }
 /** Settles the question with the answer from the page, then puts the next one up. */
-function close(win: BrowserWindow, pending: Pending, ok: boolean) {
+function close(win: BrowserWindow, pending: Pending, answer: Answer) {
   if (!release(win, pending)) return
-  pending.done(ok)
+  pending.done(answer)
   next(win)
 }
 /** Asks the question in the system dialog instead, then puts the next one up. */
 function move(win: BrowserWindow, pending: Pending) {
   if (!release(win, pending)) return
   // A question the system dialog cannot show counts as cancelled, so the caller is not left waiting.
-  void system(win, pending.q).then(pending.done, () => pending.done(false))
+  void system(win, pending.q).then(pending.done, () => pending.done(no))
   next(win)
 }
 /** The system's own question box, for when the app's dialog cannot be used. */
-async function system(win: BrowserWindow, q: Asked): Promise<boolean> {
-  if (win.isDestroyed()) return false
-  const { response } = await dialog.showMessageBox(win, {
+async function system(win: BrowserWindow, q: Asked): Promise<Answer> {
+  if (win.isDestroyed()) return no
+  const { response, checkboxChecked } = await dialog.showMessageBox(win, {
     type: 'warning',
-    buttons: [mt(q.cancel), mt(q.ok)],
+    buttons: [q.cancel, q.ok, ...(q.other ? [q.other] : [])].map((label) => mt(label)),
+    ...(q.remember && { checkboxLabel: mt(q.remember) }),
     defaultId: 0,
     cancelId: 0,
     message: mt(q.message),
     detail: mt(q.detail),
   })
-  return response === 1
+  return { ok: response > 0, other: response === 2, remember: checkboxChecked }
 }
 /**
  * The page of `win` answers question `id` (`ok` given), or confirms it is still on screen (`ok` omitted).
  * Returns false when `id` is not the question open on that page, so the page drops it.
  */
-export function reply(win: BrowserWindow, id: number, ok?: boolean): boolean {
+export function reply(win: BrowserWindow, id: number, ok?: boolean, more: Omit<Answer, 'ok'> = {}): boolean {
   const pending = laneOf(win).open
   if (!pending || pending.id !== id) return false
   if (ok === undefined) arm(win, pending)
-  else close(win, pending, ok)
+  else close(win, pending, { ok, ...more })
   return true
 }
 /** The page of `win` is going away (it reloads, or the window closes): its questions are cancelled. */
@@ -140,7 +150,7 @@ export function pageGone(win: BrowserWindow) {
   lane.waiting = []
   for (const pending of all) {
     clearTimeout(pending.timer)
-    pending.done(false)
+    pending.done(no)
   }
 }
 export async function confirm(win: BrowserWindow, message: string, detail: string, danger = false) {

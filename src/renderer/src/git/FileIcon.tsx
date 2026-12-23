@@ -1,15 +1,15 @@
-import { File, FileArchive, FileCode2, FileCog, FileImage, FileJson, FileText, FileType, type LucideIcon } from 'lucide-react'
+import { IconFile, IconFileArchive, IconFileCode, IconFileConfig, IconFileData, IconFileImage, IconFileStyle, IconFileText, type Icon } from '@/icons'
 import { type FileKind, fileKind } from '@/lib/format'
 
-export const fileIcons: Record<FileKind, LucideIcon> = {
-  code: FileCode2,
-  data: FileJson,
-  image: FileImage,
-  doc: FileText,
-  style: FileType,
-  config: FileCog,
-  archive: FileArchive,
-  file: File,
+export const fileIcons: Record<FileKind, Icon> = {
+  code: IconFileCode,
+  data: IconFileData,
+  image: IconFileImage,
+  doc: IconFileText,
+  style: IconFileStyle,
+  config: IconFileConfig,
+  archive: IconFileArchive,
+  file: IconFile,
 }
 
 export function FileIcon({ path }: { path: string }) {

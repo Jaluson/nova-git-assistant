@@ -74,8 +74,3 @@ window.addEventListener('keydown', (e) => {
     else buttons[(to + buttons.length) % buttons.length].focus()
   }
 })
-// An unfocused window dims its toolbar, like native Windows apps.
-const blur = () => (document.documentElement.dataset.blur = '')
-const focus = () => delete document.documentElement.dataset.blur
-window.addEventListener('blur', blur)
-window.addEventListener('focus', focus)

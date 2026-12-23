@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Command, Status } from '@shared/ipc'
-import { nameError } from '@shared/names'
+import { newBranchError } from '@shared/names'
 import { T } from '@/lib/i18n'
 import { Dialog, type Form } from '@/ui/Dialog'
 import type { Stash } from '@/git/context'
@@ -97,7 +97,7 @@ export function StashView({
                   {
                     label: '分支名称',
                     validate: (v) =>
-                      nameError(v) || (status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
+                      newBranchError(v, status.branches),
                   },
                 ],
                 confirm: '创建并应用',

@@ -1,37 +1,43 @@
 import { release } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen } from 'electron'
-import { logger, page, setWindow, store, tasks, win } from './context'
-import { ask, pageGone } from './platform'
-import { watcher } from './watchers'
+import { appIcon, logger, page, setWindow, store, tasks, win } from './context'
+import { ask, askMore, pageGone } from './platform'
+import { request, showWindow } from './show'
+import { inTray } from './tray'
+import { stopWatching, tellUnseen } from './watchers'
 
 /**
- * Mica is drawn only on Windows 11 (build 22000 and later). Elsewhere the window keeps its opaque
+ * Windows blurs the desktop behind a window from Windows 11 on (build 22000). Elsewhere the window keeps its opaque
  * colour, so a transparent background never shows through on an older system.
  */
-export function micaSupported() {
+export function desktopSupported() {
   return process.platform === 'win32' && Number(release().split('.')[2]) >= 22000
 }
-function micaOn(mica: boolean) {
-  return mica && micaSupported()
-}
-/** Mica backdrop and the matching opaque background color before first paint. */
+const seeThrough = () => store.value.prefs.backdrop === 'desktop' && desktopSupported()
+let leaving = false
+/** The window is closing for good, not into the tray. */
+export const quitting = (value: boolean) => (leaving = value)
+/** The blurred desktop behind the window, or the opaque colour it has before the first paint. */
 export function applyBackdrop() {
+  followTheme()
   if (!win || win.isDestroyed()) return
-  const { theme, mica: wanted } = store.value.prefs
-  const mica = micaOn(wanted)
   if (process.platform === 'win32') {
     try {
-      win.setBackgroundMaterial(mica ? 'mica' : 'none')
+      win.setBackgroundMaterial(seeThrough() ? 'acrylic' : 'none')
     } catch {
       // Older Windows builds have no backdrop material.
     }
   }
-  win.setBackgroundColor(mica ? '#00000000' : desk(theme))
+  win.setBackgroundColor(seeThrough() ? '#00000000' : desk(store.value.prefs.theme))
+}
+/** The start screen, the menus of text fields and the system's own dialogs then have the theme of the app. */
+function followTheme() {
+  if (nativeTheme.themeSource !== store.value.prefs.theme) nativeTheme.themeSource = store.value.prefs.theme
 }
 function desk(theme: 'system' | 'light' | 'dark') {
   const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
-  return dark ? '#252525' : '#f3f3f3'
+  return dark ? '#262d31' : '#e3eaea'
 }
 /** Saved window position, if it still lies on a connected display. */
 function placement() {
@@ -44,6 +50,7 @@ function placement() {
 }
 export function create() {
   const { width, height, maximized } = store.value
+  followTheme()
   setWindow(
     new BrowserWindow({
       width,
@@ -53,10 +60,9 @@ export function create() {
       minHeight: 510,
       frame: false,
       // Without this a dark theme flashes white until the page paints.
-      backgroundColor: micaOn(store.value.prefs.mica) ? '#00000000' : desk(store.value.prefs.theme),
-      ...(micaOn(store.value.prefs.mica) && { backgroundMaterial: 'mica' as const }),
-      // Windows taskbar icons render best from ICO; other platforms keep the PNG.
-      icon: join(__dirname, process.platform === 'win32' ? '../../build/icon.ico' : '../../build/icon.png'),
+      backgroundColor: seeThrough() ? '#00000000' : desk(store.value.prefs.theme),
+      ...(seeThrough() && { backgroundMaterial: 'acrylic' as const }),
+      icon: appIcon,
       show: false,
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
@@ -88,7 +94,7 @@ export function create() {
       !k.shift &&
       (k.key === 'F5' || ((k.control || k.meta) && k.key.toLowerCase() === 'r'))
     )
-      win.webContents.send('shortcut', 'refresh')
+      request('refresh')
     if (
       ((k.control || k.meta) && ['r', 's', 'p', '+', '-', '=', '0'].includes(k.key.toLowerCase())) ||
       k.key === 'F5'
@@ -116,6 +122,7 @@ export function create() {
     win.show()
   })
   win.on('focus', () => win.flashFrame(false))
+  win.on('show', tellUnseen)
   // A page that reloads, or a window that goes away, can no longer answer the questions it was asked.
   win.webContents.on('did-start-loading', () => pageGone(win))
   win.on('closed', () => pageGone(win))
@@ -127,12 +134,47 @@ export function create() {
   }
   // One question about running writes at a time: a close asked again while it is open waits for it.
   let asking = false
+  // Shutting the computer down closes the window too. Not on 'query-session-end': that shutdown may still be called off.
+  win.on('session-end', () => quitting(true))
+  /** Asks once what closing means; the answer can be kept. */
+  const askClose = async () => {
+    if (asking) return
+    asking = true
+    const answer = await askMore(win, {
+      message: '关闭窗口后要继续在后台运行吗？',
+      detail: '收到托盘后，自动获取和正在进行的任务会继续；点托盘图标可以回到窗口。',
+      ok: '收到托盘',
+      other: '退出应用',
+      remember: '记住选择，以后可在设置里更改',
+    })
+    asking = false
+    if (win.isDestroyed()) return
+    // Quitting may have been asked for meanwhile, in the tray; this answer is the later word.
+    if (!answer.ok || !answer.other) quitting(false)
+    if (!answer.ok) return
+    if (answer.remember) {
+      await store.update((v) => (v.prefs.closeAction = answer.other ? 'quit' : 'tray')).catch(() => undefined)
+      request('reload')
+    }
+    if (!answer.other) return win.hide()
+    quitting(true)
+    win.close()
+  }
   win.on('close', (e) => {
     if (closing) return
     e.preventDefault()
+    const { closeAction } = store.value.prefs
+    // A page that crashed cannot be asked, and a window without a page is of no use in the tray.
+    if (!leaving && closeAction !== 'quit' && inTray() && !win.webContents.isCrashed()) {
+      if (closeAction === 'tray') win.hide()
+      else void askClose()
+      return
+    }
     if (tasks.writing) {
       if (asking) return
       asking = true
+      // Quitting from the tray: the question needs the window.
+      if (!win.isVisible()) showWindow()
       void ask(win, {
         message: '仍有 Git 操作在进行',
         detail: '直接退出可能让操作停在中途。取消任务不会回滚已经发生的 Git 更改。',
@@ -141,7 +183,7 @@ export function create() {
         danger: true,
       }).then((quit) => {
         asking = false
-        if (!quit) return
+        if (!quit) return quitting(false)
         tasks.cancel()
         // Give the cancelled processes a moment to end, then close for real. The user has already
         // chosen to quit, so the forced close must not ask the same question again.
@@ -171,7 +213,7 @@ export function create() {
     })
     const { x, y, width, height } = win.getNormalBounds()
     const isMaximized = win.isMaximized()
-    watcher.stop()
+    stopWatching()
     tasks.cancel()
     settled
       .then(() =>
@@ -186,6 +228,7 @@ export function create() {
           danger: true,
         }).then((quit) => {
           if (quit) forceClose()
+          else quitting(false)
         })
       })
   })

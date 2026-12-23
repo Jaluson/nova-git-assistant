@@ -1,8 +1,9 @@
 import type { MouseEvent } from 'react'
-import { Cloud, Tag } from 'lucide-react'
+import { IconCloud, IconTag } from '@/icons'
 import type { Ref } from '@/lib/format'
 import { useTx } from '@/lib/i18n'
 import { MiddleText } from '@/ui/MiddleText'
+import { tip } from '@/ui/Tooltip'
 
 /**
  * Ref labels. "HEAD -> branch" becomes one HEAD-marked chip. With `limit`, extra refs fold
@@ -37,10 +38,10 @@ export function RefChips({
     <>
       {shown.map((c) => {
         const chip = (
-          <span key={c.kind + c.name} className="chip" data-kind={c.kind} title={c.kind === 'tag' && onTag ? undefined : c.title}>
+          <span key={c.kind + c.name} className="chip" data-kind={c.kind} {...tip(c.kind === 'tag' && onTag ? undefined : c.title)}>
             {c.kind === 'head' && c.name !== 'HEAD' && <b className="chip-head">HEAD</b>}
-            {c.kind === 'remote' && <Cloud className="chip-icon" aria-hidden="true" />}
-            {c.kind === 'tag' && <Tag className="chip-icon" aria-hidden="true" />}
+            {c.kind === 'remote' && <IconCloud className="chip-icon" aria-hidden="true" />}
+            {c.kind === 'tag' && <IconTag className="chip-icon" aria-hidden="true" />}
             <MiddleText text={c.name} />
           </span>
         )
@@ -48,7 +49,7 @@ export function RefChips({
           <button
             key={c.kind + c.name}
             className="ws-chip-btn"
-            title={t('标签 {name}：复制、推送或删除', { name: c.name })}
+            {...tip(t('标签 {name}：复制、推送或删除', { name: c.name }))}
             aria-haspopup="menu"
             onClick={(e) => onTag(c.name, e)}
             onContextMenu={(e) => onTag(c.name, e)}
@@ -60,7 +61,7 @@ export function RefChips({
         )
       })}
       {!!rest.length && (
-        <span className="chip chip-more" title={rest.map((c) => c.name).join('\n')}>
+        <span className="chip chip-more" {...tip(rest.map((c) => c.name).join('\n'))}>
           +{rest.length}
         </span>
       )}

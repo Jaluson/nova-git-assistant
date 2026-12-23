@@ -1,0 +1,256 @@
+.ws-path {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ws-name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+  direction: rtl;
+  text-align: left;
+}
+.ws-clip {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  min-width: 0;
+  text-align: left;
+}
+.ws-last .ws-clip {
+  max-width: none;
+}
+.ws-active-filters .chip {
+  padding-right: 2px;
+  max-width: 100%;
+}
+.ws-root .ws-active-filters .chip button {
+  min-height: 16px;
+  padding: 0 2px;
+  color: inherit;
+}
+.ws-active-filters .chip button svg {
+  width: 11px;
+  height: 11px;
+}
+.ws-commit[data-merge] .ws-commit-title > .ws-clip {
+  color: var(--muted);
+}
+.ws-commit-title > .ws-clip {
+  flex: 0 1 auto;
+}
+.chip-head {
+  flex: none;
+  margin-right: 2px;
+  padding-right: 4px;
+  border-right: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.03em;
+}
+.ws-commit-refs .chip {
+  flex: 0 1 auto;
+  min-width: 34px;
+  height: 16px;
+  padding: 0 5px;
+  font-size: var(--fs-2xs);
+  vertical-align: 0;
+}
+.ws-commit-refs .chip-more {
+  flex: none;
+  min-width: 0;
+}
+button.ws-chip-btn:hover:not(:disabled) .chip {
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
+}
+.statbar {
+  display: inline-flex;
+  gap: 2px;
+}
+.statbar i {
+  width: 7px;
+  height: 7px;
+  background: var(--st-del);
+}
+.statbar i[data-kind='add'] {
+  background: var(--st-add);
+}
+.ws-diff .ws-bar .ws-path {
+  font-weight: 600;
+}
+.ws-file-icon {
+  flex: none;
+  color: var(--muted);
+}
+.ws-file-icon[data-kind='code'] {
+  color: var(--ic-code);
+}
+.ws-file-icon[data-kind='data'] {
+  color: var(--ic-data);
+}
+.ws-file-icon[data-kind='image'] {
+  color: var(--ic-image);
+}
+.ws-file-icon[data-kind='style'] {
+  color: var(--ic-style);
+}
+.ws-file-icon[data-kind='config'] {
+  color: var(--ic-config);
+}
+.ws-diff .ws-bar .chip {
+  flex: none;
+}
+.ws-diff .ws-bar .chip[data-side='index'] {
+  --chip: var(--st-add);
+}
+.ws-diff .ws-bar .chip[data-side='work'] {
+  --chip: var(--st-mod);
+}
+@container workspace (width < 650px) {
+  .ws-diff-tools,
+    .ws-diff .ws-bar .chip {
+    display: none;
+  }
+}
+/* Line counts sit at the row's right edge; the file name gives way first when the pane is narrow. */
+.ws-change .stat {
+  flex: none;
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.ws-change .stat.muted {
+  color: var(--faint);
+  font-family: inherit;
+}
+/* Custom scrollbars: no arrow buttons, transparent track, pill thumb that firms up on hover.
+   (Setting the standard scrollbar-width/color would switch Chromium back to the native bar.) */
+/* Press is a shade, at once: nothing shrinks or spreads. */
+/* Most Git commands are done in a moment. The look of a control that is off waits 150ms, so a
+   short command does not make every button blink; the control itself is off at once. */
+/* Badges and markers of a control are placed against it. Rows and tools are left out: theirs rely on an ancestor. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  vertical-align: 1px;
+  /* The label is grey; only its icon may take the colour of what it stands for (--chip). */
+  --chip: var(--muted);
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+.chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip svg {
+  width: 11px;
+  height: 11px;
+  color: var(--chip);
+}
+/* The current branch is the one that is bold. */
+.chip[data-kind='head'] {
+  font-weight: 700;
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
+}
+/* Coloured status letter used in file rows: a letter, no box. */
+.st {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 16px;
+  font: 700 12px/1 var(--mono);
+  --st: var(--st-mod);
+  color: var(--st);
+}
+.st:is([data-code='A'], [data-code='C']) {
+  --st: var(--st-add);
+}
+.st[data-code='D'] {
+  --st: var(--st-del);
+}
+.st[data-code='R'] {
+  --st: var(--st-ren);
+}
+.st[data-code='?'] {
+  --st: var(--st-untracked);
+}
+.st[data-code='U'] {
+  --st: var(--st-conflict);
+}
+.stat {
+  font: 600 var(--fs-sm) var(--mono);
+  white-space: nowrap;
+}
+.stat .add {
+  color: var(--st-add);
+}
+.stat .del {
+  color: var(--st-del);
+  margin-left: 6px;
+}
+/* Middle truncation: the head shrinks with an ellipsis, the tail always shows. */
+.mid {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.mid > span:first-child {
+  min-width: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mid > span + span {
+  flex: none;
+}
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lane-2);
+}
+@media (forced-colors: active) {
+  .chip,
+    .st {
+    forced-color-adjust: none;
+  }
+}
+
+/* Theme switch: the new theme is revealed by a clip-path circle animated from script (reveal() in index.tsx). */
+/* While a theme or accent change is being revealed, colours change in one step: no transitions run,
+   so both snapshots hold the finished colours and the page does not animate under the overlay. */
+.track,
+.ws-count,
+.ws-commit-time {
+  font-variant-numeric: tabular-nums;
+}
+.chip-icon {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}

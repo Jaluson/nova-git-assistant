@@ -1,0 +1,415 @@
+.overview {
+  container: overview / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+@keyframes ov-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--move, 1) * 4px);
+  }
+}
+.ov-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--pane-bar-h);
+  padding: 4px 8px 4px 15px;
+}
+/* The comparison names its branches' counts after its heading, on the same line while there is room. */
+.ov-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+  min-width: 0;
+  margin-right: auto;
+}
+.ov-head h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ov-title small {
+  min-width: 0;
+  color: var(--muted);
+}
+.ov-head > h2 {
+  margin-right: auto;
+}
+.ov-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 260px;
+}
+.ov-search svg {
+  position: absolute;
+  left: 9px;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.ov-search input {
+  width: 100%;
+  height: var(--control-h);
+  padding-left: 28px;
+}
+.ov-head > button svg,
+.ov-actions button svg {
+  width: 15px;
+  height: 15px;
+}
+/* Filters and batch actions share a row; the filters take the slack, so actions that wrap start at the left edge. */
+.ov-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  padding: 4px 8px;
+}
+.ov-filters,
+.ov-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.ov-filters {
+  flex: 1 1 auto;
+}
+.ov-chip {
+  min-height: 24px;
+  padding: 0 8px;
+  color: var(--muted);
+}
+.ov-chip[aria-pressed='true'] {
+  color: var(--fg);
+  background: var(--selected-idle);
+}
+.ov-count {
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.ov-group {
+  margin-left: 4px;
+}
+.ov-actions button {
+  min-height: 24px;
+}
+.ov-scope {
+  margin-right: 6px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.ov-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+/* Fixed columns: the repository takes what the others leave. Widths follow the font size setting (rem). */
+.ov-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ov-table :is(th, td) {
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 26px;
+  text-align: left;
+  font-weight: 500;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  background: var(--cover);
+}
+.ov-table td {
+  height: calc(var(--row-h) + 4px);
+}
+.ov-table .ov-check {
+  width: 34px;
+  padding: 0 0 0 12px;
+}
+.ov-check input {
+  display: block;
+}
+.ov-branch {
+  width: 15rem;
+}
+.ov-changes {
+  width: 7rem;
+}
+.ov-tracking {
+  width: 10.5rem;
+}
+.ov-time {
+  width: 13rem;
+}
+.ov-status {
+  width: 22%;
+}
+.ov-table .ov-open {
+  width: 40px;
+  text-align: right;
+  text-overflow: clip;
+}
+.overview h2 .bi-sub {
+  font-weight: 400;
+}
+.ov-table tbody tr {
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.ov-table tbody tr:hover {
+  background: var(--hover);
+}
+.ov-table tbody tr[data-picked] {
+  background: var(--selected);
+}
+.ov-repo > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ov-repo strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ov-repo .star {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--st-mod);
+}
+.ov-repo small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+  direction: rtl;
+  text-align: left;
+}
+.ov-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-2xs);
+  line-height: 1.6;
+  color: var(--muted);
+  background: var(--hover);
+}
+.ov-table .chip {
+  max-width: 100%;
+  vertical-align: middle;
+}
+.ov-table .ov-num {
+  text-align: right;
+}
+.ov-sync {
+  display: inline-flex;
+  gap: 8px;
+}
+td.ov-time {
+  color: var(--muted);
+}
+.ov-faint {
+  color: var(--faint);
+}
+.ov-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  animation: ov-in var(--dur-base) var(--ease);
+}
+.ov-state > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+/* Good news stays quiet: only the tick is green. */
+.ov-state[data-tone='ok'] > svg {
+  color: var(--st-add);
+}
+.ov-state[data-tone='error'] {
+  color: var(--st-del);
+}
+.ov-state[data-tone='running'] {
+  color: var(--accent);
+}
+.ov-msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+button.link {
+  flex: none;
+  min-height: 22px;
+  padding: 0 6px;
+  gap: 3px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+button.link:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+button.link svg {
+  width: 12px;
+  height: 12px;
+}
+.ov-open button {
+  width: 28px;
+  padding: 0;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.ov-open button svg {
+  width: 15px;
+  height: 15px;
+}
+.ov-table tr:hover .ov-open button,
+.ov-table tr:focus-within .ov-open button,
+.ov-table tr[data-current] .ov-open button {
+  opacity: 1;
+}
+.ov-empty {
+  align-content: center;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 56px 24px;
+  color: var(--muted);
+  text-align: center;
+}
+.ov-empty strong {
+  color: var(--fg);
+  font-size: var(--fs-lg);
+}
+
+/* A badge never breaks, also with two languages in it. */
+.ov-repo .badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Batch confirmation and scan results. */
+dialog:has(.ov-confirm) {
+  width: min(600px, 92vw);
+}
+.ov-plan {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 40vh;
+  overflow: auto;
+  background: var(--well);
+  box-shadow: var(--well-edge);
+  border-radius: var(--radius);
+}
+.ov-plan li {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.6fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: var(--row-radius);
+}
+.ov-plan li > span,
+.ov-plan label > span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-plan strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ov-confirm details summary {
+  color: var(--muted);
+  cursor: default;
+  margin-bottom: 6px;
+}
+.ov-found li {
+  display: block;
+  padding: 0;
+}
+.ov-found li:hover {
+  background: var(--hover);
+}
+.pad .ov-found label,
+.pad .ov-all {
+  display: grid;
+  grid-template-columns: auto minmax(80px, 0.6fr) minmax(0, 1.4fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-weight: 400;
+}
+.pad .ov-all {
+  grid-template-columns: auto 1fr;
+  padding: 0 12px;
+  color: var(--muted);
+}
+.ov-path {
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+  color: var(--fg);
+}
+
+@container overview (width < 77rem) {
+  .ov-time {
+    display: none;
+  }
+  .overview .ov-head > button .bi-sub {
+    display: none;
+  }
+}
+@container overview (width < 54rem) {
+  .ov-repo small {
+    display: none;
+  }
+  .ov-branch {
+    width: 11rem;
+  }
+  .ov-changes {
+    width: 5rem;
+  }
+  .ov-tracking {
+    width: 7rem;
+  }
+  .overview .ov-search {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .ov-table .bi-sub {
+    display: none;
+  }
+}

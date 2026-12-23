@@ -17,6 +17,7 @@ import { shell } from './en/shell'
 import { recovery } from './en/recovery'
 import { tools } from './en/tools'
 import { insights } from './en/insights'
+import { glass } from './en/glass'
 
 export const en: Record<string, string> = {
   // components
@@ -105,27 +106,19 @@ export const en: Record<string, string> = {
   '切换分支 {branch}': 'Switch to branch {branch}',
   分支: 'Branch',
   '切换仓库 {name}': 'Switch to repository {name}',
-  请先添加远程仓库: 'Add a remote repository first',
-  '切换侧栏 ({keys})': 'Toggle sidebar ({keys})',
   切换侧栏: 'Toggle sidebar',
   仓库工具栏: 'Repository toolbar',
   选择仓库: 'Select repository',
   未提交: 'No commit',
   未选择: 'none selected',
-  '当前仓库 {name}，切换仓库': 'Current repository {name}; switch repository',
-  添加或克隆仓库: 'Add or clone repository',
-  '仓库总览 ({keys})': 'Repository overview ({keys})',
   '尚未配置远程仓库：添加后即可 Fetch、Pull、Push': 'No remote yet. Add one to use Fetch, Pull and Push.',
   添加远程: 'Add remote',
   远程同步: 'Remote sync',
   '{label}，{count} 个提交': '{label}, {count} commits',
-  '刷新 ({keys})': 'Refresh ({keys})',
   刷新: 'Refresh',
   '命令面板 ({keys})': 'Command palette ({keys})',
   命令面板: 'Command palette',
-  '快捷键 ({keys})': 'Keyboard shortcuts ({keys})',
   快捷键: 'Keyboard shortcuts',
-  '设置 ({keys})': 'Settings ({keys})',
   设置: 'Settings',
   关闭错误: 'Dismiss error',
   信任此目录: 'Trust this folder',
@@ -339,7 +332,6 @@ export const en: Record<string, string> = {
   进行中: 'In progress',
   单击查看内容: 'Click to view contents',
   储藏操作: 'Stash actions',
-  '{ref} 储藏操作': '{ref} stash actions',
   储藏更改: 'Stash changes',
   // --- renderer: window controls, status bar, logs ---
   '还原窗口': 'Restore window',
@@ -349,7 +341,6 @@ export const en: Record<string, string> = {
   '关闭窗口': 'Close window',
   '任务进度': 'Task progress',
   '分离 HEAD': 'Detached HEAD',
-  '未打开仓库': 'No repository open',
   '上游 {upstream}': 'Upstream {upstream}',
   '当前分支没有上游': 'The current branch has no upstream',
   '无上游': 'No upstream',
@@ -526,7 +517,7 @@ export const en: Record<string, string> = {
   '合并 {count} 个提交': 'Merge {count} commits',
   // --- onboarding ---
   '打开仓库': 'Open a repository',
-  '从左上角切换仓库。': 'Switch repositories from the top left.',
+  '顶部每个标签是一个打开的仓库。': 'Each tab at the top is an open repository.',
   '暂存更改': 'Stage changes',
   '单击查看差异，双击或点“+”暂存。也可以按行、按块暂存。': 'Click to view the diff; double-click or press “+” to stage. You can also stage by line or by block.',
   '填写摘要，按 Ctrl+Enter 提交。': 'Write a summary and press Ctrl+Enter to commit.',
@@ -660,9 +651,6 @@ export const en: Record<string, string> = {
   '界面密度': 'Density',
   '舒适': 'Comfortable',
   '紧凑': 'Compact',
-  '标题栏带有桌面壁纸的柔和透色': 'The title bar takes on a soft tint of the desktop wallpaper',
-  '需要 Windows 11，当前系统不支持，此设置不生效': 'Requires Windows 11; not supported on this system, so this setting has no effect',
-  'Windows 11 云母材质': 'Windows 11 Mica material',
   '主语言': 'Primary language',
   '中文': '中文',
   '副语言': 'Secondary language',
@@ -915,7 +903,6 @@ export const en: Record<string, string> = {
   '应用（保留）': 'Apply (keep)',
   '创建分支…': 'Create branch…',
   '正在启动…': 'Starting…',
-  '本地优先的 Git 工作台，使用系统安装的 Git。': 'A local-first Git workbench that uses the Git installed on your system.',
   '未找到可用的 Git。请安装 Git for Windows，或在设置中指定 git.exe。': 'No usable Git found. Install Git for Windows, or set git.exe in Settings.',
   '配置 Git': 'Configure Git',
   '最近的仓库': 'Recent repositories',
@@ -926,7 +913,6 @@ export const en: Record<string, string> = {
   '请先解决冲突': 'Resolve conflicts first',
   '请先设置提交者': 'Set the committer first',
   '仅修改提交信息': 'Edit commit message only',
-  '请先暂存文件': 'Stage files first',
   '修改上次提交': 'Amend last commit',
   '已提交': 'Committed',
   '修改提交': 'Amend commit',
@@ -1249,4 +1235,5 @@ export const en: Record<string, string> = {
   ...blame,
   ...rewriteUi,
   ...motion,
+  ...glass,
 }

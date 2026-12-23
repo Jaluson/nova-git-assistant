@@ -1,19 +1,9 @@
 import { type RefObject, useLayoutEffect } from 'react'
+import { type Slide, slideAll } from './spring'
 import { duration, EASE, EASE_IN, MOTION } from './timing'
 
 /** Last layout position of each child, keyed by the element itself so removed rows drop out on their own. */
 const last = new WeakMap<Element, { top: number; left: number }>()
-/** The move currently playing on each element, cancelled when the element moves again. */
-const playing = new WeakMap<Element, Animation>()
-/** Plays a move from an offset to rest, in place of the one the element is in. */
-function slide(el: HTMLElement, dx: number, dy: number, ms: number) {
-  playing.get(el)?.cancel()
-  const move = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: ms, easing: EASE })
-  playing.set(el, move)
-  move.onfinish = () => {
-    if (playing.get(el) === move) playing.delete(el)
-  }
-}
 
 /**
  * FLIP for the direct children of `box`: after a render that moves them (an item added, removed
@@ -34,6 +24,7 @@ export function useFlip(box: RefObject<HTMLElement | null>, limit = 200) {
     const items = [...root.children] as HTMLElement[]
     const ms = duration(MOTION.base)
     const animate = ms > 0 && items.length <= limit
+    const moves: Slide[] = []
     for (const el of items) {
       const top = el.offsetTop
       const left = el.offsetLeft
@@ -43,8 +34,9 @@ export function useFlip(box: RefObject<HTMLElement | null>, limit = 200) {
       const dx = prev.left - left
       const dy = prev.top - top
       if (!dx && !dy) continue
-      slide(el, dx, dy, ms)
+      moves.push([el, dx, dy])
     }
+    slideAll(moves)
   })
 }
 
@@ -55,8 +47,8 @@ const places = new WeakMap<HTMLElement, Place[]>()
 /** More copies of leaving rows than this are too many to follow. */
 const LEAVING_LIMIT = 40
 
-/** Position in the scrolling content of `root` (which is positioned), not counting transforms. */
-function offsetIn(root: HTMLElement, el: HTMLElement) {
+/** Position in the scrolling content of `root` (which is positioned; the page when left out), not counting transforms. */
+export function offsetIn(el: HTMLElement, root?: HTMLElement) {
   let top = 0
   let left = 0
   for (let at: Element | null = el; at instanceof HTMLElement && at !== root; at = at.offsetParent) {
@@ -64,13 +56,6 @@ function offsetIn(root: HTMLElement, el: HTMLElement) {
     left += at.offsetLeft
   }
   return { top, left }
-}
-
-/** The part of the last move an element still has ahead of it. */
-function inFlight(el: HTMLElement) {
-  if (!playing.has(el)) return { x: 0, y: 0 }
-  const { m41: x, m42: y } = new DOMMatrixReadOnly(getComputedStyle(el).transform)
-  return { x, y }
 }
 
 /**
@@ -88,12 +73,13 @@ export function flipAcross(root: HTMLElement, limit = 200) {
   }
   const before = places.get(root)
   const all = [...marked].map(
-    (el): Place => ({ key: el.dataset.flip!, el, ...offsetIn(root, el), width: el.offsetWidth, height: el.offsetHeight }),
+    (el): Place => ({ key: el.dataset.flip!, el, ...offsetIn(el, root), width: el.offsetWidth, height: el.offsetHeight }),
   )
   places.set(root, all)
   if (!before) return
   const known = new Map(before.map((p) => [p.el, p]))
   const gone = new Map(before.filter((p) => !p.el.isConnected).map((p) => [p.key, p]))
+  const moves: Slide[] = []
   for (const p of all) {
     const own = known.get(p.el)
     const from = own ?? gone.get(p.key)
@@ -102,13 +88,11 @@ export function flipAcross(root: HTMLElement, limit = 200) {
       p.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: EASE })
       continue
     }
-    const { x, y } = own ? inFlight(p.el) : { x: 0, y: 0 }
-    const dx = from.left - p.left + x
-    const dy = from.top - p.top + y
     // Still on its way to the same place: that animation simply goes on.
     if (from.left === p.left && from.top === p.top) continue
-    slide(p.el, dx, dy, own ? ms : duration(MOTION.slow))
+    moves.push([p.el, from.left - p.left, from.top - p.top])
   }
+  slideAll(moves)
   for (const p of [...gone.values()].slice(0, LEAVING_LIMIT)) {
     const ghost = p.el.cloneNode(true) as HTMLElement
     delete ghost.dataset.flip

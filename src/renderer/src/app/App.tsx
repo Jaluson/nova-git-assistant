@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { CloudDownload, FolderOpen, FolderPlus } from 'lucide-react'
+import { IconFetch, IconFolderOpen, IconFolderPlus } from '@/icons'
 import { type LangPrefs, tx, type Vars } from '@shared/i18n'
 import type { Prefs, Repo, Status } from '@shared/ipc'
 import { byRecent } from '@shared/repos'
@@ -11,7 +11,9 @@ import { keyLabel, useShortcuts } from '@/lib/shortcuts'
 import { Stage } from '@/motion/Stage'
 import { Dialog, type Form, Prompt } from '@/ui/Dialog'
 import { grouped, Menu, menuAt, type Option, type Options, type PlainOption, type Popup } from '@/ui/Menu'
+import { Scene } from '@/ui/Glass'
 import { Toasts } from '@/ui/Toast'
+import { TooltipHost } from '@/ui/Tooltip'
 import type { View } from '@/git/context'
 import { branchPrompt, switchBranch } from '@/git/prompts/branch'
 import { groupPrompt } from '@/git/prompts/group'
@@ -30,9 +32,10 @@ import { Sidebar } from '@/features/sidebar'
 import { StashView } from '@/features/stash'
 import { TaskCenter, useTasks } from '@/features/tasks'
 import { Welcome } from '@/features/welcome'
+import { hasUnsaved } from '@/git/unsaved'
+import { planBatch } from '@shared/batch'
 import { Ask } from './Ask'
 import { api } from './bridge'
-import { LogPanel, ProgressLine, ShortcutList, StatusBar } from './Chrome'
 import { ErrorBar } from './ErrorBar'
 import { useAsk } from './hooks/useAsk'
 import { useAutoFetch } from './hooks/useAutoFetch'
@@ -45,13 +48,30 @@ import { usePrefs } from './hooks/usePrefs'
 import { useRepoSessions } from './hooks/useRepoSessions'
 import { useZoom } from './hooks/useZoom'
 import { paletteCommands } from './paletteCommands'
+import { LogPanel, ShortcutList } from './Panels'
 import { SidePane } from './SidePane'
+import { StatusBar } from './StatusBar'
+import type { TabMark } from './TabStrip'
 import { TitleBar } from './TitleBar'
+import { Toolbar } from './Toolbar'
 import { Workspace } from './Workspace'
 
 /** Asks the open diff or file list to move; see WorkspaceDiff and History. */
 const nav = (kind: 'file' | 'hunk', step: number) =>
   dispatchEvent(new CustomEvent('nova:nav', { detail: { kind, step } }))
+
+/** What a tab was left showing. Each repository has its own, so going from one to another changes neither. */
+type Place = {
+  view: View
+  comparing?: { base: string; heads: string[] }
+  /** Branches the history is limited to, when it was opened from a multi-selection. */
+  historyScope?: string[]
+  /** A commit the history should select once it opens; a new object each time, so asking again works. */
+  historyReveal?: { hash: string }
+}
+const start: Place = { view: 'changes' }
+/** Repositories whose page stays in memory as it was left, besides those with unsaved work. The others start again from what is saved of them. */
+const KEPT = 4
 
 /** Puts the window together: what is open, and which parts of the app show it. */
 export function App() {
@@ -59,21 +79,23 @@ export function App() {
     [form, prompt] = useState<Form>(),
     [modal, show] = useState(''),
     [palette, setPalette] = useState(false),
-    [view, setView] = useState<View>('changes'),
     [switcher, openSwitcher] = useState<SwitcherAnchor>(),
     [overview, setOverview] = useState(false),
-    [comparing, setComparing] = useState<{ id: string; base: string; heads: string[] }>(),
-    /** Branches the history is limited to, when it was opened from a multi-selection. */
-    [historyScope, setHistoryScope] = useState<string[]>(),
-    /** A commit the history should select once it opens; a new object each time, so asking again works. */
-    [historyReveal, setHistoryReveal] = useState<{ id: string; hash: string }>()
+    [places, setPlaces] = useState<Record<string, Place>>({})
   const close = useCallback(() => menu(undefined), [])
   const showLog = () => show('操作日志')
   const { notices, notify, dismiss } = useNotices()
   const { ask, answerAsk } = useAsk()
   const sessions = useRepoSessions({ notify, showLog })
-  const { state, active, id, prefs, status, busy, sums, fetched, error, fail, problem, managing, running, loading, scanned, setScanned, refresh, manage, manageLock } =
+  const { state, id, prefs, status, busy, sums, work, fetched, error, fail, problem, managing, running, loading, scanned, setScanned, refresh, manage, manageLock } =
     sessions
+  const { view, comparing, historyScope, historyReveal } = places[id] ?? start
+  const go = (next: Partial<Place>) => setPlaces((all) => ({ ...all, [id]: { ...(all[id] ?? start), ...next } }))
+  const setHistoryScope = (names?: string[]) => go({ historyScope: names })
+  const tabs = useMemo(() => state?.tabs.flatMap((tab) => state.repos.find((r) => r.id === tab) ?? []) ?? [], [state?.tabs, state?.repos])
+  /** The repositories opened last, the one on screen first. */
+  const recent = useRef<string[]>([])
+  if (id && recent.current[0] !== id) recent.current = [id, ...recent.current.filter((r) => r !== id)].filter((r, i) => i < KEPT || hasUnsaved(r))
   const tasks = useTasks()
   const tagRemotes = useTagRemotes(id, status)
   /** The window's language choice, and the translator for attributes and plain strings made in this component. */
@@ -100,7 +122,7 @@ export function App() {
     const other =
       status.upstream || status.branches.find((b) => !b.remote && b.name !== status.branch)?.name || current
     setOverview(false)
-    setComparing({ id, base: base ?? current, heads: heads?.length ? heads : [other] })
+    go({ comparing: { base: base ?? current, heads: heads?.length ? heads : [other] } })
   }
   async function openRepo(rid: string) {
     // The overview closes onto the repository asked for, not onto the one open before it.
@@ -131,11 +153,11 @@ export function App() {
     else void manage({ op: 'load' })
   }
   const addActions: SwitcherAction[] = [
-    { label: '打开已有仓库…', icon: FolderOpen, keys: keyLabel('open'), run: () => manage({ op: 'add' }) },
-    { label: '初始化新仓库…', icon: FolderPlus, run: () => manage({ op: 'init' }) },
+    { label: '打开已有仓库…', icon: IconFolderOpen, keys: keyLabel('open'), run: () => manage({ op: 'add' }) },
+    { label: '初始化新仓库…', icon: IconFolderPlus, run: () => manage({ op: 'init' }) },
     {
       label: '克隆远程仓库…',
-      icon: CloudDownload,
+      icon: IconFetch,
       run: () =>
         prompt({
           title: '克隆仓库',
@@ -151,16 +173,14 @@ export function App() {
   const ready = !!status && !busy
   const localNames = status?.branches.filter((b) => !b.remote).map((b) => b.name) ?? []
   function switchView(next: View) {
-    setView(next)
-    setComparing(undefined)
-    setHistoryScope(undefined)
-    setHistoryReveal(undefined)
+    setOverview(false)
+    go({ view: next, comparing: undefined, historyScope: undefined, historyReveal: undefined })
     if (prefs?.middle === 0) save({ middle: 360 })
   }
   /** Opens the history with this commit selected (a tag's commit, say). Saved filters may hide its row; the detail still shows. */
   function revealCommit(hash: string) {
     switchView('history')
-    setHistoryReveal({ id, hash })
+    go({ historyReveal: { hash } })
   }
   /** Opens the history with its commits limited to these branches. */
   function openHistory(names: string[]) {
@@ -176,21 +196,81 @@ export function App() {
     else if (!lacking.size) notify({ message: '每个标签远程都有' })
     else notify({ message: '{count} 个标签有的远程还没有：{names}', vars: { count: lacking.size, names: [...lacking].slice(0, 5).join('、') + (lacking.size > 5 ? '…' : '') } })
   }
-  const refreshKey = useRef(doRefresh)
-  refreshKey.current = doRefresh
-  useEffect(
-    () =>
-      api.onShortcut((name) => {
-        if (name === 'reload') void manage({ op: 'load' })
-        else refreshKey.current()
-      }),
-    [],
-  )
+  /** Asked for outside the page: in the tray, on a notification, or with a key the page never gets. */
+  const outside = {
+    reload: () => void manage({ op: 'load' }),
+    refresh: doRefresh,
+    show: () => setOverview(false),
+    settings: () => show('设置'),
+    log: showLog,
+    // Read first: only the tabs keep their summaries up to date.
+    fetchAll: () => void sums.reload().then((fresh) => runBatch('fetch', planBatch('fetch', state?.repos ?? [], fresh, state?.missing, running))),
+  }
+  const fromOutside = useRef(outside)
+  fromOutside.current = outside
+  useEffect(() => api.onShortcut((name) => fromOutside.current[name]()), [])
   // The taskbar overlay dot says there is something to commit or push.
   const pendingWork = status ? status.changes.length + status.ahead : 0
   useEffect(() => {
     void api.setBadge(pendingWork).catch(() => {})
   }, [pendingWork])
+  const marks: Record<string, TabMark> = Object.fromEntries(
+    tabs.map((r) => [r.id, { ...work[r.id], busy: running[r.id], missing: state?.missing.includes(r.id) }]),
+  )
+  /** Tabs closed in this session, the last one first, with the place they had. */
+  const closed = useRef<{ id: string; at: number }[]>([])
+  const visit = (rid: string) => {
+    setOverview(false)
+    if (rid !== (sessions.heading.current || id)) void manage({ op: 'visit', id: rid })
+  }
+  function closeTab(rid: string, sure = false) {
+    const at = tabs.findIndex((r) => r.id === rid)
+    if (at < 0) return
+    if (!sure && hasUnsaved(rid))
+      return prompt({
+        title: '关闭标签 {name}？',
+        vars: { name: tabs[at]!.name },
+        hint: '里面有一个还没执行的变基计划，关闭标签后会丢失。提交草稿会保留。',
+        fields: [],
+        confirm: '关闭标签',
+        submit: () => closeTab(rid, true),
+      })
+    closed.current = [{ id: rid, at }, ...closed.current.filter((c) => c.id !== rid)]
+    void manage({ op: 'closeTab', id: rid })
+  }
+  async function reopenTab() {
+    const last = closed.current.find((c) => state?.repos.some((r) => r.id === c.id) && !state.tabs.includes(c.id))
+    if (!last) return
+    closed.current = closed.current.filter((c) => c !== last)
+    setOverview(false)
+    if (await manage({ op: 'visit', id: last.id })) void manage({ op: 'moveTab', id: last.id, to: last.at })
+  }
+  const stepTab = (by: number) => {
+    // Counted from where the last press was going, so pressing quickly skips nothing.
+    const from = sessions.heading.current || id
+    const at = tabs.findIndex((r) => r.id === from)
+    if (tabs.length > 1) visit(tabs[(at + by + tabs.length) % tabs.length]!.id)
+  }
+  function tabMenu(e: MouseEvent, r: Repo) {
+    const at = tabs.indexOf(r)
+    const others = tabs.filter((o) => o !== r)
+    const items = grouped(
+      [
+        ['关闭标签', () => closeTab(r.id)],
+        ...(others.length ? ([['关闭其他标签', () => others.forEach((o) => closeTab(o.id))]] as Option[]) : []),
+      ],
+      [
+        ...(at > 0 ? ([['向左移动', () => manage({ op: 'moveTab', id: r.id, to: at - 1 })]] as Option[]) : []),
+        ...(at < tabs.length - 1 ? ([['向右移动', () => manage({ op: 'moveTab', id: r.id, to: at + 1 })]] as Option[]) : []),
+      ],
+      [
+        ['在资源管理器中显示', () => manage({ op: 'open', id: r.id })],
+        ['在终端中打开', () => manage({ op: 'openTerminal', id: r.id })],
+        ['复制路径', () => copy(r.path)],
+      ],
+    )
+    menu(menuAt(e, items))
+  }
   const autoRemote = status?.upstream?.split('/')[0] || status?.remotes[0]?.name
   useAutoFetch(sessions, { write, runBatch, autoRemote })
   useDrop(manage)
@@ -209,6 +289,10 @@ export function App() {
     },
     newBranch: () => ready && branchPrompt(prompt, write, localNames),
     sidebar: () => save({ left: width ? 0 : 240 }),
+    nextTab: () => stepTab(1),
+    prevTab: () => stepTab(-1),
+    closeTab: () => id && closeTab(id),
+    reopenTab: () => void reopenTab(),
     open: () => !busy && state?.version && manage({ op: 'add' }),
     overview: () => state?.version && setOverview((o) => !o),
     palette: () => setPalette(true),
@@ -272,22 +356,34 @@ export function App() {
     [prefs],
   )
   /** What fills the window beside the sidebar. */
-  const open = overview && state ? 'overview' : comparing?.id === id && status ? 'compare' : status && prefs ? 'workspace' : 'welcome'
+  const open = overview && state ? 'overview' : comparing && status ? 'compare:' + id : status && prefs ? 'workspace:' + id : 'welcome'
   return (
     <LangProvider value={lang}>
       <Ui.Provider value={ui}>
+        <Scene light={!!prefs?.edgeLight}>
         <TitleBar
-          {...{ id, active, status, busy, loading, overview, toggleSwitcher, add, branchMenu, pullHint, write, prompt, menu, show }}
+          {...{ tabs, marks, overview, toggleSwitcher }}
+          active={id}
+          select={visit}
+          close={closeTab}
+          move={(tab, to) => void manage({ op: 'moveTab', id: tab, to })}
+          context={tabMenu}
+          all={(e) => menu(menuAt(e, tabs.map((tab): Option => [tab.name, () => visit(tab.id)])))}
           loaded={!!state?.version}
           sidebar={width > 0}
           toggleSidebar={() => save({ left: width ? 0 : 240 })}
           switching={!!switcher}
           toggleOverview={() => setOverview((o) => !o)}
-          openPalette={() => setPalette(true)}
-          refresh={doRefresh}
           onError={fail}
         />
-        <ProgressLine busy={!!busy} id={managing ? '' : id} />
+        <Toolbar
+          {...{ id, status, busy, loading, prefs, save, branchMenu, pullHint, write, prompt, menu, show }}
+          progressKey={managing ? '' : id}
+          view={open.startsWith('workspace') ? view : undefined}
+          setView={switchView}
+          openPalette={() => setPalette(true)}
+          refresh={doRefresh}
+        />
         <ErrorBar sessions={sessions} show={show} />
         <div className="desk">
           {state && (
@@ -351,25 +447,25 @@ export function App() {
                 ),
               },
               {
-                name: 'compare',
+                name: 'compare:' + id,
                 render: () => status && comparing && (
                   <Compare
                     id={id}
                     status={status}
                     base={comparing.base}
                     heads={comparing.heads}
-                    pick={(base, heads) => setComparing({ id, base, heads })}
-                    close={() => setComparing(undefined)}
+                    pick={(base, heads) => go({ comparing: { base, heads } })}
+                    close={() => go({ comparing: undefined })}
                     menu={(e, actions) => menu(menuAt(e, actions))}
                   />
                 ),
               },
-              {
-                name: 'workspace',
+              // One page per repository: the one on screen is drawn, the others wait as they were left.
+              ...recent.current.filter((rid) => rid === id || state?.tabs.includes(rid)).map((rid) => ({
+                name: 'workspace:' + rid,
                 keep: true,
                 render: () => status && prefs && (
                   <Workspace
-                    key={id}
                     commitLint={!!prefs?.commitLint}
                     id={id}
                     status={status}
@@ -382,14 +478,14 @@ export function App() {
                     setView={switchView}
                     historyScope={historyScope}
                     setHistoryScope={setHistoryScope}
-                    historyReveal={historyReveal?.id === id ? historyReveal : undefined}
+                    historyReveal={historyReveal}
                     tagRemotes={tagRemotes}
                     prompt={prompt}
                     notify={notify}
                     problem={problem}
                   />
                 ),
-              },
+              })),
               {
                 name: 'welcome',
                 render: () => (
@@ -417,6 +513,8 @@ export function App() {
           progressKey={managing ? '' : id}
           tasks={<TaskCenter tasks={tasks} repos={state?.repos ?? []} current={id} onError={fail} />}
         />
+        </Scene>
+        <TooltipHost />
         {switcher && state && (
           <RepoSwitcher
             anchor={switcher}
@@ -426,7 +524,7 @@ export function App() {
             actions={addActions}
             load={(rid) => api.run(rid, { op: 'summary' })}
             close={() => openSwitcher(undefined)}
-            onSwitch={(r) => manage({ op: 'visit', id: r.id })}
+            onSwitch={(r) => visit(r.id)}
             onStar={(r) => manage({ op: 'star', id: r.id })}
             onLocate={(r) => manage({ op: 'locate', id: r.id })}
             onForget={(r) => manage({ op: 'forget', id: r.id })}
@@ -459,7 +557,7 @@ export function App() {
             close={mergeCancel}
           />
         )}
-        {ask && <Ask key={ask.id} ask={ask} answer={(ok) => answerAsk(ask.id, ok)} />}
+        {ask && <Ask key={ask.id} ask={ask} answer={(ok, more) => answerAsk(ask.id, ok, more)} />}
         <Toasts items={notices} close={dismiss} />
         {palette && (
           <Palette

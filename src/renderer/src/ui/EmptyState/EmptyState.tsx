@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { ReadFailedArt } from '@/art'
 import { T } from '@/lib/i18n'
+import './EmptyState.css'
 
 /**
  * An empty or error state: icon, title, text and an optional next step. `error` makes it an alert; `retry` adds a
@@ -14,7 +16,7 @@ export function EmptyState({
   retry,
 }: {
   icon?: ReactNode
-  title: ReactNode
+  title?: ReactNode
   text?: ReactNode
   action?: ReactNode
   error?: boolean
@@ -22,8 +24,8 @@ export function EmptyState({
 }) {
   return (
     <div className="ws-empty hx-state" data-error={error ? 'true' : undefined} role={error ? 'alert' : 'status'}>
-      {icon}
-      <strong>{title}</strong>
+      {icon ?? (error && <ReadFailedArt />)}
+      {title && <strong>{title}</strong>}
       {text && <span>{text}</span>}
       {(retry || action) && (
         <div className="hx-state-actions">

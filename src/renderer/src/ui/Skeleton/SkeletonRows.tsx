@@ -1,5 +1,6 @@
 // Owner: R7. Loading, empty and error states shared by the history's panels.
 import { T } from '@/lib/i18n'
+import './Skeleton.css'
 
 /** Placeholder rows while something loads; `rows` lines of the given height. Static under reduced motion. */
 export function SkeletonRows({ rows = 6, height = 28 }: { rows?: number; height?: number }) {

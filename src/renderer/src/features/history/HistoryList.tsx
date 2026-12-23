@@ -20,6 +20,7 @@ import { useSharedIndicator } from '@/motion/indicator'
 import { useOnHide } from '@/motion/Stage'
 import { Avatar } from '@/ui/Avatar'
 import { Ago } from '@/ui/Ago'
+import { tip } from '@/ui/Tooltip'
 import { Ui } from '@/git/services'
 import { RefChips } from '@/git/RefChips'
 import type { GraphRow, LayoutItem } from './commitGraph'
@@ -406,7 +407,7 @@ export function HistoryList({
             )}
             <span className="ws-clip">{c.subject ? <Matched text={c.subject} needle={needle} /> : <T>（无标题）</T>}</span>
             {sync && (
-              <span className="ws-sync-mark" data-dir={sync} title={sync === 'out' ? t('尚未推送到上游') : t('上游有此提交，尚未拉取')}>
+              <span className="ws-sync-mark" data-dir={sync} {...tip(sync === 'out' ? t('尚未推送到上游') : t('上游有此提交，尚未拉取'))}>
                 {sync === 'out' ? '↑' : '↓'}
               </span>
             )}
@@ -417,7 +418,7 @@ export function HistoryList({
               <span className="ws-clip">{c.author}</span>
             </span>
             <code className="ws-commit-hash">{short(c.hash)}</code>
-            <span className="ws-commit-time" title={fullTime(c.date)}>
+            <span className="ws-commit-time" {...tip(fullTime(c.date))}>
               <Ago date={c.date} />
             </span>
           </small>

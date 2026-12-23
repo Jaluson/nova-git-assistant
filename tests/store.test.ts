@@ -29,7 +29,7 @@ test('a preference update carries only the fields sent; old configs gain the new
   const old = { theme: 'dark', font: 13, left: 240, middle: 360 }
   expect(config.parse({ prefs: old, git: '', repos: [], width: 1, height: 1 }).prefs).toEqual({
     ...old,
-    accent: 'blue',
+    accent: 'mist',
     historyLayout: 'bottom',
     historySplit: 45,
     primaryLang: 'zh',
@@ -40,13 +40,16 @@ test('a preference update carries only the fields sent; old configs gain the new
     density: 'comfortable',
     wrap: false,
     split: false,
-    accentColor: '#6d5dfc',
+    accentColor: '#4f7a68',
     autoFetch: 0,
     fetchScope: 'current',
     pullMode: 'ff',
     prune: false,
     notify: true,
     mica: false,
+    backdrop: 'mountains',
+    edgeLight: true,
+    closeAction: 'ask',
   })
 })
 test('the old default accent becomes the new one once; a later choice of it stays', async () => {
@@ -58,10 +61,10 @@ test('the old default accent becomes the new one once; a later choice of it stay
     await writeFile(file, old)
     const first = new Store(file)
     await first.load()
-    expect(first.value.prefs).toMatchObject({ accent: 'blue', mica: true })
+    expect(first.value.prefs).toMatchObject({ accent: 'mist', backdrop: 'desktop' })
     // The file it replaced is kept as the backup.
     expect(await readFile(file + '.bak', 'utf8')).toBe(old)
-    expect(JSON.parse(await readFile(file, 'utf8')).prefs.accent).toBe('blue')
+    expect(JSON.parse(await readFile(file, 'utf8')).prefs.accent).toBe('mist')
     await first.update((v) => (v.prefs.accent = 'violet'))
     const second = new Store(file)
     await second.load()

@@ -168,6 +168,9 @@ async function alive(context) {
     await page.screenshot({ path: output('dead', 'png') }).catch(() => {})
     throw new Error(`窗口在「${context}」之后不再正常显示`)
   }
+  // Nothing may lie below the end of the page: bringing something into view would then scroll the whole window.
+  const extra = await page.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)
+  if (extra > 0) throw new Error(`窗口在「${context}」之后多出 ${extra}px，可以被滚动`)
 }
 async function takeAlert(context) {
   const alert = page.locator('.alert[role=alert]')
@@ -364,13 +367,13 @@ async function home() {
   if (await compare.isVisible().catch(() => false)) await compare.click().catch(() => {})
   if (!(await page.locator('.sidebar').isVisible())) await page.keyboard.press('Control+B')
   await idle()
-  if (await page.locator('.repo strong', { hasText: /^repo$/ }).count()) return
+  if (await page.locator('.tab[data-open] strong', { hasText: /^repo$/ }).count()) return
   await page.keyboard.press('Control+K')
   const palette = page.getByRole('dialog', { name: '命令面板' })
   // The palette lists 50 commands at most; typing keeps the repository entry among them once branches pile up.
   await palette.locator('input').fill('切换仓库 repo')
   await palette.getByRole('option', { name: /^切换仓库 repo\b/ }).filter({ hasNotText: 'repo-' }).first().click()
-  await page.locator('.repo strong', { hasText: /^repo$/ }).waitFor()
+  await page.locator('.tab[data-open] strong', { hasText: /^repo$/ }).waitFor()
   await idle()
 }
 
@@ -425,7 +428,7 @@ try {
   await app.evaluate(({ dialog }) => {
     dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
   })
-  await page.locator('.repo strong', { hasText: /^repo$/ }).waitFor()
+  await page.locator('.tab[data-open] strong', { hasText: /^repo$/ }).waitFor()
   const onboarding = page.getByRole('button', { name: '关闭新手引导' })
   if (await onboarding.isVisible().catch(() => false)) await onboarding.click()
   await idle()
@@ -457,6 +460,9 @@ try {
       await idle()
     }
     await closePanel()
+    // The first part of the walk may have ended in the history with the file list folded; that is remembered.
+    const folded = page.locator('.ws-root button[aria-expanded="false"]').filter({ hasText: '更改的文件' })
+    if (await folded.count()) await folded.first().click()
     await page.locator(COMMIT_FILES).first().waitFor()
     await crawlMenus(COMMIT_FILES, false, closePanel)
     await crawlButtons('.hx-tb')
@@ -507,7 +513,7 @@ try {
     }
     await showOverview()
     // Wait for the first read of every repository; batch buttons stay disabled until then.
-    await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 30000 })
+    await page.locator('section.overview button[data-tip^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 30000 })
     await crawlMenus('section.overview')
     await crawlButtons('section.overview', /移除|关闭|Push/, true)
     // Batch operations on a selection: tick every row, run each, then clear the selection.
@@ -517,7 +523,7 @@ try {
     await page.locator('section.overview .ov-chip').first().click()
     await step('总览 全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).check(), true)
     await crawlButtons('section.overview [aria-label="批量操作"]')
-    await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 60000 })
+    await page.locator('section.overview button[data-tip^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 60000 })
     await step('总览 取消全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).uncheck(), true)
     await page.keyboard.press('Escape')
     await idle()
@@ -581,7 +587,7 @@ try {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] })
     }, merging)
     await page.keyboard.press('Control+O')
-    await page.locator('.repo strong', { hasText: /^merging$/ }).waitFor()
+    await page.locator('.tab[data-open] strong', { hasText: /^merging$/ }).waitFor()
     await app.evaluate(({ dialog }) => {
       dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
     })

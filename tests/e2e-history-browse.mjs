@@ -194,22 +194,27 @@ try {
     await until(async () => (await visibleHashes(page)).length > 10, '清空搜索后列表恢复')
   })
 
+  /** The list has rows again, and `hash` is not one of them: while it is being read the list can be empty. */
+  const listedWithout = async (hash) => {
+    const rows = await visibleHashes(page)
+    return rows.length > 0 && !rows.some((x) => s7(x) === s7(hash))
+  }
   // ---- F4 display controls -------------------------------------------------------------------------------------
   await section('F4 只看第一父提交：主题分支的提交被隐藏，再次点击恢复', async () => {
     // Among all branches the topic branch is listed for its own sake; on the current one it only comes in by the merge.
     const currentOnly = page.getByRole('button', { name: '仅当前分支' })
     await currentOnly.click()
-    await until(async () => !(await visibleHashes(page)).some((x) => s7(x) === s7(h.clash)), '只剩当前分支的提交')
+    await until(() => listedWithout(h.clash), '只剩当前分支的提交')
     assert.ok((await visibleHashes(page)).some((x) => s7(x) === s7(h.topic1)), '默认应显示 topic 提交')
     await openDisplay()
     await toggle(/第一父|first.?parent/i)
-    await until(async () => !(await visibleHashes(page)).some((x) => s7(x) === s7(h.topic1)), 'topic 提交被隐藏')
+    await until(() => listedWithout(h.topic1), 'topic 提交被隐藏')
     await page.keyboard.press('Escape')
     // Remembered per repository: still on after the window is reloaded.
     await soft('F4 显示设置按仓库记忆（重新载入后保留）', async () => {
       await page.reload()
       await openHistory(page)
-      await until(async () => !(await visibleHashes(page)).some((x) => s7(x) === s7(h.topic1)), '重载后仍只看第一父提交')
+      await until(() => listedWithout(h.topic1), '重载后仍只看第一父提交')
     })
     await openDisplay()
     await toggle(/第一父|first.?parent/i)

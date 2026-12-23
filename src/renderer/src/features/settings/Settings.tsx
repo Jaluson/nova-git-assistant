@@ -1,11 +1,13 @@
 import { type CSSProperties, type KeyboardEvent, useRef, useState } from 'react'
-import { ArrowLeftRight, FolderOpen, Minus, Plus } from 'lucide-react'
+import { IconFolderOpen, IconMinus, IconPlus, IconSwap } from '@/icons'
 import type { Action, Prefs, State } from '@shared/ipc'
+import { accentColors } from '@shared/accents'
 import { defaultPrefs } from '@shared/defaults'
 import { T, useTx } from '@/lib/i18n'
 import { Segmented } from '@/ui/Segmented'
 import { Switch } from '@/ui/Switch'
 import { Select } from '@/ui/Select'
+import { tip } from '@/ui/Tooltip'
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
 type SectionId = 'appearance' | 'language' | 'sync' | 'git' | 'about'
@@ -19,10 +21,18 @@ const fetchEvery = [
   { value: 30, label: '每 30 分钟' },
 ]
 const accents: [Prefs['accent'], string, string][] = [
-  ['blue', '蓝', '#1f66d1'],
-  ['violet', '紫', '#6d5dfc'],
-  ['green', '绿', '#16825d'],
-  ['orange', '橙', '#c2410c'],
+  ['mist', '晨雾', accentColors.mist],
+  ['blue', '蓝', accentColors.blue],
+  ['violet', '紫', accentColors.violet],
+  ['green', '绿', accentColors.green],
+  ['orange', '橙', accentColors.orange],
+]
+const backdrops: [Prefs['backdrop'], string][] = [
+  ['mountains', '山雾'],
+  ['lake', '湖面'],
+  ['leaves', '窗光'],
+  ['desktop', '透出桌面'],
+  ['plain', '纯色'],
 ]
 /** Radio order for the accent group: the presets, then the custom colour. */
 const choices: Prefs['accent'][] = [...accents.map(([value]) => value), 'custom']
@@ -45,7 +55,9 @@ const resettable = [
   'pullMode',
   'prune',
   'notify',
-  'mica',
+  'backdrop',
+  'edgeLight',
+  'closeAction',
   'undoKeep',
   'undoDays',
   'commitLint',
@@ -178,11 +190,11 @@ export function Settings({
                   <button
                     type="button"
                     aria-label={t('减小字号')}
-                    title={t('减小字号')}
+                    {...tip(t('减小字号'))}
                     disabled={prefs.font <= fontMin}
                     onClick={() => save({ font: prefs.font - 1 })}
                   >
-                    <Minus aria-hidden="true" />
+                    <IconMinus aria-hidden="true" />
                   </button>
                   <output className="stepper-value" data-font-size={prefs.font}>
                     {prefs.font}px
@@ -195,11 +207,11 @@ export function Settings({
                   <button
                     type="button"
                     aria-label={t('增大字号')}
-                    title={t('增大字号')}
+                    {...tip(t('增大字号'))}
                     disabled={prefs.font >= fontMax}
                     onClick={() => save({ font: prefs.font + 1 })}
                   >
-                    <Plus aria-hidden="true" />
+                    <IconPlus aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -223,7 +235,7 @@ export function Settings({
                       }}
                       aria-checked={prefs.accent === value}
                       aria-label={t(label)}
-                      title={t(label)}
+                      {...tip(t(label))}
                       tabIndex={tabIndexFor(value)}
                       style={{ '--swatch': color } as CSSProperties}
                       onClick={() => switchAccent(value)}
@@ -238,7 +250,7 @@ export function Settings({
                       }}
                       aria-checked={prefs.accent === 'custom'}
                       aria-label={t('自定义颜色')}
-                      title={t('自定义颜色（点击选择）')}
+                      {...tip(t('自定义颜色（点击选择）'))}
                       tabIndex={tabIndexFor('custom')}
                       className="swatch-custom"
                       style={
@@ -305,21 +317,60 @@ export function Settings({
               </div>
               <div className="settings-row">
                 <div className="settings-text">
-                  <strong id="mica-name">Windows 11 云母材质</strong>
-                  <small id="mica-hint">
+                  <strong>
+                    <T>背景</T>
+                  </strong>
+                  <small>
                     <T>
-                      {state.micaSupported
-                        ? '标题栏带有桌面壁纸的柔和透色'
-                        : '需要 Windows 11，当前系统不支持，此设置不生效'}
+                      {state.desktopSupported ? '玻璃后面的画面；“透出桌面”会显示虚化的桌面' : '玻璃后面的画面；“透出桌面”需要 Windows 11'}
                     </T>
                   </small>
                 </div>
-                <Switch
-                  label={t('Windows 11 云母材质')}
-                  checked={state.micaSupported && prefs.mica}
-                  disabled={!state.micaSupported}
-                  describedBy="mica-hint"
-                  onChange={(mica) => save({ mica })}
+                <div className="backdrops" role="group" aria-label={t('背景')}>
+                  {backdrops.map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      data-picture={value}
+                      aria-pressed={prefs.backdrop === value}
+                      disabled={value === 'desktop' && !state.desktopSupported}
+                      onClick={() => save({ backdrop: value })}
+                    >
+                      <i aria-hidden="true" />
+                      <T>{label}</T>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="settings-row">
+                <div className="settings-text">
+                  <strong>
+                    <T>边缘高光</T>
+                  </strong>
+                  <small id="edge-hint">
+                    <T>指针移动时，玻璃边缘的柔光缓慢跟随</T>
+                  </small>
+                </div>
+                <Switch label={t('边缘高光')} checked={prefs.edgeLight} describedBy="edge-hint" onChange={(edgeLight) => save({ edgeLight })} />
+              </div>
+              <div className="settings-row">
+                <div className="settings-text">
+                  <strong>
+                    <T>关闭窗口时</T>
+                  </strong>
+                  <small>
+                    <T>收到托盘后，应用继续在后台运行，可从托盘退出</T>
+                  </small>
+                </div>
+                <Segmented
+                  label="关闭窗口时"
+                  value={prefs.closeAction}
+                  onChange={(closeAction) => save({ closeAction })}
+                  options={[
+                    ['ask', <T>每次询问</T>],
+                    ['tray', <T>收到托盘</T>],
+                    ['quit', <T>退出应用</T>],
+                  ]}
                 />
               </div>
             </div>
@@ -370,7 +421,7 @@ export function Settings({
                     ]}
                   />
                   <button type="button" className="secondary" disabled={!canSwap} onClick={swapLanguages}>
-                    <ArrowLeftRight />
+                    <IconSwap />
                     <T>互换主副语言</T>
                   </button>
                 </div>
@@ -493,7 +544,7 @@ export function Settings({
                     <T>Git 可执行文件</T>
                   </strong>
                   {state.git ? (
-                    <code className="selectable" title={state.git}>
+                    <code className="selectable" {...tip(state.git)}>
                       {state.git}
                     </code>
                   ) : (
@@ -522,7 +573,7 @@ export function Settings({
                     <T>外部编辑器</T>
                   </strong>
                   {state.editor ? (
-                    <code className="selectable" title={state.editor}>
+                    <code className="selectable" {...tip(state.editor)}>
                       {state.editor}
                     </code>
                   ) : (
@@ -595,7 +646,7 @@ export function Settings({
                   <strong>
                     <T>应用版本</T>
                   </strong>
-                  <small>Nova-Git 助手</small>
+                  <small><T>Nova-Git 助手</T></small>
                 </div>
                 <code className="selectable">{state.appVersion}</code>
               </div>
@@ -609,7 +660,7 @@ export function Settings({
                   </small>
                 </div>
                 <button className="secondary" onClick={() => manage({ op: 'openLogs' })}>
-                  <FolderOpen />
+                  <IconFolderOpen />
                   <T>打开日志目录</T>
                 </button>
               </div>

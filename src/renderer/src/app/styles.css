@@ -1,0 +1,31 @@
+/* The sheets of the features, each beside what it styles. They are listed here rather than imported there, so that their
+   order does not hang on the order of the modules. A component of ui/ imports its own sheet. */
+@import '../git/git.css' layer(git);
+@import '../styles/words.css' layer(git);
+@import '../features/sidebar/sidebar.css' layer(features);
+@import '../features/workspace/workspace.css' layer(features);
+@import '../features/diff/diff.css' layer(features);
+@import '../features/history/history.css' layer(features);
+@import '../features/history/rewrite.css' layer(features);
+@import '../features/history/motion.css' layer(features);
+@import '../features/history/graph.css' layer(features);
+@import '../features/history/toolbar.css' layer(features);
+@import '../features/history/list.css' layer(features);
+@import '../features/history/detail.css' layer(features);
+@import '../features/history/blame.css' layer(features);
+@import '../features/conflict/conflict.css' layer(features);
+@import '../features/overview/overview.css' layer(features);
+@import '../features/compare/compare.css' layer(features);
+@import '../features/insights/insights.css' layer(features);
+@import '../features/tasks/tasks.css' layer(features);
+@import '../features/repo-switcher/repo-switcher.css' layer(features);
+@import '../features/settings/settings.css' layer(features);
+@import '../features/palette/palette.css' layer(features);
+@import '../features/merge/merge.css' layer(features);
+@import '../features/stash/stash.css' layer(features);
+@import '../features/onboarding/onboarding.css' layer(features);
+@import '../features/welcome/welcome.css' layer(features);
+@import '../app/panels.css' layer(app);
+/* Last on purpose: for reduced motion its keyframes replace the same-named ones above. */
+@import '../styles/motion.css' layer(app);
+@import './frame.css' layer(app);

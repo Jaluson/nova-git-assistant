@@ -1,7 +1,9 @@
 import { type ReactNode, useRef } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { IconChevronDown } from '@/icons'
+import { T } from '@/lib/i18n'
 import { usePersisted } from '@/lib/persist'
 import { useFlip } from '@/motion/flip'
+import './Group.css'
 
 export function Group({
   name,
@@ -32,8 +34,8 @@ export function Group({
     <div className={nested ? 'group-wrap sub' : 'group-wrap'}>
       <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
-          <ChevronDown aria-hidden="true" />
-          {name}
+          <IconChevronDown aria-hidden="true" />
+          <T>{name}</T>
           {count !== undefined && <span className="badge">{count}</span>}
         </summary>
         <div data-list ref={list}>

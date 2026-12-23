@@ -59,7 +59,8 @@ git('push', '-q', 'origin', 'mid')
 let app, page
 const errors = []
 /** Subject of the commit shown in a row. */
-const subject = (row) => row.locator('.ws-commit-title .ws-clip').first().innerText()
+/** textContent: a row that has just come into view has no innerText until it is painted (content-visibility). */
+const subject = (row) => row.locator('.ws-commit-title .ws-clip').first().textContent()
 /** The row of the commit with exactly this subject. */
 const rowOf = (name) => page.locator('.ws-commit').filter({ has: page.locator('.ws-clip', { hasText: new RegExp(`^${name}$`) }) })
 try {
@@ -118,7 +119,7 @@ try {
 
   // The sidebar's tag scrolls the list to its commit and selects it, though its row did not exist before.
   await scroller.evaluate((el) => (el.scrollTop = 0))
-  await page.locator('.sidebar [title^="mid →"]').click()
+  await page.locator('.sidebar [data-tip^="mid →"]').click()
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   const picked = page.locator('.ws-commit[aria-pressed="true"]')
   await picked.waitFor()
@@ -150,10 +151,10 @@ try {
   assert.equal(git('tag', '-l', 'mid'), 'mid')
 
   // The sidebar shares that answer: both tags now show as missing on the remote, with no check made there.
-  const mid = page.locator('.sidebar [title^="mid →"]')
-  const top = page.locator('.sidebar [title^="top →"]')
-  assert.match(await mid.getAttribute('title'), /half way/, "an annotated tag's message is in its tooltip")
-  assert.doesNotMatch(await top.getAttribute('title'), /half way/)
+  const mid = page.locator('.sidebar [data-tip^="mid →"]')
+  const top = page.locator('.sidebar [data-tip^="top →"]')
+  assert.match(await mid.getAttribute('data-tip'), /half way/, "an annotated tag's message is in its tooltip")
+  assert.doesNotMatch(await top.getAttribute('data-tip'), /half way/)
   await page.locator('.sidebar .tag-sync[data-state="none"]').nth(1).waitFor()
   // Pushing from its menu asks again: "mid" is there, "top" still is not.
   await mid.click()
@@ -195,7 +196,7 @@ try {
   await bounded()
 
   // The newest commit's tag works from the top of the list too.
-  await page.locator('.sidebar [title^="top →"]').click()
+  await page.locator('.sidebar [data-tip^="top →"]').click()
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   await rowOf(`c${COMMITS - 1}`).and(page.locator('[aria-pressed="true"]')).waitFor()
   // At the top of the list the up key stays on the first commit: a windowed list does not wrap to a row far away.
@@ -205,10 +206,10 @@ try {
   // A tag made after the check was never asked about: the answers lapse rather than call it unpushed.
   git('tag', 'late', 'main~3')
   await page.keyboard.press('F5')
-  await page.locator('.sidebar [title^="late →"]').waitFor()
+  await page.locator('.sidebar [data-tip^="late →"]').waitFor()
   assert.equal(await page.locator('.sidebar .tag-sync').count(), 0)
   await page.getByRole('button', { name: '检查标签是否已推送', exact: true }).click()
-  await page.locator('.sidebar [title^="late →"] .tag-sync[data-state="none"]').waitFor()
+  await page.locator('.sidebar [data-tip^="late →"] .tag-sync[data-state="none"]').waitFor()
   // The palette runs the same check and, with no list of its own, reports what it found.
   await page.keyboard.press('Control+K')
   await palette.getByRole('combobox').fill('检查标签是否已推送')

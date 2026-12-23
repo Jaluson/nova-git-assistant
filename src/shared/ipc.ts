@@ -640,7 +640,7 @@ const preferenceFields = {
   historyLayout: z.enum(['bottom', 'right']),
   /** Height of the history list, in percent, when the detail is under it. */
   historySplit: z.int().min(15).max(85),
-  accent: z.enum(['violet', 'blue', 'green', 'orange', 'custom']),
+  accent: z.enum(['mist', 'violet', 'blue', 'green', 'orange', 'custom']),
   /** Hex color used when accent is "custom". */
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   density: z.enum(['comfortable', 'compact']),
@@ -656,8 +656,14 @@ const preferenceFields = {
   prune: z.boolean(),
   /** System notification when a long task ends while the window is in the background. */
   notify: z.boolean(),
-  /** Windows 11 Mica backdrop. */
+  /** Written by versions before the glass theme and read once (see migrate in store.ts); `backdrop` took its place. */
   mica: z.boolean(),
+  /** What lies behind the glass: a picture, the desktop itself (Windows 11), or a plain colour. */
+  backdrop: z.enum(['mountains', 'lake', 'leaves', 'desktop', 'plain']),
+  /** A soft light on the edges of the glass that trails the pointer. */
+  edgeLight: z.boolean(),
+  /** What closing the window does; 'ask' until the user has chosen. */
+  closeAction: z.enum(['ask', 'tray', 'quit']),
   /** Interface language shown as the main text. */
   primaryLang: z.enum(['zh', 'en']),
   /** Language shown muted beside the main one; off shows the main language only. */
@@ -673,17 +679,20 @@ export const preferences = z.strictObject({
   ...preferenceFields,
   historyLayout: preferenceFields.historyLayout.default('bottom'),
   historySplit: preferenceFields.historySplit.default(45),
-  accent: preferenceFields.accent.default('blue'),
+  accent: preferenceFields.accent.default('mist'),
   density: preferenceFields.density.default('comfortable'),
   wrap: preferenceFields.wrap.default(false),
   split: preferenceFields.split.default(false),
-  accentColor: preferenceFields.accentColor.default('#6d5dfc'),
+  accentColor: preferenceFields.accentColor.default('#4f7a68'),
   autoFetch: preferenceFields.autoFetch.default(0),
   fetchScope: preferenceFields.fetchScope.default('current'),
   pullMode: preferenceFields.pullMode.default('ff'),
   prune: preferenceFields.prune.default(false),
   notify: preferenceFields.notify.default(true),
   mica: preferenceFields.mica.default(false),
+  backdrop: preferenceFields.backdrop.default('mountains'),
+  edgeLight: preferenceFields.edgeLight.default(true),
+  closeAction: preferenceFields.closeAction.default('ask'),
   primaryLang: preferenceFields.primaryLang.default('zh'),
   secondaryLang: preferenceFields.secondaryLang.default('en'),
   undoKeep: preferenceFields.undoKeep.default(50),
@@ -722,6 +731,8 @@ export const config = z.object({
   ),
   /** The open repository. Older configs have none: the first repository is then the open one. */
   active: z.string().optional(),
+  /** Ids of the repositories open in tabs, in tab order; absent in configs written before there were tabs (see openTabs). */
+  tabs: z.array(text).optional(),
   width: z.int(),
   height: z.int(),
   x: z.int().optional(),
@@ -738,6 +749,9 @@ export const action = z.discriminatedUnion('op', [
   z.object({ op: z.literal('trash'), id: text, path: text }),
   z.object({ op: z.literal('clone'), url: text }),
   z.object({ op: z.enum(['visit', 'star', 'forget', 'locate', 'open', 'trust']), id: text }),
+  /** Closes the tab of a repository, which stays in the list; its running tasks go on. */
+  z.object({ op: z.literal('closeTab'), id: text }),
+  z.object({ op: z.literal('moveTab'), id: text, to: z.int().min(0).max(10000) }),
   z.object({ op: z.literal('prefs'), prefs: preferenceUpdate }),
   z.object({ op: z.literal('revealFile'), id: text, path: text }),
   /** Opens a file of the repository, or the repository itself, in the chosen editor; asks for one when there is none. */
@@ -762,12 +776,14 @@ export type Action = z.infer<typeof action>
 export type State = Settings & {
   /** Version of the bundled app, shown in the settings "about" section. */
   appVersion: string
-  /** Whether this system can draw the Mica backdrop (Windows 11). */
-  micaSupported: boolean
+  /** Whether this system can blur the desktop behind the window (Windows 11). */
+  desktopSupported: boolean
   version: string
   warning: string
   /** Id of the open repository, or '' when there is none. */
   active: string
+  /** Ids of the repositories open in tabs, in tab order. */
+  tabs: string[]
   /** Repositories whose folder is gone or no longer a repository root. */
   missing: string[]
   /** Result of a `scan`, only in the answer to it. */
@@ -792,6 +808,8 @@ export type TaskInfo = {
   /** ms since epoch when the task was created. */
   started: number
 }
+/** What the main process asks of the page: a reload key was pressed, or something was chosen in the tray or a notice. */
+export type AppRequest = 'refresh' | 'reload' | 'show' | 'fetchAll' | 'settings' | 'log'
 export interface API {
   windowControl: (op: 'minimize' | 'toggleMaximize' | 'close') => Promise<void>
   isMaximized: () => Promise<boolean>
@@ -809,12 +827,12 @@ export interface API {
   /** The current write and network tasks, then every change to them. */
   onTasks: (fn: (tasks: TaskInfo[]) => void) => () => void
   progress: (fn: (id: string, line: string) => void) => () => void
-  onShortcut: (fn: (name: 'refresh' | 'reload') => void) => () => void
+  onShortcut: (fn: (name: AppRequest) => void) => () => void
   /** The working tree or the repository's refs changed on disk (debounced). */
   onChanged: (fn: (id: string) => void) => () => void
   /** Absolute path of a dropped file; empty when unavailable. */
   pathFor: (file: File) => string
-  /** Number shown as the taskbar overlay badge; 0 clears it. */
+  /** Number the dot on the taskbar button stands for; 0 clears it. */
   setBadge: (count: number) => Promise<void>
   /** Records a renderer error in the local log file. */
   logError: (message: string) => void
@@ -826,7 +844,7 @@ export interface API {
    * Answers the question `id` from `onAsk` (`ok`: true for the confirm button) or, without `ok`, confirms
    * it is still on screen. Resolves false when the question is no longer open, so the page drops it.
    */
-  replyAsk: (id: number, ok?: boolean) => Promise<boolean>
+  replyAsk: (id: number, ok?: boolean, more?: { other?: boolean; remember?: boolean }) => Promise<boolean>
 }
 /** A question from the main process, shown in the app's own dialog. */
 export type AskRequest = {
@@ -838,9 +856,18 @@ export type AskRequest = {
   cancel: string
   /** Irreversible: the confirm button is drawn as a danger action. */
   danger: boolean
+  /** Label of a second way to go ahead, when there is one. */
+  other?: string
+  /** Label of a box to tick, when the answer can be kept for the next time. */
+  remember?: string
 }
 /** The page's reply to an `AskRequest`; without `ok` it only confirms the question is on screen. */
-export const askReply = z.object({ id: z.int().min(1), ok: z.boolean().optional() })
+export const askReply = z.object({
+  id: z.int().min(1),
+  ok: z.boolean().optional(),
+  other: z.boolean().optional(),
+  remember: z.boolean().optional(),
+})
 declare global {
   interface Window {
     nova: API

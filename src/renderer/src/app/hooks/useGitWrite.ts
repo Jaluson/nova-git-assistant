@@ -22,7 +22,7 @@ export function useGitWrite(
   sessions: RepoSessions,
   { notify, showLog, t }: { notify: (n: Notice) => void; showLog: () => void; t: (template: string, vars?: Vars) => string },
 ) {
-  const { state, id, prefs, sums, fail, problem, setRunning, load, refresh, nameOf, current, summaryIds, serial, pending, locks, manageLock, slowRef } = sessions
+  const { state, id, prefs, sums, fail, problem, setRunning, refresh, nameOf, current, summaryIds, cancelRead, locks, manageLock, slowRef } = sessions
   const log = addLog
   /** A status read slower than 1.5 s offers Git's speedups once per repository and session. */
   const offered = useRef(new Set<string>())
@@ -43,9 +43,7 @@ export function useGitWrite(
     locks.current[rid] = c.op
     setRunning((r) => ({ ...r, [rid]: label }))
     if (rid === current.current) {
-      serial.current++
-      pending.current = false
-      load(false)
+      cancelRead()
       if (!quiet) fail('')
     }
     clearProgress(rid)
@@ -79,7 +77,7 @@ export function useGitWrite(
       })
       clearProgress(rid)
       if (rid === current.current) void refresh(false)
-      if (summaryIds.current.has(rid)) void sums.reload([rid])
+      if (rid !== current.current || summaryIds.current.has(rid)) void sums.reload([rid])
     }
   }
   const prefsRef = useRef(prefs)

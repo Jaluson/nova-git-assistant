@@ -1,12 +1,13 @@
 // Owner: R4. Two commits, or a commit and the working tree, compared: commits between, files, and one file's diff.
 import { useMemo, useState } from 'react'
-import { FileDiff, GitCommitHorizontal } from 'lucide-react'
+import { IconCommit, IconFileDiff } from '@/icons'
 import type { DetailFile } from '@shared/ipc'
 import { parseDiff } from '@/lib/diffParse'
 import { T, useTx } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
 import { Ago } from '@/ui/Ago'
 import { EmptyState } from '@/ui/EmptyState'
+import { tip } from '@/ui/Tooltip'
 import { useRead } from '@/git/useRead'
 import { PathLabel } from '@/git/PathLabel'
 import { Stat, StatBar } from '@/git/Stat'
@@ -141,7 +142,7 @@ export function CommitCompare({
             {!!data.commits.length && (
               <details className="hx-detail-commits" open={data.commits.length <= 8}>
                 <summary>
-                  <GitCommitHorizontal aria-hidden="true" />
+                  <IconCommit aria-hidden="true" />
                   <T vars={{ count: data.commits.length }}>{'{count} 个提交'}</T>
                   {data.more && <small><T>（还有更多）</T></small>}
                 </summary>
@@ -149,7 +150,7 @@ export function CommitCompare({
                   {data.commits.map((c) => (
                     <li key={c.hash}>
                       <button
-                        title={t('在历史中查看 {hash}', { hash: short(c.hash) })}
+                        {...tip(t('在历史中查看 {hash}', { hash: short(c.hash) }))}
                         disabled={!shared.goto}
                         onClick={() => shared.goto?.(c.hash)}
                       >
@@ -193,7 +194,7 @@ export function CommitCompare({
               </>
             ) : (
               <EmptyState
-                icon={<FileDiff aria-hidden="true" />}
+                icon={<IconFileDiff aria-hidden="true" />}
                 title={<T>两端没有差异</T>}
                 text={work ? <T>这个提交与当前工作区的文件内容一致。</T> : <T>两个提交的文件内容相同。</T>}
                 action={

@@ -10,7 +10,7 @@ import { existsSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   createSandbox, buildScenario, advanceRemote, launchApp, closeApp, failureShot, until, repoRoot,
-  rowByHash, menuInfo, contextClick, closeMenu, submitPrompt, confirmMain, isConfirm, esc,
+  rowByHash, menuInfo, contextClick, closeMenu, submitPrompt, confirmMain, isConfirm,
 } from './fixtures/big-repo.mjs'
 
 const sb = createSandbox('nova-hist-rewrite-')
@@ -177,14 +177,15 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   await until(async () => (await messages.count()) >= 2, '拆分对话框至少有两组说明')
   await messages.nth(0).fill('split: a files')
   await messages.nth(1).fill('split: shared')
-  // Moving shared.txt to the second group, if the files can be assigned with a select; otherwise the default grouping stands.
-  const selects = dialog.locator('select')
+  // Moving shared.txt to the second group; every file has a list to pick its commit from.
+  const selects = dialog.locator('.hx-split-files .select-trigger')
   await soft('F21 拆分：把 shared.txt 分到第二组', async () => {
     const n = await selects.count()
-    if (!n) throw new Error('拆分对话框里没有按文件分组的 select，使用默认分组')
+    if (!n) throw new Error('拆分对话框里没有按文件分组的下拉框，使用默认分组')
     const names = await dialog.locator('li, tr, [data-file]').allInnerTexts()
     const at = names.findIndex((t) => t.includes('shared.txt'))
-    await selects.nth(at >= 0 ? at : n - 1).selectOption({ index: 1 })
+    await selects.nth(at >= 0 ? at : n - 1).click()
+    await page.getByRole('option').nth(1).click()
   })
   await dialog.getByRole('button', { name: /拆分|确认|执行/ }).last().click()
   await confirmMain(page)
@@ -234,8 +235,7 @@ await phase('panel', {}, async ({ page, git, h }) => {
       await select.selectOption(at[0])
     } else {
       await select.click()
-      await page.getByRole('option').or(page.getByRole('menuitem')).or(page.getByRole('menuitemradio'))
-        .filter({ hasText: new RegExp('^\\s*' + esc(action), 'i') }).first().click()
+      await page.locator(`[role=option][data-value="${action}"]`).click()
     }
   }
   await setAction('local b', 'fixup')
@@ -301,6 +301,8 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
     await page.mouse.down()
     await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 + 6, { steps: 3 })
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
+    // Entering an element and moving over it are separate events; a hand never stops on the very first one.
+    await page.mouse.move(b.x + b.width / 2 + 2, b.y + b.height / 2)
     // The target has been recognised: a history row shows the tip near the pointer, a sidebar branch lights up.
     await page.locator('.hx-dr-tip[data-show], [data-drop]').first().waitFor()
     if (during) await during()

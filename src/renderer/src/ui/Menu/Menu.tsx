@@ -1,11 +1,15 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, Trash2 } from 'lucide-react'
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { IconChevronRight, IconTrash } from '@/icons'
 import { useTx } from '@/lib/i18n'
-import { exitMs } from '@/motion/timing'
+import { useSharedIndicator } from '@/motion/indicator'
+import { appear, disappear, stay } from '@/motion/presence'
+import { MOTION } from '@/motion/timing'
 import { useOnHide } from '@/motion/Stage'
+import { FloatGlass } from '@/ui/Glass'
 import { focusOnHover } from '@/ui/Select'
 import { Lbl, plainLabel } from '@/ui/label'
 import type { Options, Popup } from './options'
+import './Menu.css'
 
 /** Time the pointer may cross other entries on its way into an open submenu before that closes. */
 const SUBMENU_GRACE = 180
@@ -35,6 +39,23 @@ function useMenuKeys() {
     }
   }
 }
+/** One sheet of entries, with the ground that follows the focus from entry to entry. */
+function Sheet({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const mark = useRef<HTMLDivElement>(null)
+  const place = useSharedIndicator(box, mark, 'button:focus')
+  return (
+    <>
+      <FloatGlass />
+      <div className="popup-items" role="none" ref={box} onFocus={place} onBlur={place}>
+        <div className="shared-indicator" ref={mark} aria-hidden="true" />
+        {children}
+      </div>
+    </>
+  )
+}
+/** Where a menu starts from as it opens: a little smaller, towards the corner it hangs from. */
+const FROM = 'scale(0.94)'
 /** The entries of one menu panel. `sub` handles those that open a submenu. */
 function MenuEntries({
   items,
@@ -75,11 +96,11 @@ function MenuEntries({
             sub?.show(i, true)
           }}
         >
-          {tone === 'danger' && <Trash2 aria-hidden="true" />}
+          {tone === 'danger' && <IconTrash aria-hidden="true" />}
           <span>
             <Lbl label={label} />
           </span>
-          {nested && <ChevronRight className="sub-arrow" aria-hidden="true" />}
+          {nested && <IconChevronRight className="sub-arrow" aria-hidden="true" />}
         </button>
       </div>
     )
@@ -90,7 +111,6 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const subRef = useRef<HTMLDivElement>(null)
   const leaving = useRef(false)
-  const exit = useRef<ReturnType<typeof setTimeout>>(undefined)
   const hovering = useRef<ReturnType<typeof setTimeout>>(undefined)
   const keys = useMenuKeys()
   const subKeys = useMenuKeys()
@@ -129,11 +149,11 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     if (leaving.current) return
     leaving.current = true
     clearTimeout(hovering.current)
-    const ms = exitMs()
-    if (!ms) return then()
-    ref.current!.dataset.leaving = ''
-    if (subRef.current) subRef.current.dataset.leaving = ''
-    exit.current = setTimeout(then, ms)
+    if (subRef.current) void disappear(subRef.current)
+    void disappear(ref.current!).then(() => {
+      // Used again meanwhile: the menu that opened in its place stays.
+      if (leaving.current) then()
+    })
   }
   const run = (fn: () => void) => {
     leave(close)
@@ -147,33 +167,35 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     // pending close would dismiss the new menu and the leftover state would keep it unclickable. The focus
     // effect below only reruns when the position changes, so take the focus here for Escape and the arrows.
     if (leaving.current) {
-      clearTimeout(exit.current)
       leaving.current = false
-      delete el.dataset.leaving
+      stay(el)
       el.focus()
     }
-    const r = el.getBoundingClientRect()
-    const left = Math.max(4, Math.min(innerWidth - r.width - 4, popup.x))
-    const above = (popup.above ?? 0) - r.height
-    const fits = popup.y + r.height <= innerHeight - 4
-    const top = !fits && above >= 4 ? above : Math.max(4, Math.min(innerHeight - r.height - 4, popup.y))
+    // offsetWidth and offsetHeight ignore the scale of the opening animation.
+    const { offsetWidth: width, offsetHeight: height } = el
+    const left = Math.max(4, Math.min(innerWidth - width - 4, popup.x))
+    const above = (popup.above ?? 0) - height
+    const fits = popup.y + height <= innerHeight - 4
+    const top = !fits && above >= 4 ? above : Math.max(4, Math.min(innerHeight - height - 4, popup.y))
     el.style.left = left + 'px'
     el.style.top = top + 'px'
     el.style.transformOrigin = `${left < popup.x ? 'right' : 'left'} ${top < popup.y ? 'bottom' : 'top'}`
     el.style.visibility = ''
   }, [popup])
+  // Labels may fill in after opening: only a menu in another place comes in anew.
+  useLayoutEffect(() => appear(ref.current!, FROM, MOTION.base), [popup.x, popup.y])
   // A submenu opens beside its entry: to the right, or to the left when there is no room.
   useLayoutEffect(() => {
     const el = subRef.current
     if (!el || !open) return
     const menu = ref.current!.getBoundingClientRect()
     const row = trigger(open.index)!.getBoundingClientRect()
-    // offsetWidth and offsetHeight ignore the scale of the opening animation.
     const flip = menu.right + el.offsetWidth + 4 > innerWidth
     el.style.left = Math.max(4, flip ? menu.left - el.offsetWidth : menu.right) + 'px'
     el.style.top = Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, row.top - 4)) + 'px'
     el.style.transformOrigin = flip ? 'right top' : 'left top'
     el.style.visibility = ''
+    appear(el, FROM, MOTION.base)
     if (open.focus) el.querySelector('button')?.focus()
   }, [open])
   useEffect(() => {
@@ -198,12 +220,12 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     <>
       <div
         data-list
-        className="popup"
+        className="popup float"
         role="menu"
         ref={ref}
         style={{ left: popup.x, top: popup.y, visibility: 'hidden' }}
         tabIndex={-1}
-        onScroll={closeSub}
+        onScrollCapture={closeSub}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             if (open) closeSub()
@@ -214,14 +236,16 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
           keys(e)
         }}
       >
-        <MenuEntries items={popup.items} run={run} sub={{ open: open?.index, hover, show }} />
+        <Sheet>
+          <MenuEntries items={popup.items} run={run} sub={{ open: open?.index, hover, show }} />
+        </Sheet>
       </div>
       {nested && (
         <div
           // A new element for each submenu, so it is measured and animated afresh.
           key={open!.index}
           data-list
-          className="popup"
+          className="popup float"
           role="menu"
           aria-label={plainLabel(nested.label, t)}
           ref={subRef}
@@ -235,7 +259,9 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
             } else subKeys(e)
           }}
         >
-          <MenuEntries items={nested.items} run={run} />
+          <Sheet>
+            <MenuEntries items={nested.items} run={run} />
+          </Sheet>
         </div>
       )}
     </>

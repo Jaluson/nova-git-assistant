@@ -33,7 +33,7 @@ export type Stash = Status['stashes'][number]
 
 export type View = 'changes' | 'history' | 'insights'
 /** Puts a list and its detail on screen; the view passes both, the workspace owns the divider and its place. */
-export type Layout = (list: ReactNode, detail: ReactNode, options?: { of?: 'changes' | 'history'; full?: boolean }) => ReactNode
+export type Layout = (list: ReactNode, detail: ReactNode, options?: { of?: 'changes' | 'history'; full?: boolean; /** The detail brings its own sheets of glass. */ bare?: boolean }) => ReactNode
 /** Runs a Git command in the open repository; null when it failed or was cancelled. */
 export type Write = (c: Command) => Promise<string | null>
 export type Manage = (a: ManageAction) => void

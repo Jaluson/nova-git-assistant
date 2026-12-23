@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, CircleCheck, X } from 'lucide-react'
+import { IconAlert, IconClose, IconDone } from '@/icons'
 import type { Vars } from '@shared/i18n'
 import { T, useTx } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
-import { exitMs } from '@/motion/timing'
+import { usePresence } from '@/motion/presence'
+import { FloatGlass } from '@/ui/Glass'
+import { tip } from '@/ui/Tooltip'
+import './Toast.css'
 
 export type Notice = {
   /** Chinese source text; `{name}` placeholders are filled from `vars`. */
@@ -37,17 +40,10 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
   const t = useTx()
   const closer = useRef(close)
   closer.current = close
-  const leaving = useRef(false)
   // Plays the exit, then removes the toast. The first dismissal wins (timer, close button or action).
+  const leave = usePresence(root, 'translateY(10px)')
   const dismiss = useRef(() => {})
-  dismiss.current = () => {
-    if (leaving.current) return
-    leaving.current = true
-    const ms = exitMs()
-    if (!ms) return closer.current()
-    root.current!.dataset.leaving = ''
-    setTimeout(() => closer.current(), ms)
-  }
+  dismiss.current = () => leave(() => closer.current())
   // Pushed out by newer toasts: the same exit as a dismissal.
   useEffect(() => {
     if (retiring) dismiss.current()
@@ -60,7 +56,7 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
   return (
     <div
       ref={root}
-      className="toast"
+      className="toast float"
       role={notice.tone ? 'alert' : 'status'}
       data-tone={notice.tone}
       onPointerEnter={() => pause(true)}
@@ -68,7 +64,8 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
       onFocus={() => pause(true)}
       onBlur={() => pause(false)}
     >
-      {notice.tone ? <CircleAlert aria-hidden="true" /> : <CircleCheck aria-hidden="true" className="check" />}
+      <FloatGlass />
+      {notice.tone ? <IconAlert aria-hidden="true" /> : <IconDone aria-hidden="true" className="check" />}
       <span>
         <T vars={notice.vars}>{notice.message}</T>
       </span>
@@ -83,8 +80,8 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
           <T>{notice.action[0]}</T>
         </button>
       )}
-      <button title={t('关闭提示')} aria-label={t('关闭提示')} onClick={() => dismiss.current()}>
-        <X />
+      <button type="button" aria-label={t('关闭提示')} {...tip(t('关闭提示'))} onClick={() => dismiss.current()}>
+        <IconClose />
       </button>
     </div>
   )

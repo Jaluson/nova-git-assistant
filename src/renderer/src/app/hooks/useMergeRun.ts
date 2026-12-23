@@ -13,7 +13,8 @@ export function useMergeRun({ id, current, write, notify }: { id: string; curren
   useEffect(() => setMerging(undefined), [id])
   /** Ends a merge run. A single merge already reports its own failure; a batch says how far it got. */
   function endMerge(m: MergeRun, stop?: 'failed' | 'cancelled') {
-    setMerging(undefined)
+    // Not one that was started while this one was still being written.
+    setMerging((now) => (now === m ? undefined : now))
     if (m.total < 2) return
     if (stop === 'failed')
       notify({
@@ -33,7 +34,7 @@ export function useMergeRun({ id, current, write, notify }: { id: string; curren
     if ((await write(c, m.id)) === null) return endMerge(m, 'failed')
     const next = { ...m, branches: m.branches.slice(1), done: m.done + 1 }
     if (!next.branches.length) return endMerge({ ...m, done: m.done + 1 })
-    if (current.current === m.id) return setMerging(next)
+    if (current.current === m.id) return setMerging((now) => now ?? next)
     // The user went to another repository while this merge ran: the rest is not started there, and the notice says so.
     notify({
       message: '已合并 {done} 个；已切换仓库，未处理：{rest}',

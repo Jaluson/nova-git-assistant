@@ -78,7 +78,7 @@ describe('with motion', () => {
     expect(from.transform).toBe('translate(10px, 0px) scale(0.5)')
     expect(from.opacity).toBe(0)
     expect(to.transform).toBe('none')
-    expect(el.calls[0].options.easing).toBe('cubic-bezier(0.2, 0, 0, 1)')
+    expect(el.calls[0].options.easing).toBe('cubic-bezier(0.16, 1, 0.3, 1)')
   })
   it('collapses rows towards the target, which stays still', async () => {
     const target = fakeElement({ left: 0, top: 0, width: 100, height: 20 })

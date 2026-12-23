@@ -11,6 +11,10 @@ export const shortcuts = {
   stash: { keys: ['Ctrl+Shift+S'], label: '储藏全部更改' },
   newBranch: { keys: ['Ctrl+Shift+N'], label: '新建分支' },
   sidebar: { keys: ['Ctrl+B'], label: '显示或隐藏侧栏' },
+  nextTab: { keys: ['Ctrl+Tab'], label: '下一个标签' },
+  prevTab: { keys: ['Ctrl+Shift+Tab'], label: '上一个标签' },
+  closeTab: { keys: ['Ctrl+W'], label: '关闭标签' },
+  reopenTab: { keys: ['Ctrl+Shift+T'], label: '重新打开关闭的标签' },
   open: { keys: ['Ctrl+O'], label: '打开本地仓库' },
   overview: { keys: ['Ctrl+Shift+O'], label: '仓库总览：所有仓库的状态和批量操作' },
   palette: { keys: ['Ctrl+K'], label: '命令面板：搜索命令、分支、标签、仓库' },
@@ -61,7 +65,7 @@ export function matches(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'met
 
 /** True while focus is somewhere that takes typed text, where single-key shortcuts must not fire. */
 function typing(target: EventTarget | null) {
-  return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select'))
+  return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, .select-list'))
 }
 
 /**

@@ -1,0 +1,46 @@
+@layer ui {
+  .ws-empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 24px;
+    text-align: center;
+    color: var(--muted);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .ws-empty > .ic {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 8px;
+    stroke-width: 1;
+    color: var(--ghost);
+  }
+  .ws-empty > .art {
+    margin-bottom: 10px;
+    flex-shrink: 1;
+    min-height: 0;
+  }
+  .ws-empty > strong {
+    max-width: 46ch;
+    font-size: var(--fs-lg);
+    color: var(--fg);
+  }
+  .ws-empty > span {
+    max-width: 52ch;
+  }
+  .ws-empty[data-error] > .ic {
+    color: var(--red);
+  }
+  .hx-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 14px;
+  }
+}

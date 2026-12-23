@@ -1,10 +1,12 @@
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, File, FileText, Minus, Plus, Undo2, UnfoldVertical } from 'lucide-react'
+import { IconChevronDown, IconFile, IconFileText, IconMinus, IconPlus, IconUndo, IconUnfold } from '@/icons'
 import { createPortal } from 'react-dom'
 import type { PatchMode } from '@shared/patch'
 import { changeMarks, type DiffLine, type Mark, type ParsedDiff, splitRows } from '@/lib/diffParse'
 import { T, useTx } from '@/lib/i18n'
 import { reducedMotion } from '@/motion/timing'
+import { EmptyState } from '@/ui/EmptyState'
+import { tip } from '@/ui/Tooltip'
 import { BIG_DIFF, countLines, decorate, type Decorated } from './decorate'
 
 /** Syntax tokens with changed ranges cut in as <mark>. */
@@ -81,6 +83,8 @@ export function DiffBody({
 }) {
   const t = useTx()
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set())
+  /** The hunk unfolded last: only its lines rise into place, not those of a diff that has just been opened. */
+  const [unfolded, setUnfolded] = useState<number>()
   const decorated = useMemo(() => decorate(parsed.hunks, path), [parsed, path])
   const big = useMemo(() => countLines(parsed.hunks) > BIG_DIFF, [parsed])
   const marks = useMemo(() => changeMarks(parsed, split, folded), [parsed, split, folded])
@@ -131,11 +135,9 @@ export function DiffBody({
   const gutter = (h: number, i: number, n: number | undefined, label: string) => (
     <span
       className="ln"
-      title={
-        n === undefined
+      {...tip(n === undefined
           ? undefined
-          : t(label === '新' ? '新行 {n} · 单击选中，Shift+单击扩展选区' : '旧行 {n} · 单击选中，Shift+单击扩展选区', { n })
-      }
+          : t(label === '新' ? '新行 {n} · 单击选中，Shift+单击扩展选区' : '旧行 {n} · 单击选中，Shift+单击扩展选区', { n }))}
       onClick={(e) => pick(h, i, e)}
     >
       {n ?? ''}
@@ -146,31 +148,19 @@ export function DiffBody({
   )
   if (parsed.binary)
     return (
-      <div className="ws-empty">
-        <File aria-hidden="true" />
-        <strong>
-          <T>二进制文件</T>
-        </strong>
-        <span>
-          <T>无法以文本显示差异，请在本地程序中查看。</T>
-        </span>
-      </div>
+      <EmptyState
+        icon={<IconFile aria-hidden="true" />}
+        title={<T>二进制文件</T>}
+        text={<T>无法以文本显示差异，请在本地程序中查看。</T>}
+      />
     )
   if (!parsed.hunks.length)
     return (
-      <div className="ws-empty">
-        <FileText aria-hidden="true" />
-        <strong>
-          <T>没有内容差异</T>
-        </strong>
-        <span>
-          {parsed.notes.length ? (
-            <T>只有文件属性发生了变化。</T>
-          ) : (
-            <T>文件为空或内容未变化，或仅有被忽略的空白变化。</T>
-          )}
-        </span>
-      </div>
+      <EmptyState
+        icon={<IconFileText aria-hidden="true" />}
+        title={<T>没有内容差异</T>}
+        text={parsed.notes.length ? <T>只有文件属性发生了变化。</T> : <T>文件为空或内容未变化，或仅有被忽略的空白变化。</T>}
+      />
     )
   return (
     <div className="ws-code-frame" ref={frame}>
@@ -201,11 +191,11 @@ export function DiffBody({
                   </span>
                   {expand && (
                     <>
-                      <button title={t('每处多显示 20 行')} onClick={() => expand(20)}>
-                        <UnfoldVertical aria-hidden="true" />
+                      <button {...tip(t('每处多显示 20 行'))} onClick={() => expand(20)}>
+                        <IconUnfold aria-hidden="true" />
                         <T>每处多显示 20 行</T>
                       </button>
-                      <button title={t('显示完整文件')} onClick={() => expand(Infinity)}>
+                      <button {...tip(t('显示完整文件'))} onClick={() => expand(Infinity)}>
                         <T>显示完整文件</T>
                       </button>
                     </>
@@ -216,17 +206,18 @@ export function DiffBody({
                 <button
                   className="ws-hunk-head"
                   aria-expanded={!fold}
-                  title={`${hunk.header}\n${fold ? t('展开此块') : t('折叠此块')}`}
-                  onClick={() =>
+                  {...tip(`${hunk.header}\n${fold ? t('展开此块') : t('折叠此块')}`)}
+                  onClick={() => {
                     setFolded((prev) => {
                       const next = new Set(prev)
                       if (fold) next.delete(h)
                       else next.add(h)
                       return next
                     })
-                  }
+                    setUnfolded(fold ? h : undefined)
+                  }}
                 >
-                  <ChevronDown aria-hidden="true" />
+                  <IconChevronDown aria-hidden="true" />
                   {hunk.section ? (
                     <span className="ws-clip ws-section">{hunk.section}</span>
                   ) : (
@@ -240,29 +231,29 @@ export function DiffBody({
                   <span className="ws-hunk-actions">
                     <button
                       disabled={patcher.busy}
-                      title={patcher.side === 'work' ? t('暂存此块') : t('取消暂存此块')}
+                      {...tip(patcher.side === 'work' ? t('暂存此块') : t('取消暂存此块'))}
                       onClick={() =>
                         patcher.run(patcher.side === 'work' ? 'stage' : 'unstage', h, 0, hunk.lines.length - 1, hunk.header)
                       }
                     >
-                      {patcher.side === 'work' ? <Plus aria-hidden="true" /> : <Minus aria-hidden="true" />}
+                      {patcher.side === 'work' ? <IconPlus aria-hidden="true" /> : <IconMinus aria-hidden="true" />}
                       {patcher.side === 'work' ? <T>暂存此块</T> : <T>取消暂存此块</T>}
                     </button>
                     {patcher.side === 'work' && (
                       <button
                         className="danger"
                         disabled={patcher.busy}
-                        title={t('丢弃此块的未暂存修改')}
+                        {...tip(t('丢弃此块的未暂存修改'))}
                         onClick={() => patcher.run('discard', h, 0, hunk.lines.length - 1, hunk.header)}
                       >
-                        <Undo2 aria-hidden="true" />
+                        <IconUndo aria-hidden="true" />
                         <T>丢弃此块</T>
                       </button>
                     )}
                   </span>
                 )}
               </div>
-              <div className="ws-hunk-fold" data-folded={fold || undefined}>
+              <div className="ws-hunk-fold" data-folded={fold || undefined} data-unfolded={unfolded === h || undefined}>
                 <div className="ws-hunk-lines">
                   {split
                     ? splitRows(hunk.lines).map(({ left, right }, r) => (
@@ -356,7 +347,7 @@ function Overview({ root, flow, marks, layout }: { root: HTMLElement | null; flo
     <div
       className="ws-overview"
       aria-hidden="true"
-      title={t('差异概览：单击跳转')}
+      {...tip(t('差异概览：单击跳转'))}
       onClick={(e) => {
         const scroller = root && scrollerOf(root)
         if (!scroller) return

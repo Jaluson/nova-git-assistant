@@ -1,17 +1,5 @@
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  ArrowDownUp,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Ellipsis,
-  FileDiff,
-  Pencil,
-  RotateCcw,
-  Trash2,
-  TriangleAlert,
-  X,
-} from 'lucide-react'
+import { IconCheck, IconChevronDown, IconChevronUp, IconClose, IconFileDiff, IconMore, IconPencil, IconSort, IconTrash, IconTurnBack, IconWarn } from '@/icons'
 import type { Command, Conflict, Status } from '@shared/ipc'
 import { sideName } from '@shared/sides'
 import { T, useTx } from '@/lib/i18n'
@@ -21,6 +9,7 @@ import { keyLabel } from '@/lib/shortcuts'
 import { reducedMotion } from '@/motion/timing'
 import type { Option } from '@/ui/Menu'
 import { lbl } from '@/ui/label'
+import { tip } from '@/ui/Tooltip'
 import type { Menu } from '@/git/context'
 import { Ui } from '@/git/services'
 import { useRead } from '@/git/useRead'
@@ -182,8 +171,8 @@ export function ConflictView({
         <FileIcon path={path} />
         <PathLabel path={path} />
         <span className="ws-diff-tools" />
-        <button className="ws-tool" title={t('更多操作')} aria-label={t('更多操作')} onClick={(e) => menu(e, common)}>
-          <Ellipsis />
+        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('更多操作')} onClick={(e) => menu(e, common)}>
+          <IconMore />
         </button>
       </div>
       <div className="ws-diff-body">
@@ -197,7 +186,7 @@ export function ConflictView({
                 .filter((s) => data[s] || data.ours || s === 'ours')
                 .map((s) => (
                   <button key={s} className="secondary" disabled={busy} onClick={() => void whole(s)}>
-                    {data[s] ? <Check aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
+                    {data[s] ? <IconCheck aria-hidden="true" /> : <IconTrash aria-hidden="true" />}
                     <span>
                       <b>{data[s] ? <T>保留这个版本</T> : <T>删除文件</T>}</b>
                       <small>{side(s)}</small>
@@ -347,27 +336,27 @@ function Blocks({
           {open ? <T vars={{ count: open, total: blocks.length }}>{'还剩 {count} / {total} 处冲突'}</T> : <T>全部冲突已选定</T>}
         </span>
         <span className="ws-diff-tools">
-          <button className="ws-tool" disabled={blocks.length < 2} title={t('上一处冲突 ({keys})', { keys: keyLabel('prevHunk') })} aria-label={t('上一处冲突')} onClick={() => step(-1)}>
-            <ChevronUp />
+          <button className="ws-tool" disabled={blocks.length < 2} {...tip(t('上一处冲突 ({keys})', { keys: keyLabel('prevHunk') }))} aria-label={t('上一处冲突')} onClick={() => step(-1)}>
+            <IconChevronUp />
           </button>
-          <button className="ws-tool" disabled={blocks.length < 2} title={t('下一处冲突 ({keys})', { keys: keyLabel('nextHunk') })} aria-label={t('下一处冲突')} onClick={() => step(1)}>
-            <ChevronDown />
+          <button className="ws-tool" disabled={blocks.length < 2} {...tip(t('下一处冲突 ({keys})', { keys: keyLabel('nextHunk') }))} aria-label={t('下一处冲突')} onClick={() => step(1)}>
+            <IconChevronDown />
           </button>
-          <button className="ws-tool" aria-pressed={showBase} title={t('显示双方改动之前的原始内容')} aria-label={t('显示原始内容')} onClick={() => setShowBase(!showBase)}>
-            <FileDiff />
+          <button className="ws-tool" aria-pressed={showBase} {...tip(t('显示双方改动之前的原始内容'))} aria-label={t('显示原始内容')} onClick={() => setShowBase(!showBase)}>
+            <IconFileDiff />
           </button>
         </span>
-        <button className="ws-tool" title={t('更多操作')} aria-label={t('更多操作')} onClick={(e) => menu(e, options)}>
-          <Ellipsis />
+        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('更多操作')} onClick={(e) => menu(e, options)}>
+          <IconMore />
         </button>
         <button className="primary cf-save" disabled={busy || text === undefined || ask} onClick={() => void save()}>
-          <Check aria-hidden="true" />
+          <IconCheck aria-hidden="true" />
           <T>保存并标记为已解决</T>
         </button>
       </div>
       {ask && (
         <div className="cf-ask" role="alert">
-          <TriangleAlert aria-hidden="true" />
+          <IconWarn aria-hidden="true" />
           <span>
             <T>这个文件已经在别处改过。</T>
           </span>
@@ -385,7 +374,7 @@ function Blocks({
         <div className="cf-half" ref={top} data-testid="conflict-sides">
           <div className="cf-heads">
             {(['ours', 'theirs'] as const).map((s) => (
-              <div key={s} title={side(s)}>
+              <div key={s} {...tip(side(s))}>
                 {side(s)}
               </div>
             ))}
@@ -418,13 +407,13 @@ function Blocks({
                           aria-label={t('第 {n} 处冲突：选用 {name}', { n: n + 1, name: side(v) })}
                           onClick={() => pick(n, v)}
                         >
-                          {taken && <Check aria-hidden="true" />}
+                          {taken && <IconCheck aria-hidden="true" />}
                           {taken && choice!.take.length > 1 ? (
                             <T vars={{ n: place + 1 }}>{'已选用，排第 {n}'}</T>
                           ) : taken ? (
                             <T>已选用</T>
                           ) : (
-                            <T>选用</T>
+                            <T vars={{ name: side(v) }}>{'选用 {name}'}</T>
                           )}
                         </button>
                         {s[v] ? (
@@ -453,8 +442,8 @@ function Blocks({
               )}
             </div>
             {draft.whole !== undefined && (
-              <button className="ws-tool" onClick={() => update({ choices: draft.choices })} title={t('放弃全文编辑，回到逐处选择')} aria-label={t('放弃全文编辑，回到逐处选择')}>
-                <RotateCcw />
+              <button className="ws-tool" onClick={() => update({ choices: draft.choices })} {...tip(t('放弃全文编辑，回到逐处选择'))} aria-label={t('放弃全文编辑，回到逐处选择')}>
+                <IconTurnBack />
               </button>
             )}
           </div>
@@ -479,18 +468,18 @@ function Blocks({
                       )}
                     </span>
                     {choice?.take.length === 2 && (
-                      <button className="ws-tool" title={t('交换先后顺序')} aria-label={t('交换先后顺序')} onClick={() => set(n, swap(choice))}>
-                        <ArrowDownUp />
+                      <button className="ws-tool" {...tip(t('交换先后顺序'))} aria-label={t('交换先后顺序')} onClick={() => set(n, swap(choice))}>
+                        <IconSort />
                       </button>
                     )}
                     {editing === n ? (
-                      <button className="ws-tool" title={t('完成编辑')} aria-label={t('完成编辑')} onClick={() => setEditing(undefined)}>
-                        <Check />
+                      <button className="ws-tool" {...tip(t('完成编辑'))} aria-label={t('完成编辑')} onClick={() => setEditing(undefined)}>
+                        <IconCheck />
                       </button>
                     ) : (
                       <button
                         className="ws-tool"
-                        title={t('手动编辑')}
+                        {...tip(t('手动编辑'))}
                         aria-label={t('手动编辑第 {n} 处冲突', { n: n + 1 })}
                         onClick={() => {
                           set(n, { take: [], text: editable(s, choice, eol) })
@@ -498,20 +487,20 @@ function Blocks({
                           setAt(n)
                         }}
                       >
-                        <Pencil />
+                        <IconPencil />
                       </button>
                     )}
                     {choice && (
                       <button
                         className="ws-tool"
-                        title={t('清除选择')}
+                        {...tip(t('清除选择'))}
                         aria-label={t('清除第 {n} 处冲突的选择', { n: n + 1 })}
                         onClick={() => {
                           setEditing(undefined)
                           set(n, undefined)
                         }}
                       >
-                        <X />
+                        <IconClose />
                       </button>
                     )}
                   </div>

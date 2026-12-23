@@ -10,8 +10,9 @@ src/renderer/src/
   features/   一个业务功能一个文件夹，只通过 index.ts 对外
   git/        多个功能共用的 Git 数据读取、显示和对话框（git/prompts/）
   ui/         通用组件，一个组件一个文件夹，不认识 Git 和主进程
-  motion/     时长、弹簧、列表补位、滑动底色、视图切换
-  icons/ art/ 图标、插画与背景（升级阶段 3 加入）
+  motion/     时长、进出场、弹簧、列表补位、滑动底色、视图切换
+  icons/      自绘图标，一个图标一个组件
+  art/        空状态等处的插画
   lib/        纯工具：格式化、存储、快捷键、多语言、差异解析
   styles/     变量与样式入口
 ```
@@ -43,12 +44,37 @@ src/renderer/src/
 
 ### 样式
 
-`styles/index.css` 是唯一入口，层的顺序固定为 `splash, legacy, base, ui, git, features, app`。后面的层总是优先，不需要靠更长的选择器取胜。
+`styles/index.css` 是唯一入口，层的顺序固定为 `splash, base, ui, git, features, app`。后面的层总是优先，不需要靠更长的选择器取胜。
 
-- 旧样式都在 `legacy`，只减不增。其中的引入顺序会影响显示，不要调整。
-- 新样式写在组件旁边，放进对应的层，只使用 `styles/tokens.css` 的变量。
+- `styles/tokens.css` 只放变量，`styles/base.css` 放按钮、输入框等元素的默认样子。其余样式写在组件或功能旁边，放进对应的层，只使用变量。
+- 同一层里后写的规则优先。一个功能的样式拆成几个文件时，引入顺序会影响结果。
 - 在层之间，`!important` 的优先级是反过来的（越早的层越优先），新代码不要使用。
 - 不写在任何层里的样式会压过所有层，因此 `index.html` 里启动画面的样式放在 `splash` 层。
+
+### 玻璃
+
+`ui/Glass` 是所有板块和浮层的材质。
+
+- 板块写 `data-glass="thin"`（侧栏、工具栏）或 `"thick"`（列表、差异、表单），第一个子元素放 `<Glass />`。它显示的是预先虚化好的背景图，按窗口位置对齐，不做实时模糊。
+- 菜单、弹窗、气泡用类名 `float` 和 `<FloatGlass />`，只有这些小面积使用实时模糊。
+- 不要给浮层本身做透明度动画，否则模糊会失效。进出场用 `motion/presence.ts`，它分别淡入各个部分。
+- 设为纯色背景、系统关闭透明效果或开启高对比度时，自动变为不透明。
+- 背景图在 `assets/bg/`，每幅有清晰、薄、厚三个版本，另有深色版（文件名带 `dusk`），由 `design/prototype/tools/` 渲染。清晰版分 2560 宽（文件名带 `2k`）和 4K 两份，窗口的实际像素超过前者才用 4K，因为一张 4K 图要多占约 90 MB 内存。
+- 中文字体分两份：`NovaHanSC.woff2` 只含常用字，启动时读取；完整的思源黑体要 0.4 秒才能解开，只在出现生僻字时读取。常用字版由 `npm run fonts` 生成，界面文案用到新字后重新运行一次。
+
+### 动效
+
+时长和曲线只在 `motion/timing.ts`，`tokens.css` 中的 `--dur-*` 与它一致，由测试检查。组件不自己写时长和计时器：
+
+| 需要 | 使用 |
+|---|---|
+| 浮层进出场，可中途反向 | `usePresence`、`useLinger` |
+| 选中底色滑动 | `useSharedIndicator` |
+| 列表增删时其余行补位 | `useFlipList` |
+| 占同一位置的页面切换 | `Stage` |
+| 转满一圈再停的图标 | `useFullTurn` |
+
+只动 `transform` 和 `opacity`。减少动态效果时去掉位移和缩放，保留淡入淡出。
 
 ## 主进程
 
@@ -58,6 +84,7 @@ src/main/
   context.ts          全局共用的窗口、配置、日志、任务队列
   window.ts           创建窗口、背景材质、关闭流程
   shell.ts  notify.ts 跳转列表、角标；任务完成的通知和任务栏进度
+  tray.ts   show.ts   托盘；唤回窗口并转到某个仓库
   watchers.ts         文件监视
   repositories.ts     按仓库 id 运行 Git、校验位置、锁
   ipc/channel.ts      所有通道的来源校验与错误脱敏
@@ -75,6 +102,11 @@ src/main/
 1. 新建 `ui/名称/名称.tsx`、`名称.css`、`index.ts`。
 2. 外观变化用 `data-*` 表示，类名以 `ui-` 开头，时长和曲线来自 `motion/`。
 3. 覆盖默认、悬停、按下、选中、焦点、禁用、忙碌。
+4. 加进展示页 `tools/gallery/`，用 `npm run gallery` 查看。展示页不进入正式包。
+
+**图标与插画**
+1. 图标画在 16×16 的网格上，线宽 1.4，圆头圆角，只用 `currentColor`，放进 `icons/`。插画放进 `art/`，使用同样的线条。
+2. 应用图标的图形在 `tools/icons/icon.svg.cjs`，改后运行 `npm run icons`，会重新生成 `build/`、标题栏图标和安装程序的图片。
 
 **功能**
 1. 新建 `features/名称/`，`index.ts` 只导出外部需要的内容。

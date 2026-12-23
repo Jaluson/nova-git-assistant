@@ -1,0 +1,51 @@
+@layer ui {
+  /* Over the middle of the status bar, which holds nothing there, so a notice never covers a control. */
+  .toasts {
+    position: fixed;
+    bottom: 3px;
+    left: 50%;
+    z-index: 900;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+    max-width: min(560px, 92vw);
+    translate: -50% 0;
+    pointer-events: none;
+  }
+  .toast.float {
+    --floaty: calc(0.88 - 0.36 * var(--clear));
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    min-height: 34px;
+    padding: 4px 6px 4px 13px;
+    border-radius: 12px;
+    pointer-events: auto;
+  }
+  .toast > .ic {
+    color: var(--st-add);
+  }
+  .toast[data-tone='error'] > .ic {
+    color: var(--red);
+  }
+  .toast > span:not(.fg) {
+    overflow-wrap: anywhere;
+  }
+  .toast button {
+    flex: none;
+    min-height: 26px;
+    color: var(--muted);
+  }
+  .toast button:last-child {
+    width: 26px;
+    padding: 0;
+  }
+  .toast .toast-action {
+    color: var(--accent-strong);
+    font-weight: var(--fw-strong);
+  }
+}

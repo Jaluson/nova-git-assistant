@@ -1,6 +1,6 @@
 // Owner: R5. Blame: who last changed each line of a file, in blocks per commit, with a virtualised line list.
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, EyeOff, FileText, GitCommitHorizontal, History, Rewind, X } from 'lucide-react'
+import { IconArrowLeft, IconClose, IconCommit, IconEyeOff, IconFileText, IconHistory, IconRewind } from '@/icons'
 import type { BlameCommit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { readStored, usePersisted, writeStored } from '@/lib/persist'
@@ -9,6 +9,8 @@ import { fullTime } from '@/lib/format'
 import { Ago } from '@/ui/Ago'
 import { Switch } from '@/ui/Switch'
 import { EmptyState } from '@/ui/EmptyState'
+import { tip } from '@/ui/Tooltip'
+import { FloatGlass } from '@/ui/Glass'
 import { useRead } from '@/git/useRead'
 import { type Shared, short } from './types'
 import {
@@ -48,22 +50,22 @@ export function PanelHead({
   return (
     <header className="hx-blame-head">
       {back && (
-        <button title={t('返回上一个 Blame')} aria-label={t('返回上一个 Blame')} onClick={back}>
-          <ArrowLeft />
+        <button {...tip(t('返回上一个 Blame'))} aria-label={t('返回上一个 Blame')} onClick={back}>
+          <IconArrowLeft />
         </button>
       )}
       <span className="hx-blame-head-icon" aria-hidden="true">
         {icon}
       </span>
       <div className="hx-blame-head-title">
-        <strong className="selectable" title={typeof title === 'string' ? title : undefined}>
+        <strong className="selectable" {...tip(typeof title === 'string' ? title : undefined)}>
           {title}
         </strong>
         {sub && <span>{sub}</span>}
       </div>
       <div className="hx-blame-head-tools">{children}</div>
-      <button title={t('关闭')} aria-label={t('关闭')} onClick={close}>
-        <X />
+      <button {...tip(t('关闭'))} aria-label={t('关闭')} onClick={close}>
+        <IconClose />
       </button>
     </header>
   )
@@ -177,22 +179,22 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
         ? [
             {
               label: '查看这几行的历史',
-              icon: <History />,
+              icon: <IconHistory />,
               run: () => shared.open!({ kind: 'lineHistory', path: current.path, ...lines, hash: current.hash }),
             },
           ]
         : []),
       ...(shared.goto && !c.uncommitted
-        ? [{ label: '在历史中查看此提交', icon: <GitCommitHorizontal />, run: () => shared.goto!(c.hash) }]
+        ? [{ label: '在历史中查看此提交', icon: <IconCommit />, run: () => shared.goto!(c.hash) }]
         : []),
       ...(c.previous
-        ? [{ label: '此提交之前的 Blame', icon: <Rewind />, run: () => before(c) }]
+        ? [{ label: '此提交之前的 Blame', icon: <IconRewind />, run: () => before(c) }]
         : []),
       ...(!c.uncommitted
         ? [
             {
               label: '忽略此提交',
-              icon: <EyeOff />,
+              icon: <IconEyeOff />,
               run: () => setIgnore(addIgnore(ignore, c.hash)),
               disabled: ignore.includes(c.hash) || ignore.length >= 100,
             },
@@ -248,7 +250,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
             <button
               className="hx-blame-info-btn"
               disabled={!!commit.uncommitted || !shared.goto}
-              title={commit.uncommitted ? t('尚未提交') : t('在历史中查看此提交')}
+              {...tip(commit.uncommitted ? t('尚未提交') : t('在历史中查看此提交'))}
               aria-label={
                 commit.uncommitted ? t('尚未提交的行') : t('{author} 的提交 {hash}：{summary}', { author: commit.author, hash: short(commit.hash), summary: commit.summary })
               }
@@ -309,7 +311,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
         </label>
         <details className="hx-blame-ignored">
           <summary>
-            <EyeOff aria-hidden="true" />
+            <IconEyeOff aria-hidden="true" />
             <T>已忽略的提交</T> {ignore.length}
           </summary>
           <div className="hx-blame-ignored-list">
@@ -321,8 +323,8 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
             {ignore.map((h) => (
               <span key={h} className="hx-blame-ignored-item">
                 <code>{short(h)}</code>
-                <button title={t('不再忽略')} aria-label={t('不再忽略 {hash}', { hash: short(h) })} onClick={() => setIgnore(removeIgnore(ignore, h))}>
-                  <X />
+                <button {...tip(t('不再忽略'))} aria-label={t('不再忽略 {hash}', { hash: short(h) })} onClick={() => setIgnore(removeIgnore(ignore, h))}>
+                  <IconClose />
                 </button>
               </span>
             ))}
@@ -344,12 +346,12 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
                   shared.open!({ kind: 'lineHistory', path: current.path, from: range.from, to: range.to, hash: current.hash })
                 }
               >
-                <History aria-hidden="true" />
+                <IconHistory aria-hidden="true" />
                 <T>查看这几行的历史</T>
               </button>
             )}
-            <button title={t('取消选择')} aria-label={t('取消选择')} onClick={() => setRange(undefined)}>
-              <X />
+            <button {...tip(t('取消选择'))} aria-label={t('取消选择')} onClick={() => setRange(undefined)}>
+              <IconClose />
             </button>
           </div>
         )}
@@ -357,7 +359,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
       {message ? (
         message
       ) : !data ? null : total === 0 ? (
-        <EmptyState icon={<FileText aria-hidden="true" />} title={<T>这个文件没有内容</T>} text={<T>空文件没有可追溯的行。</T>} />
+        <EmptyState icon={<IconFileText aria-hidden="true" />} title={<T>这个文件没有内容</T>} text={<T>空文件没有可追溯的行。</T>} />
       ) : (
         <div className="hx-blame-body">
           <div
@@ -373,12 +375,14 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
           </div>
           {hover && hovered && hoveredCommit && (
             <div
-              className="hx-blame-card"
+              className="hx-blame-card float"
+              data-fade
               style={{ top: Math.max(0, Math.min(hover.top - scroll.top + ROW_H + 2, scroll.height - 150)) }}
               onMouseEnter={keepHover}
               onMouseLeave={hideHover}
               onKeyDown={(e) => e.key === 'Escape' && setHover(undefined)}
             >
+              <FloatGlass />
               <strong className="selectable">{hoveredCommit.summary}</strong>
               <span className="hx-blame-card-meta">
                 {hoveredCommit.uncommitted ? (
@@ -401,13 +405,13 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
               <div className="hx-blame-card-actions">
                 {!hoveredCommit.uncommitted && shared.goto && (
                   <button className="secondary" onClick={() => shared.goto!(hoveredCommit.hash)}>
-                    <GitCommitHorizontal aria-hidden="true" />
+                    <IconCommit aria-hidden="true" />
                     <T>在历史中查看</T>
                   </button>
                 )}
                 {hoveredCommit.previous && (
                   <button className="secondary" onClick={() => before(hoveredCommit)}>
-                    <Rewind aria-hidden="true" />
+                    <IconRewind aria-hidden="true" />
                     <T>此提交之前的 Blame</T>
                   </button>
                 )}
@@ -417,7 +421,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
                     disabled={ignore.includes(hoveredCommit.hash) || ignore.length >= 100}
                     onClick={() => setIgnore(addIgnore(ignore, hoveredCommit.hash))}
                   >
-                    <EyeOff aria-hidden="true" />
+                    <IconEyeOff aria-hidden="true" />
                     <T>忽略此提交</T>
                   </button>
                 )}
@@ -431,7 +435,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
   return (
     <section className="hx-blame-panel" data-testid="blame-panel" aria-label={t('Blame：{path}', { path: title })}>
       <PanelHead
-        icon={<FileText />}
+        icon={<IconFileText />}
         title={title}
         sub={current.hash ? <T vars={{ hash: short(current.hash) }}>{'位于提交 {hash}'}</T> : <T>工作区中的文件</T>}
         close={close}

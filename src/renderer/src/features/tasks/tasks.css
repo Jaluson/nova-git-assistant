@@ -1,0 +1,113 @@
+/* Multi-repository surfaces: the background task list. Colors and motion come from tokens.css. */
+.statusbar .task-center {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.statusbar .task-center[hidden] {
+  display: none;
+}
+/* The status-bar icon stays still: its count and the running dot already say that work is in progress. */
+.statusbar .task-center small {
+  color: var(--muted);
+}
+.task-list {
+  position: fixed;
+  inset: auto 8px 32px auto;
+  margin: 0;
+  width: min(420px, calc(100vw - 16px));
+  max-height: min(60vh, 420px);
+  padding: 0;
+  border: 0;
+}
+.task-list:not(:popover-open) {
+  display: none;
+}
+.task-list header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+}
+.task-list header small {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+.task-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto 24px;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row-h);
+  padding: 0 4px 0 8px;
+  border-radius: var(--row-radius);
+}
+.task-row:hover {
+  background: var(--hover);
+}
+.task-row[data-current] .task-repo {
+  font-weight: 600;
+}
+.task-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* Static on purpose: colour alone says running, so the dot does not pulse. */
+.task-row[data-state='queued'] .task-dot {
+  background: var(--ghost);
+}
+.task-repo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-op {
+  color: var(--muted);
+}
+.task-time {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.task-row button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+.task-row button svg {
+  width: 14px;
+  height: 14px;
+}
+/* A task row enters with a 4px rise; rows that leave are handled by the list's FLIP (flip.ts). */
+.task-row {
+  animation: task-in var(--dur-base) var(--ease);
+}
+@keyframes task-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--move, 1) * 4px));
+  }
+}
+
+.task-list {
+  position: fixed;
+  overflow: visible;
+}
+.task-list > :not(.fg) {
+  margin-inline: 6px;
+}
+.task-list > :last-child {
+  margin-bottom: 8px;
+}
+
+.task-none {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 16px 18px;
+  color: var(--muted);
+}

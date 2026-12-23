@@ -1,0 +1,81 @@
+@layer ui {
+  .select-trigger {
+    justify-content: flex-start;
+    gap: 8px;
+    min-width: 140px;
+    min-height: var(--control-h);
+    padding: 0 8px 0 11px;
+    background: var(--lift);
+    box-shadow: var(--lift-edge);
+  }
+  .select-trigger:is(:hover, :active):not(:disabled) {
+    background: var(--lift) var(--hover);
+  }
+  .select-trigger > .ic {
+    margin-left: auto;
+    color: var(--muted);
+    transition: rotate var(--dur-base) var(--ease);
+  }
+  .select:has(:popover-open) .select-trigger > .ic {
+    rotate: 180deg;
+  }
+  .select small,
+  .select-list small {
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    background: var(--accent-soft);
+  }
+  .select-list {
+    /* A fixed size: the list must not move under the pointer while the font size is previewed. */
+    font-size: 13px;
+    inset: auto;
+    margin: 0;
+    padding: 6px;
+    border: 0;
+    overflow: visible;
+    background: none;
+    transform-origin: 50% 0;
+  }
+  .select-list[data-side='top'] {
+    transform-origin: 50% 100%;
+  }
+  .select-list:not(:popover-open) {
+    display: none;
+  }
+  .select-items {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(60vh - 12px);
+    overflow: auto;
+    border-radius: 9px;
+  }
+  .select-list [role='option'] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 14px 0 9px;
+    border-radius: 9px;
+    white-space: nowrap;
+  }
+  .select-list [role='option']:focus {
+    outline: none;
+    background: var(--lift);
+    box-shadow: var(--lift-edge);
+  }
+  .select-list [role='option'] > .ic {
+    width: 14px;
+    height: 14px;
+    color: var(--accent);
+    visibility: hidden;
+  }
+  .select-list [role='option'][aria-selected='true'] {
+    font-weight: var(--fw-medium);
+  }
+  .select-list [role='option'][aria-selected='true'] > .ic {
+    visibility: visible;
+  }
+}

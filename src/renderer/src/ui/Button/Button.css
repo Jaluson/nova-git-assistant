@@ -1,0 +1,38 @@
+@layer ui {
+  .ui-button[data-size='small'] {
+    min-height: 24px;
+    padding-inline: 9px;
+    font-size: var(--fs-sm);
+  }
+  .ui-button[aria-disabled='true']:not([data-busy]) {
+    opacity: 0.55;
+  }
+  .ui-button[aria-disabled='true']:active {
+    scale: none;
+  }
+  .ui-button .spinner {
+    width: 14px;
+    height: 14px;
+  }
+  .ui-icon-button {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    min-height: 0;
+    padding: 0;
+    color: var(--muted);
+    --tap: 0.94;
+  }
+  .ui-icon-button[data-size='small'] {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-sm);
+  }
+  .ui-icon-button:hover:not(:disabled) {
+    color: var(--fg);
+  }
+  .ui-icon-button[aria-pressed='true'] {
+    color: var(--accent-strong);
+    background: var(--accent-soft);
+  }
+}

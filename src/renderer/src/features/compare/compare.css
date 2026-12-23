@@ -1,0 +1,182 @@
+/* Branch comparison: pickers in the header, a file or commit list beside the diff. */
+.cmp-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cmp-pick > button svg {
+  width: 15px;
+  height: 15px;
+}
+.cmp-pick .select {
+  max-width: 220px;
+}
+/* Only there to make a comparison inert while the next one is read. */
+.cmp-held {
+  display: contents;
+}
+.cmp-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: var(--gutter);
+}
+.cmp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 8px;
+}
+.cmp-side > .segmented {
+  align-self: flex-start;
+  margin-left: 4px;
+}
+.cmp-files,
+.cmp-commits ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cmp-files,
+.cmp-lists {
+  overflow: auto;
+  min-height: 0;
+}
+.cmp-files button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: var(--row-radius);
+  text-align: left;
+  transition: background var(--dur-fast) var(--ease);
+}
+.cmp-files button > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.cmp-files button:hover {
+  background: var(--hover);
+}
+.cmp-files button[aria-current] {
+  background: var(--selected);
+}
+.cmp-commits h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 6px 8px 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.cmp-commits h3 small {
+  font-weight: 400;
+}
+.cmp-commits li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: var(--row-radius);
+}
+.cmp-commits li:hover {
+  background: var(--hover);
+}
+.cmp-commits li svg {
+  grid-row: span 2;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.cmp-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-commits li small {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.cmp-commits li code {
+  grid-row: 1;
+  grid-column: 3;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.compare .ws-diff {
+  min-width: 0;
+  min-height: 0;
+}
+@media (max-width: 900px) {
+  .cmp-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(120px, 35%) minmax(0, 1fr);
+  }
+  .cmp-side {
+  }
+}
+
+/* Heads of a multi-branch comparison: one row each, with its counts under the name. */
+.cmp-heads {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cmp-heads li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cmp-heads li > button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 3px 8px;
+  border-radius: var(--row-radius);
+  text-align: left;
+}
+.cmp-heads li > button:first-child > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-heads li > button:first-child:hover {
+  background: var(--hover);
+}
+.cmp-heads li > button[aria-pressed='true'] {
+  background: var(--selected);
+}
+.cmp-counts {
+  color: var(--muted);
+}
+.cmp-add .select {
+  width: 100%;
+}
+
+.overview.compare {
+  gap: var(--gutter);
+}
+.compare > .ov-head {
+  flex: none;
+}
+.compare > .ov-empty {
+  flex: 1;
+}
+.cmp-diff > .ov-empty {
+  flex: 1;
+}

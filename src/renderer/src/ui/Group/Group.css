@@ -1,0 +1,80 @@
+@layer ui {
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 6px;
+    font-size: var(--fs-2xs);
+    font-weight: var(--fw-strong);
+    line-height: 1;
+    color: var(--fg);
+    background: light-dark(var(--accent-soft), #1a212540);
+  }
+  .group > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--row-h);
+    padding: 0 8px;
+    border-radius: var(--row-radius);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-medium);
+    color: var(--faint);
+    list-style: none;
+    cursor: default;
+    transition: color var(--dur-fast) ease-out;
+  }
+  .group > summary::-webkit-details-marker {
+    display: none;
+  }
+  .group > summary:hover {
+    color: var(--fg);
+  }
+  .group > summary > .ic {
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+    transition: transform var(--dur-base) var(--ease);
+  }
+  .group:not([open]) > summary > .ic {
+    transform: rotate(-90deg);
+  }
+  .group > summary .badge {
+    min-width: 0;
+    padding: 0;
+    font-weight: 400;
+    color: inherit;
+    background: none;
+  }
+  /* What a group holds rises into place as it opens; its height changes in one step, so nothing is laid out again and
+     again on the way. */
+  .group[open] > [data-list] {
+    animation: rise-in var(--dur-base) var(--ease);
+  }
+  .group-wrap {
+    position: relative;
+  }
+  /* The ground under the chosen row of a list, shared by its rows (motion/indicator.ts places it). It lies inside the
+     scrolling container, so it scrolls with them. */
+  .shared-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: var(--row-radius);
+    background: var(--selected-idle);
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      opacity var(--dur-fast) ease-out,
+      background-color var(--dur-fast) ease-out;
+  }
+  .shared-indicator[data-visible] {
+    opacity: 1;
+  }
+  :focus-within > .shared-indicator {
+    background: var(--selected);
+  }
+}

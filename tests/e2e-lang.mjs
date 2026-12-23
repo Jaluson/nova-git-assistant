@@ -1,6 +1,7 @@
 import { _electron as electron } from 'playwright'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 
@@ -43,12 +44,13 @@ async function savedPrefs(expected) {
 try {
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+  page.setDefaultTimeout(12000)
   // With both languages on, the secondary line is drawn in the muted span `.bi-sub`.
-  await page.getByText('本地优先的 Git 工作台').first().waitFor({ timeout: 15000 })
-  await page.locator('.bi-sub', { hasText: 'local-first Git workbench' }).first().waitFor({ timeout: 15000 })
+  await page.getByText('打开一个仓库开始').first().waitFor({ timeout: 15000 })
+  await page.locator('.bi-sub', { hasText: 'Open a repository to start' }).first().waitFor({ timeout: 15000 })
 
   // A prompt's text is filled from its variables: no `{name}` placeholder may reach the screen (the clone form's address hint once did).
-  await page.getByRole('button', { name: /添加或克隆仓库/ }).first().click()
+  await page.getByRole('button', { name: /添加仓库、分支、工作树或远程/ }).first().click()
   await page.getByRole('menuitem', { name: /克隆/ }).click()
   const clone = page.getByRole('dialog', { name: /克隆仓库/ })
   await clone.getByText('使用 HTTPS、SSH 或本地路径').first().waitFor()
@@ -89,6 +91,85 @@ try {
   assert.equal(prefs.secondaryLang, 'en')
 
   await page.screenshot({ path: '.test-output/language.png' })
+
+  // English alone: no Chinese may be left anywhere, in a repository whose own names are all English.
+  await pickSecondary('不显示')
+  await primaryGroup.getByRole('button', { name: 'English', exact: true }).click()
+  await page.locator('.settings-nav').getByRole('button', { name: /^Language$/ }).waitFor()
+  const left = new Map()
+  const look = async (where) => {
+    await page.locator('.skeleton, .hx-skeleton').first().waitFor({ state: 'detached' }).catch(() => {})
+    const found = await page.evaluate(() => {
+      const cjk = /[\u4e00-\u9fff]/
+      const out = []
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      // A language is always listed by its own name.
+      while (walk.nextNode()) if (cjk.test(walk.currentNode.data) && walk.currentNode.data.trim() !== '中文') out.push(walk.currentNode.data.trim())
+      for (const el of document.querySelectorAll('*'))
+        for (const name of ['aria-label', 'title', 'placeholder', 'data-tip', 'alt', 'aria-description', 'aria-valuetext'])
+          if (cjk.test(el.getAttribute(name) ?? '')) out.push(name + '=' + el.getAttribute(name))
+      return out
+    })
+    for (const text of found) if (!left.has(text)) left.set(text, where)
+  }
+  for (const section of await page.locator('.settings-nav button').all()) {
+    await section.click()
+    await look('settings ' + (await section.innerText()))
+  }
+  const esc = async () => {
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor({ state: 'detached' })
+  }
+  await esc()
+  await look('welcome')
+  const repo = join(base, 'demo')
+  mkdirSync(repo)
+  const git = (...args) => execFileSync('git', args, { cwd: repo, env: { ...env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com' }, stdio: 'pipe' })
+  git('init', '-q')
+  for (const n of [1, 2, 3]) {
+    writeFileSync(join(repo, 'readme.md'), `step ${n}\n`)
+    git('add', '.')
+    git('commit', '-qm', `change ${n}`)
+  }
+  git('branch', 'topic')
+  git('tag', 'v1')
+  git('remote', 'add', 'origin', join(base, 'none.git'))
+  writeFileSync(join(repo, 'readme.md'), 'edited\n')
+  git('stash')
+  writeFileSync(join(repo, 'readme.md'), 'edited again\n')
+  writeFileSync(join(repo, 'new.md'), 'new\n')
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, repo)
+  await page.keyboard.press('Control+o')
+  await page.locator('.ws-change').first().waitFor()
+  await look('working tree')
+  await page.locator('.ws-change .ws-main').first().click({ button: 'right' })
+  await page.getByRole('menu').first().waitFor()
+  await look('file menu')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+2')
+  await page.getByTestId('history-row').first().waitFor()
+  await page.getByTestId('history-row').first().click()
+  await look('history')
+  await page.getByTestId('history-row').first().click({ button: 'right' })
+  await page.getByRole('menu').first().waitFor()
+  await look('commit menu')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+3')
+  await page.locator('.in-activity').first().waitFor()
+  await look('insights')
+  await page.keyboard.press('Control+k')
+  await page.locator('dialog[open]').waitFor()
+  await look('palette')
+  await esc()
+  await page.keyboard.press('Control+Shift+O')
+  await page.locator('.ov-head').first().waitFor()
+  await look('overview')
+  await page.keyboard.press('Control+Shift+O')
+  await page.locator('[data-switcher-trigger]').click()
+  await look('repository switcher')
+  assert.deepEqual([...left].map(([text, where]) => `${where}: ${text}`), [], '英文界面里还有中文')
   console.log('双语显示 e2e OK：默认双语、副语言关闭、切换主语言、互换主副语言并保存')
 } finally {
   await app.close().catch(() => {})

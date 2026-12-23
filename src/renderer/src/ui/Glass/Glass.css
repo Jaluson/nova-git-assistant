@@ -1,0 +1,332 @@
+@layer ui {
+  /* See place.ts for how the layers are lined up. `--clear` (0 to 1) is how much shows through. */
+  :root {
+    --clear: 0.5;
+    --thin: calc(0.62 - 0.46 * var(--clear));
+    --thick: calc(0.92 - 0.32 * var(--clear));
+    --floaty: calc(0.86 - 0.46 * var(--clear));
+    --tint: light-dark(rgb(251 253 252), rgb(47 56 61));
+    --tint-hi: light-dark(rgb(255 255 255), rgb(62 73 79));
+    --view: url('../../assets/bg/mountains-2k.webp');
+    --view-4k: url('../../assets/bg/mountains.webp');
+    --soft: url('../../assets/bg/mountains-soft.webp');
+    --thinpic: url('../../assets/bg/mountains-thin.webp');
+  }
+  :root[data-backdrop='lake'] {
+    --view: url('../../assets/bg/lake-2k.webp');
+    --view-4k: url('../../assets/bg/lake.webp');
+    --soft: url('../../assets/bg/lake-soft.webp');
+    --thinpic: url('../../assets/bg/lake-thin.webp');
+  }
+  :root[data-backdrop='leaves'] {
+    --view: url('../../assets/bg/leaves-2k.webp');
+    --view-4k: url('../../assets/bg/leaves.webp');
+    --soft: url('../../assets/bg/leaves-soft.webp');
+    --thinpic: url('../../assets/bg/leaves-thin.webp');
+  }
+  /* data-dark is the theme in use, whether it was picked or follows the system (usePrefs.ts). */
+  :root[data-dark] {
+    --thin: calc(0.7 - 0.4 * var(--clear));
+    --thick: calc(0.94 - 0.28 * var(--clear));
+    --floaty: calc(0.86 - 0.4 * var(--clear));
+    --view: url('../../assets/bg/mountains-dusk-2k.webp');
+    --view-4k: url('../../assets/bg/mountains-dusk.webp');
+    --soft: url('../../assets/bg/mountains-dusk-soft.webp');
+    --thinpic: url('../../assets/bg/mountains-dusk-thin.webp');
+  }
+  :root[data-dark][data-backdrop='lake'] {
+    --view: url('../../assets/bg/lake-dusk-2k.webp');
+    --view-4k: url('../../assets/bg/lake-dusk.webp');
+    --soft: url('../../assets/bg/lake-dusk-soft.webp');
+    --thinpic: url('../../assets/bg/lake-dusk-thin.webp');
+  }
+  :root[data-dark][data-backdrop='leaves'] {
+    --view: url('../../assets/bg/leaves-dusk-2k.webp');
+    --view-4k: url('../../assets/bg/leaves-dusk.webp');
+    --soft: url('../../assets/bg/leaves-dusk-soft.webp');
+    --thinpic: url('../../assets/bg/leaves-dusk-thin.webp');
+  }
+
+  /* 4K only where the window has the pixels for it: the picture takes 37 MB in every process that holds it. */
+  :root {
+    --sharp: var(--view);
+  }
+  @media (min-width: 2600px), (min-width: 1740px) and (min-resolution: 1.5dppx) {
+    :root {
+      --sharp: var(--view-4k);
+    }
+  }
+  .scene {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    /* Only a picture: the bars above it have gaps, and a click there is theirs. */
+    pointer-events: none;
+    background: var(--desk);
+  }
+  .scene > i {
+    position: absolute;
+    inset: 0 -10px;
+    background: var(--sharp) center / cover;
+  }
+
+  /* ---- panels ---- */
+  [data-glass] {
+    position: relative;
+    isolation: isolate;
+    border-radius: var(--panel-radius);
+    box-shadow: var(--shadow-panel);
+  }
+  /* A panel whose popup is open lies over its neighbours, or they would cover it. */
+  [data-glass]:has(> * .float) {
+    z-index: 5;
+  }
+  .g,
+  .fg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    overflow: hidden;
+    border-radius: inherit;
+    contain: strict;
+    pointer-events: none;
+  }
+  :is(.g, .fg) i {
+    position: absolute;
+    display: block;
+  }
+  .g-pic,
+  .g-rim > i {
+    left: var(--x);
+    top: var(--y);
+    width: var(--W);
+    height: var(--H);
+    background: var(--soft) center / cover;
+  }
+  [data-glass='thin'] > .g > .g-pic,
+  .g-rim > i {
+    background-image: var(--thinpic);
+  }
+  .g-rim {
+    inset: 0;
+    -webkit-mask-box-image: var(--ring-mask) 52 / 26px stretch;
+  }
+  .g-rim > i {
+    transform-origin: var(--ox) var(--oy);
+    scale: var(--sx) var(--sy);
+    filter: saturate(1.35) brightness(1.03);
+  }
+  .g-tint,
+  .fg-tint {
+    inset: 0;
+    --t: var(--thin);
+    background: linear-gradient(
+      158deg,
+      rgb(from var(--tint-hi) r g b / calc(var(--t) + 0.1)),
+      rgb(from var(--tint) r g b / var(--t)) 46%,
+      rgb(from var(--tint) r g b / calc(var(--t) + 0.05))
+    );
+  }
+  [data-glass='thick'] > .g > .g-tint {
+    --t: var(--thick);
+  }
+  /* The edge is a ring one pixel wide, lit from the upper left, with a weaker return light opposite. */
+  .g-edge {
+    inset: 0;
+    overflow: hidden;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(142deg, #fff, #ffffffd9 14%, #ffffff57 34%, #ffffff33 56%, #ffffff66 78%, #ffffffe0);
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+  :root[data-dark] .g-edge {
+    opacity: 0.3;
+  }
+  .g-edge > i {
+    left: -130px;
+    top: -130px;
+    width: 260px;
+    height: 260px;
+    background: radial-gradient(closest-side, #fff, #ffffffb3 30%, #fff0);
+    transform: translate(-999px, -999px);
+  }
+  .g::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 0 0.5px light-dark(#2b3f4814, #0000003d),
+      inset 0 1.5px 5px -1px light-dark(#ffffffb0, #ffffff1f),
+      inset 0 -8px 16px -12px light-dark(#ffffffa6, #ffffff14);
+  }
+
+  /* ---- what floats ---- */
+  .float {
+    position: fixed;
+    border-radius: var(--overlay-radius);
+    color: var(--fg);
+  }
+  .float::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: var(--shadow-pop);
+    pointer-events: none;
+  }
+  .float::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    backdrop-filter: var(--lens, blur(0)) blur(8px) saturate(1.5);
+    pointer-events: none;
+  }
+  /* The clearest glass of all: its small print is a step stronger. */
+  .float {
+    --faint: var(--muted);
+  }
+  .float > :not(.fg, .shared-indicator) {
+    position: relative;
+  }
+  .fg {
+    box-shadow:
+      inset 0 0 0 0.5px light-dark(#2b3f4817, #00000047),
+      inset 0 1.5px 6px -1px light-dark(#fff, #ffffff2e);
+  }
+  .fg-tint {
+    --t: calc(var(--floaty) + 0.02);
+  }
+  .g {
+    z-index: -1;
+  }
+  .fg-sheen {
+    inset: 0;
+  }
+  .fg-sheen > i {
+    top: -40%;
+    bottom: -40%;
+    left: 0;
+    width: 46%;
+    background: linear-gradient(90deg, #fff0, light-dark(#ffffff73, #ffffff1f), #fff0);
+    transform: translateX(-140%) rotate(14deg);
+  }
+  .float[data-leaving] {
+    pointer-events: none;
+  }
+  /* A small one that comes and goes with the pointer. Its parts fade, not the whole: see appear() in motion. */
+  .float[data-fade] {
+    animation: float-rise var(--dur-base) var(--ease);
+  }
+  .float[data-fade] > *,
+  .float[data-fade]::before,
+  .float[data-fade]::after {
+    animation: fade-in var(--dur-fast) var(--ease) backwards;
+  }
+  @keyframes float-rise {
+    from {
+      transform: translateY(4px);
+    }
+  }
+  /* One the browser opens and closes (popover="auto"). */
+  .float[data-pop] {
+    transition:
+      transform var(--dur-exit) var(--ease-in),
+      display var(--dur-exit) allow-discrete,
+      overlay var(--dur-exit) allow-discrete;
+  }
+  .float[data-pop] > *,
+  .float[data-pop]::before,
+  .float[data-pop]::after {
+    transition: opacity var(--dur-exit) var(--ease-in);
+  }
+  .float[data-pop]:popover-open,
+  .float[data-pop]:popover-open > *,
+  .float[data-pop]:popover-open::before,
+  .float[data-pop]:popover-open::after {
+    transition-duration: var(--dur-base);
+    transition-timing-function: var(--ease);
+  }
+  .float[data-pop]:not(:popover-open) {
+    transform: translateY(6px);
+  }
+  .float[data-pop]:not(:popover-open) > *,
+  .float[data-pop]:not(:popover-open)::before,
+  .float[data-pop]:not(:popover-open)::after {
+    opacity: 0;
+  }
+  @starting-style {
+    .float[data-pop]:popover-open {
+      transform: translateY(6px);
+    }
+    .float[data-pop]:popover-open > *,
+    .float[data-pop]:popover-open::before,
+    .float[data-pop]:popover-open::after {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .float[data-fade] {
+      animation: none;
+    }
+    .float[data-pop],
+    .float[data-pop]:not(:popover-open) {
+      transform: none;
+    }
+  }
+
+  /* ---- the desktop behind the window ---- */
+  :root[data-backdrop='desktop'] :is(.g-pic, .g-rim) {
+    display: none;
+  }
+  :root[data-backdrop='desktop'],
+  :root[data-backdrop='desktop'] body {
+    background: transparent;
+  }
+  :root[data-backdrop='desktop'] .scene {
+    background: linear-gradient(light-dark(#f3f7f7a6, #2a323699), light-dark(#e9f0ef8c, #262d3180));
+  }
+  :root[data-backdrop='desktop'] .scene > i {
+    display: none;
+  }
+
+  /* ---- nothing shows through: a plain backdrop, high contrast, transparency turned off in Windows ---- */
+  :root[data-solid] {
+    --thin: 1;
+    --thick: 1;
+    --floaty: 1;
+    --tint: var(--panel);
+    --tint-hi: var(--panel);
+  }
+  :root[data-solid] :is(.g-pic, .g-rim, .fg-sheen, .scene > i) {
+    display: none;
+  }
+  :root[data-solid] [data-glass='thick'] > .g > .g-tint {
+    --tint: var(--surface);
+    --tint-hi: var(--surface);
+  }
+  :root[data-solid] .fg-tint {
+    --tint: var(--raised);
+    --tint-hi: var(--raised);
+  }
+  :root[data-solid] .float::before {
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    .g,
+    .fg,
+    .scene {
+      display: none;
+    }
+    [data-glass],
+    .float {
+      border: 1px solid CanvasText;
+    }
+  }
+}

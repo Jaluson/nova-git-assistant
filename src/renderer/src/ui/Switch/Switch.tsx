@@ -1,4 +1,5 @@
 import { useTx } from '@/lib/i18n'
+import './Switch.css'
 
 /** On/off switch (role=switch). The state is read from the thumb position as well as the colour. */
 export function Switch({

@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { app, shell } from 'electron'
 import { type Action, action, type ScanResult, type State } from '../../shared/ipc'
 import { cloneName } from '../../shared/names'
-import { activeRepo, forgetRepo, visitRepo } from '../../shared/repos'
+import { activeRepo, closeTab, forgetRepo, moveTab, openTabs, visitRepo } from '../../shared/repos'
 import { logger, repository, store, tasks, win } from '../context'
 import { redact } from '../git'
 import { mt, setMainLang } from '../lang'
@@ -21,8 +21,8 @@ import {
   warning,
 } from '../repositories'
 import { scanRepos } from '../scan'
-import { syncShell } from '../shell'
-import { applyBackdrop, micaSupported } from '../window'
+import { showBadge, syncShell } from '../shell'
+import { applyBackdrop, desktopSupported } from '../window'
 import { handle } from './channel'
 
 /** Folders the last scan found; `addMany` adds only these, never a path the window made up. */
@@ -33,6 +33,7 @@ async function manage(a: Action): Promise<State> {
     await store.update((v) => Object.assign(v.prefs, a.prefs))
     setMainLang(store.value.prefs)
     applyBackdrop()
+    showBadge()
   }
   if (a.op === 'openLogs') {
     await mkdir(logger.directory, { recursive: true })
@@ -96,6 +97,10 @@ async function manage(a: Action): Promise<State> {
       else if (a.op === 'visit') visitRepo(v, a.id, now)
       else forgetRepo(v, a.id)
     })
+  }
+  if (a.op === 'closeTab' || a.op === 'moveTab') {
+    repository(a.id)
+    await store.update((v) => (a.op === 'closeTab' ? closeTab(v, a.id) : moveTab(v, a.id, a.to)))
   }
   if (a.op === 'trust') {
     const { path } = repository(a.id)
@@ -278,10 +283,11 @@ async function manage(a: Action): Promise<State> {
     ...(added && { added }),
     ...store.value,
     active: activeRepo(store.value)?.id ?? '',
+    tabs: openTabs(store.value).map((r) => r.id),
     missing: await missingRepos(),
     version,
     appVersion: app.getVersion(),
-    micaSupported: micaSupported(),
+    desktopSupported: desktopSupported(),
     warning: [warning, store.warning].filter(Boolean).join('\n'),
   }
 }

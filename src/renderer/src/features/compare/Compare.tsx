@@ -1,11 +1,14 @@
 import { type ReactNode, useState } from 'react'
-import { ArrowLeftRight, GitCommitHorizontal, X } from 'lucide-react'
+import { IconClose, IconCommit, IconSwap } from '@/icons'
 import type { Commit, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, relativeTime } from '@/lib/format'
 import { useHeld } from '@/motion/held'
 import { Select, type SelectOption } from '@/ui/Select'
 import { Segmented } from '@/ui/Segmented'
+import { tip } from '@/ui/Tooltip'
+import { Glass } from '@/ui/Glass'
+import { Panel } from '@/ui/Panel'
 import { useRead } from '@/git/useRead'
 import type { Menu } from '@/git/context'
 import { FileIcon } from '@/git/FileIcon'
@@ -80,8 +83,8 @@ export function Compare({
           {list.map((c) => {
             const ago = relativeTime(c.date)
             return (
-              <li key={c.hash} title={`${c.subject}\n${c.author} · ${fullTime(c.date)}\n${c.hash}`}>
-                <GitCommitHorizontal aria-hidden="true" />
+              <li key={c.hash} {...tip(`${c.subject}\n${c.author} · ${fullTime(c.date)}\n${c.hash}`)}>
+                <IconCommit aria-hidden="true" />
                 <span className="cmp-subject">{c.subject}</span>
                 <small>
                   {c.author} · <T vars={ago.vars}>{ago.text}</T>
@@ -112,7 +115,8 @@ export function Compare({
     message ?? (
       data && (
         <div className="cmp-body">
-          <div className="cmp-side">
+          <div className="cmp-side" data-glass="thick">
+            <Glass />
             {multi && (
               <ul className="cmp-heads" aria-label={t('比较的分支')}>
                 {heads.map((h) => (
@@ -128,11 +132,11 @@ export function Compare({
                       <HeadCounts id={id} status={status} base={base} head={h} />
                     </button>
                     <button
-                      title={t('移除 {name}', { name: h })}
+                      {...tip(t('移除 {name}', { name: h }))}
                       aria-label={t('移除 {name}', { name: h })}
                       onClick={() => pick(base, heads.filter((x) => x !== h))}
                     >
-                      <X />
+                      <IconClose />
                     </button>
                   </li>
                 ))}
@@ -188,6 +192,7 @@ export function Compare({
               </div>
             )}
           </div>
+          <Panel className="cmp-diff">
           {file ? (
             <WorkspaceDiff
               id={id}
@@ -212,6 +217,7 @@ export function Compare({
               </span>
             </div>
           )}
+          </Panel>
         </div>
       )
     )
@@ -219,7 +225,8 @@ export function Compare({
   const { value: body, held, late } = useHeld(content, loading)
   return (
     <section className="overview compare" aria-label={t('比较分支')}>
-      <header className="ov-head">
+      <header className="ov-head" data-glass="thin">
+        <Glass />
         <div className="ov-title">
           <h2>
             <T>比较分支</T>
@@ -235,8 +242,8 @@ export function Compare({
           />
           {!multi && (
             <>
-              <button title={t('交换两边')} aria-label={t('交换两边')} onClick={() => pick(heads[0], [base])}>
-                <ArrowLeftRight />
+              <button {...tip(t('交换两边'))} aria-label={t('交换两边')} onClick={() => pick(heads[0], [base])}>
+                <IconSwap />
               </button>
               <Select
                 label={t('比较分支')}
@@ -247,12 +254,13 @@ export function Compare({
             </>
           )}
         </div>
-        <button title={t('关闭比较')} aria-label={t('关闭比较')} onClick={close}>
-          <X />
+        <button {...tip(t('关闭比较'))} aria-label={t('关闭比较')} onClick={close}>
+          <IconClose />
         </button>
       </header>
       {same ? (
-        <div className="ov-empty">
+        <div className="ov-empty" data-glass="thick">
+          <Glass />
           <strong>
             <T>两边是同一个分支</T>
           </strong>

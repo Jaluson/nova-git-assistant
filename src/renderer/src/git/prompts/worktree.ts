@@ -3,6 +3,7 @@ import { nameError } from '@shared/names'
 import type { Form } from '@/ui/Dialog'
 
 /** The last part of a file system path, with either separator. */
+export const absolutePathError = (v: string) => (/^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(v.trim()) ? '' : '请填写完整路径')
 export const leaf = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 /** A folder next to `beside`, named after it and the branch: D:\code\app → D:\code\app-fix-login. */
 export function worktreePath(beside: string, branch: string) {
@@ -47,7 +48,7 @@ export function worktreePrompt(
       {
         label: '位置',
         hint: '一个不存在或空的文件夹，放在仓库目录之外。',
-        validate: (v) => (/^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(v.trim()) ? '' : '请填写完整路径'),
+        validate: absolutePathError,
       },
     ],
     initial: [branch, worktreePath(beside, branch || 'worktree')],

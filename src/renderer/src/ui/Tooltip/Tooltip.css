@@ -1,0 +1,25 @@
+@layer ui {
+  .ui-tip {
+    --floaty: calc(0.9 - 0.4 * var(--clear));
+    inset: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: min(420px, 90vw);
+    margin: 0;
+    padding: 5px 10px;
+    border: 0;
+    overflow: visible;
+    border-radius: 9px;
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    background: none;
+    pointer-events: none;
+  }
+  .ui-tip kbd {
+    flex: none;
+  }
+}

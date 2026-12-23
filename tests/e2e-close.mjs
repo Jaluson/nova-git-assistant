@@ -2,14 +2,17 @@ import { seedProfile } from './profile.mjs'
 // End-to-end check of closing the window while Git writes run. A pre-commit hook keeps a commit
 // running, so closing asks about it. Scenario 1: the app's own question, continuing, a second close,
 // a reload with the question open, then quitting. Scenario 2: a page that stops answering, so the
-// system dialog takes the question over.
+// system dialog takes the question over. Scenario 3: what closing means (tray, remembered, quit) and coming back.
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 
+/** Outside Electron its package is the path of the program. */
+const program = createRequire(import.meta.url)('electron')
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !/^GIT_|^ELECTRON_RUN_AS_NODE/i.test(key)),
 )
@@ -72,7 +75,8 @@ async function until(check, what, ms = 45000) {
   }
 }
 
-async function launch(s) {
+/** `closing`: the "when the window closes" setting; the writes' own question comes after it, so most runs set it to quit. */
+async function launch(s, closing = 'quit') {
   const app = await electron.launch({
     args: [`--user-data-dir=${s.profile}`, '.'],
     env: s.scoped,
@@ -87,6 +91,7 @@ async function launch(s) {
   await page.waitForFunction(() =>
     window.nova.manage({ op: 'load' }).then((st) => st.repos.length === 1 && Boolean(st.active)),
   )
+  await page.evaluate((closeAction) => window.nova.manage({ op: 'prefs', prefs: { closeAction } }), closing)
   return { app, page }
 }
 
@@ -194,8 +199,95 @@ async function scenarioFrozen() {
   }
 }
 
-await scenarioQuestion()
-console.log('关闭窗口（写入中）e2e OK：应用的询问、继续等待、重复关闭、重载、退出')
-await scenarioFrozen()
-console.log('关闭窗口（页面无响应）e2e OK：系统对话框接管询问')
+/** The window goes to the tray or quits as asked, the answer can be kept, and a second start brings the window back. */
+async function scenarioTray() {
+  const s = setup('tray')
+  const { app, page } = await launch(s, 'ask')
+  let quit = false
+  const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())
+  const close = () => page.evaluate(() => window.nova.windowControl('close'))
+  const setting = () => page.evaluate(() => window.nova.manage({ op: 'load' }).then((st) => st.prefs.closeAction))
+  const tasks = () =>
+    page.evaluate(() => new Promise((done) => {
+      const off = window.nova.onTasks((list) => {
+        done(list)
+        setTimeout(off)
+      })
+    }))
+  // Starting the app again while it runs: the second process hands over to the first and ends.
+  const again = () => execFileSync(program, [`--user-data-dir=${s.profile}`, '.'], { env: s.scoped, timeout: 20000, stdio: 'ignore' })
+  try {
+    const ask = page.getByRole('dialog', { name: '请确认' })
+    const question = ask.getByText('关闭窗口后要继续在后台运行吗？')
+
+    // Cancelling leaves everything as it was.
+    await close()
+    await question.waitFor()
+    await ask.getByRole('button', { name: '取消', exact: true }).click()
+    await ask.waitFor({ state: 'detached' })
+    assert.equal(await visible(), true)
+
+    // Into the tray, once: a running commit goes on, and the next close asks again.
+    await startCommit(page)
+    await until(() => existsSync(s.started), 'the hook to start')
+    await close()
+    await question.waitFor()
+    await ask.getByRole('button', { name: '收到托盘', exact: true }).click()
+    await until(async () => !(await visible()), 'the window to hide')
+    assert.equal(await setting(), 'ask')
+    assert.ok((await tasks()).length > 0, 'the commit still runs')
+
+    // Quitting from the tray with a write running shows the window, because it has to ask.
+    await app.evaluate(({ app }) => app.quit())
+    await ask.getByText('仍有 Git 操作在进行').waitFor()
+    assert.equal(await visible(), true)
+    await ask.getByRole('button', { name: '继续等待', exact: true }).click()
+    await ask.waitFor({ state: 'detached' })
+
+    // Remembered: no question the next time. That quit was called off, so closing means the tray again.
+    await close()
+    await question.waitFor()
+    await ask.getByRole('checkbox').check()
+    await ask.getByRole('button', { name: '收到托盘', exact: true }).click()
+    await until(async () => !(await visible()), 'the window to hide')
+    assert.equal(await setting(), 'tray')
+    again()
+    await until(visible, 'the second start to bring the window back')
+    await close()
+    await until(async () => !(await visible()), 'the window to hide without asking')
+    assert.equal(await ask.count(), 0)
+
+    // The other answer quits, and is kept too.
+    again()
+    await until(visible, 'the window to come back')
+    await page.evaluate(() => window.nova.manage({ op: 'prefs', prefs: { closeAction: 'ask' } }))
+    await close()
+    await question.waitFor()
+    await ask.getByRole('checkbox').check()
+    await ask.getByRole('button', { name: '退出应用', exact: true }).click()
+    // The commit still runs, so its own question follows.
+    await ask.getByText('仍有 Git 操作在进行').waitFor()
+    const exited = exitOf(app)
+    await ask.getByRole('button', { name: '取消任务并退出', exact: true }).click()
+    await exited
+    quit = true
+    assert.equal(JSON.parse(readFileSync(join(s.profile, 'nova.json'), 'utf8')).prefs.closeAction, 'quit')
+  } finally {
+    if (!quit) killTree(app.process().pid)
+    rmSync(s.base, { recursive: true, force: true, maxRetries: 4 })
+  }
+}
+
+const scenarios = {
+  tray: [scenarioTray, '关闭窗口（托盘）e2e OK：取消、收到托盘、任务继续、记住选择、重复启动唤回、退出'],
+  question: [scenarioQuestion, '关闭窗口（写入中）e2e OK：应用的询问、继续等待、重复关闭、重载、退出'],
+  frozen: [scenarioFrozen, '关闭窗口（页面无响应）e2e OK：系统对话框接管询问'],
+}
+// Every scenario has its own profile and repository, so they run side by side.
+await Promise.all(
+  Object.values(scenarios).map(async ([run, message]) => {
+    await run()
+    console.log(message)
+  }),
+)
 process.exit(0)

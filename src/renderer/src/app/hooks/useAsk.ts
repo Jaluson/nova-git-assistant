@@ -24,8 +24,8 @@ export function useAsk() {
     const timer = setInterval(() => void beat(), 1000)
     return () => clearInterval(timer)
   }, [openId])
-  const answerAsk = useCallback((id: number, ok: boolean) => {
-    api.replyAsk(id, ok).catch((err) => api.logError(String(err)))
+  const answerAsk = useCallback((id: number, ok: boolean, more?: { other?: boolean; remember?: boolean }) => {
+    api.replyAsk(id, ok, more).catch((err) => api.logError(String(err)))
     // Only the question that was answered is dropped; a newer one that arrived meanwhile stays.
     setAsk((prev) => (prev?.id === id ? null : prev))
   }, [])

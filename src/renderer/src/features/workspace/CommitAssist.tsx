@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { isStaged } from '@/lib/format'
+import { tip } from '@/ui/Tooltip'
 import { type LintCode, lintMessage } from '@/git/commitMessage'
 
 /** What each hint says; the texts are written out so the i18n scan can find them. */
@@ -66,7 +67,7 @@ export function CommitAssist({
               {staged.map((c) => (
                 <li key={c.path}>
                   <b>{c.x}</b>
-                  <span title={c.path}>{c.path}</span>
+                  <span {...tip(c.path)}>{c.path}</span>
                 </li>
               ))}
             </ul>

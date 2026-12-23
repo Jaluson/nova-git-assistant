@@ -1,9 +1,10 @@
 // Owner: R6. The conflict prediction of an operation: clean, or the files that would conflict.
 import { useEffect, useState } from 'react'
-import { CircleCheck, CircleHelp, TriangleAlert } from 'lucide-react'
+import { IconDone, IconHelp, IconWarn } from '@/icons'
 import type { Command, Prediction as Result } from '@shared/ipc'
 import { T } from '@/lib/i18n'
 import { stagger } from '@/motion/list'
+import { tip } from '@/ui/Tooltip'
 import { errorText } from '@/git/session'
 import type { Shared } from './types'
 
@@ -43,7 +44,7 @@ export function Prediction({ shared, what, result }: { shared: Shared; what?: Pr
   if (now.error)
     return (
       <div className="hx-pd" data-testid="prediction" data-state="error" role="status">
-        <CircleHelp aria-hidden="true" />
+        <IconHelp aria-hidden="true" />
         <span>
           <T vars={{ error: now.error }}>{'无法试算冲突：{error}'}</T>
         </span>
@@ -53,7 +54,7 @@ export function Prediction({ shared, what, result }: { shared: Shared; what?: Pr
   if (!r.available)
     return (
       <div className="hx-pd" data-testid="prediction" data-state="unavailable" role="status">
-        <CircleHelp aria-hidden="true" />
+        <IconHelp aria-hidden="true" />
         <span>
           <T>这个 Git 版本无法预先判断冲突（需要 2.40 或更高版本）。</T>
         </span>
@@ -62,7 +63,7 @@ export function Prediction({ shared, what, result }: { shared: Shared; what?: Pr
   if (r.clean && !r.conflicts.length)
     return (
       <div className="hx-pd" data-testid="prediction" data-state="clean" role="status">
-        <CircleCheck aria-hidden="true" />
+        <IconDone aria-hidden="true" />
         <span>
           <T>预计不会产生冲突</T>
         </span>
@@ -71,14 +72,14 @@ export function Prediction({ shared, what, result }: { shared: Shared; what?: Pr
   return (
     <div className="hx-pd" data-testid="prediction" data-state="conflicts" role="status">
       <div className="hx-pd-head">
-        <TriangleAlert aria-hidden="true" />
+        <IconWarn aria-hidden="true" />
         <T vars={{ count: r.conflicts.length }}>{'预计有 {count} 个文件会冲突'}</T>
       </div>
       {/* The files come in 30ms apart; under reduced motion the stylesheet shows them all at once. */}
       <ul className="hx-pd-files">
         {r.conflicts.map((c, i) => (
           <li key={c.path + ':' + (c.step ?? '')} className="hx-pd-file" style={stagger(i)}>
-            <span className="hx-pd-path" title={c.path}>
+            <span className="hx-pd-path" {...tip(c.path)}>
               {c.path}
             </span>
             {c.step !== undefined && (

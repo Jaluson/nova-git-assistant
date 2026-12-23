@@ -1,6 +1,6 @@
 // Owner: R5. The history of one file: a timeline of the commits that changed it and the diff of the chosen one.
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { GitCommitHorizontal, ListTree, RotateCw, ScrollText, TriangleAlert } from 'lucide-react'
+import { IconCommit, IconListTree, IconLog, IconTurnOn, IconWarn } from '@/icons'
 import type { FileCommit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { usePersisted } from '@/lib/persist'
@@ -10,6 +10,7 @@ import { SkeletonRows } from '@/ui/Skeleton'
 import { EmptyState } from '@/ui/EmptyState'
 import { Avatar } from '@/ui/Avatar'
 import { Ago } from '@/ui/Ago'
+import { tip } from '@/ui/Tooltip'
 import { Stat } from '@/git/Stat'
 import { PathLabel } from '@/git/PathLabel'
 import { WorkspaceDiff } from '@/features/diff'
@@ -86,10 +87,10 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
 
   const retry = (
     <div className="ws-note ws-error selectable" role="alert">
-      <TriangleAlert aria-hidden="true" />
+      <IconWarn aria-hidden="true" />
       <span>{page.error}</span>
       <button className="secondary" onClick={() => load(items.length)}>
-        <RotateCw aria-hidden="true" />
+        <IconTurnOn aria-hidden="true" />
         <T>重试</T>
       </button>
     </div>
@@ -98,7 +99,7 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
   return (
     <section className="hx-blame-panel" data-testid="file-history" aria-label={t('文件历史：{path}', { path })}>
       <PanelHead
-        icon={<ScrollText />}
+        icon={<IconLog />}
         title={path}
         sub={<T>文件历史</T>}
         close={close}
@@ -118,7 +119,7 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
             <SkeletonRows rows={8} height={44} />
           ) : items.length === 0 ? (
             <EmptyState
-              icon={<ScrollText aria-hidden="true" />}
+              icon={<IconLog aria-hidden="true" />}
               title={<T>这个文件还没有历史</T>}
               text={<T>它可能还没有提交过，或路径不在当前仓库中。</T>}
             />
@@ -134,9 +135,9 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
                   >
                     <Avatar name={c.author} small />
                     <span className="hx-blame-node-text">
-                      <strong title={c.subject}>{c.subject}</strong>
+                      <strong {...tip(c.subject)}>{c.subject}</strong>
                       <span className="hx-blame-node-meta">
-                        {c.author} · <span title={fullTime(c.date)}><Ago date={c.date} /></span> · <code>{short(c.hash)}</code>
+                        {c.author} · <span {...tip(fullTime(c.date))}><Ago date={c.date} /></span> · <code>{short(c.hash)}</code>
                       </span>
                       <span className="hx-blame-node-meta">
                         <span className={'hx-blame-status s-' + c.status[0]}>
@@ -144,7 +145,7 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
                         </span>
                         <Stat added={c.added} removed={c.removed} />
                         {c.oldPath && c.oldPath !== c.path && (
-                          <span className="hx-blame-rename" title={`${c.oldPath} → ${c.path}`}>
+                          <span className="hx-blame-rename" {...tip(`${c.oldPath} → ${c.path}`)}>
                             {c.oldPath} → {c.path}
                           </span>
                         )}
@@ -178,7 +179,7 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
                 </span>
                 {shared.goto && (
                   <button className="secondary" onClick={() => shared.goto!(selected.hash)}>
-                    <GitCommitHorizontal aria-hidden="true" />
+                    <IconCommit aria-hidden="true" />
                     <T>在历史中查看</T>
                   </button>
                 )}
@@ -187,7 +188,7 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
                     className="secondary"
                     onClick={() => shared.open!({ kind: 'blame', path: selected.path, hash: selected.hash })}
                   >
-                    <ListTree aria-hidden="true" />
+                    <IconListTree aria-hidden="true" />
                     <T>此版本的 Blame</T>
                   </button>
                 )}

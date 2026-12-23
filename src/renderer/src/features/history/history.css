@@ -1,0 +1,597 @@
+.ws-bar,
+.ws-row,
+.ws-search {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+/* The history's toolbar with its scrolling list under it; without a bounded height here the list could not be windowed. */
+.hx-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.hx-list-scroll {
+  overflow-anchor: none;
+}
+.ws-root .ws-main,
+.ws-root .ws-file,
+.ws-root .ws-commit {
+  justify-content: flex-start;
+  min-width: 0;
+  border-radius: var(--row-radius);
+}
+/* A commit row has the height its graph is drawn for, see ROW_HEIGHT; not that of a control. */
+.ws-root .ws-commit {
+  min-height: 0;
+}
+.ws-root .ws-main,
+.ws-root .ws-file {
+  min-height: var(--row-h);
+}
+/* As in a native list: the open row is tinted while its list has the focus, and grey once it does not. */
+.ws-root :is(.ws-scroll, .ws-files):focus-within [data-current='true'],
+.ws-root :is(.ws-scroll, .ws-files):focus-within button[data-current='true']:not(:disabled):hover {
+  background: var(--selected);
+}
+.ws-file-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: var(--fs-code);
+}
+.ws-empty .ws-file-keys {
+  max-width: none;
+}
+.ws-file-keys .bi-sub {
+  white-space: nowrap;
+}
+.ws-search {
+  position: relative;
+  padding: 0 10px;
+}
+.ws-search svg:where(.hx-tb-box > *) {
+  position: absolute;
+  left: 8px;
+  width: 15px;
+  height: 15px;
+  color: var(--faint);
+  pointer-events: none;
+}
+.hx-tb-box > input {
+  min-width: 0;
+  flex: 1;
+  height: 26px;
+  padding-left: 28px;
+  background: transparent;
+  border: 0;
+}
+.hx-tb-box > input:focus {
+  box-shadow: none;
+}
+.ws-root .ws-search .ws-tool {
+  position: relative;
+  min-height: 22px;
+  color: var(--muted);
+}
+.ws-search .ws-tool .badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  height: 15px;
+  min-width: 15px;
+  font-size: var(--fs-2xs);
+}
+.ws-filters {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% - 2px);
+  left: 8px;
+  right: 8px;
+  padding: 0;
+}
+.ws-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ws-filters input {
+  height: 26px;
+}
+.ws-filters-row {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+.ws-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+}
+.ws-root .ws-clear {
+  min-height: 20px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ws-history {
+  padding: 0 0 4px;
+}
+/* Search matches fade in as the query changes, so a new highlight does not pop. */
+.ws-commit mark {
+  animation: fade-in var(--dur-fast) var(--ease);
+}
+.ws-day {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 4px;
+  background: var(--cover);
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.ws-day svg.ws-graph {
+  height: 26px;
+}
+.ws-root .ws-commit {
+  --lc: var(--accent);
+  position: relative;
+  display: flex;
+  height: var(--commit-h);
+  padding: 0 8px 0 4px;
+  width: 100%;
+  gap: 6px;
+  border-radius: var(--row-radius);
+  /* Rows scrolled far out of view skip layout and paint; long histories stay smooth. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: var(--commit-h);
+}
+.ws-root .ws-commit:hover:not(:disabled) {
+  background-color: var(--hover);
+}
+.ws-commit-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+  text-align: left;
+}
+.ws-commit-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ws-commit-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ws-commit-text .ws-commit-meta {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+/* Branch and tag names come before the subject; the subject gives way first, then "+N" folds the names. */
+.ws-commit-refs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  max-width: 55%;
+  min-width: 0;
+  overflow: hidden;
+}
+.ws-commit-hash {
+  flex: none;
+}
+.ws-commit-time {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.ws-sync-mark {
+  flex: none;
+  font: var(--fs-sm) / 1 var(--mono);
+  color: var(--muted);
+}
+svg.ws-graph {
+  flex: none;
+  max-width: none;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.ws-commit svg.ws-graph {
+  height: var(--commit-h);
+}
+.ws-root .ws-more {
+  display: block;
+  width: calc(100% - 12px);
+  margin: 4px 6px;
+  height: 32px;
+  color: var(--accent);
+}
+.ws-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 18px;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+.ws-flow {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ws-subject-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ws-subject-row h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--fg);
+}
+.ws-subject-tools {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.ws-root .ws-subject-tools button {
+  min-height: 24px;
+  color: var(--muted);
+}
+.ws-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+/* A tag chip that opens the tag's menu: the chip stays as it is, the button only adds the hit area and focus. */
+button.ws-chip-btn {
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  max-width: 100%;
+}
+/* Tags of the commit: name, who made it and its message, and (once asked) which remotes have it. */
+.ws-tags {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.ws-tags-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.ws-tags-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ws-tags-head svg {
+  width: 14px;
+  height: 14px;
+}
+.ws-tag {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ws-tag-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws-root button.ws-tag-name {
+  min-height: 24px;
+  padding: 0 6px;
+}
+.ws-tag-by {
+  color: var(--muted);
+}
+.ws-tag-message {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ws-tag-remotes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--fs-xs);
+}
+.ws-tag-remote {
+  --state: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--state);
+}
+.ws-tag-remote::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--state);
+}
+.ws-tag-remote[data-state='ok'] {
+  --state: var(--st-add);
+}
+.ws-tag-remote[data-state='diff'],
+.ws-tag-remote[data-state='error'] {
+  --state: var(--st-del);
+}
+.ws-body-text {
+  margin-top: 10px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.ws-body-text[data-clamp] {
+  max-height: calc(6 * 1.6em);
+  overflow: hidden;
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+.ws-body-text p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+.ws-body-text :is(ul, ol) {
+  margin: 0 0 6px;
+  padding-left: 1.4em;
+}
+.ws-body-text li {
+  padding-left: 2px;
+}
+.ws-body-text li::marker {
+  color: var(--faint);
+}
+.ws-body-text code,
+.ws-trailers dd {
+  font-size: var(--fs-code);
+}
+.ws-body-text code {
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  background: var(--hover);
+}
+.ws-root .ws-more-text {
+  min-height: 24px;
+  margin-top: 2px;
+  padding: 0 4px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.ws-more-text svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur-base) var(--ease);
+}
+.ws-more-text[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.ws-trailers {
+  margin: 8px 0 0;
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-sm);
+}
+.ws-trailers > div {
+  display: flex;
+  gap: 8px;
+}
+.ws-trailers dt {
+  color: var(--faint);
+}
+.ws-trailers dd {
+  margin: 0;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+.ws-people {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ws-stack {
+  display: flex;
+  flex: none;
+}
+.ws-stack {
+  gap: 2px;
+}
+.ws-people small {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+/* Who, when and which commit, on one line that wraps when it must. */
+.ws-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ws-facts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+.ws-facts strong {
+  font-weight: 600;
+  color: var(--fg);
+}
+.ws-root .ws-author {
+  min-height: 22px;
+  padding: 0 4px;
+  margin-inline: -4px;
+}
+.ws-root .ws-hash {
+  min-height: 20px;
+  padding: 0 4px;
+  margin-inline: -4px;
+  font-size: var(--fs-sm);
+}
+.ws-hash svg {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+.ws-files-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px -4px 2px;
+  font-size: var(--fs-sm);
+}
+.ws-root .ws-files-toggle {
+  min-height: 26px;
+  padding: 0 4px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ws-files-toggle > svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur-base) var(--ease);
+}
+.ws-files-toggle[aria-expanded='false'] > svg {
+  transform: rotate(-90deg);
+}
+.ws-view-toggle {
+  display: flex;
+  margin-left: auto;
+}
+.ws-root .ws-view-toggle button {
+  min-height: 22px;
+  padding: 0 5px;
+  color: var(--faint);
+}
+.ws-view-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+.ws-root .ws-view-toggle button[aria-pressed='true'] {
+  color: var(--fg);
+  background: var(--selected-idle);
+}
+.ws-files {
+  margin: 0 -12px;
+}
+.ws-root .ws-file {
+  position: relative;
+  width: 100%;
+  gap: 8px;
+  padding: 0 12px;
+}
+.ws-root .ws-file[data-nested] {
+  padding-left: 26px;
+}
+.ws-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+.ws-folder svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+/* The files heading keeps to one line; its second language gives way first. */
+.ws-files-toggle {
+  white-space: nowrap;
+}
+@container workspace (width < 480px) {
+  .ws-files-toggle .bi-sub {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  svg.ws-graph * {
+    stroke: CanvasText;
+  }
+}
+.ws-commit {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--row-h, 32px);
+}
+.ws-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 4px;
+  background: none;
+}
+.ws-author:hover {
+  background: var(--hover);
+}
+
+/* history graph: hovering a lane dims the others */
+.ws-graph path {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.ws-history[data-hl] .ws-graph path:not([data-lc]) {
+  opacity: 0.35;
+}
+.ws-history[data-hl='0'] .ws-graph path:not([data-lc='0']),
+.ws-history[data-hl='1'] .ws-graph path:not([data-lc='1']),
+.ws-history[data-hl='2'] .ws-graph path:not([data-lc='2']),
+.ws-history[data-hl='3'] .ws-graph path:not([data-lc='3']),
+.ws-history[data-hl='4'] .ws-graph path:not([data-lc='4']),
+.ws-history[data-hl='5'] .ws-graph path:not([data-lc='5']) {
+  opacity: 0.25;
+}
+.ws-history[data-hl='0'] .ws-commit:not([data-lc='0']),
+.ws-history[data-hl='1'] .ws-commit:not([data-lc='1']),
+.ws-history[data-hl='2'] .ws-commit:not([data-lc='2']),
+.ws-history[data-hl='3'] .ws-commit:not([data-lc='3']),
+.ws-history[data-hl='4'] .ws-commit:not([data-lc='4']),
+.ws-history[data-hl='5'] .ws-commit:not([data-lc='5']) {
+  opacity: 0.7;
+}
+
+.ws-history {
+  padding-inline: 8px;
+}

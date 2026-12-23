@@ -1,6 +1,7 @@
 import { useTx } from '@/lib/i18n'
+import './Skeleton.css'
 
-/** Loading placeholder; becomes visible only if loading takes longer than 150ms. */
+/** Loading placeholder; becomes visible only if loading takes longer than 300 ms. */
 export function Skeleton({ kind = 'text', lines = 5 }: { kind?: 'text' | 'rows' | 'code'; lines?: number }) {
   const t = useTx()
   return (

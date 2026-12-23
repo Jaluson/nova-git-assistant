@@ -1,0 +1,37 @@
+/* Owner: R2. Branch-line states of the history graph; the base graph styles live in workspace.css. */
+
+/* Hovering a lane thickens its lines; the transition is on stroke-width and opacity only. */
+.hx-graph path {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    stroke-width var(--dur-fast) var(--ease);
+}
+.ws-history[data-hl='0'] .hx-graph path[data-lc='0'],
+.ws-history[data-hl='1'] .hx-graph path[data-lc='1'],
+.ws-history[data-hl='2'] .hx-graph path[data-lc='2'],
+.ws-history[data-hl='3'] .hx-graph path[data-lc='3'],
+.ws-history[data-hl='4'] .hx-graph path[data-lc='4'],
+.ws-history[data-hl='5'] .hx-graph path[data-lc='5'] {
+  stroke-width: 2.25;
+}
+
+/* Merge commits are hollow. */
+.hx-graph .hx-graph-merge {
+  stroke-width: 1.5;
+}
+
+/* The uncommitted-changes node is dashed and does not fill. */
+.hx-graph .hx-graph-wip {
+  fill: none;
+}
+
+/* The break mark of a folded run keeps a thin stroke. */
+.hx-graph .hx-graph-fold {
+  stroke-width: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-graph path {
+    transition: none;
+  }
+}

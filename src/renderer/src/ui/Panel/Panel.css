@@ -1,0 +1,11 @@
+@layer ui {
+  .ui-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .ui-panel > :not(.g) {
+    position: relative;
+  }
+}

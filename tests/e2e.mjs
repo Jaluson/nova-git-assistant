@@ -84,6 +84,8 @@ const escape = async () => {
   await page.keyboard.press('Escape')
   await page.locator('dialog[open]').waitFor({ state: 'detached' })
 }
+/** Waits until the page that was left has faded out, so that only the open one can be seen. */
+const arrived = () => page.waitForFunction(() => !document.querySelector('.stage-layer[data-leaving]'))
 const button = (name) => page.getByRole('button', { name, exact: true }).first()
 async function choose(dir) {
   await app.evaluate(({ dialog }, path) => {
@@ -93,7 +95,7 @@ async function choose(dir) {
 try {
   await launch()
   const win = await app.browserWindow(page)
-  assert.equal(await page.locator('.bar').evaluate((el) => getComputedStyle(el).webkitAppRegion), 'drag')
+  assert.equal(await page.locator('.title').evaluate((el) => getComputedStyle(el).webkitAppRegion), 'drag')
   assert.equal(await button('最小化').evaluate((el) => getComputedStyle(el).webkitAppRegion), 'no-drag')
   await button('最大化').press('Enter')
   await button('还原窗口').waitFor()
@@ -136,7 +138,7 @@ try {
   await showGuide()
   await guideToggle.press('Space')
   // The steps fold closed by animating their clip box to zero height; they stay in the DOM and inert.
-  await guide.locator('.onboard-fold:not([data-open])').waitFor()
+  await guide.locator('.onboard-fold:not([data-open])').waitFor({ state: 'attached' })
   await page.waitForFunction(() => document.querySelector('.onboard-clip').getBoundingClientRect().height === 0)
   const repoSearch = page.getByRole('searchbox', { name: '搜索仓库' })
   await repoSearch.fill('not-a-workspace')
@@ -144,7 +146,9 @@ try {
   await repoSearch.fill('demo')
   await page.locator('.tree').getByText('demo 工作台').waitFor()
   await repoSearch.fill('')
-  await page.locator('.ws-file-keys').waitFor()
+  // The first file shows its difference by itself, without taking the focus from the search box.
+  await page.locator('.ws-code').first().waitFor()
+  assert.ok(await repoSearch.evaluate((el) => el === document.activeElement))
   await page.getByText('index.ts', { exact: true }).first().click()
   await page
     .getByText(/ready = true/)
@@ -164,7 +168,7 @@ try {
   assert.equal(await page.evaluate(() => window.__alive), true)
   assert.equal(await page.locator('.bar').evaluate((el) => getComputedStyle(el).userSelect), 'none')
   assert.equal(
-    await page.getByLabel('提交摘要').evaluate((el) => getComputedStyle(el).userSelect),
+    await page.getByLabel('提交摘要').filter({ visible: true }).evaluate((el) => getComputedStyle(el).userSelect),
     'text',
   )
   // Ctrl+A never highlights the whole window: outside fields it selects nothing,
@@ -177,22 +181,21 @@ try {
   await page.keyboard.press('Control+A')
   const diffText = await selected()
   assert.ok(diffText.includes('ready = true') && !diffText.includes('@@'), diffText)
-  await page.getByLabel('提交摘要').fill('abc')
+  await page.getByLabel('提交摘要').filter({ visible: true }).fill('abc')
   await page.keyboard.press('Control+A')
   assert.deepEqual(
-    await page.getByLabel('提交摘要').evaluate((el) => [el.selectionStart, el.selectionEnd]),
+    await page.getByLabel('提交摘要').filter({ visible: true }).evaluate((el) => [el.selectionStart, el.selectionEnd]),
     [0, 3],
   )
-  await page.getByLabel('提交摘要').fill('')
+  await page.getByLabel('提交摘要').filter({ visible: true }).fill('')
   await button('设置').click()
   await button('跟随系统').click()
-  // Mica is off by default; with it on the page background is transparent instead of these colours.
-  const mica = page.getByRole('switch', { name: 'Windows 11 云母材质' })
-  assert.equal(await mica.getAttribute('aria-checked'), 'false')
+  // The landscape is the default backdrop; under it the window has these colours, seen while it loads.
+  assert.equal(await page.locator('[data-picture=mountains]').getAttribute('aria-pressed'), 'true')
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme })
     const bg = await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor)
-    assert.equal(bg, colorScheme === 'dark' ? 'rgb(37, 37, 37)' : 'rgb(243, 243, 243)')
+    assert.equal(bg, colorScheme === 'dark' ? 'rgb(38, 45, 49)' : 'rgb(227, 234, 234)')
   }
   await button('浅色').click()
   await page.locator('html[data-theme=light]').waitFor()
@@ -264,7 +267,7 @@ try {
   for (let i = 0; i < 6 && !(await page.locator('.ws-code:focus-visible').isVisible()); i++)
     await page.keyboard.press('Tab')
   assert.ok(await page.locator('.ws-code:focus-visible').isVisible())
-  for (const selector of ['.bar', '.sidebar', '.ws-tabs', '.ws-diff > .ws-bar', '.ws-form', '.statusbar']) {
+  for (const selector of ['.bar', '.sidebar', '.ws-diff > .ws-bar', '.ws-form', '.statusbar']) {
     assert.ok(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth), selector)
   }
   await page.screenshot({ path: '.test-output/compact.png' })
@@ -275,9 +278,9 @@ try {
   await page.locator('.ws-diff').getByText(longPath, { exact: true }).waitFor()
   assert.ok(await page.locator('.ws-diff .ws-bar').evaluate((el) => el.scrollWidth <= el.clientWidth))
   await resize(originalSize)
-  await page.getByTitle('切换侧栏').click()
+  await page.getByRole('button', { name: '切换侧栏' }).click()
   await page.locator('.nav').waitFor({ state: 'hidden' })
-  await page.getByTitle('切换侧栏').click()
+  await page.getByRole('button', { name: '切换侧栏' }).click()
   await page.locator('.nav').waitFor()
   // Exercise the stacked container breakpoint below the desktop window minimum.
   const minimum = await win.evaluate((w) => w.getMinimumSize())
@@ -316,16 +319,16 @@ try {
     .getByText(/操作已取消/)
     .waitFor()
   assert.match(git('diff'), /ready = true/)
-  await page.getByTitle('关闭错误').click()
+  await page.getByRole('button', { name: '关闭错误' }).click()
   await button('全部暂存').first().click()
   await button('全部取消暂存').waitFor()
   await button('全部取消暂存').click()
   await button('全部暂存').click()
   await button('全部取消暂存').waitFor()
-  const summary = page.getByLabel('提交摘要')
+  const summary = page.getByLabel('提交摘要').filter({ visible: true })
   await summary.fill('启用工作区')
   await page.keyboard.press('Control+Enter')
-  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
   assert.equal(git('log', '-1', '--format=%s'), '启用工作区')
   // Undo from the toast keeps the changes staged.
   await page.locator('.toast').getByRole('button', { name: '撤销' }).click()
@@ -337,9 +340,9 @@ try {
   assert.equal(git('log', '-1', '--format=%s'), '初始化工作区')
   await summary.fill('启用工作区')
   await page.getByRole('button', { name: /^提交 \d+ 个文件$/ }).click()
-  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
   // The commit toast pauses while the pointer rests on it and would cover the amend button; close it.
-  await page.locator('.toast').getByTitle('关闭提示').click()
+  await page.locator('.toast').getByRole('button', { name: '关闭提示' }).click()
   await page.locator('.toast').waitFor({ state: 'detached' })
   // Amend prefills the last message and replaces the commit.
   await page.getByLabel('修改上次提交').check()
@@ -355,7 +358,7 @@ try {
   await page.keyboard.press('Control+Shift+S')
   await page.getByLabel('说明').fill('半成品')
   await button('储藏').click()
-  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
   // Clicking a stash shows what it holds before anything is restored.
   await page.locator('.tree').getByText('半成品').click()
   const stash = page.getByRole('dialog', { name: /储藏/ })
@@ -371,7 +374,7 @@ try {
   await discardAll.waitFor()
   await discardAll.getByRole('button', { name: '确认', exact: true }).click()
   await discardAll.waitFor({ state: 'detached' })
-  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
   await page.keyboard.press('Control+2')
   await page.locator('.ws-commit').first().click()
   // A menu opened while the previous one is still fading out is not dismissed by that exit, and stays usable.
@@ -386,18 +389,25 @@ try {
   await reopened.waitFor({ state: 'detached' })
   await page.locator('.ws-commit').first().click({ button: 'right' })
   // Pointer and keyboard share one highlight in menus.
-  const lit = (el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'
+  // It is one ground that glides to the item: wait until it lies exactly on it.
+  const lit = (n) =>
+    page.waitForFunction((n) => {
+      const grounds = document.querySelectorAll('.popup .shared-indicator[data-visible]')
+      const item = document.querySelectorAll('.popup [role=menuitem]')[n].getBoundingClientRect()
+      const box = grounds[0]?.getBoundingClientRect()
+      return grounds.length === 1 && Math.abs(box.top - item.top) < 1 && Math.abs(box.height - item.height) < 1
+    }, n)
   await page.getByRole('menuitem').first().hover()
-  assert.ok(await page.getByRole('menuitem').first().evaluate(lit))
+  await lit(0)
   await page.keyboard.press('ArrowDown')
-  assert.ok(await page.getByRole('menuitem').nth(1).evaluate(lit))
-  // The item that lost focus fades its highlight out; count only once that has finished.
+  await lit(1)
+  // No item keeps a colour of its own beside the shared ground.
   await settle()
   assert.equal(
     await page
       .getByRole('menuitem')
       .evaluateAll((els) => els.filter((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)').length),
-    1,
+    0,
   )
   await page.getByRole('menuitem', { name: '在此创建标签…' }).click()
   await page.getByLabel('标签名称').fill('v1.0')
@@ -430,7 +440,7 @@ try {
   // From the sidebar, a tag leads to its commit in the history, also from the changes view.
   await page.keyboard.press('Control+1')
   await page.locator('.ws-commit').first().waitFor({ state: 'hidden' })
-  await page.locator('.sidebar [title^="v1.0 →"]').click()
+  await page.locator('.sidebar [data-tip^="v1.0 →"]').click()
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   await page.locator('.ws-commit[aria-pressed="true"] .chip[data-kind="tag"]').getByText('v1.0').waitFor()
   await button('设置').click()
@@ -450,7 +460,7 @@ try {
   await button('深色').click()
   await settle()
   await escape()
-  const toggle = page.getByTitle('切换侧栏')
+  const toggle = page.getByRole('button', { name: '切换侧栏' })
   // Reduced motion keeps colour and opacity transitions, but no transition may move, scale or rotate.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await toggle.hover()
@@ -462,33 +472,30 @@ try {
       transform: getComputedStyle(el).transform,
     }))
   assert.ok(reduced.properties.includes('background-color'), reduced.properties)
-  assert.ok(!reduced.properties.includes('transform'), reduced.properties)
+  assert.ok(!/transform|scale|translate|rotate/.test(reduced.properties), reduced.properties)
   await toggle.hover()
   await page.mouse.down()
-  assert.equal(
-    await toggle.evaluate((el) => getComputedStyle(el).transform),
-    'none',
-    'a pressed control must not scale under reduced motion',
-  )
+  const pressed = () => toggle.evaluate((el) => [getComputedStyle(el).transform, getComputedStyle(el).scale])
+  assert.deepEqual(await pressed(), ['none', 'none'], 'a pressed control must not scale under reduced motion')
   await page.mouse.move(0, 0)
   await page.mouse.up()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.mouse.move(0, 0)
-  // A pressed control answers with its colour alone, with motion on as well.
+  // With motion on, a pressed control sinks in: 0.98 of its size, 0.94 for a small icon button, where less would not show.
   await toggle.hover()
   await page.mouse.down()
   await settle()
-  assert.equal(await toggle.evaluate((el) => getComputedStyle(el).transform), 'none', 'a pressed control stays in place')
+  assert.deepEqual(await pressed(), ['none', '0.94'], 'a pressed control sinks in')
   await page.mouse.move(0, 0)
   await page.mouse.up()
   await page.getByRole('button', { name: /^当前分支 main/ }).click()
   await page.getByRole('menuitem', { name: '新建分支…' }).click()
   await page.getByLabel('分支名称').fill('topic')
   await button('创建').click()
-  await page.locator('.statusbar').getByText('topic', { exact: true }).waitFor()
+  await page.locator('.bar .branch').getByText('topic', { exact: true }).waitFor()
   assert.equal(git('branch', '--show-current'), 'topic')
   await page.locator('.tree').getByText('main', { exact: true }).dblclick()
-  await page.locator('.statusbar').getByText('main', { exact: true }).waitFor()
+  await page.locator('.bar .branch').getByText('main', { exact: true }).waitFor()
   assert.equal(git('branch', '--show-current'), 'main')
   // Dialog text is not selectable (the body rule does not reach a dialog in the top layer), but fields are.
   await page.getByRole('button', { name: '添加仓库、分支、工作树或远程' }).click()
@@ -503,13 +510,13 @@ try {
   assert.equal(await branchField.evaluate((el) => getComputedStyle(el).userSelect), 'text')
   await escape()
   await choose(second)
-  await page.getByTitle('添加或克隆仓库').click()
+  await page.getByRole('button', { name: '添加仓库、分支、工作树或远程' }).click()
   await page.getByRole('menuitem', { name: '打开已有仓库' }).click()
-  await page.locator('.repo').getByText('tools').waitFor()
+  await page.locator('.tab[data-open]').getByText('tools').waitFor()
   // The repository name changes before its status and workspace have loaded.
   // A repository without commits has no branches yet, and an empty section is left out.
   await page.locator('.repo-node[data-live]').getByText('tools').waitFor()
-  await page.locator('.statusbar').getByText('main').waitFor()
+  await page.locator('.bar .branch').getByText('main').waitFor()
   assert.equal(await page.locator('.repo-node[data-live] .group-wrap').count(), 0)
   await button('工作区').click()
   await guide.getByRole('list').waitFor()
@@ -522,10 +529,10 @@ try {
   await page.keyboard.press('F5')
   await button('全部暂存').first().click()
   await button('全部取消暂存').waitFor()
-  await page.getByLabel('提交摘要').fill('后台提交')
+  await page.getByLabel('提交摘要').filter({ visible: true }).fill('后台提交')
   await page.keyboard.press('Control+Enter')
   await page.locator('.repo-row .tree').getByText('demo 工作台').click()
-  await page.locator('.repo').getByText('demo 工作台').waitFor()
+  await page.locator('.tab[data-open]').getByText('demo 工作台').waitFor()
   const taskButton = page.getByRole('button', { name: /^后台任务 1 个/ })
   await taskButton.click()
   const taskList = page.getByRole('dialog', { name: '后台任务' })
@@ -538,9 +545,9 @@ try {
   assert.deepEqual(await repoRows(), ['tools', 'demo 工作台'])
   await button('历史').click()
   await page.locator('.repo-row .tree').getByText('demo 工作台').click()
-  await page.locator('.repo').getByText('demo 工作台').waitFor()
+  await page.locator('.tab[data-open]').getByText('demo 工作台').waitFor()
   // Repo switcher: current repo checked, other rows fill in their branch, keyboard and toggle work.
-  const trigger = page.locator('button.repo')
+  const trigger = page.locator('[data-switcher-trigger]')
   const switcher = page.getByRole('dialog', { name: '切换仓库' })
   await trigger.click()
   await switcher.waitFor()
@@ -562,12 +569,12 @@ try {
   await switcher.waitFor()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('2')
-  await page.locator('.repo').getByText('tools').waitFor()
+  await page.locator('.tab[data-open]').getByText('tools').waitFor()
   // Choosing a repository plays the switcher's exit; a trigger click before it ends would close it, not reopen it.
   await switcher.waitFor({ state: 'detached' })
   await trigger.click()
   await switcher.getByRole('menuitemradio', { name: /demo 工作台/ }).click()
-  await page.locator('.repo').getByText('demo 工作台').waitFor()
+  await page.locator('.tab[data-open]').getByText('demo 工作台').waitFor()
   await trigger.click()
   await switcher.getByRole('menuitem', { name: /demo 工作台 更多操作/ }).click()
   await page.getByRole('menuitem', { name: '复制路径' }).waitFor()
@@ -579,11 +586,11 @@ try {
     execFileSync('git', ['init', '-q'], { cwd: dir, env })
     await choose(dir)
     await page.keyboard.press('Control+O')
-    await page.locator('.repo').getByText(dir.split(/[\\/]/).pop()).waitFor()
+    await page.locator('.tab[data-open]').getByText(dir.split(/[\\/]/).pop()).waitFor()
   }
   rmSync(extras[0], { recursive: true, force: true })
   await page.locator('.sidebar .tree').getByText('extra2').click()
-  await page.locator('.repo').getByText('extra2').waitFor()
+  await page.locator('.tab[data-open]').getByText('extra2').waitFor()
   await page.locator('.sidebar .tree', { hasText: 'extra1' }).getByLabel('目录已移动或删除').waitFor()
   await trigger.click()
   await switcher.waitFor()
@@ -600,9 +607,10 @@ try {
   await switcher.getByRole('button', { name: '移除' }).click()
   await page.waitForFunction(() => document.querySelectorAll('.sw-row').length === 5)
   await switcher.getByRole('menuitemradio', { name: /demo 工作台/ }).click()
-  await page.locator('.repo').getByText('demo 工作台').waitFor()
+  await page.locator('.tab[data-open]').getByText('demo 工作台').waitFor()
   await button('工作区').click()
-  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  await arrived()
+  await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
   // The command palette filters commands and runs the highlighted one.
   await page.keyboard.press('Control+K')
   const palette = page.getByRole('dialog', { name: '命令面板' })
@@ -620,16 +628,19 @@ try {
   assert.equal(git('diff'), '')
   assert.equal(git('rev-parse', 'HEAD'), before)
   git('reset', '-q', '--hard')
-  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
   await page.getByRole('separator', { name: '调整侧栏' }).press('ArrowRight')
   await page.locator('.nav[style*="250px"]').waitFor()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(840, 610))
   await page.screenshot({ path: '.test-output/narrow.png' })
-  await Promise.all([app.waitForEvent('close', { timeout: 9000 }), button('关闭窗口').click()])
+  // The first close asks what closing should do from then on.
+  await button('关闭窗口').click()
+  const quit = page.getByRole('dialog').getByRole('button', { name: '退出应用', exact: true })
+  await Promise.all([app.waitForEvent('close', { timeout: 9000 }), quit.click()])
   app = null
   await launch()
   await page.locator('html[data-theme=dark] .nav[style*="250px"]').waitFor()
-  await page.locator('strong', { hasText: '工作区干净' }).waitFor()
+  await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
   // Same branch on two remotes: each row must retain its own full ref and menu.
   const feature = 'feat/workspace-layout'
   git('switch', '-qc', feature)
@@ -660,12 +671,13 @@ try {
   await resize([760, 510])
   await page.waitForFunction(() => innerWidth <= 760)
   const sidebar = page.locator('.sidebar')
-  await sidebar.evaluate((el) => { el.scrollTop = el.scrollHeight })
-  assert.ok(await sidebar.evaluate((el) => el.scrollTop > 0))
+  const tree = sidebar.locator('.side-scroll')
+  await tree.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  assert.ok(await tree.evaluate((el) => el.scrollTop > 0))
   const stickySearch = sidebar.getByRole('searchbox')
   assert.ok(await stickySearch.evaluate((el) => el.getBoundingClientRect().top >= el.closest('aside').getBoundingClientRect().top))
   await stickySearch.fill('demo')
-  assert.equal(await sidebar.evaluate((el) => el.scrollTop), 0)
+  assert.equal(await tree.evaluate((el) => el.scrollTop), 0)
   await stickySearch.fill('')
   await activeBranch.focus()
   await page.keyboard.press('Tab')
@@ -703,7 +715,9 @@ try {
   const conflict = page.getByRole('alert').filter({ hasText: '存在冲突' })
   await conflict.waitFor()
   assert.ok(await conflict.evaluate((el) => el.scrollWidth <= el.clientWidth))
-  assert.ok(await button('提交').isDisabled())
+  // Nothing can be committed until it is resolved, so the form is folded to one line that says so.
+  await page.locator('.ws-form-folded').filter({ visible: true }).waitFor()
+  assert.equal(await page.getByLabel('提交摘要').filter({ visible: true }).count(), 0)
   assert.deepEqual(errors, [])
   console.log('Electron UI OK:', exe || 'development binary')
   passed = true

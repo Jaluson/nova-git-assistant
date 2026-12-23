@@ -1,0 +1,43 @@
+@layer ui {
+  .segmented {
+    position: relative;
+    display: inline-flex;
+    isolation: isolate;
+    border-radius: 9px;
+    background: var(--well);
+    box-shadow: var(--well-edge);
+  }
+  .segmented button {
+    min-height: var(--control-h);
+    padding-inline: 12px;
+    border-radius: var(--radius);
+    color: var(--muted);
+  }
+  .segmented button:is([aria-pressed='true'], :hover, :active) {
+    color: var(--fg);
+    background: none;
+  }
+  /* The ground of tabs and segments: one piece of glass that slides to the pressed one (motion/indicator.ts). */
+  .segmented-thumb {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    border-radius: var(--radius);
+    background: var(--lift);
+    box-shadow: var(--lift-edge);
+    transform-origin: 0 50%;
+  }
+  .segmented[data-disabled] {
+    opacity: 0.5;
+  }
+  .segmented[data-disabled] button:disabled {
+    opacity: 1;
+  }
+  @media (forced-colors: active) {
+    .segmented button[aria-pressed='true'] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+}

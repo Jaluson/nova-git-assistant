@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, GitCommitHorizontal, History } from 'lucide-react'
+import { IconCheck, IconChevronDown, IconCommit, IconHistory } from '@/icons'
 import { createPortal } from 'react-dom'
 import type { Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
+import { Glass } from '@/ui/Glass'
 import { readStored, writeStored } from '@/lib/persist'
 import { isStaged } from '@/lib/format'
 import { keyLabel } from '@/lib/shortcuts'
@@ -10,9 +11,11 @@ import { expectAbove } from '@/motion/list'
 import { duration } from '@/motion/timing'
 import type { Form } from '@/ui/Dialog'
 import { grouped, Menu, menuAt, type Option, type Popup } from '@/ui/Menu'
+import { tip } from '@/ui/Tooltip'
 import type { Write } from '@/git/context'
 import { addCoAuthor, applyType, parseConventional, type Person, suggestTypes } from '@/git/commitMessage'
 import { CommitAssist } from './CommitAssist'
+import { MANY } from './ChangeGroup'
 
 const commitHash = (output: string) => /^\[[^\]]*? ([0-9a-f]{7,})\]/m.exec(output)?.[1]
 const types = ['feat', 'fix', 'docs', 'refactor', 'perf', 'test', 'chore']
@@ -22,16 +25,18 @@ export function CommitForm({
   status,
   busy,
   write,
-  count,
-  conflict,
+  conflicts,
+  toConflict,
   committed,
   commitLint,
   prompt,
 }: {
   id: string
   status: Status
-  count: number
-  conflict: boolean
+  /** How many files are in conflict: the form is folded away until they are settled. */
+  conflicts: number
+  /** Opens the first of them. */
+  toConflict: () => void
   committed: (hash: string | undefined, subject: string, amended: boolean) => void
   busy: boolean
   write: Write
@@ -52,10 +57,16 @@ export function CommitForm({
   const sending = useRef(false)
   const [menu, showMenu] = useState<Popup>()
   const [who, setWho] = useState({ name: '', email: '' })
+  const summaryRef = useRef<HTMLInputElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const count = status.changes.filter(isStaged).length
+  const conflict = conflicts > 0
+  /** Nothing is staged: committing stages all of these first, and says so. */
+  const everything = !amend && !count && !conflict && status.changes.length <= MANY ? status.changes : []
   const pushed = !!status.upstream && status.ahead === 0
   const canAmend = !!status.head && !pushed
   const message = summary.trim() + (body.trim() ? '\n\n' + body.trim() : '')
-  const disabled = busy || conflict || !status.identity || !summary.trim() || (!amend && !count) || (amend && !canAmend)
+  const disabled = busy || conflict || !status.identity || !summary.trim() || (!amend && !count && !everything.length) || (amend && !canAmend)
   const length = [...summary.trim()].length
   const remote = status.upstream?.split('/')[0] || status.remotes[0]?.name
   // The draft survives switching repositories and restarting; it is not written while an amend text is being edited.
@@ -92,6 +103,8 @@ export function CommitForm({
     setPending(true)
     let output: string | null
     try {
+      // What is staged stays staged when the commit then fails, and the message is kept.
+      if (everything.length && (await write({ op: 'stage', files: everything.map((c) => c.path) })) === null) return
       output = await write({ op: 'commit', message: sent, amend })
     } finally {
       sending.current = false
@@ -157,25 +170,43 @@ export function CommitForm({
   // The types the staged files suggest come first.
   const typeChoices = () => [...new Set([...(commitLint ? suggestTypes(status.changes.filter(isStaged).map((c) => c.path)) : []), ...types])]
   /** What still has to happen before the commit, or what an amend without staged files does. */
-  const why = conflict
-    ? '请先解决冲突'
-    : !status.identity
-      ? '请先设置提交者'
-      : count
-        ? ''
-        : amend
+  const why = !status.identity
+    ? '请先设置提交者'
+    : !count && !everything.length && !amend
+      ? status.changes.length
+        ? '改动太多，请先暂存要提交的文件'
+        : '没有可提交的更改'
+      : !summary.trim()
+        ? '请先填写提交摘要'
+        : amend && !count
           ? '仅修改提交信息'
-          : status.changes.length
-            ? '请先暂存文件'
-            : '没有可提交的更改'
+          : ''
+  /** Where to do what `why` asks for. */
+  const lead = !status.identity ? nameRef : why && !summary.trim() && (count || everything.length || amend) ? summaryRef : undefined
+  const names = everything.slice(0, 12).map((c) => (c.y === '?' ? t('{path}（新文件）', { path: c.path }) : c.path))
+  if (everything.length > names.length) names.push(t('另有 {count} 个文件', { count: everything.length - names.length }))
+  if (conflict)
+    return (
+      <div className="ws-form ws-form-folded" data-glass="thick">
+        <Glass />
+        <span>
+          <T vars={{ count: conflicts }}>{'还有 {count} 个文件存在冲突，解决后才能提交'}</T>
+        </span>
+        <button type="button" className="secondary" onClick={toConflict}>
+          <T>去解决</T>
+        </button>
+      </div>
+    )
   return (
     <form
       className="ws-form"
+      data-glass="thick"
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
       }}
     >
+      <Glass />
       {!status.identity && (
         <div className="ws-identity" role="group" aria-label={t('设置提交者')}>
           <strong>
@@ -185,6 +216,7 @@ export function CommitForm({
             <T>提交需要姓名和邮箱，将写入全局 Git 配置（仅保存在本机）。</T>
           </small>
           <input
+            ref={nameRef}
             aria-label={t('姓名')}
             placeholder={tp('姓名')}
             value={who.name}
@@ -211,6 +243,7 @@ export function CommitForm({
       )}
       <div className="ws-summary-field">
         <input
+          ref={summaryRef}
           value={summary}
           aria-label={t('提交摘要')}
           placeholder={amend ? tp('修改后的提交摘要') : tp('提交摘要（必填）')}
@@ -221,7 +254,7 @@ export function CommitForm({
         <span
           className="ws-count"
           data-level={length > 72 ? 'over' : length > 50 ? 'warn' : undefined}
-          title={t('摘要建议不超过 50 个字符，最多 72 个')}
+          {...tip(t('摘要建议不超过 50 个字符，最多 72 个'))}
         >
           {length}/50
         </span>
@@ -229,7 +262,7 @@ export function CommitForm({
           <button
             type="button"
             className="ws-tool"
-            title={t('最近的提交信息')}
+            {...tip(t('最近的提交信息'))}
             aria-label={t('最近的提交信息')}
             onClick={(e) =>
               showMenu(
@@ -240,7 +273,7 @@ export function CommitForm({
               )
             }
           >
-            <History />
+            <IconHistory />
           </button>
         )}
       </div>
@@ -257,13 +290,11 @@ export function CommitForm({
       <div className="ws-row ws-form-foot">
         <label
           className="ws-check"
-          title={
-            !status.head
+          {...tip(!status.head
               ? t('还没有提交')
               : pushed
                 ? t('最新提交已推送到上游，修改它需要强制推送，因此不提供')
-                : t('用当前暂存内容和新信息替换最近一次提交')
-          }
+                : t('用当前暂存内容和新信息替换最近一次提交'))}
         >
           <input
             type="checkbox"
@@ -277,38 +308,49 @@ export function CommitForm({
           type="button"
           className="ws-tool"
           aria-haspopup="menu"
-          title={t('提交类型')}
+          {...tip(t('提交类型'))}
           onClick={(e) =>
             showMenu(menuAt(e, typeChoices().map((name): Option => [name, () => setSummary(applyType(summary, name))])))
           }
         >
           {type ? <span>{type}</span> : <T>类型</T>}
-          <ChevronDown aria-hidden="true" />
+          <IconChevronDown aria-hidden="true" />
         </button>
         <button type="button" className="ws-tool" aria-haspopup="menu" onClick={(e) => void pickAuthor(e)}>
           <T>添加协作者</T>
         </button>
         <span className="ws-form-go">
-          {why && (
-            <small className="ws-form-why">
-              <T>{why}</T>
-            </small>
-          )}
+          {why &&
+            (lead ? (
+              <button type="button" className="ws-form-why" onClick={() => lead.current?.focus()}>
+                <T>{why}</T>
+              </button>
+            ) : (
+              <small className="ws-form-why">
+                <T>{why}</T>
+              </small>
+            ))}
           <span className="ws-split">
             <button
               className="primary"
               data-done={done || undefined}
               aria-busy={pending || undefined}
               disabled={(disabled || pending) && !done}
-              title={amend ? t('修改提交 ({keys})', { keys: keyLabel('commit') }) : t('提交 ({keys})', { keys: keyLabel('commit') })}
+              {...tip([amend ? t('修改提交 ({keys})', { keys: keyLabel('commit') }) : t('提交 ({keys})', { keys: keyLabel('commit') }), ...names].join('\n'))}
             >
-              {pending ? <span className="spinner" aria-hidden="true" /> : done ? <Check className="tick" /> : <GitCommitHorizontal />}
+              {pending ? <span className="spinner" aria-hidden="true" /> : done ? <IconCheck className="tick" /> : <IconCommit />}
               {done ? (
                 <T>已提交</T>
               ) : amend ? (
                 <T>修改提交</T>
               ) : count ? (
                 count === 1 ? <T>提交 1 个文件</T> : <T vars={{ count }}>{'提交 {count} 个文件'}</T>
+              ) : everything.length ? (
+                everything.length === 1 ? (
+                  <T>全部暂存并提交 1 个文件</T>
+                ) : (
+                  <T vars={{ count: everything.length }}>{'全部暂存并提交 {count} 个文件'}</T>
+                )
               ) : (
                 <T>提交</T>
               )}
@@ -318,11 +360,11 @@ export function CommitForm({
                 type="button"
                 className="primary ws-split-more"
                 disabled={disabled}
-                title={t('更多提交方式')}
+                {...tip(t('更多提交方式'))}
                 aria-label={t('更多提交方式')}
                 onClick={(e) => showMenu(menuAt(e, [['提交并推送', () => void submit(true)]]))}
               >
-                <ChevronDown />
+                <IconChevronDown />
               </button>
             )}
           </span>

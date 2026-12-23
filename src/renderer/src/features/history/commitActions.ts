@@ -1,6 +1,6 @@
 // Owner: R6. The commit menu (history row, detail, palette) and its prompts.
 import type { Commit } from '@shared/ipc'
-import { nameError, newTagError } from '@shared/names'
+import { nameError, newBranchError, newTagError } from '@shared/names'
 import type { Vars } from '@shared/i18n'
 import { type ShortcutId, shortcuts } from '@/lib/shortcuts'
 import { withExits } from '@/motion/list'
@@ -49,7 +49,7 @@ export function newBranchAt({ prompt, write, status }: Shared, hash: string) {
       {
         label: '分支名称',
         validate: (v) =>
-          nameError(v) || (status.branches.some((b) => !b.remote && b.name === v) ? '已有同名分支' : ''),
+          newBranchError(v, status.branches),
       },
     ],
     confirm: '创建并切换',

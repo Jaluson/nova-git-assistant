@@ -244,7 +244,7 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
         await page.keyboard.press('Control+K')
         await page.keyboard.type('切换仓库 ' + name)
         await page.keyboard.press('Enter')
-        await page.locator('.repo strong', { hasText: new RegExp(`^${name}$`) }).waitFor()
+        await page.locator('.tab[data-open] strong', { hasText: new RegExp(`^${name}$`) }).waitFor()
       }
       await scene('打开和切换仓库', async () => {
         const opened = await smooth(MAIN, () => openFolder('other'), { ms: 1500 })
@@ -257,7 +257,7 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       })
       await scene('连续打开两个仓库时，停在最后一个', async () => {
         await openFolder('third')
-        await page.locator('.repo strong', { hasText: 'third' }).waitFor()
+        await page.locator('.tab[data-open] strong', { hasText: 'third' }).waitFor()
         await settle()
         const restore = await slow('status', 250)
         const name = (repo) => page.locator('.repo-row .tree > button:first-child', { hasText: new RegExp(`^${repo}$`) })
@@ -265,9 +265,19 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
         await name('other').click()
         await page.waitForTimeout(1500)
         await restore()
-        assert.equal(await page.locator('.repo strong').innerText(), 'other')
+        assert.equal(await page.locator('.tab[data-open] strong').innerText(), 'other')
+      })
+      await scene('已打开的标签读得再慢也立即显示', async () => {
+        const restore = await slow('status', 1200)
+        await smooth(MAIN, toRepo('work'))
+        await restore()
+        await change('f0.txt').waitFor()
       })
       await scene('状态读得慢的仓库仍能打开', async () => {
+        // Without its tab nothing is known about it any more.
+        await toRepo('other')()
+        await page.locator('.tab', { hasText: 'work' }).click({ button: 'middle' })
+        await page.locator('.tab', { hasText: 'work' }).waitFor({ state: 'detached' })
         await settle()
         const restore = await slow('status', 1200)
         const running = page.evaluate(([s, t]) => window.watchInk(s, t), [MAIN, 2200])

@@ -1,13 +1,16 @@
 // Owner: R6. The interactive rebase panel (F22): every commit from `from` to HEAD with an action, live preview of
 // the new history and its conflicts, and a before/after view once it has run.
 import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, GripVertical, Play, TriangleAlert, X } from 'lucide-react'
+import { IconChevronDown, IconChevronUp, IconClose, IconGrip, IconPlay, IconWarn } from '@/icons'
 import type { Commit, RewriteAction, RewritePreview } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { useFlipList, useReducedMotion, withExits } from '@/motion/list'
 import { EmptyState } from '@/ui/EmptyState'
+import { Select } from '@/ui/Select'
 import { SkeletonRows } from '@/ui/Skeleton'
+import { tip } from '@/ui/Tooltip'
 import { errorText } from '@/git/session'
+import { useUnsaved } from '@/git/unsaved'
 import {
   exitsOf,
   foldTarget,
@@ -37,6 +40,7 @@ const ACTION_LABELS: Record<RewriteAction, string> = {
   fixup: '并入（fixup）',
   drop: '删除（drop）',
 }
+const ACTIONS = (Object.keys(ACTION_LABELS) as RewriteAction[]).map((value) => ({ value, label: ACTION_LABELS[value] }))
 /** Keys that set the action of the focused row. */
 const ACTION_KEYS: Record<string, RewriteAction> = { p: 'pick', r: 'reword', s: 'squash', f: 'fixup', d: 'drop' }
 const PREVIEW_DELAY = 350
@@ -158,6 +162,8 @@ export function RebasePanel({
   const problems = useMemo(() => (effective ? validate(effective) : []), [effective])
   const changed = !!effective && !!loaded && !isUnchanged(effective, loaded.original)
   const plan = useMemo(() => (effective && !problems.length ? toPlan(effective) : undefined), [effective, problems])
+  const root = useRef<HTMLElement>(null)
+  useUnsaved(shared.id, changed && !done, root)
   const planKey = plan && changed ? JSON.stringify(plan) : ''
 
   // Live preview: asked a moment after the last edit; an answer that is not for the current plan is dropped.
@@ -230,7 +236,7 @@ export function RebasePanel({
     if (e.key === 'Enter' && e.ctrlKey) {
       e.preventDefault()
       void run()
-    } else if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, select')) {
+    } else if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, .select-list')) {
       e.stopPropagation()
       close()
     }
@@ -241,9 +247,9 @@ export function RebasePanel({
     const head = shared.status.head
     if (shared.status.operation)
       return (
-        <section className="hx-rb" data-testid="rebase-panel" aria-label={t('交互式变基')}>
+        <section ref={root} className="hx-rb" data-testid="rebase-panel" aria-label={t('交互式变基')}>
           <EmptyState
-            icon={<TriangleAlert aria-hidden="true" />}
+            icon={<IconWarn aria-hidden="true" />}
             title={<T>整理停在了冲突处</T>}
             text={<T>请在工作区解决冲突后继续，或中止这次整理。</T>}
             action={
@@ -257,7 +263,7 @@ export function RebasePanel({
     if (head && head !== done.before)
       return <RangeDiff shared={shared} base={loaded.model.base} before={done.before} after={head} close={close} />
     return (
-      <section className="hx-rb" data-testid="rebase-panel" aria-label={t('交互式变基')}>
+      <section ref={root} className="hx-rb" data-testid="rebase-panel" aria-label={t('交互式变基')}>
         <SkeletonRows rows={3} height={32} />
       </section>
     )
@@ -265,7 +271,7 @@ export function RebasePanel({
 
   const tooMany = loaded && !loaded.commits.length
   return (
-    <section className="hx-rb" data-testid="rebase-panel" aria-label={t('交互式变基')} onKeyDown={onRootKey}>
+    <section ref={root} className="hx-rb" data-testid="rebase-panel" aria-label={t('交互式变基')} onKeyDown={onRootKey}>
       <header className="hx-panel-head">
         <strong>
           <T>交互式变基</T>
@@ -275,8 +281,8 @@ export function RebasePanel({
             <T vars={{ count: loaded.commits.length }}>{'{count} 个提交，最早的在最上面'}</T>
           </small>
         )}
-        <button className="hx-icon" onClick={close} aria-label={t('关闭')} title={t('关闭')}>
-          <X aria-hidden="true" />
+        <button className="hx-icon" onClick={close} aria-label={t('关闭')} {...tip(t('关闭'))}>
+          <IconClose aria-hidden="true" />
         </button>
       </header>
       {error ? (
@@ -298,7 +304,7 @@ export function RebasePanel({
         <>
           {blocked && (
             <p className="hx-rb-blocked" role="alert">
-              <TriangleAlert aria-hidden="true" />
+              <IconWarn aria-hidden="true" />
               <T>{blocked}</T>
             </p>
           )}
@@ -338,7 +344,7 @@ export function RebasePanel({
                     <button
                       className="hx-rb-handle"
                       aria-label={t('{subject}：拖动，或按 Alt+↑ / Alt+↓ 调整顺序', { subject: step.subject })}
-                      title={t('拖动调整顺序（Alt+↑ / Alt+↓）')}
+                      {...tip(t('拖动调整顺序（Alt+↑ / Alt+↓）'))}
                       onKeyDown={(e) => {
                         if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
                           e.preventDefault()
@@ -348,24 +354,19 @@ export function RebasePanel({
                       }}
                       {...reorder.handle(i)}
                     >
-                      <GripVertical aria-hidden="true" />
+                      <IconGrip aria-hidden="true" />
                     </button>
-                    <select
+                    <Select
                       className="hx-rb-action"
-                      data-testid="rebase-action"
-                      aria-label={t('{subject} 的动作', { subject: step.subject })}
+                      testId="rebase-action"
+                      label={t('{subject} 的动作', { subject: step.subject })}
                       value={step.action}
                       disabled={!!blocked}
-                      onChange={(e) => edit((m) => setAction(m, i, e.target.value as RewriteAction))}
-                    >
-                      {(Object.keys(ACTION_LABELS) as RewriteAction[]).map((a) => (
-                        <option key={a} value={a}>
-                          {t(ACTION_LABELS[a])}
-                        </option>
-                      ))}
-                    </select>
+                      options={ACTIONS}
+                      onChange={(action) => edit((m) => setAction(m, i, action))}
+                    />
                     <code className="hx-rb-hash">{short(step.hash)}</code>
-                    <span className="hx-rb-subject" title={step.subject}>
+                    <span className="hx-rb-subject" {...tip(step.subject)}>
                       {step.subject}
                     </span>
                     {!!files.length && (
@@ -373,9 +374,9 @@ export function RebasePanel({
                         className="hx-rb-conflict"
                         role="img"
                         aria-label={t('会冲突的文件：{files}', { files: files.join('、') })}
-                        title={t('会冲突的文件：{files}', { files: files.join('、') })}
+                        {...tip(t('会冲突的文件：{files}', { files: files.join('、') }))}
                       >
-                        <TriangleAlert aria-hidden="true" />
+                        <IconWarn aria-hidden="true" />
                         <T vars={{ count: files.length }}>{'冲突 {count}'}</T>
                       </span>
                     )}
@@ -385,14 +386,14 @@ export function RebasePanel({
                         disabled={d === 0}
                         onClick={() => move(i, i - 1, 'handle')}
                       >
-                        <ChevronUp aria-hidden="true" />
+                        <IconChevronUp aria-hidden="true" />
                       </button>
                       <button
                         aria-label={t('下移 {subject}', { subject: step.subject })}
                         disabled={d === effective.steps.length - 1}
                         onClick={() => move(i, i + 1, 'handle')}
                       >
-                        <ChevronDown aria-hidden="true" />
+                        <IconChevronDown aria-hidden="true" />
                       </button>
                     </span>
                   </div>
@@ -429,7 +430,7 @@ export function RebasePanel({
               disabled={!changed || !!problems.length || !!blocked || running}
               onClick={() => void run()}
             >
-              <Play aria-hidden="true" />
+              <IconPlay aria-hidden="true" />
               <T>{running ? '正在整理…' : '执行整理'}</T>
             </button>
           </footer>

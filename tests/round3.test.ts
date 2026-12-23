@@ -62,11 +62,11 @@ it('explains why a new tag name is refused', () => {
 
 it('keeps motion tokens and drops them to zero for reduced motion', () => {
   expect(MOTION.fast).toBeLessThan(MOTION.base)
-  expect(MOTION.base).toBeLessThan(MOTION.slow)
+  expect(MOTION.base).toBeLessThan(MOTION.spring)
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }))
-  expect(duration(MOTION.slow)).toBe(0)
+  expect(duration(MOTION.spring)).toBe(0)
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
-  expect(duration(MOTION.slow)).toBe(MOTION.slow)
+  expect(duration(MOTION.spring)).toBe(MOTION.spring)
 })
 
 it('treats percentage ticks as progress but keeps the final line', () => {

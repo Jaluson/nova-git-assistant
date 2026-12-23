@@ -269,6 +269,8 @@ pushTo:      { remote, hash, branch }     // networkOps
 
 ### 6.5 动效
 
+> 全应用升级（[upgrade-plan.md](upgrade-plan.md) 第 6 节）之后，时长、曲线和弹簧以那里为准：弹簧为 400 / 38 / 1，几乎没有回弹，下表中的“回弹”“弹入”都改为平稳到位。
+
 时长取 `MOTION` 表，弹簧取 `SPRING`；只动 `transform` 和 `opacity`；窗口化后只对可见行做动画；动画可打断，从当前位置继续。
 
 | 场景 | 正常 | 减少动态效果 |
@@ -276,7 +278,7 @@ pushTo:      { remote, hash, branch }     // networkOps
 | 筛选、显示控制变化 | 行 FLIP 移动，分支线路径同步过渡 | 直接切换 |
 | 新提交出现 | 从顶部滑入，强调色高亮 1 秒后消退 | 只保留高亮 |
 | 选中提交 | 选中条弹簧滑动 | 直接跳到 |
-| 详情切换 | 旧内容淡出，新内容上移淡入 160ms；加载时骨架 | 不过渡 |
+| 详情切换 | 旧内容淡出，新内容上移淡入；加载时骨架 | 不过渡 |
 | 多选 | 勾选标记弹入；批量操作条从底部弹出 | 直接出现 |
 | 拖拽排序 | 被拖行浮起加阴影，其他行弹簧让位，落位回弹 | 只显示插入线 |
 | squash / fixup 完成 | 被合并行收拢进目标行，目标行轻微放大回弹 | 直接替换并原位提示 |
@@ -286,7 +288,7 @@ pushTo:      { remote, hash, branch }     // networkOps
 | 悬停卡片 | 从锚点方向缩放加淡入 | 只淡入 |
 | 分支线高亮 | 线宽、不透明度过渡 | 直接切换 |
 | 折叠段展开 | 高度过渡，展开行依次出现 | 直接展开 |
-| 面板滑出 | 从右侧滑入 240ms | 直接出现 |
+| 面板滑出 | 从右侧滑入 | 直接出现 |
 
 验证：T1 用 Playwright 在两种模式下逐帧采样，断言正常模式下存在中间帧、减少动态效果模式下不存在；另录屏供人工检查。静态截图不作为动效证据。
 
@@ -337,7 +339,7 @@ pushTo:      { remote, hash, branch }     // networkOps
 6. 安全约束（CLAUDE.md）：Git 只经 `RepoCtx.git` / `write` 以参数数组调用；路径用 `checkPath` 校验，名称用 `checkName`；输出里可能含 URL 的经过 `redact`；不强推、不硬重置（`reset` 只允许 `--soft`、`--mixed`、`--keep`）；已推送提交（`rev-list <range> --not --remotes` 非空）不可改写。
 7. 测试只在系统临时目录的隔离仓库里进行（参照 `tests/git.test.ts` 的环境隔离写法：`GIT_CONFIG_NOSYSTEM`、`GIT_CONFIG_GLOBAL` 指向临时文件、`GIT_CEILING_DIRECTORIES`）。
 8. 自检：`npx tsc --noEmit -p .`（只看自己文件的报错；别人进行中的文件报错忽略）、`npx eslint <自己的文件>`、`npx vitest run <自己的测试文件>`、`npx vitest run tests/i18n-coverage.test.ts`（只看自己文件的缺失项）。
-9. UI：颜色、圆角、阴影、时长全部取 `styles/tokens.css` 的变量与 `src/renderer/src/motion.ts` 的 `MOTION`、`SPRING`；样式写在自己的 `src/renderer/src/styles/history-<区域>.css`，由自己的组件 import；类名前缀 `hx-<区域>-`。浅色、深色主题都要可读。每个可交互元素有可见焦点和 aria 标签；动画只用 transform 和 opacity，并在 `prefers-reduced-motion: reduce` 下按第 6.5 节降级。
+9. UI：颜色、圆角、阴影、时长全部取 `styles/tokens.css` 的变量与 `src/renderer/src/motion/timing.ts` 的 `MOTION`、`SPRING`；样式写在自己的 `src/renderer/src/features/history/<区域>.css`；类名前缀 `hx-<区域>-`。浅色、深色主题都要可读。每个可交互元素有可见焦点和 aria 标签；动画只用 transform 和 opacity，并在 `prefers-reduced-motion: reduce` 下按第 6.5 节降级。
 10. 遇到契约不够用：先用最小的、不越界的办法继续（例如在自己文件里加内部类型或适配函数），并在报告中说明；确实无法继续时停下并报告。
 11. 最终报告（中文）：改动的文件；对外 API（组件 props、函数签名）；与契约的偏差；契约变更请求；跑过的检查与结果；未完成或有风险的项；集成时总控需要做的事情（例如要在哪里渲染你的组件、传什么 props）。
 

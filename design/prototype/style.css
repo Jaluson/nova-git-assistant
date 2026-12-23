@@ -1,7 +1,7 @@
-@font-face { font-family: 'Inter'; src: url(fonts/InterVariable.woff2) format('woff2'); font-weight: 100 900; font-display: block;
+@font-face { font-family: 'Inter'; src: url(../../src/renderer/src/assets/fonts/InterVariable.woff2) format('woff2'); font-weight: 100 900; font-display: block;
   /* Chinese quotes, dashes and dots stay with the Chinese font, which gives them their full width. */
   unicode-range: U+0-B6, U+B8-2013, U+2020-2025, U+2027-2FFF; }
-@font-face { font-family: 'Source Han Sans SC'; src: url(fonts/SourceHanSansSC-VF.ttf.woff2) format('woff2'); font-weight: 250 900; font-display: block; }
+@font-face { font-family: 'Source Han Sans SC'; src: url(../../src/renderer/src/assets/fonts/SourceHanSansSC-VF.ttf.woff2) format('woff2'); font-weight: 250 900; font-display: block; }
 :root {
   --ink: #26333a; --ink-2: #37454d; --ink-3: #3f4d55;
   --accent: #3f6577; --accent-2: #2c4c5a; --on: #fff;

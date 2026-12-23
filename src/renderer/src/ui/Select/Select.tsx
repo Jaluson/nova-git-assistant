@@ -1,6 +1,11 @@
-import { useEffect, useId, useRef } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { IconCheck, IconChevronDown } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
+import { appear } from '@/motion/presence'
+import { MOTION } from '@/motion/timing'
+import { FloatGlass } from '@/ui/Glass'
+import './Select.css'
 
 /** Moves focus to the hovered item, so pointer and keyboard share one highlight (:focus). */
 export function focusOnHover(e: { currentTarget: HTMLElement }) {
@@ -20,12 +25,18 @@ export function Select<T extends string | number>({
   options,
   onChange,
   onPreview,
+  disabled,
+  className,
+  testId,
 }: {
   label: string
   value: T
   options: readonly SelectOption<T>[]
   onChange: (value: T) => void
   onPreview?: (value: T | undefined) => void
+  disabled?: boolean
+  className?: string
+  testId?: string
 }) {
   const id = useId()
   const t = useTx()
@@ -35,13 +46,16 @@ export function Select<T extends string | number>({
   const preview = useRef(onPreview)
   preview.current = onPreview
   const current = options.find((o) => o.value === value)
+  /** The choices are only there while the list is open: a long list of rows may hold one of these each. */
+  const [open, setOpen] = useState(false)
   useEffect(() => {
     const el = list.current!
     const onBefore = (e: Event) => {
       if ((e as ToggleEvent).newState !== 'open') return
       picked.current = false
+      flushSync(() => setOpen(true))
       const r = trigger.current!.getBoundingClientRect()
-      const height = Math.min(options.length * 32 + 10, innerHeight * 0.6)
+      const height = Math.min(options.length * 30 + 12, innerHeight * 0.6)
       const below = r.bottom + 4 + height <= innerHeight - 8
       el.style.minWidth = r.width + 'px'
       el.style.left = Math.min(r.left, innerWidth - r.width - 8) + 'px'
@@ -50,9 +64,11 @@ export function Select<T extends string | number>({
     }
     const onToggle = (e: Event) => {
       if ((e as ToggleEvent).newState === 'open') {
+        appear(el, 'scale(0.96)', MOTION.base)
         el.querySelector<HTMLElement>('[aria-selected=true]')?.focus()
         return
       }
+      setOpen(false)
       if (!picked.current) preview.current?.(undefined)
       const active = document.activeElement
       if (!active || active === document.body || el.contains(active)) trigger.current?.focus()
@@ -72,7 +88,7 @@ export function Select<T extends string | number>({
     else preview.current?.(undefined)
   }
   return (
-    <div className="select">
+    <div className={'select' + (className ? ' ' + className : '')}>
       <button
         ref={trigger}
         type="button"
@@ -81,6 +97,8 @@ export function Select<T extends string | number>({
         aria-haspopup="listbox"
         aria-label={`${t(label)}：${current ? t(current.label) : ''}`}
         data-value={value}
+        data-testid={testId}
+        disabled={disabled}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
@@ -97,7 +115,7 @@ export function Select<T extends string | number>({
             <T>{current.tag}</T>
           </small>
         )}
-        <ChevronDown aria-hidden="true" />
+        <IconChevronDown aria-hidden="true" />
       </button>
       <div
         ref={list}
@@ -105,7 +123,7 @@ export function Select<T extends string | number>({
         popover="auto"
         role="listbox"
         aria-label={t(label)}
-        className="select-list"
+        className="select-list float"
         onKeyDown={(e) => {
           const items = Array.from(list.current!.querySelectorAll<HTMLElement>('[role=option]'))
           const i = items.indexOf(document.activeElement as HTMLElement)
@@ -122,17 +140,20 @@ export function Select<T extends string | number>({
           }
         }}
       >
-        {options.map((o) => (
+        <FloatGlass />
+        <div className="select-items" role="presentation">
+        {open && options.map((o) => (
           <div
             key={o.value}
             role="option"
+            data-value={o.value}
             tabIndex={-1}
             aria-selected={o.value === value}
             onPointerMove={focusOnHover}
             onFocus={() => preview.current?.(o.value)}
             onClick={() => pick(o.value)}
           >
-            <Check aria-hidden="true" />
+            <IconCheck aria-hidden="true" />
             <span>
               <T>{o.label}</T>
             </span>
@@ -143,6 +164,7 @@ export function Select<T extends string | number>({
             )}
           </div>
         ))}
+        </div>
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 // Owner: R4. The "A … B" bar on top of a comparison: the two ends, swap, and compare with the working tree.
-import { ArrowLeftRight, FolderGit2, X } from 'lucide-react'
+import { IconClose, IconRepo, IconSwap } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
+import { tip } from '@/ui/Tooltip'
 import { short } from './types'
 
 export function RangeBar({
@@ -26,7 +27,7 @@ export function RangeBar({
   const work = to === 'work'
   return (
     <div className="hx-detail-range" data-testid="range-bar" role="group" aria-label={t('比较范围')}>
-      <code className="hx-detail-end" title={from}>
+      <code className="hx-detail-end" {...tip(from)}>
         {short(from)}
       </code>
       <span className="hx-detail-dots" aria-hidden="true">
@@ -34,36 +35,36 @@ export function RangeBar({
       </span>
       {work ? (
         <span className="hx-detail-end" data-work>
-          <FolderGit2 aria-hidden="true" />
+          <IconRepo aria-hidden="true" />
           <T>工作区</T>
         </span>
       ) : (
-        <code className="hx-detail-end" title={to}>
+        <code className="hx-detail-end" {...tip(to)}>
           {short(to)}
         </code>
       )}
       <span className="hx-detail-grow" />
       <button
-        title={work ? t('工作区不能放在起点，无法交换') : t('交换比较方向')}
+        {...tip(work ? t('工作区不能放在起点，无法交换') : t('交换比较方向'))}
         aria-label={t('交换比较方向')}
         disabled={!swap || work}
         onClick={swap}
       >
-        <ArrowLeftRight aria-hidden="true" />
+        <IconSwap aria-hidden="true" />
       </button>
       {canWork && (
         <button
           className="hx-detail-textbtn"
           aria-pressed={work}
-          title={work ? t('改为与另一个提交比较') : t('与当前工作区比较')}
+          {...tip(work ? t('改为与另一个提交比较') : t('与当前工作区比较'))}
           onClick={toggleWork}
         >
-          <FolderGit2 aria-hidden="true" />
+          <IconRepo aria-hidden="true" />
           <T>与工作区</T>
         </button>
       )}
-      <button title={t('关闭比较')} aria-label={t('关闭比较')} onClick={close}>
-        <X aria-hidden="true" />
+      <button {...tip(t('关闭比较'))} aria-label={t('关闭比较')} onClick={close}>
+        <IconClose aria-hidden="true" />
       </button>
     </div>
   )

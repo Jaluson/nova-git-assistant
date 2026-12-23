@@ -1,21 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  Check,
-  CircleCheck,
-  Copy,
-  FileDiff,
-  FileX,
-  GitCommitHorizontal,
-  ListTree,
-  PanelBottom,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRight,
-  Rows3,
-  Search,
-  TriangleAlert,
-  X,
-} from 'lucide-react'
+import { IconCheck, IconClose, IconCommit, IconCopy, IconListTree, IconRows, IconSearch, IconWarn } from '@/icons'
 import { createPortal } from 'react-dom'
 import type { Change, LineCount, Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -27,8 +11,10 @@ import { Stage } from '@/motion/Stage'
 import type { Form } from '@/ui/Dialog'
 import type { Notice } from '@/ui/Toast'
 import { Menu, menuAt, type Option, type Popup } from '@/ui/Menu'
-import { Segmented } from '@/ui/Segmented'
+import { EmptyState } from '@/ui/EmptyState'
+import { Glass } from '@/ui/Glass'
 import { Ago } from '@/ui/Ago'
+import { tip as hint } from '@/ui/Tooltip'
 import type { Action, Context, HistoryPanel, Layout, Manage, View, Write } from '@/git/context'
 import type { TagRemotes } from '@/git/useTagRemotes'
 import { Ui } from '@/git/services'
@@ -42,6 +28,7 @@ import { askRecovery, HistoryView } from '@/features/history'
 import { Onboarding } from '@/features/onboarding'
 import { ConflictView } from '@/features/conflict'
 import { WorkspaceDiff } from '@/features/diff'
+import { CleanArt, NoFileArt, NoResultsArt, ResolvedArt } from '@/art'
 
 type Props = {
   id: string
@@ -74,7 +61,6 @@ export function Workspace(props: Props) {
     props
   const t = useTx()
   const tp = useTxPrimary()
-  const history = view === 'history'
   const ui = useContext(Ui)!
   /** The history puts its detail under the list, unless the preference says beside it. */
   const stacked = ui.prefs.historyLayout === 'bottom'
@@ -91,6 +77,8 @@ export function Workspace(props: Props) {
     return { work: byPath(lineStats.data?.work), index: byPath(lineStats.data?.index) }
   }, [lineStats.data])
   const [selected, select] = useState<{ path: string; index: boolean }>()
+  /** Files are being dragged: a list without files shows as well then, to drop them on. */
+  const [dragging, setDragging] = useState(false)
   const [menu, show] = useState<ActiveMenu>()
   const root = useRef<HTMLDivElement>(null)
   const latest = useRef(status)
@@ -112,7 +100,7 @@ export function Workspace(props: Props) {
   function copy(text: string, label: string): Action {
     return {
       label,
-      icon: <Copy />,
+      icon: <IconCopy />,
       run: async () => {
         try {
           await navigator.clipboard.writeText(text)
@@ -148,7 +136,7 @@ export function Workspace(props: Props) {
    * A list and its detail with a divider to drag between them: side by side, or for the history with the detail under
    * the list. `full` gives the detail the whole view; the list stays mounted, so its place and selection are kept.
    */
-  const layout: Layout = (list, detail, { of = 'history', full = false } = {}) => {
+  const layout: Layout = (list, detail, { of = 'history', full = false, bare = false } = {}) => {
     const vertical = of === 'history' && stacked
     const clamp = (value: number) =>
       Math.max(240, Math.min(900, (root.current?.clientWidth ?? 1200) - 210, Math.round(value)))
@@ -159,8 +147,10 @@ export function Workspace(props: Props) {
         <div
           className="ws-pane"
           data-closed={(!vertical && !width) || undefined}
+          data-glass="thick"
           style={vertical ? { height: part + '%' } : { width }}
         >
+          <Glass />
           <div className="ws-body" hidden={!vertical && !width}>
             {list}
           </div>
@@ -221,7 +211,8 @@ export function Workspace(props: Props) {
             setSplit(undefined)
           }}
         />
-        <div className="ws-detail" data-view={of === 'history' ? 'history' : undefined}>
+        <div className="ws-detail" data-view={of === 'history' ? 'history' : undefined} data-glass={of === 'history' && !bare ? 'thick' : undefined}>
+          {of === 'history' && !bare && <Glass />}
           {detail}
         </div>
       </div>
@@ -236,49 +227,6 @@ export function Workspace(props: Props) {
     setHistoryScope?.(branch ? [branch] : undefined)
     if (hash) setRevealed({ hash })
   }
-  const sideBySide = view === 'changes' || (history && !stacked)
-  const tabs = (
-    <div className="ws-bar ws-tabs">
-      <Segmented
-        label={t('视图')}
-        value={view}
-        onChange={setView}
-        options={[
-          [
-            'changes',
-            <>
-              <T>工作区</T>
-              {!!status.changes.length && <span className="badge">{status.changes.length}</span>}
-            </>,
-            t('工作区 ({keys})', { keys: keyLabel('changes') }),
-          ],
-          ['history', <T>历史</T>, t('历史 ({keys})', { keys: keyLabel('history') })],
-          ['insights', <T>概况</T>, t('概况 ({keys})', { keys: keyLabel('insights') })],
-        ]}
-      />
-      <span className="spacer" />
-      {history && (
-        <button
-          className="ws-tool"
-          title={stacked ? t('把提交详情放到右侧') : t('把提交详情放到下方')}
-          aria-label={stacked ? t('把提交详情放到右侧') : t('把提交详情放到下方')}
-          onClick={() => ui.save({ historyLayout: stacked ? 'right' : 'bottom' })}
-        >
-          {stacked ? <PanelRight /> : <PanelBottom />}
-        </button>
-      )}
-      {sideBySide && (
-        <button
-          className="ws-tool"
-          title={width ? t('折叠列表') : t('展开列表')}
-          aria-label={width ? t('折叠列表') : t('展开列表')}
-          onClick={() => resize(width ? 0 : 360)}
-        >
-          {width ? <PanelLeftClose /> : <PanelLeftOpen />}
-        </button>
-      )}
-    </div>
-  )
   const [filter, setFilter] = useState('')
   const [tree, setTree] = usePersisted('ws-tree', false)
   const [marks, setMarks] = useState<Marks>({ group: '', paths: [] })
@@ -303,10 +251,13 @@ export function Workspace(props: Props) {
   // The selection follows its file: staging moves it to the other group, and when the file is gone
   // (committed, discarded) the neighbour in the old list takes over instead of an empty pane.
   const orderKey = order.map((o) => (o.index ? 'i:' : 'w:') + o.path).join('\0')
-  const [seen, setSeen] = useState({ key: orderKey, order })
+  const [seen, setSeen] = useState({ key: orderKey, order, conflicts: conflicts.length })
+  /** The last conflict is settled: what comes next is to go on with the merge, not to look at a file. */
+  const settled = !!status.operation && !conflicts.length
   if (seen.key !== orderKey) {
-    setSeen({ key: orderKey, order })
-    if (selected && !current) {
+    setSeen({ key: orderKey, order, conflicts: conflicts.length })
+    if (settled && seen.conflicts) select(undefined)
+    else if (selected && !current) {
       const moved = order.find((o) => o.path === selected.path)
       if (moved) select(moved)
       else {
@@ -316,6 +267,8 @@ export function Workspace(props: Props) {
     }
     if (marks.paths.length) setMarks({ group: marks.group, paths: marks.paths.filter((m) => order.some((o) => o.path === m)) })
   }
+  // The first file is open from the start; the focus stays where it is.
+  else if (!selected && order.length && !settled && view === 'changes') select(order[0])
   const scrollTo = useRef(false)
   const step = useRef<(by: number) => void>(undefined)
   step.current = (by) => {
@@ -350,6 +303,7 @@ export function Workspace(props: Props) {
           setView('history')
           askRecovery('trash')
         }}
+        dragging={setDragging}
         inspect={(panel) => {
           setHistoryPanel({ panel })
           setView('history')
@@ -372,7 +326,7 @@ export function Workspace(props: Props) {
           <Onboarding status={status} staged={staged.length} />
           {status.changes.length > MANY && (
             <div className="ws-banner" role="status">
-              <TriangleAlert aria-hidden="true" />
+              <IconWarn aria-hidden="true" />
               <span>
                 <T vars={{ count: status.changes.length }}>
                   {'改动文件多达 {count} 个：为保持流畅，批量暂存和丢弃已停用，列表分页显示。请检查 .gitignore 是否漏掉了生成目录。'}
@@ -382,7 +336,7 @@ export function Workspace(props: Props) {
           )}
           {(operation || !!conflicts.length) && (
             <div className="ws-conflict" role="alert">
-              <TriangleAlert aria-hidden="true" />
+              <IconWarn aria-hidden="true" />
               <div>
                 <strong>{operation ? <T vars={{ op: operation }}>{'正在{op}'}</T> : <T>存在冲突</T>}</strong>
                 <small>
@@ -396,14 +350,14 @@ export function Workspace(props: Props) {
                 </small>
               </div>
               {operation && !conflicts.length && (
-                <button disabled={busy} onClick={() => void write({ op: 'continue' })}>
-                  <Check />
+                <button className="primary" disabled={busy} onClick={() => void write({ op: 'continue' })}>
+                  <IconCheck />
                   <T vars={{ op: operation }}>{'继续{op}'}</T>
                 </button>
               )}
               {operation && (
                 <button className="secondary" disabled={busy} onClick={() => void write({ op: 'abort' })}>
-                  <X />
+                  <IconClose />
                   <T vars={{ op: operation }}>{'中止{op}'}</T>
                 </button>
               )}
@@ -411,7 +365,7 @@ export function Workspace(props: Props) {
           )}
           {filterable && (
             <div className="ws-filterbar">
-              <Search aria-hidden="true" />
+              <IconSearch aria-hidden="true" />
               <input
                 type="search"
                 aria-label={t('筛选改动文件')}
@@ -422,29 +376,30 @@ export function Workspace(props: Props) {
               <button
                 className="ws-tool"
                 aria-pressed={tree}
-                title={tree ? t('切换为平铺列表') : t('按文件夹分组')}
+                {...hint(tree ? t('切换为平铺列表') : t('按文件夹分组'))}
                 aria-label={tree ? t('切换为平铺列表') : t('按文件夹分组')}
                 onClick={() => setTree(!tree)}
               >
-                {tree ? <Rows3 /> : <ListTree />}
+                {tree ? <IconRows /> : <IconListTree />}
               </button>
             </div>
           )}
           {!!conflicts.length && group('冲突', conflicts, false, true)}
-          {/* Both lists stay when the tree is clean, so nothing jumps when the first change comes in. */}
-          {group('未暂存', work)}
-          {group('已暂存', staged, true)}
+          {(!!work.length || dragging) && group('未暂存', work)}
+          {(!!staged.length || dragging) && group('已暂存', staged, true)}
+          {!status.changes.length && (
+            <p className="ws-none">
+              <T>没有未提交的更改</T>
+            </p>
+          )}
           {!!needle && ![...conflicts, ...work, ...staged].some(visible) && (
-            <div className="ws-empty">
-              <FileX aria-hidden="true" />
-              <strong>
-                <T>没有匹配的文件</T>
-              </strong>
-            </div>
+            <EmptyState icon={<NoResultsArt />} title={<T>没有匹配的文件</T>} />
           )}
         </div>
       </>,
       <>
+      <div className="ws-sheet" data-glass="thick">
+      <Glass />
       {current?.conflict ? (
         <ConflictView
           key={id + current.path}
@@ -470,9 +425,19 @@ export function Workspace(props: Props) {
         />
       ) : (
         <div className="ws-empty">
-          {status.changes.length ? (
+          {settled ? (
             <>
-              <FileDiff aria-hidden="true" />
+              <ResolvedArt />
+              <strong>
+                <T>冲突已全部解决</T>
+              </strong>
+              <span>
+                <T vars={{ op: operation ?? '' }}>{'检查左侧的文件，没有问题就点上方的“继续{op}”。'}</T>
+              </span>
+            </>
+          ) : status.changes.length ? (
+            <>
+              <NoFileArt />
               <strong>
                 <T>选择文件查看差异</T>
               </strong>
@@ -487,7 +452,7 @@ export function Workspace(props: Props) {
             </>
           ) : (
             <>
-              <CircleCheck aria-hidden="true" className="ok" />
+              <CleanArt />
               <strong>
                 <T>工作区干净</T>
               </strong>
@@ -497,8 +462,8 @@ export function Workspace(props: Props) {
                 </span>
               )}
               {tip?.subject && (
-                <button className="ws-last" title={t('查看历史')} onClick={() => setView('history')}>
-                  <GitCommitHorizontal aria-hidden="true" />
+                <button className="ws-last" {...hint(t('查看历史'))} onClick={() => setView('history')}>
+                  <IconCommit aria-hidden="true" />
                   <span className="ws-clip">{tip.subject}</span>
                   <small>
                     <Ago date={tip.date} />
@@ -519,13 +484,17 @@ export function Workspace(props: Props) {
           )}
         </div>
       )}
+      </div>
         <CommitForm
           commitLint={commitLint}
           prompt={prompt}
           id={id}
           status={status}
-          count={staged.length}
-          conflict={!!conflicts.length}
+          conflicts={conflicts.length}
+          toConflict={() => {
+            scrollTo.current = true
+            select({ path: conflicts[0].path, index: false })
+          }}
           busy={busy}
           write={write}
           committed={committed}
@@ -547,7 +516,6 @@ export function Workspace(props: Props) {
   )
   return (
     <div className="ws-root" ref={root}>
-      {tabs}
       <Stage
         show={view}
         layers={[

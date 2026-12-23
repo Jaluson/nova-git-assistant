@@ -8,26 +8,17 @@ import { registerWindow } from './ipc/window'
 import { mt, setMainLang } from './lang'
 import { createLogger } from './logging'
 import { syncShell } from './shell'
+import { showRepo } from './show'
 import { Store } from './store'
-import { create } from './window'
+import { createTray } from './tray'
+import { create, quitting } from './window'
 
 /** Repository id a jump list entry or second launch asked for. */
 const visitArg = (argv: string[]) => argv.find((a) => a.startsWith('--visit='))?.slice(8)
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', (_event, argv) => {
-    if (win && !win.isDestroyed()) {
-      win.restore()
-      win.focus()
-      const wanted = visitArg(argv)
-      if (wanted && store.value.repos.some((r) => r.id === wanted))
-        void store
-          .update((v) => visitRepo(v, wanted, Date.now()))
-          .then(() => {
-            syncShell()
-            win.webContents.send('shortcut', 'reload')
-          })
-    }
+    if (win && !win.isDestroyed()) void showRepo(visitArg(argv))
   })
   app
     .whenReady()
@@ -56,6 +47,7 @@ else {
       registerManage()
       registerRun()
       create()
+      createTray()
       syncShell()
       app.on('activate', () => {
         if (!BrowserWindow.getAllWindows().length) create()
@@ -65,6 +57,8 @@ else {
       dialog.showErrorBox(mt('启动失败'), String(e))
       app.quit()
     })
+  // Quitting from the tray, by the system or a script: the window closes for good instead of going to the tray.
+  app.on('before-quit', () => quitting(true))
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
   })

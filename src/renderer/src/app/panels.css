@@ -1,0 +1,201 @@
+/* Shown by ErrorBoundary in place of the app after a render error. */
+.crash {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 32px;
+  background: var(--desk);
+  color: var(--fg);
+  text-align: center;
+}
+.crash h1 {
+  margin: 0;
+  font-size: 18px;
+}
+.crash p {
+  max-width: 460px;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.crash pre {
+  max-width: min(640px, 90vw);
+  max-height: 30vh;
+  margin: 4px 0;
+  padding: 10px 14px;
+  overflow: auto;
+  background: var(--well);
+  font-size: 12px;
+  text-align: start;
+  white-space: pre-wrap;
+  box-shadow: var(--well-edge);
+  border-radius: var(--radius);
+}
+.crash-actions {
+  display: flex;
+  gap: 8px;
+}
+.crash-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  height: 36px;
+  -webkit-app-region: drag;
+}
+.crash-bar button {
+  width: 46px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  -webkit-app-region: no-drag;
+}
+/* Confirmation from the main process: the message leads, the detail (paths, consequences) follows. */
+dialog:has(.ask) {
+  width: min(440px, 90vw);
+}
+.ask {
+  gap: 12px;
+}
+.ask .ask-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--fg);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.ask .ask-head svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--st-mod);
+}
+.ask .ask-head.danger svg {
+  color: var(--st-del);
+}
+.ask-detail {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-line;
+  font-size: var(--fs-sm);
+}
+.ask footer button.danger {
+  min-height: 28px;
+  padding-inline: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--danger-solid);
+}
+.ask footer button.danger:not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--danger-solid) 88%, #000);
+}
+.logs {
+  padding: 14px 16px 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 65vh;
+  overflow: auto;
+  margin: 0;
+  font-size: var(--fs-code);
+}
+dialog:has(.logs) {
+  width: min(770px, 90vw);
+}
+/* One row per shortcut: the name takes the room it needs, the keys stay on one line at the right. */
+.keys {
+  display: grid;
+  gap: 2px;
+}
+.keys > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 8px;
+  border-radius: var(--row-radius);
+}
+.keys dt {
+  min-width: 0;
+  color: var(--fg);
+  overflow-wrap: normal;
+}
+.keys dd {
+  margin: 0;
+  display: flex;
+  flex: none;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.keys kbd {
+  white-space: nowrap;
+}
+
+/* log panel */
+.logpanel {
+  gap: 10px;
+}
+.log-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.log-tools input[type='search'] {
+  flex: 1;
+  min-width: 0;
+}
+.logpanel .logs {
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  white-space: normal;
+}
+.log-tools .ws-check {
+  display: inline-flex;
+  flex: none;
+}
+.log-tools button {
+  flex: none;
+  white-space: nowrap;
+}
+/* Time, message, copy button: one row per entry, the message taking the room. */
+.log-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 10px;
+  white-space: pre-wrap;
+  padding: 2px 8px;
+  border-radius: var(--row-radius);
+  border-left: 2px solid transparent;
+}
+.log-entry[data-level='error'] {
+  color: var(--st-del);
+  border-left-color: var(--st-del);
+  background: color-mix(in srgb, var(--st-del) 8%, transparent);
+}
+.keys-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0;
+}
+
+.keys-search {
+  padding-bottom: 6px;
+}
+.keys-search input {
+  width: 100%;
+}
+
+.ask-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted);
+}

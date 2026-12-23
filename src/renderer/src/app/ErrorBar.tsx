@@ -1,5 +1,6 @@
-import { AlertCircle, X } from 'lucide-react'
+import { IconAlert, IconClose } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
+import { tip } from '@/ui/Tooltip'
 import type { RepoSessions } from './hooks/useRepoSessions'
 
 /** The last failure in the open repository, with the ways out of it. */
@@ -9,7 +10,7 @@ export function ErrorBar({ sessions, show }: { sessions: RepoSessions; show: (di
   if (!error && !state?.warning) return null
   return (
     <div className="alert" role="alert">
-      <AlertCircle />
+      <IconAlert />
       <span className="selectable">
         <T>{error || state?.warning || ''}</T>
       </span>
@@ -38,8 +39,8 @@ export function ErrorBar({ sessions, show }: { sessions: RepoSessions; show: (di
         <T>重试</T>
       </button>
       {error && (
-        <button title={t('关闭错误')} aria-label={t('关闭错误')} onClick={() => fail('')}>
-          <X />
+        <button {...tip(t('关闭错误'))} aria-label={t('关闭错误')} onClick={() => fail('')}>
+          <IconClose />
         </button>
       )}
     </div>

@@ -10,7 +10,7 @@ export const historyKeyIds = (Object.keys(shortcuts) as ShortcutId[]).filter(
 
 /** Where text is typed, single keys must not fire (and Ctrl+Z is the field's own undo). */
 function typing(target: EventTarget | null) {
-  return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select'))
+  return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, .select-list'))
 }
 
 export type HistoryKeysOptions = {

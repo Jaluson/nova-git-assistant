@@ -1,31 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Prefs } from '@shared/ipc'
 import { applyAccent } from '@/lib/accent'
-import { isWindows11 } from '@/lib/platform'
+import { useMedia } from '@/lib/useMedia'
 import type { SaveState } from '@/features/settings'
 import { api } from '../bridge'
 import type { RepoSessions } from './useRepoSessions'
 
 /** Applies the preferences to the window and writes changes to the config file. */
-export function usePrefs({ prefs, set, problem }: Pick<RepoSessions, 'prefs' | 'set' | 'problem'>) {
-  const [win11, setWin11] = useState(false)
-  useEffect(() => {
-    void isWindows11().then(setWin11)
-  }, [])
-  useEffect(() => {
+export function usePrefs({ state, prefs, set, problem }: Pick<RepoSessions, 'state' | 'prefs' | 'set' | 'problem'>) {
+  const seeThrough = !!state?.desktopSupported
+  const dark = useMedia('(prefers-color-scheme: dark)')
+  const opaque = useMedia('(prefers-reduced-transparency: reduce)')
+  // Before the next paint, so `swapLook` has the new look in place when it returns.
+  useLayoutEffect(() => {
     if (prefs) {
       const root = document.documentElement
       root.dataset.theme = prefs.theme
       root.dataset.accent = prefs.accent
       root.dataset.density = prefs.density
       root.lang = prefs.primaryLang === 'en' ? 'en' : 'zh-CN'
-      // Mica is drawn by the window only on Windows 11, so the translucent surfaces follow that.
-      root.dataset.mica = prefs.mica && win11 ? 'on' : 'off'
+      root.toggleAttribute('data-dark', prefs.theme === 'dark' || (prefs.theme === 'system' && dark))
+      // The desktop shows through only where Windows draws it; elsewhere the default picture stands in.
+      root.dataset.backdrop = prefs.backdrop === 'desktop' && !seeThrough ? 'mountains' : prefs.backdrop
+      root.toggleAttribute('data-solid', prefs.backdrop === 'plain' || opaque)
       root.style.fontSize = prefs.font + 'px'
       applyAccent(root, prefs.accent, prefs.accentColor)
     }
-  }, [prefs, win11])
+  }, [prefs, seeThrough, dark, opaque])
   // Preference changes show at once and are written together shortly after, so holding an arrow key
   // or dragging a divider does not rewrite the config file on every step. A failed write reloads the saved values.
   const queued = useRef<Partial<Prefs>>({})
@@ -75,18 +77,7 @@ export function usePrefs({ prefs, set, problem }: Pick<RepoSessions, 'prefs' | '
     void root.offsetHeight
     root.classList.remove('view-switching')
   }
-  function switchTheme(theme: Prefs['theme']) {
-    swapLook(() => {
-      save({ theme })
-      document.documentElement.dataset.theme = theme
-    })
-  }
-  function switchAccent(accent: Prefs['accent']) {
-    swapLook(() => {
-      save({ accent })
-      document.documentElement.dataset.accent = accent
-      if (prefs) applyAccent(document.documentElement, accent, prefs.accentColor)
-    })
-  }
+  const switchTheme = (theme: Prefs['theme']) => swapLook(() => save({ theme }))
+  const switchAccent = (accent: Prefs['accent']) => swapLook(() => save({ accent }))
   return { save, saveState, switchTheme, switchAccent }
 }

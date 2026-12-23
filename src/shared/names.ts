@@ -25,6 +25,11 @@ export function newTagError(name: string, existing: { tags: string[]; branches: 
   )
 }
 
+/** Why a new local branch name is refused; `except` is the branch being renamed. */
+export function newBranchError(name: string, branches: { name: string; remote: boolean }[], except?: string): string {
+  return nameError(name) || (name !== except && branches.some((b) => !b.remote && b.name === name) ? '已有同名分支' : '')
+}
+
 /** Same rule the main process enforces, so a form can explain a bad name before anything is sent. */
 export const badName = /^[-+@]|[\s:~^?*[\\]|\.\.|@\{|^[./]|\/$|\p{Cc}/u
 /** A Chinese explanation of why a branch, remote or tag name would be refused, or '' when it is fine. */

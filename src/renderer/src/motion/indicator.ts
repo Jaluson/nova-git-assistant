@@ -1,37 +1,67 @@
-import { type RefObject, useCallback, useEffect, useLayoutEffect } from 'react'
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { offsetIn } from './flip'
+import { Spring } from './spring'
+
+type Box = { x: number; y: number; w: number; h: number }
+/**
+ * Moves one ground (the sliding pill of tabs, the highlight of a list) over whatever is current, by spring. The size is
+ * set at once and the way there is a transform, so nothing is laid out while it moves. `stretch` lengthens it a little
+ * along the way it goes, up to 6%.
+ */
+class Ground {
+  private spring?: Spring<{ x: number; y: number; sx: number }>
+  private last?: Box
+  constructor(
+    private el: HTMLElement,
+    private stretch: boolean,
+  ) {}
+  hide() {
+    this.el.removeAttribute('data-visible')
+    this.last = undefined
+  }
+  place(to: Box) {
+    const { el, last } = this
+    if (last && last.x === to.x && last.y === to.y && last.w === to.w && last.h === to.h) return
+    el.style.width = to.w + 'px'
+    el.style.height = to.h + 'px'
+    el.setAttribute('data-visible', '')
+    this.spring ??= new Spring(el, { x: to.x, y: to.y, sx: 1 }, ({ x, y, sx }, speed) => {
+      const pull = this.stretch ? 1 + Math.min(0.06, Math.abs(speed.x ?? 0) / 24000) : 1
+      return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scaleX(${(sx * pull).toFixed(4)})` }
+    })
+    // A ground that was out of sight is simply there; one that changes width starts at the width it had just then.
+    const from = last && last.w !== to.w ? { sx: (this.spring.now().at.sx * last.w) / to.w } : undefined
+    this.spring.set({ x: to.x, y: to.y, sx: 1 }, { jump: !last, from })
+    this.last = to
+  }
+}
 
 /**
- * Keeps one shared indicator over the element that matches `selector` inside `container`, so it
- * glides between rows as the selection moves. The indicator's transform glides (see .tree-indicator
- * in tokens.css); this hook only measures and writes straight to the DOM, so the list never re-renders.
+ * Keeps one shared indicator over the element that matches `selector` inside `container`, so it glides between rows as
+ * the selection moves. This hook only measures and writes straight to the DOM, so the list never renders again.
  *
- * `container` must be positioned (position: relative) and must scroll, because the indicator uses
- * content coordinates. It is placed after every render, when the container resizes, and when any
- * <details> inside it opens or closes. A missing or zero-height match hides the indicator.
+ * `container` must be positioned (position: relative), as the indicator uses its content coordinates. The indicator is
+ * placed after every render, when the container resizes, and when any <details> inside it opens or closes. A missing or
+ * zero-height match hides it.
  */
 export function useSharedIndicator(
   container: RefObject<HTMLElement | null>,
   indicator: RefObject<HTMLElement | null>,
   selector: string,
+  stretch = false,
 ) {
+  const ground = useRef<Ground>(undefined)
   const place = useCallback(() => {
     const box = container.current
     const mark = indicator.current
     if (!box || !mark) return
+    ground.current ??= new Ground(mark, stretch)
     const target = box.querySelector<HTMLElement>(selector)
-    const r = target?.getBoundingClientRect()
-    if (!target || !r || r.height === 0) {
-      mark.removeAttribute('data-visible')
-      return
-    }
-    const b = box.getBoundingClientRect()
-    mark.style.width = `${r.width}px`
-    mark.style.height = `${r.height}px`
-    mark.style.transform = `translate3d(${r.left - b.left}px, ${r.top - b.top + box.scrollTop}px, 0)`
-    mark.setAttribute('data-visible', '')
-    // The first placement lands without a transition; the glide only runs for later moves.
-    if (!mark.hasAttribute('data-ready')) requestAnimationFrame(() => mark.setAttribute('data-ready', ''))
-  }, [container, indicator, selector])
+    if (!target || !target.offsetHeight) return ground.current.hide()
+    // Offsets, not client rects: they do not count a slide the row itself is in.
+    const { left: x, top: y } = offsetIn(target, box)
+    ground.current.place({ x, y, w: target.offsetWidth, h: target.offsetHeight })
+  }, [container, indicator, selector, stretch])
 
   // Every render: the selection may have moved. Only writes styles, so it is cheap.
   useLayoutEffect(() => place())
@@ -48,4 +78,6 @@ export function useSharedIndicator(
       box.removeEventListener('toggle', place, true)
     }
   }, [container, place])
+  /** For a selection that moves without a render, such as the focus. */
+  return place
 }

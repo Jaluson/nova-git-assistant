@@ -1,9 +1,10 @@
 // Owner: R6. How each commit of a rewrite changed (git range-diff), shown pair by pair.
-import { ArrowRight, X } from 'lucide-react'
+import { IconArrowRight, IconClose } from '@/icons'
 import { useMemo } from 'react'
 import { T, useTx } from '@/lib/i18n'
 import { stagger } from '@/motion/list'
 import { EmptyState } from '@/ui/EmptyState'
+import { tip } from '@/ui/Tooltip'
 import { useRead } from '@/git/useRead'
 import { parseRangeDiff, type RangePair } from './rebaseModel'
 import { type Shared, short } from './types'
@@ -23,15 +24,15 @@ function Pair({ pair, index }: { pair: RangePair; index: number }) {
   const mark = MARKS[pair.mark]
   const head = (
     <>
-      <span className="hx-rd-mark" data-mark={pair.mark} title={t(mark.label)} aria-label={t(mark.label)}>
+      <span className="hx-rd-mark" data-mark={pair.mark} {...tip(t(mark.label))} aria-label={t(mark.label)}>
         {mark.text}
       </span>
       <span className="hx-rd-hash">
         {pair.left ? short(pair.left.hash) : '—'}
-        <ArrowRight aria-hidden="true" />
+        <IconArrowRight aria-hidden="true" />
         {pair.right ? short(pair.right.hash) : '—'}
       </span>
-      <span className="hx-rd-subject" title={pair.subject}>
+      <span className="hx-rd-subject" {...tip(pair.subject)}>
         {pair.subject}
       </span>
     </>
@@ -90,8 +91,8 @@ export function RangeDiff({
             <T vars={{ count: pairs.length, changed }}>{'共 {count} 个提交，{changed} 个有变化'}</T>
           </small>
         )}
-        <button className="hx-icon" onClick={close} aria-label={t('关闭')} title={t('关闭')}>
-          <X aria-hidden="true" />
+        <button className="hx-icon" onClick={close} aria-label={t('关闭')} {...tip(t('关闭'))}>
+          <IconClose aria-hidden="true" />
         </button>
       </header>
       <div className="hx-rd-legend" aria-hidden="true">

@@ -306,13 +306,13 @@ function palette() {
 const set = JSON.parse(localStorage.look ?? '{"pic":"mountains","clear":50,"slow":false,"fps":false,"follow":true}')
 function apply() {
   const root = document.documentElement.style, p = set.pic === 'desktop' ? 'mountains' : set.pic
-  for (const [k, f] of [['--sharp', ''], ['--soft', '-soft'], ['--thinpic', '-thin']]) root.setProperty(k, `url(${new URL(`bg/${p}${f}.webp`, location.href)})`)
+  for (const [k, f] of [['--sharp', ''], ['--soft', '-soft'], ['--thinpic', '-thin']]) root.setProperty(k, `url(${new URL(`../../src/renderer/src/assets/bg/${p}${f}.webp`, location.href)})`)
   root.setProperty('--clear', set.clear / 100); document.body.toggleAttribute('data-desk', set.pic === 'desktop'); window.shell?.win(set.pic === 'desktop' ? 'desktop' : 'picture')
   setRate(set.slow ? .2 : 1); setFollow(set.follow); meter(set.fps); localStorage.look = JSON.stringify(set)
 }
 function look() {
   const sw = (k, t) => `<button class="row" role="switch" aria-checked="${set[k]}" data-set="${k}" style="padding:0 6px"><span class="grow">${t}</span><span class="on" style="color:var(--accent-2);font-weight:600">${set[k] ? '开' : '关'}</span></button>`
-  const el = openSheet(`<div class="float tweak" role="dialog" aria-label="外观调整"><h3>背景</h3><div class="pics">${[['mountains', '山雾'], ['lake', '湖面'], ['leaves', '窗光'], ['desktop', '桌面']].map(([k, t]) => `<button class="tap ${k === 'desktop' ? 'desk' : ''}" data-pic="${k}" aria-label="${t}" aria-pressed="${set.pic === k}" style="${k === 'desktop' ? '' : `background-image:url(bg/${k}-thin.webp)`}">${k === 'desktop' ? t : ''}</button>`).join('')}</div><h3>通透程度<span class="num" id="cv">${set.clear}</span></h3><input type="range" min="0" max="100" value="${set.clear}" aria-label="通透程度"><h3>动画</h3>${sw('slow', '慢放 5 倍，便于细看')}${sw('follow', '边缘高光跟随鼠标')}${sw('fps', '显示帧率')}</div>`, { veil: false, from: $('#look') })
+  const el = openSheet(`<div class="float tweak" role="dialog" aria-label="外观调整"><h3>背景</h3><div class="pics">${[['mountains', '山雾'], ['lake', '湖面'], ['leaves', '窗光'], ['desktop', '桌面']].map(([k, t]) => `<button class="tap ${k === 'desktop' ? 'desk' : ''}" data-pic="${k}" aria-label="${t}" aria-pressed="${set.pic === k}" style="${k === 'desktop' ? '' : `background-image:url(../../src/renderer/src/assets/bg/${k}-thin.webp)`}">${k === 'desktop' ? t : ''}</button>`).join('')}</div><h3>通透程度<span class="num" id="cv">${set.clear}</span></h3><input type="range" min="0" max="100" value="${set.clear}" aria-label="通透程度"><h3>动画</h3>${sw('slow', '慢放 5 倍，便于细看')}${sw('follow', '边缘高光跟随鼠标')}${sw('fps', '显示帧率')}</div>`, { veil: false, from: $('#look') })
   $('input', el).oninput = (e) => { set.clear = +e.target.value; $('#cv').textContent = set.clear; apply() }
   el.onclick = (e) => { const p = e.target.closest('[data-pic]'), s = e.target.closest('[data-set]'); if (p) { set.pic = p.dataset.pic; $$('[data-pic]', el).forEach((x) => x.setAttribute('aria-pressed', x === p)); apply() } if (s) { const k = s.dataset.set; set[k] = !set[k]; s.setAttribute('aria-checked', set[k]); $('.on', s).textContent = set[k] ? '开' : '关'; apply() } }
 }

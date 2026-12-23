@@ -55,6 +55,10 @@ export class RepoWatcher {
     /** Called when .gitignore changes, so the ignored folders can be listed again. */
     private ignoresChanged?: (id: string) => void,
   ) {}
+  /** False after an error, such as the folder going away; it can then be started again. */
+  get running() {
+    return !!this.watcher
+  }
   /** Folders Git ignores as a whole; changes inside them never refresh the status. */
   ignore(id: string, dirs: readonly string[]) {
     if (this.current.startsWith(id + '\0')) this.ignored = dirs

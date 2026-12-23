@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ListTodo, X } from 'lucide-react'
+import { IconClose, IconTasks } from '@/icons'
 import type { Repo, TaskInfo } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
+import { tip } from '@/ui/Tooltip'
+import { FloatGlass } from '@/ui/Glass'
 import { opName } from '@/git/ops'
 import { errorText } from '@/git/session'
+import { NoTasksArt } from '@/art'
 
 const api = window.nova
 
@@ -67,8 +70,8 @@ export function TaskCenter({
     : t('后台任务 {count} 个', { count: tasks.length })
   return (
     <>
-      <button className="task-center" popoverTarget={id} hidden={!background.length} aria-label={label} title={t('正在进行和排队中的 Git 任务')}>
-        <ListTodo />
+      <button className="task-center" popoverTarget={id} hidden={!background.length} aria-label={label} {...tip(t('正在进行和排队中的 Git 任务'))}>
+        <IconTasks />
         <span className="num">{tasks.length}</span>
         {!!queued && (
           <small>
@@ -76,7 +79,8 @@ export function TaskCenter({
           </small>
         )}
       </button>
-      <div ref={list} id={id} popover="auto" className="task-list" role="dialog" aria-label={t('后台任务')}>
+      <div ref={list} id={id} popover="auto" className="task-list float" data-pop role="dialog" aria-label={t('后台任务')}>
+        <FloatGlass />
         <header>
           <strong>
             <T>后台任务</T>
@@ -90,7 +94,7 @@ export function TaskCenter({
           return (
             <div key={task.id} className="task-row" data-state={task.state} data-current={task.repo === current || undefined}>
               <span className="task-dot" aria-hidden="true" />
-              <span className="task-repo" title={repos.find((r) => r.id === task.repo)?.path}>
+              <span className="task-repo" {...tip(repos.find((r) => r.id === task.repo)?.path)}>
                 <T>{name(task)}</T>
               </span>
               <span className="task-op">
@@ -100,17 +104,18 @@ export function TaskCenter({
                 {task.state === 'queued' ? <T>排队中</T> : <T vars={time.vars}>{time.text}</T>}
               </small>
               <button
-                title={t('取消此任务')}
+                {...tip(t('取消此任务'))}
                 aria-label={t('取消 {name} 的 {op}', { name: name(task), op: opName(task.op) })}
                 onClick={() => api.cancelTask(task.id).catch((e) => onError(errorText(e)))}
               >
-                <X />
+                <IconClose />
               </button>
             </div>
           )
         })}
         {!tasks.length && (
-          <div className="hint">
+          <div className="task-none">
+            <NoTasksArt />
             <T>没有进行中的任务</T>
           </div>
         )}

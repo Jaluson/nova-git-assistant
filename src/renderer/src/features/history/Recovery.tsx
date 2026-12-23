@@ -1,6 +1,6 @@
 // Bringing back what was discarded: the tabs beside the operation log for discarded changes and lost commits.
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Eye, GitBranchPlus, GitCommitHorizontal, RotateCcw, Undo2 } from 'lucide-react'
+import { IconBranchPlus, IconChevronDown, IconChevronRight, IconCommit, IconEye, IconTurnBack, IconUndo } from '@/icons'
 import type { Command, Output, TrashEntry } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
@@ -8,6 +8,7 @@ import { fullTime } from '@/lib/format'
 import { SkeletonRows } from '@/ui/Skeleton'
 import { Ago } from '@/ui/Ago'
 import { EmptyState } from '@/ui/EmptyState'
+import { tip } from '@/ui/Tooltip'
 import { errorText } from '@/git/session'
 import { opName } from '@/git/ops'
 import { type Shared, short } from './types'
@@ -101,7 +102,7 @@ function TrashItem({ shared, entry, busy, restore }: { shared: Shared; entry: Tr
           <T>{opName(entry.op)}</T>
           <small>{entry.branch}</small>
         </strong>
-        <time dateTime={iso} title={fullTime(iso)}>
+        <time dateTime={iso} {...tip(fullTime(iso))}>
           <Ago date={iso} />
         </time>
       </div>
@@ -109,13 +110,13 @@ function TrashItem({ shared, entry, busy, restore }: { shared: Shared; entry: Tr
         {files.map((file) => (
           <li key={file}>
             <div>
-              <button className="hx-rc-file" aria-expanded={open === file} title={file} onClick={() => setOpen(open === file ? '' : file)}>
-                {open === file ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+              <button className="hx-rc-file" aria-expanded={open === file} {...tip(file)} onClick={() => setOpen(open === file ? '' : file)}>
+                {open === file ? <IconChevronDown aria-hidden="true" /> : <IconChevronRight aria-hidden="true" />}
                 <span>{file}</span>
               </button>
               {entry.files.length > 1 && (
-                <button className="ws-tool" disabled={busy} title={t('只恢复这个文件')} aria-label={t('只恢复 {file}', { file })} onClick={() => restore([file])}>
-                  <RotateCcw />
+                <button className="ws-tool" disabled={busy} {...tip(t('只恢复这个文件'))} aria-label={t('只恢复 {file}', { file })} onClick={() => restore([file])}>
+                  <IconTurnBack />
                 </button>
               )}
             </div>
@@ -132,7 +133,7 @@ function TrashItem({ shared, entry, busy, restore }: { shared: Shared; entry: Tr
       </ul>
       <div className="hx-ul-actions">
         <button className="secondary" disabled={busy} onClick={() => restore()}>
-          <RotateCcw aria-hidden="true" />
+          <IconTurnBack aria-hidden="true" />
           {entry.files.length > 1 ? <T>全部恢复</T> : <T>恢复</T>}
         </button>
       </div>
@@ -147,7 +148,7 @@ export function TrashList({ shared, version, changed, count }: { shared: Shared;
   if (error) return <EmptyState error title={<T>无法读取丢弃的更改</T>} text={<T>{error}</T>} retry={retry} />
   if (!list) return <SkeletonRows rows={4} height={48} />
   if (!list.length)
-    return <EmptyState icon={<Undo2 aria-hidden="true" />} title={<T>没有丢弃过更改</T>} text={<T>丢弃文件或选中的行、冲突时整个采用一方、中止合并之前，都会先在这里留一份副本。</T>} />
+    return <EmptyState icon={<IconUndo aria-hidden="true" />} title={<T>没有丢弃过更改</T>} text={<T>丢弃文件或选中的行、冲突时整个采用一方、中止合并之前，都会先在这里留一份副本。</T>} />
   return (
     <ul className="hx-ul-list">
       {list.map((entry) => (
@@ -172,14 +173,14 @@ export function LostList({ shared, version, close }: { shared: Shared; version: 
   if (error) return <EmptyState error title={<T>无法读取丢失的提交</T>} text={<T>{error}</T>} retry={retry} />
   if (!list) return <SkeletonRows rows={4} height={48} />
   if (!list.length)
-    return <EmptyState icon={<GitCommitHorizontal aria-hidden="true" />} title={<T>没有丢失的提交</T>} text={<T>被重置、改写或随分支删除的提交，在 Git 清理之前会列在这里。</T>} />
+    return <EmptyState icon={<IconCommit aria-hidden="true" />} title={<T>没有丢失的提交</T>} text={<T>被重置、改写或随分支删除的提交，在 Git 清理之前会列在这里。</T>} />
   return (
     <ul className="hx-ul-list">
       {list.map((c) => (
         <li key={c.hash} className="hx-ul-entry" data-testid="lost-commit" data-hash={c.hash}>
           <div className="hx-ul-main">
-            <strong title={c.subject}>{c.subject || <T>（无说明）</T>}</strong>
-            <time dateTime={c.committerDate} title={fullTime(c.committerDate)}>
+            <strong {...tip(c.subject)}>{c.subject || <T>（无说明）</T>}</strong>
+            <time dateTime={c.committerDate} {...tip(fullTime(c.committerDate))}>
               <Ago date={c.committerDate} />
             </time>
           </div>
@@ -196,13 +197,13 @@ export function LostList({ shared, version, close }: { shared: Shared; version: 
                   shared.goto!(c.hash)
                 }}
               >
-                <Eye aria-hidden="true" />
+                <IconEye aria-hidden="true" />
                 <T>查看</T>
               </button>
             )}
             {c.parents.length < 2 && (
               <button className="secondary" onClick={() => void shared.write({ op: 'cherryPick', hash: c.hash })}>
-                <GitCommitHorizontal aria-hidden="true" />
+                <IconCommit aria-hidden="true" />
                 <T>拣选到当前分支</T>
               </button>
             )}
@@ -213,7 +214,7 @@ export function LostList({ shared, version, close }: { shared: Shared; version: 
                 branchFromPrompt(shared, c)
               }}
             >
-              <GitBranchPlus aria-hidden="true" />
+              <IconBranchPlus aria-hidden="true" />
               <T>新建分支</T>
             </button>
           </div>

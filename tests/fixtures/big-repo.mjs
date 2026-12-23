@@ -441,7 +441,7 @@ export async function menuInfo(page, locator) {
       await button.evaluate((el) => ({
         text: (el.textContent ?? '').trim(),
         disabled: el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true',
-        reason: [el.getAttribute('title'), el.getAttribute('aria-description'), el.getAttribute('data-reason')]
+        reason: [el.getAttribute('data-tip'), el.getAttribute('title'), el.getAttribute('aria-description'), el.getAttribute('data-reason')]
           .filter(Boolean)
           .join(' '),
       })),

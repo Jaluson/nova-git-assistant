@@ -18,6 +18,8 @@ export const page = new URL(
   (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
     pathToFileURL(join(__dirname, '../renderer/index.html')).href,
 ).href
+/** Windows draws its small icons best from ICO; other systems take the PNG. */
+export const appIcon = join(__dirname, process.platform === 'win32' ? '../../build/icon.ico' : '../../build/icon.png')
 export function repository(id: string) {
   const repo = store.value.repos.find((r) => r.id === id)
   if (!repo) throw Error('仓库未注册')
