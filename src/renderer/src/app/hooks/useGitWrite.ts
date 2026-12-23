@@ -1,0 +1,154 @@
+import { useRef } from 'react'
+import type { Vars } from '@shared/i18n'
+import type { Command } from '@shared/ipc'
+import type { Notice } from '@/ui/Toast'
+import { opName } from '@/git/ops'
+import { addLog, clearProgress, errorText } from '@/git/session'
+import { api } from '../bridge'
+import type { RepoSessions } from './useRepoSessions'
+
+/** Writes whose success notice offers to undo them from the operation log. */
+const undoOffered = new Set(['rewrite', 'splitCommit', 'resetTo', 'cherryPick', 'revert', 'rebase', 'merge', 'checkout', 'undo'])
+/** Writes that keep a copy of what they replace (see trash.ts); the notice afterwards offers it back. */
+const restoreOffered = new Set(['discard', 'patch', 'resolveOurs', 'resolveTheirs', 'resolveText', 'abort', 'trashRestore'])
+export const pullHints = {
+  ff: '快进拉取上游提交',
+  merge: '拉取上游提交，分叉时合并',
+  rebase: '拉取上游提交，分叉时变基',
+}
+
+/** Git commands that change a repository: one at a time in each, with notices that offer to undo them. */
+export function useGitWrite(
+  sessions: RepoSessions,
+  { notify, showLog, t }: { notify: (n: Notice) => void; showLog: () => void; t: (template: string, vars?: Vars) => string },
+) {
+  const { state, id, prefs, sums, fail, problem, setRunning, load, refresh, nameOf, current, summaryIds, serial, pending, locks, manageLock, slowRef } = sessions
+  const log = addLog
+  /** A status read slower than 1.5 s offers Git's speedups once per repository and session. */
+  const offered = useRef(new Set<string>())
+  /**
+   * Runs a Git command in a repository (the open one unless `rid` says otherwise). Each repository
+   * runs one command at a time; other repositories are not held up. A quiet run (batch operations)
+   * reports failure only in its result and the log, since the overview shows it in the row.
+   */
+  async function exec(c: Command, rid: string, quiet = false): Promise<{ output?: string; error?: string }> {
+    if (!rid || manageLock.current) return { error: '正在处理仓库列表，请稍后再试' }
+    const repo = nameOf(rid),
+      label = opName(c.op)
+    if (locks.current[rid]) {
+      const vars = { op: opName(locks.current[rid]) }
+      if (!quiet) notify({ message: '{repo} 正在{op}，请等它完成后再试', vars: { repo, ...vars } })
+      return { error: t('{repo} 正在{op}，请等它完成后再试', { repo, ...vars }) }
+    }
+    locks.current[rid] = c.op
+    setRunning((r) => ({ ...r, [rid]: label }))
+    if (rid === current.current) {
+      serial.current++
+      pending.current = false
+      load(false)
+      if (!quiet) fail('')
+    }
+    clearProgress(rid)
+    log('{repo} · {label}', 'info', { repo, label })
+    try {
+      const result = await api.run(rid, c)
+      const output = typeof result === 'string' ? result : ''
+      log('{repo} · {label} 完成 {output}', 'info', { repo, label, output })
+      return { output }
+    } catch (e) {
+      const error = errorText(e)
+      if (quiet) addLog('{repo} · {label} 失败\n{error}', 'error', { repo, label, error })
+      else if (rid === current.current) problem(e)
+      else {
+        // A repository in the background: a notice, not the banner that belongs to the open one.
+        addLog('{repo} · {label} 失败\n{error}', 'error', { repo, label, error })
+        notify({
+          message: '{repo} · {label} 失败',
+          vars: { repo, label },
+          tone: 'error',
+          action: ['查看日志', showLog],
+        })
+      }
+      return { error }
+    } finally {
+      delete locks.current[rid]
+      setRunning((r) => {
+        const next = { ...r }
+        delete next[rid]
+        return next
+      })
+      clearProgress(rid)
+      if (rid === current.current) void refresh(false)
+      if (summaryIds.current.has(rid)) void sums.reload([rid])
+    }
+  }
+  const prefsRef = useRef(prefs)
+  prefsRef.current = prefs
+  slowRef.current = (rid, ms, s) => {
+    if (ms < 1500 || s.speedup.untrackedCache || offered.current.has(rid)) return
+    offered.current.add(rid)
+    const name = state?.repos.find((r) => r.id === rid)?.name ?? '这个仓库'
+    notify({
+      message: '读取 {name} 的状态用了 {seconds} 秒，开启 Git 加速后会快很多',
+      vars: { name, seconds: (ms / 1000).toFixed(1) },
+      action: ['开启加速', () => void write({ op: 'speedup', enable: true }, rid)],
+    })
+  }
+  /** Applies the Fetch prune and Pull mode preferences to commands that leave them unset. */
+  function withPrefs(c: Command): Command {
+    if (c.op === 'fetch' && c.prune === undefined) return { ...c, prune: !!prefsRef.current?.prune }
+    if (c.op === 'pull' && !c.mode) return { ...c, mode: prefsRef.current?.pullMode ?? 'ff' }
+    return c
+  }
+  /** Runs a Git command; resolves to Git's output, or null when it failed or could not start. */
+  async function write(c: Command, rid = id): Promise<string | null> {
+    const started = Date.now()
+    const r = await exec(withPrefs(c), rid)
+    if (r.error === undefined && undoOffered.has(c.op)) void offerUndo(c.op, rid, started)
+    if (r.error === undefined && restoreOffered.has(c.op) && !(c.op === 'patch' && c.mode !== 'discard')) void offerRestore(c.op, rid, started)
+    return r.error === undefined ? (r.output ?? '') : null
+  }
+  /**
+   * Says a recorded write is done, with a button that undoes exactly the log entry it made (after an undo, that is
+   * the redo). A later write does not change what the button undoes; the main process refuses it once it no longer can.
+   */
+  async function offerUndo(op: Command['op'], rid: string, started: number) {
+    const entry = await api.run(rid, { op: 'undoLog' }).then(
+      (log) => log[0],
+      () => undefined,
+    )
+    const label = { message: '{label} 完成', vars: { label: opName(op) } }
+    // A write that moved nothing made no entry: the newest one is then an older operation's.
+    if (!entry || entry.op !== op || entry.time < started) return notify(label)
+    notify({ ...label, action: [op === 'undo' ? '重做' : '撤销', () => void undoEntry(rid, entry.id)] })
+  }
+  /** Says files were replaced, with a button that puts the copy made just before back. Silent when nothing was lost. */
+  async function offerRestore(op: Command['op'], rid: string, started: number) {
+    const entry = await api.run(rid, { op: 'trashLog' }).then(
+      (list) => list[0],
+      () => undefined,
+    )
+    if (!entry || ![op, op + 'Staged'].includes(entry.op) || entry.time < started) {
+      if (op === 'trashRestore') notify({ message: '已恢复丢弃的更改' })
+      return
+    }
+    notify({
+      message: op === 'trashRestore' ? '已恢复；文件里更新的改动也留了副本' : '{label} 完成，原内容留有副本',
+      vars: { label: opName(op) },
+      action: ['恢复', () => void write({ op: 'trashRestore', id: entry.id }, rid)],
+    })
+  }
+  /** Undoes one operation log entry of a repository (the main process confirms first and shows what moves). */
+  async function undoEntry(rid: string, id: string) {
+    try {
+      const entry = (await api.run(rid, { op: 'undoLog' })).find((e) => e.id === id)
+      if (!entry) return notify({ message: '这条操作记录已不存在，请刷新', tone: 'error' })
+      if (!entry.undoable) return notify({ message: entry.reason ?? '这次操作已无法撤销', tone: 'error' })
+      await write({ op: 'undo', id }, rid)
+    } catch (e) {
+      notify({ message: '读取操作记录失败 {error}', vars: { error: errorText(e) }, tone: 'error' })
+    }
+  }
+  return { exec, write, withPrefs }
+}
+export type GitWrite = ReturnType<typeof useGitWrite>

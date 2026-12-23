@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { groupNames, passes, planBatch, pool } from '../src/shared/batch'
 import { action, config, type Repo, type Summary } from '../src/shared/ipc'
 import { upstreamRemote } from '../src/main/git'
-import { groupSections } from '../src/renderer/src/repoList'
+import { groupSections } from '@/git/repoList'
 
 const repo = (id: string, extra: Partial<Repo> = {}): Repo => ({ id, name: id, path: 'C:\\' + id, star: false, ...extra })
 const sum = (extra: Partial<Summary> = {}): Summary => ({

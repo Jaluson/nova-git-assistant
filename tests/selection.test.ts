@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { clickPicks, currentOf, inListOrder, noPicks, prunePicks, togglePick, type PickState } from '../src/renderer/src/history/selection'
+import { clickPicks, currentOf, inListOrder, noPicks, type PickState, prunePicks, togglePick } from '@/features/history/selection'
 
 const order = ['a', 'b', 'c', 'd', 'e', 'f']
 const click = (prev: PickState, hash: string, mods: { ctrl?: boolean; shift?: boolean }, focus: string) =>

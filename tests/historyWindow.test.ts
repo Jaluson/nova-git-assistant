@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { blockStarts, visibleRange } from '../src/renderer/src/historyWindow'
+import { blockStarts, visibleRange } from '@/features/history/historyWindow'
 
 it('places each block by the heights of its row and of the heading in front of it', () => {
   // Rows of 40, headings of 26: blocks 0 and 3 start a day.

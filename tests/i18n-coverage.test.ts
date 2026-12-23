@@ -56,7 +56,7 @@ test('template messages with values leave no Chinese in English mode', () => {
 // `{name}` and `${expr}` placeholders collapsed, since the dictionary keys use named placeholders.
 // These files build a text in a way the scan cannot follow; each is covered by the samples above instead.
 const SCAN_EXEMPT = new Set([
-  'src/renderer/src/index.tsx', // batchText fills ${mode} with 自动 or 批量, both in the dictionary
+  'src/renderer/src/app/hooks/useBatch.ts', // batchText fills ${mode} with 自动 or 批量, both in the dictionary
   'src/shared/names.ts', // a backslash escape in the source, equal to one backslash at run time
   'src/shared/batch.ts', // a nested template for the optional "落后" part
 ])

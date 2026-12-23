@@ -2,6 +2,8 @@ import { seedProfile } from './profile.mjs'
 // Crawls the real UI against a sample repository: opens every context menu and runs every menu
 // command, clicks every toolbar and panel button, and fills and submits every dialog that opens.
 // Any page error, crash or blank window fails the run; Git's own refusals are listed for review.
+// `node tests/e2e-crawl.mjs` walks everything in one window. With a part number (1 to 4) it walks only that part,
+// so the four parts, each with its own sample repositories and profile, can run side by side.
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, unlinkSync } from 'node:fs'
@@ -9,6 +11,16 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { walkMenu } from './menu.mjs'
+
+const PARTS = 4
+const part = process.argv[2] ? Number(process.argv[2]) : 0
+if (!Number.isInteger(part) || part < 0 || part > PARTS) throw new Error(`没有第 ${process.argv[2]} 部分，共 ${PARTS} 部分`)
+/** The file list of the commit open in the history. */
+const COMMIT_FILES = '.ws-root :has(> .ws-file[aria-pressed])'
+/** Whether this run walks part `n`. */
+const on = (n) => !part || part === n
+/** Output file of this run; the parts do not overwrite each other's. */
+const output = (name, ext) => `.test-output/crawl-${name}${part ? '-' + part : ''}.${ext}`
 
 const base = mkdtempSync(join(tmpdir(), 'nova-crawl-')),
   profile = join(base, 'profile'),
@@ -125,16 +137,25 @@ let app, page
 const pageErrors = []
 const gitErrors = []
 const stuck = []
+/** Steps after which something was still loading or moving when the wait ran out. */
+const unsettled = []
 const visited = []
 const button = (name, scope = page) => scope.getByRole('button', { name, exact: true }).first()
-/** Waits until no Git task is running and animations have settled. */
+/** Waits until no Git task is running and animations have settled. A finished one that keeps its last frame stays listed. */
 async function idle() {
   await page.waitForTimeout(150)
   await page
-    .waitForFunction(() => !document.querySelector('.spin, [aria-busy="true"]') && !document.getAnimations().length, null, {
+    .waitForFunction(() => !document.querySelector('.spin, [aria-busy="true"]') && document.getAnimations().every((a) => a.playState === 'finished'), null, {
       timeout: 15000,
     })
-    .catch(() => {})
+    .catch(async () => {
+      // Still busy after 15 seconds: say what is, since a mark or an animation that never ends slows every later step.
+      const what = await page.evaluate(() => [
+        ...[...document.querySelectorAll('.spin, [aria-busy="true"]')].map((e) => 'busy ' + e.outerHTML.slice(0, 120)),
+        ...document.getAnimations().map((a) => `animation ${a.animationName ?? a.id} ${a.playState} on ${a.effect?.target?.outerHTML.slice(0, 120)}`),
+      ]).catch(() => [])
+      unsettled.push(`${visited.at(-1) ?? '启动'}: ${what.slice(0, 3).join(' | ')}`)
+    })
 }
 async function alive(context) {
   const ok = await page
@@ -144,7 +165,7 @@ async function alive(context) {
     .catch(() => false)
   const crashed = await page.locator('.crash').count()
   if (!ok || crashed) {
-    await page.screenshot({ path: '.test-output/crawl-dead.png' }).catch(() => {})
+    await page.screenshot({ path: output('dead', 'png') }).catch(() => {})
     throw new Error(`窗口在「${context}」之后不再正常显示`)
   }
 }
@@ -220,7 +241,11 @@ async function contextTargets(scope) {
   }, scope)
   return Array.from({ length: count }, (_, i) => `${scope} [data-qa-menu="${i}"]`)
 }
-async function crawlMenus(scope, danger = false) {
+/**
+ * Runs every command of every context menu in `scope`: the ordinary ones, or with `danger` the red ones.
+ * `back` runs after each command, to return from a panel that replaced the rows.
+ */
+async function crawlMenus(scope, danger = false, back) {
   const done = new Set()
   const opened = new Map()
   for (let pass = 0; pass < 3; pass++) {
@@ -299,6 +324,7 @@ async function crawlMenus(scope, danger = false) {
             }
           }
         })
+        await back?.()
       }
     }
   }
@@ -403,166 +429,199 @@ try {
   const onboarding = page.getByRole('button', { name: '关闭新手引导' })
   if (await onboarding.isVisible().catch(() => false)) await onboarding.click()
   await idle()
-  await page.screenshot({ path: '.test-output/crawl-start.png' })
+  await page.screenshot({ path: output('start', 'png') })
 
-  // Workspace: file rows, diff and their menus and buttons.
-  await crawlMenus('.ws-root')
-  await crawlButtons('.ws-root', /删除|丢弃/)
-  await home()
-  // Sidebar: repositories, branches, remotes, tags, stashes and worktrees.
-  await crawlMenus('.sidebar')
-  await home()
-  // The fold toggles of the repository tree would hide the rows the other buttons are in; they have their own check in e2e.mjs.
-  await crawlButtons('.sidebar', /删除|移除|^折叠 |^展开 /)
-  await home()
-  // History: commit rows, the commit detail and its files.
-  await button('历史').click().catch(() => {})
-  await idle()
-  await crawlMenus('.ws-root')
-  await crawlButtons('.ws-root', /删除|丢弃/)
-  await home()
-  await button('工作区').click().catch(() => {})
-  await idle()
-  // Toolbar and status bar.
-  await crawlButtons('.bar')
-  await home()
-  await crawlButtons('.statusbar')
-  await home()
-  // Settings: every control inside the dialog, which stays open.
-  await button('设置').click()
-  await page.locator('dialog[open]').waitFor()
-  // English stays out: switching the language has its own test (e2e-lang), and once on, the Chinese labels
-  // this run looks up and skips by (the dialog's 关闭 button, say) no longer match.
-  // Only the chosen section is on screen, so visit each one through the left-hand navigation.
-  const sectionCount = await page.locator('dialog[open] .settings-nav button').count()
-  if (sectionCount < 5) throw new Error(`设置分类只有 ${sectionCount} 项`)
-  for (let i = 0; i < sectionCount; i++) {
-    await page.locator('dialog[open] .settings-nav button').nth(i).click()
-    await crawlButtons('dialog[open] .settings-main', /重置|清除|关闭|移除|^English$/, true)
-  }
-  for (const select of await page.locator('dialog[open] select').all()) {
-    const values = await select.locator('option').evaluateAll((o) => o.map((x) => x.value))
-    for (const v of values) await step(`设置 下拉框 ${v}`, () => select.selectOption(v), true)
-  }
-  for (const box of await page.locator('dialog[open] input[type=checkbox]').all()) {
-    await step('设置 勾选框', () => box.click(), true)
-    await step('设置 勾选框还原', () => box.click(), true)
-  }
-  await page.keyboard.press('Escape')
-  await idle()
-  await home()
-  // Overview: rows, groups and batch buttons; removing repositories is left out.
-  // The shortcut toggles, so open it from the palette, which only ever opens it.
-  const showOverview = async () => {
-    if (!(await page.locator('section.overview').count())) {
-      await page.keyboard.press('Control+K')
-      await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: /^仓库总览/ }).click()
-    }
-    await page.locator('section.overview').waitFor()
-  }
-  await showOverview()
-  // Wait for the first read of every repository; batch buttons stay disabled until then.
-  await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 30000 })
-  await crawlMenus('section.overview')
-  await crawlButtons('section.overview', /移除|关闭|Push/, true)
-  // Batch operations on a selection: tick every row, run each, then clear the selection.
-  // A row's "open" button leaves the overview for that repository; come back before the next part.
-  await showOverview()
-  // The filter chips just clicked may have left an empty list; show every repository again.
-  await page.locator('section.overview .ov-chip').first().click()
-  await step('总览 全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).check(), true)
-  await crawlButtons('section.overview [aria-label="批量操作"]')
-  await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 60000 })
-  await step('总览 取消全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).uncheck(), true)
-  await page.keyboard.press('Escape')
-  await idle()
-  await home()
-  // Compare: pick sides, swap, commits and files.
-  await page.keyboard.press('Control+K')
-  await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: '比较分支…' }).click()
-  await page.locator('section.compare').waitFor()
-  await crawlMenus('section.compare')
-  await crawlButtons('section.compare', /关闭比较/, true)
-  await page.keyboard.press('Escape')
-  await idle()
-  await home()
-  // Destructive commands last: workspace, history, sidebar, overview.
-  await crawlMenus('.ws-root', true)
-  await home()
-  await button('历史').click().catch(() => {})
-  await idle()
-  await crawlMenus('.ws-root', true)
-  await home()
-  await button('工作区').click().catch(() => {})
-  await crawlMenus('.sidebar', true)
-  await home()
-  // Every keyboard shortcut.
-  for (const key of ['F5', 'Control+R', 'Control+1', 'Control+2', 'Control+1', 'Control+Shift+A', 'Control+Shift+S', 'Control+Shift+N', 'Control+B', 'Control+B', 'Control+,', 'Control+/', ']', '[', 'n', 'p', 'Control+K'])
-    await step(`快捷键 ${key}`, () => page.keyboard.press(key))
-  await home()
-  await page.keyboard.press('Control+K')
-  const palette = page.getByRole('dialog', { name: '命令面板' })
-  await palette.waitFor()
-  const commands = (await palette.getByRole('option').allInnerTexts()).map((t) => t.split('\n')[0].trim())
-  await page.keyboard.press('Escape')
-  for (const name of commands) {
-    if (leaves.test(name)) continue
-    await step(`命令面板「${name}」`, async () => {
-      await page.keyboard.press('Control+K')
-      await palette.waitFor()
-      await palette.getByRole('option', { name }).first().click()
-      await idle()
-      if (await page.getByRole('menu').isVisible().catch(() => false)) await page.keyboard.press('Escape')
-      // Panels opened from the palette (overview, compare, settings) close with Escape.
-      for (let i = 0; i < 2 && (await page.locator('dialog[open], [role=region][aria-label]').count()); i++)
-        await page.keyboard.press('Escape')
-    })
+  if (on(1)) {
+    // Workspace: file rows, diff and their menus and buttons.
+    await crawlMenus('.ws-root')
+    await crawlButtons('.ws-root', /删除|丢弃/)
     await home()
   }
-  // A merge with conflicts: each side, mark resolved, abort.
-  await app.evaluate(({ dialog }, p) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] })
-  }, merging)
-  await page.keyboard.press('Control+O')
-  await page.locator('.repo strong', { hasText: /^merging$/ }).waitFor()
-  await app.evaluate(({ dialog }) => {
-    dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
-  })
-  await idle()
-  // The workspace view shows the conflicts; the palette may have left the history view open.
-  await page.keyboard.press('Control+1')
-  await idle()
-  await page.getByRole('alert').filter({ hasText: '冲突' }).first().waitFor()
-  // Each side on its own file first: the group menu's "mark all resolved" would clear both.
-  for (const [file, side] of [['c.txt', /^整个文件使用：.*（当前）/], ['gone.txt', /^整个文件使用：.*（并入）/]])
-    await step(`冲突 ${file} → ${side.source}`, async () => {
-      // The previous command's refresh can land just after the menu opens and closes it (its commands come from
-      // the older status): open it again.
-      for (let attempt = 1; ; attempt++) {
-        await page.locator('.ws-root').getByText(file, { exact: true }).first().click({ button: 'right' })
-        try {
-          await page.getByRole('menuitem', { name: side }).click({ timeout: 3000 })
-          break
-        } catch (e) {
-          if (attempt === 3) throw e
-          await idle()
-        }
+  if (on(2)) {
+    // Sidebar: repositories, branches, remotes, tags, stashes and worktrees.
+    await crawlMenus('.sidebar')
+    await home()
+    // The fold toggles of the repository tree would hide the rows the other buttons are in; they have their own check in e2e.mjs.
+    await crawlButtons('.sidebar', /删除|移除|^折叠 |^展开 /)
+    await home()
+  }
+  if (on(1)) {
+    // History: commit rows, the commit detail and its files.
+    await button('历史').click().catch(() => {})
+    await idle()
+    // The open commit's files and the toolbar on their own first: later commands leave other panels in their place,
+    // and the buttons of the whole view start with the tabs, which switch away from the history.
+    const closePanel = async () => {
+      const close = page.locator('.ws-root').getByRole('button', { name: /^关闭/ })
+      if (!(await page.locator(COMMIT_FILES).count()) && (await close.count())) await close.first().click()
+      await idle()
+    }
+    await closePanel()
+    await page.locator(COMMIT_FILES).first().waitFor()
+    await crawlMenus(COMMIT_FILES, false, closePanel)
+    await crawlButtons('.hx-tb')
+    await closePanel()
+    await crawlMenus('.ws-root')
+    await crawlButtons('.ws-root', /删除|丢弃/)
+    await home()
+    await button('工作区').click().catch(() => {})
+    await idle()
+    // Toolbar and status bar.
+    await crawlButtons('.bar')
+    await home()
+    await crawlButtons('.statusbar')
+    await home()
+    // Settings: every control inside the dialog, which stays open.
+    await button('设置').click()
+    await page.locator('dialog[open]').waitFor()
+    // English stays out: switching the language has its own test (e2e-lang), and once on, the Chinese labels
+    // this run looks up and skips by (the dialog's 关闭 button, say) no longer match.
+    // Only the chosen section is on screen, so visit each one through the left-hand navigation.
+    const sectionCount = await page.locator('dialog[open] .settings-nav button').count()
+    if (sectionCount < 5) throw new Error(`设置分类只有 ${sectionCount} 项`)
+    for (let i = 0; i < sectionCount; i++) {
+      await page.locator('dialog[open] .settings-nav button').nth(i).click()
+      await crawlButtons('dialog[open] .settings-main', /重置|清除|关闭|移除|^English$/, true)
+    }
+    for (const select of await page.locator('dialog[open] select').all()) {
+      const values = await select.locator('option').evaluateAll((o) => o.map((x) => x.value))
+      for (const v of values) await step(`设置 下拉框 ${v}`, () => select.selectOption(v), true)
+    }
+    for (const box of await page.locator('dialog[open] input[type=checkbox]').all()) {
+      await step('设置 勾选框', () => box.click(), true)
+      await step('设置 勾选框还原', () => box.click(), true)
+    }
+    await page.keyboard.press('Escape')
+    await idle()
+    await home()
+  }
+  if (on(3)) {
+    // Overview: rows, groups and batch buttons; removing repositories is left out.
+    // The shortcut toggles, so open it from the palette, which only ever opens it.
+    const showOverview = async () => {
+      if (!(await page.locator('section.overview').count())) {
+        await page.keyboard.press('Control+K')
+        await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: /^仓库总览/ }).click()
       }
+      await page.locator('section.overview').waitFor()
+    }
+    await showOverview()
+    // Wait for the first read of every repository; batch buttons stay disabled until then.
+    await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 30000 })
+    await crawlMenus('section.overview')
+    await crawlButtons('section.overview', /移除|关闭|Push/, true)
+    // Batch operations on a selection: tick every row, run each, then clear the selection.
+    // A row's "open" button leaves the overview for that repository; come back before the next part.
+    await showOverview()
+    // The filter chips just clicked may have left an empty list; show every repository again.
+    await page.locator('section.overview .ov-chip').first().click()
+    await step('总览 全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).check(), true)
+    await crawlButtons('section.overview [aria-label="批量操作"]')
+    await page.locator('section.overview button[title^="重新读取所有仓库的状态"]:enabled').waitFor({ timeout: 60000 })
+    await step('总览 取消全选', () => page.getByRole('checkbox', { name: '全选当前列表' }).uncheck(), true)
+    await page.keyboard.press('Escape')
+    await idle()
+    await home()
+    // Compare: pick sides, swap, commits and files.
+    await page.keyboard.press('Control+K')
+    await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: '比较分支…' }).click()
+    await page.locator('section.compare').waitFor()
+    // Two branches that each have commits of their own, so there are files and a diff whichever way round they are.
+    for (const [side, branch] of [['基准分支', /^main/], ['比较分支', /^clash/]]) {
+      await page.locator('section.compare').getByRole('button', { name: side }).click()
+      await page.getByRole('option', { name: branch }).first().click()
+      await idle()
+    }
+    await crawlMenus('section.compare')
+    await crawlButtons('section.compare', /关闭比较/, true)
+    await page.keyboard.press('Escape')
+    await idle()
+    await home()
+  }
+  if (on(4)) {
+    // Destructive commands last: workspace, history, sidebar, overview.
+    await crawlMenus('.ws-root', true)
+    await home()
+    await button('历史').click().catch(() => {})
+    await idle()
+    await crawlMenus('.ws-root', true)
+    await home()
+    await button('工作区').click().catch(() => {})
+    await crawlMenus('.sidebar', true)
+    await home()
+  }
+  if (on(3)) {
+    // Every keyboard shortcut.
+    for (const key of ['F5', 'Control+R', 'Control+1', 'Control+2', 'Control+1', 'Control+Shift+A', 'Control+Shift+S', 'Control+Shift+N', 'Control+B', 'Control+B', 'Control+,', 'Control+/', ']', '[', 'n', 'p', 'Control+K'])
+      await step(`快捷键 ${key}`, () => page.keyboard.press(key))
+    await home()
+    await page.keyboard.press('Control+K')
+    const palette = page.getByRole('dialog', { name: '命令面板' })
+    await palette.waitFor()
+    const commands = (await palette.getByRole('option').allInnerTexts()).map((t) => t.split('\n')[0].trim())
+    await page.keyboard.press('Escape')
+    for (const name of commands) {
+      if (leaves.test(name)) continue
+      await step(`命令面板「${name}」`, async () => {
+        await page.keyboard.press('Control+K')
+        await palette.waitFor()
+        await palette.getByRole('option', { name }).first().click()
+        await idle()
+        if (await page.getByRole('menu').isVisible().catch(() => false)) await page.keyboard.press('Escape')
+        // Panels opened from the palette (overview, compare, settings) close with Escape.
+        for (let i = 0; i < 2 && (await page.locator('dialog[open], [role=region][aria-label]').count()); i++)
+          await page.keyboard.press('Escape')
+      })
+      await home()
+    }
+  }
+  if (on(4)) {
+    // A merge with conflicts: each side, mark resolved, abort.
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] })
+    }, merging)
+    await page.keyboard.press('Control+O')
+    await page.locator('.repo strong', { hasText: /^merging$/ }).waitFor()
+    await app.evaluate(({ dialog }) => {
+      dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
     })
-  await crawlMenus('.ws-root')
-  await crawlButtons('.ws-root', /^$/)
-  await crawlMenus('.ws-root', true)
-  await page.screenshot({ path: '.test-output/crawl-end.png' })
-  writeFileSync('.test-output/crawl-visited.txt', visited.join('\n'))
+    await idle()
+    // The workspace view shows the conflicts; the palette may have left the history view open.
+    await page.keyboard.press('Control+1')
+    await idle()
+    await page.getByRole('alert').filter({ hasText: '冲突' }).first().waitFor()
+    // Each side on its own file first: the group menu's "mark all resolved" would clear both.
+    for (const [file, side] of [['c.txt', /^整个文件使用：.*（当前）/], ['gone.txt', /^整个文件使用：.*（并入）/]])
+      await step(`冲突 ${file} → ${side.source}`, async () => {
+        // The previous command's refresh can land just after the menu opens and closes it (its commands come from
+        // the older status): open it again.
+        for (let attempt = 1; ; attempt++) {
+          await page.locator('.ws-root').getByText(file, { exact: true }).first().click({ button: 'right' })
+          try {
+            await page.getByRole('menuitem', { name: side }).click({ timeout: 3000 })
+            break
+          } catch (e) {
+            if (attempt === 3) throw e
+            await idle()
+          }
+        }
+      })
+    await crawlMenus('.ws-root')
+    await crawlButtons('.ws-root', /^$/)
+    await crawlMenus('.ws-root', true)
+  }
+  await page.screenshot({ path: output('end', 'png') })
+  writeFileSync(output('visited', 'txt'), visited.join('\n'))
   const asked = globalThis.asked
   console.log(`走过 ${visited.length} 个交互，弹出 ${asked.length} 个确认框`)
   if (gitErrors.length) console.log('Git 或应用给出的错误（需要人工判断）：\n- ' + gitErrors.join('\n- '))
+  if (unsettled.length) console.log('等待 15 秒后仍未停下：\n- ' + unsettled.join('\n- '))
   if (stuck.length) console.log('提交后仍打开的对话框：\n- ' + stuck.join('\n- '))
   assert.deepEqual(pageErrors, [])
   console.log('Crawl OK')
 } catch (e) {
-  if (page && !page.isClosed()) await page.screenshot({ path: '.test-output/crawl-failure.png' }).catch(() => {})
-  writeFileSync('.test-output/crawl-visited.txt', visited.join('\n'))
+  if (page && !page.isClosed()) await page.screenshot({ path: output('failure', 'png') }).catch(() => {})
+  writeFileSync(output('visited', 'txt'), visited.join('\n'))
   console.log('visited:\n' + visited.slice(-15).join('\n'))
   if (pageErrors.length) console.log('页面错误：\n- ' + pageErrors.join('\n- '))
   if (gitErrors.length) console.log('Git 错误：\n- ' + gitErrors.join('\n- '))

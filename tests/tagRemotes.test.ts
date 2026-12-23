@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Status } from '../src/shared/ipc'
-import { ipcError, remoteStates, tagState, tagSync, unpushedTags } from '../src/renderer/src/useTagRemotes'
+import { ipcError, remoteStates, tagState, tagSync, unpushedTags } from '@/git/useTagRemotes'
 
 const tag = (name: string, object: string) => ({ name, hash: 'c'.repeat(40), object })
 

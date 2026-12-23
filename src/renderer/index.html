@@ -8,6 +8,8 @@
     />
     <title>Nova-Git 助手</title>
       <style>
+      /* Lowest layer (see styles/index.css), so the app theme replaces it as soon as it loads. */
+      @layer splash {
       html { color-scheme: light dark; }
       body { margin: 0; background: Canvas; }
       .splash { display: grid; place-items: center; height: 100vh; }
@@ -22,6 +24,7 @@
       @keyframes splash-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
       @keyframes splash-pop { from { opacity: 0; transform: scale(0.6); } }
       @media (prefers-reduced-motion: reduce) { .splash * { animation: none !important; } }
+    }
     </style>
   </head>
   <body>
@@ -36,6 +39,6 @@
         </svg>
       </div>
     </div>
-    <script type="module" src="/src/index.tsx"></script>
+    <script type="module" src="/src/app/main.tsx"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { bounds, isoDay, monthMarks, weeksOf } from '../src/renderer/src/activity'
+import { bounds, isoDay, monthMarks, weeksOf } from '@/features/insights/activity'
 import { tempRepo } from './repo'
 
 describe('activity chart', () => {

@@ -94,12 +94,14 @@ npm run test:e2e -- release/win-unpacked/NovaGit.exe
 
 | 路径 | 职责 |
 |---|---|
-| `src/main/index.ts`、`guard.ts` | 窗口、受信任的主框架校验、仓库授权、写互斥和确认 |
+| `src/main/app.ts`、`window.ts`、`ipc/`、`guard.ts` | 启动与窗口、受信任的主框架校验、仓库授权、写互斥和确认 |
 | `src/main/git/` | 系统 Git 参数数组执行、进程取消、脱敏、机器可读输出解析和业务操作 |
 | `src/main/platform/`、`store.ts` | 系统目录、对话框、路径与可恢复配置 |
 | `src/shared/ipc.ts`、`src/preload/` | Zod 运行时协议、严格类型、最小化 contextBridge 接口 |
-| `src/renderer/src/` | React 工作台、分支和仓库导航、提交图与 Diff；`styles/tokens.css` 管理主题 |
+| `src/renderer/src/` | React 工作台，按 `app`、`features`、`git`、`ui`、`motion`、`lib` 分层；`styles/tokens.css` 管理主题 |
 | `tests/` | Vitest 单元及集成测试、Playwright Electron 用户流程 |
 | `electron.vite.config.ts`、`electron-builder.yml` | 三端构建与 Windows x64 NSIS 打包 |
+
+分层规则和新增组件、功能、设置项、通道的步骤见 [docs/architecture.md](docs/architecture.md)。
 
 当前只验证 Windows。macOS、Linux 未打包或验证。尚未覆盖真实网络认证、超大仓库性能、所有原生弹窗和无障碍组合。代码签名与自动更新不在本版流程中。

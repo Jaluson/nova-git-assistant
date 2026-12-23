@@ -1,0 +1,46 @@
+import { type ReactNode, useRef } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { usePersisted } from '@/lib/persist'
+import { useFlip } from '@/motion/flip'
+
+export function Group({
+  name,
+  children,
+  extra,
+  count,
+  id,
+  nested,
+  empty = count === 0,
+}: {
+  name: string
+  children: ReactNode
+  extra?: ReactNode
+  count?: number
+  /** Key under which the folded state is remembered; defaults to the name. */
+  id?: string
+  /** A section inside a repository node of the sidebar tree: tighter, with no divider line. */
+  nested?: boolean
+  /** The section has nothing to show, so a nested one is left out; defaults to `count === 0`. */
+  empty?: boolean
+}) {
+  const [open, setOpen] = usePersisted('fold:' + (id ?? name), true)
+  const list = useRef<HTMLDivElement>(null)
+  // Branches, tags and stashes that appear, disappear or reorder slide into place.
+  useFlip(list)
+  if (empty && nested) return null
+  return (
+    <div className={nested ? 'group-wrap sub' : 'group-wrap'}>
+      <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>
+          <ChevronDown aria-hidden="true" />
+          {name}
+          {count !== undefined && <span className="badge">{count}</span>}
+        </summary>
+        <div data-list ref={list}>
+          {children}
+        </div>
+      </details>
+      {extra && <div className="group-extra">{extra}</div>}
+    </div>
+  )
+}

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { contrast } from '../src/renderer/src/accent'
+import { contrast } from '@/lib/accent'
 
 /**
  * Text colours of the design tokens keep their contrast on every surface they sit on, in both themes.

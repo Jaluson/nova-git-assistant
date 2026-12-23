@@ -4,12 +4,12 @@ import {
   flipChildren,
   freshKeys,
   motionKeys,
+  moveTo,
   parseTranslate,
   slideOut,
-  moveTo,
   stagger,
   staggerMs,
-} from '../src/renderer/src/history/motion'
+} from '@/motion/list'
 import {
   addCoAuthor,
   applyType,
@@ -18,7 +18,7 @@ import {
   lintMessage,
   parseConventional,
   suggestTypes,
-} from '../src/renderer/src/commitMessage'
+} from '@/git/commitMessage'
 
 // The suite runs in node: elements are small fakes that record what is animated.
 function fakeElement(rect = { left: 0, top: 0, width: 100, height: 20 }) {

@@ -1,0 +1,375 @@
+import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, File, FileText, Minus, Plus, Undo2, UnfoldVertical } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import type { PatchMode } from '@shared/patch'
+import { changeMarks, type DiffLine, type Mark, type ParsedDiff, splitRows } from '@/lib/diffParse'
+import { T, useTx } from '@/lib/i18n'
+import { reducedMotion } from '@/motion/timing'
+import { BIG_DIFF, countLines, decorate, type Decorated } from './decorate'
+
+/** Syntax tokens with changed ranges cut in as <mark>. */
+function Code({ text, d }: { text: string; d: Decorated }) {
+  if (!text) return <code> </code>
+  const out: ReactNode[] = []
+  let at = 0
+  let r = 0
+  const ranges = d.ranges ?? []
+  for (const t of d.tokens) {
+    let offset = 0
+    while (offset < t.text.length) {
+      const pos = at + offset
+      while (r < ranges.length && ranges[r][1] <= pos) r++
+      const inside = r < ranges.length && ranges[r][0] <= pos
+      const end = Math.min(t.text.length, (inside ? ranges[r][1] : (ranges[r]?.[0] ?? Infinity)) - at)
+      const piece = t.text.slice(offset, end)
+      const span = t.cls ? (
+        <span key={out.length} className={'tk-' + t.cls}>
+          {piece}
+        </span>
+      ) : (
+        piece
+      )
+      out.push(inside ? <mark key={out.length}>{span}</mark> : span)
+      offset = end
+    }
+    at += t.text.length
+  }
+  return <code>{out}</code>
+}
+
+export type Selection = { hunk: number; from: number; to: number }
+
+function lineClass(line: DiffLine, d: Decorated | undefined, selected: boolean) {
+  return (
+    'ws-line ws-' +
+    (line.kind === 'note' ? 'eof' : line.kind) +
+    (d?.spaceOnly ? ' ws-spaceonly' : '') +
+    (selected ? ' ws-picked' : '')
+  )
+}
+const changeOf = (line: DiffLine) => (line.kind === 'add' || line.kind === 'del' ? line.kind : undefined)
+
+/** What a line-level operation needs from the diff on screen. */
+export type Patcher = {
+  side: 'work' | 'index'
+  busy: boolean
+  run: (mode: PatchMode, hunk: number, from: number, to: number, header: string) => void
+}
+
+export function DiffBody({
+  parsed,
+  path,
+  wrap,
+  split,
+  expand,
+  flow,
+  select,
+  selection,
+  patcher,
+  root,
+}: {
+  parsed: ParsedDiff
+  path: string
+  wrap: boolean
+  split: boolean
+  expand?: (more: number) => void
+  flow: boolean
+  selection?: Selection
+  select: (s: Selection | undefined) => void
+  patcher?: Patcher
+  root: HTMLElement | null
+}) {
+  const t = useTx()
+  const [folded, setFolded] = useState<ReadonlySet<number>>(new Set())
+  const decorated = useMemo(() => decorate(parsed.hunks, path), [parsed, path])
+  const big = useMemo(() => countLines(parsed.hunks) > BIG_DIFF, [parsed])
+  const marks = useMemo(() => changeMarks(parsed, split, folded), [parsed, split, folded])
+  const frame = useRef<HTMLDivElement>(null)
+  const code = useRef<HTMLDivElement>(null)
+  // Edge fades show that a long line continues past the visible area.
+  useLayoutEffect(() => {
+    const el = code.current
+    if (!el) return
+    const update = () => {
+      frame.current!.dataset.left = String(el.scrollLeft > 1)
+      frame.current!.dataset.right = String(el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    el.addEventListener('scroll', update, { passive: true })
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', update)
+    }
+  }, [wrap, split, folded, parsed])
+  // N / P from the keyboard jump between hunks of the visible diff.
+  useEffect(() => {
+    const onNav = (e: Event) => {
+      const { kind, step } = (e as CustomEvent<{ kind: string; step: number }>).detail
+      if (kind !== 'hunk' || !code.current?.offsetParent) return
+      const heads = [...code.current.querySelectorAll<HTMLElement>('.ws-hunk-head')]
+      const scroller = flow ? code.current.closest('.ws-flow') : code.current
+      if (!heads.length || !scroller) return
+      const top = scroller.getBoundingClientRect().top + (flow ? 48 : 0)
+      const positions = heads.map((h) => h.getBoundingClientRect().top - top)
+      const target =
+        step > 0 ? heads[positions.findIndex((p) => p > 4)] : heads[positions.findLastIndex((p) => p < -4)]
+      target?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
+      target?.focus({ preventScroll: true })
+    }
+    addEventListener('nova:nav', onNav)
+    return () => removeEventListener('nova:nav', onNav)
+  }, [flow])
+  const pick = (hunk: number, i: number, e: MouseEvent) => {
+    if (e.shiftKey && selection?.hunk === hunk)
+      select({ hunk, from: Math.min(selection.from, i), to: Math.max(selection.from, i) })
+    else if (selection?.hunk === hunk && selection.from === i && selection.to === i) select(undefined)
+    else select({ hunk, from: i, to: i })
+  }
+  const picked = (h: number, i: number) => selection?.hunk === h && i >= selection.from && i <= selection.to
+  const gutter = (h: number, i: number, n: number | undefined, label: string) => (
+    <span
+      className="ln"
+      title={
+        n === undefined
+          ? undefined
+          : t(label === '新' ? '新行 {n} · 单击选中，Shift+单击扩展选区' : '旧行 {n} · 单击选中，Shift+单击扩展选区', { n })
+      }
+      onClick={(e) => pick(h, i, e)}
+    >
+      {n ?? ''}
+    </span>
+  )
+  const sign = (line: DiffLine) => (
+    <span className="sign">{line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}</span>
+  )
+  if (parsed.binary)
+    return (
+      <div className="ws-empty">
+        <File aria-hidden="true" />
+        <strong>
+          <T>二进制文件</T>
+        </strong>
+        <span>
+          <T>无法以文本显示差异，请在本地程序中查看。</T>
+        </span>
+      </div>
+    )
+  if (!parsed.hunks.length)
+    return (
+      <div className="ws-empty">
+        <FileText aria-hidden="true" />
+        <strong>
+          <T>没有内容差异</T>
+        </strong>
+        <span>
+          {parsed.notes.length ? (
+            <T>只有文件属性发生了变化。</T>
+          ) : (
+            <T>文件为空或内容未变化，或仅有被忽略的空白变化。</T>
+          )}
+        </span>
+      </div>
+    )
+  return (
+    <div className="ws-code-frame" ref={frame}>
+      <div
+        ref={code}
+        className="ws-code selectable"
+        data-wrap={wrap || split || undefined}
+        data-split={split || undefined}
+        data-big={big || undefined}
+        tabIndex={0}
+        aria-label={t('文件差异')}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && selection) {
+            e.stopPropagation()
+            select(undefined)
+          }
+        }}
+      >
+        {parsed.hunks.map((hunk, h) => {
+          const fold = folded.has(h)
+          const lines = decorated[h]
+          return (
+            <div className="ws-hunk" key={h}>
+              {!!hunk.hidden && (
+                <div className="ws-gap">
+                  <span>
+                    <T vars={{ count: hunk.hidden }}>{'⋯ 隐藏了 {count} 行未改动的内容'}</T>
+                  </span>
+                  {expand && (
+                    <>
+                      <button title={t('每处多显示 20 行')} onClick={() => expand(20)}>
+                        <UnfoldVertical aria-hidden="true" />
+                        <T>每处多显示 20 行</T>
+                      </button>
+                      <button title={t('显示完整文件')} onClick={() => expand(Infinity)}>
+                        <T>显示完整文件</T>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="ws-hunk-bar">
+                <button
+                  className="ws-hunk-head"
+                  aria-expanded={!fold}
+                  title={`${hunk.header}\n${fold ? t('展开此块') : t('折叠此块')}`}
+                  onClick={() =>
+                    setFolded((prev) => {
+                      const next = new Set(prev)
+                      if (fold) next.delete(h)
+                      else next.add(h)
+                      return next
+                    })
+                  }
+                >
+                  <ChevronDown aria-hidden="true" />
+                  {hunk.section ? (
+                    <span className="ws-clip ws-section">{hunk.section}</span>
+                  ) : (
+                    <span className="ws-section-none">
+                      <T vars={{ n: hunk.newStart }}>{'第 {n} 行'}</T>
+                    </span>
+                  )}
+                  <code>{hunk.header}</code>
+                </button>
+                {patcher && !split && (
+                  <span className="ws-hunk-actions">
+                    <button
+                      disabled={patcher.busy}
+                      title={patcher.side === 'work' ? t('暂存此块') : t('取消暂存此块')}
+                      onClick={() =>
+                        patcher.run(patcher.side === 'work' ? 'stage' : 'unstage', h, 0, hunk.lines.length - 1, hunk.header)
+                      }
+                    >
+                      {patcher.side === 'work' ? <Plus aria-hidden="true" /> : <Minus aria-hidden="true" />}
+                      {patcher.side === 'work' ? <T>暂存此块</T> : <T>取消暂存此块</T>}
+                    </button>
+                    {patcher.side === 'work' && (
+                      <button
+                        className="danger"
+                        disabled={patcher.busy}
+                        title={t('丢弃此块的未暂存修改')}
+                        onClick={() => patcher.run('discard', h, 0, hunk.lines.length - 1, hunk.header)}
+                      >
+                        <Undo2 aria-hidden="true" />
+                        <T>丢弃此块</T>
+                      </button>
+                    )}
+                  </span>
+                )}
+              </div>
+              <div className="ws-hunk-fold" data-folded={fold || undefined}>
+                <div className="ws-hunk-lines">
+                  {split
+                    ? splitRows(hunk.lines).map(({ left, right }, r) => (
+                        <div
+                          className="ws-srow"
+                          key={r}
+                          data-change={
+                            [left, right].some((i) => i !== undefined && changeOf(hunk.lines[i]))
+                              ? 'yes'
+                              : undefined
+                          }
+                        >
+                          {[left, right].map((i, side) => {
+                            if (i === undefined) return <div className="ws-half ws-blank" key={side} />
+                            const line = hunk.lines[i]
+                            const n = side ? line.new : line.old
+                            return (
+                              <div className={lineClass(line, lines[i], picked(h, i)) + ' ws-half'} key={side}>
+                                {gutter(h, i, n, side ? '新' : '旧')}
+                                {sign(line)}
+                                <Code text={line.text} d={lines[i]} />
+                              </div>
+                            )
+                          })}
+                        </div>
+                      ))
+                    : hunk.lines.map((line, i) => (
+                        <div className={lineClass(line, lines[i], picked(h, i))} key={i} data-change={changeOf(line)}>
+                          {gutter(h, i, line.old, '旧')}
+                          {gutter(h, i, line.new, '新')}
+                          {sign(line)}
+                          {line.kind === 'note' ? (
+                            <code>
+                              <T>{line.text}</T>
+                            </code>
+                          ) : (
+                            <Code text={line.text} d={lines[i]} />
+                          )}
+                        </div>
+                      ))}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <span className="ws-fade" data-side="left" aria-hidden="true" />
+      <span className="ws-fade" data-side="right" aria-hidden="true" />
+      <Overview root={root} flow={flow} marks={marks} layout={`${wrap}${split}${folded.size}`} />
+    </div>
+  )
+}
+
+/**
+ * Change map along the right edge of the scrolling area: one tick per run of added or removed
+ * lines and a thumb for the visible part. Clicking jumps there.
+ */
+function Overview({ root, flow, marks, layout }: { root: HTMLElement | null; flow: boolean; marks: Mark[]; layout: string }) {
+  const t = useTx()
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [view, setView] = useState<{ top: number; height: number }>()
+  const scrollerOf = (el: HTMLElement) =>
+    (flow ? el.closest<HTMLElement>('.ws-flow') : el.querySelector<HTMLElement>('.ws-code')) ?? null
+  useLayoutEffect(() => {
+    if (!root) return
+    const scroller = scrollerOf(root)
+    const target = flow
+      ? root.closest('.ws-detail')?.querySelector<HTMLElement>(':scope > .ws-overview-slot')
+      : root.querySelector<HTMLElement>('.ws-overview-slot')
+    setSlot(target ?? null)
+    if (!scroller) return setView(undefined)
+    const measure = () =>
+      setView(
+        scroller.scrollHeight > scroller.clientHeight
+          ? { top: scroller.scrollTop / scroller.scrollHeight, height: scroller.clientHeight / scroller.scrollHeight }
+          : undefined,
+      )
+    measure()
+    // Folding a hunk or collapsing the commit text changes the scroll height.
+    const observer = new ResizeObserver(measure)
+    for (const el of [scroller, root, ...scroller.children]) observer.observe(el)
+    scroller.addEventListener('scroll', measure, { passive: true })
+    return () => {
+      observer.disconnect()
+      scroller.removeEventListener('scroll', measure)
+    }
+  }, [root, flow, marks, layout])
+  if (!slot || !view || !marks.length) return null
+  const shown = marks.length > 600 ? marks.filter((_, i) => i % Math.ceil(marks.length / 600) === 0) : marks
+  return createPortal(
+    <div
+      className="ws-overview"
+      aria-hidden="true"
+      title={t('差异概览：单击跳转')}
+      onClick={(e) => {
+        const scroller = root && scrollerOf(root)
+        if (!scroller) return
+        const r = e.currentTarget.getBoundingClientRect()
+        const fraction = (e.clientY - r.top) / r.height
+        scroller.scrollTo({ top: fraction * scroller.scrollHeight - scroller.clientHeight / 2 })
+      }}
+    >
+      {shown.map((m, i) => (
+        <i key={i} data-kind={m.kind} style={{ top: `${m.top * 100}%`, height: `max(2px, ${m.height * 100}%)` }} />
+      ))}
+      <b style={{ top: `${view.top * 100}%`, height: `${view.height * 100}%` }} />
+    </div>,
+    slot,
+  )
+}

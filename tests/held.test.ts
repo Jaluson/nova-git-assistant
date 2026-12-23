@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { pickHeld, recentCache } from '../src/renderer/src/held'
+import { pickHeld, recentCache } from '@/motion/held'
 
 it('shows the last value while the next one loads, until the wait runs out', () => {
   const last = { value: 'old' }

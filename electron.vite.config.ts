@@ -1,9 +1,11 @@
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
+import { alias } from './aliases.mts'
 export default defineConfig({
   main: {},
   preload: { build: { externalizeDeps: false } },
   renderer: {
+    resolve: { alias },
     plugins: [
       react(),
       {

@@ -1,0 +1,1 @@
+export { MiddleText } from './MiddleText'

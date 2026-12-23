@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Git, trackingBranch } from '../src/main/git'
 import { within } from '../src/main/platform'
-import { ErrorBoundary } from '../src/renderer/src/ErrorBoundary'
-import { remoteTarget } from '../src/renderer/src/branchTarget'
+import { ErrorBoundary } from '@/app/ErrorBoundary'
+import { remoteTarget } from '@/features/sidebar/branchTarget'
 import type { Command, Result } from '../src/shared/ipc'
 
 vi.mock('electron', () => ({ dialog: {}, shell: {} }))

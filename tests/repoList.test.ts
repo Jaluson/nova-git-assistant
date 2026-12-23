@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { arrange, duplicateNames, match, parentFolder, summarize } from '../src/renderer/src/repoList'
+import { arrange, duplicateNames, match, parentFolder, summarize } from '@/git/repoList'
 import type { Repo, Status } from '../src/shared/ipc'
 
 const repo = (name: string, star = false, path = `C:\\code\\${name}`): Repo => ({ id: name + path, name, path, star })

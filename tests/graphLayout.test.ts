@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commitGraph, layoutGraph, placeholderLayout, type GraphInput } from '../src/renderer/src/commitGraph'
+import { commitGraph, type GraphInput, layoutGraph, placeholderLayout } from '@/features/history/commitGraph'
 
 /** "hash parent... | refs" per line, newest first. */
 function list(...lines: string[]): GraphInput[] {

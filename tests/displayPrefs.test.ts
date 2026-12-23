@@ -8,8 +8,8 @@ import {
   readDisplay,
   saveDisplay,
   uniqueNames,
-} from '../src/renderer/src/history/displayPrefs'
-import { blank, buildActive, savedFilters } from '../src/renderer/src/history/filters'
+} from '@/features/history/displayPrefs'
+import { blank, buildActive, savedFilters } from '@/git/filters'
 
 const data = new Map<string, string>()
 beforeEach(() => {

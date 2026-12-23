@@ -4,10 +4,11 @@ import {
   ACTIONS,
   exitsOf,
   fixupInto,
-  foldTarget,
   foldedInto,
+  foldTarget,
   fromCommits,
   isUnchanged,
+  type Model,
   moveStep,
   nudge,
   parseRangeDiff,
@@ -20,8 +21,7 @@ import {
   takesMessage,
   toPlan,
   validate,
-  type Model,
-} from '../src/renderer/src/history/rebaseModel'
+} from '@/features/history/rebaseModel'
 
 const h = (n: number) => n.toString(16).padStart(40, '0')
 const BASE = h(0xb)

@@ -6,7 +6,7 @@
 
 ## 项目背景
 
-- Windows x64 Electron 桌面 Git 工作台，调用系统 Git，不内置 Git。模块边界见 `README.md`「工程边界」，不在此重复。
+- Windows x64 Electron 桌面 Git 工作台，调用系统 Git，不内置 Git。模块边界见 `README.md`「工程边界」，分层规则和新增步骤见 `docs/architecture.md`，不在此重复。
 - 当前只在 Windows 上验证。不要声称 macOS 或 Linux 通过。
 
 ## 验证入口

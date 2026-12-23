@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { reachable } from '../src/renderer/src/commitReach'
+import { reachable } from '@/features/history/commitReach'
 
 const c = (hash: string, ...parents: string[]) => ({ hash, parents })
 

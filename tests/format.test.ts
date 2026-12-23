@@ -1,13 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  avatarHue,
-  fileKind,
-  initials,
-  parseRefs,
-  relativeTime,
-  splitPath,
-} from '../src/renderer/src/format'
-import { parseDiff } from '../src/renderer/src/diffParse'
+import { avatarHue, fileKind, initials, parseRefs, relativeTime, splitPath } from '@/lib/format'
+import { parseDiff } from '@/lib/diffParse'
 
 /** The Chinese text of a phrase: its template with the values filled in. */
 const zh = (p: { text: string; vars?: Record<string, string | number> }) =>

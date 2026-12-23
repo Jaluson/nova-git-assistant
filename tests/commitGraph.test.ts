@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { commitGraph } from '../src/renderer/src/commitGraph'
+import { commitGraph } from '@/features/history/commitGraph'
 
 function graph(...lines: string[]) {
   return commitGraph(

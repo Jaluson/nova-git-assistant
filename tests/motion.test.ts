@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { EASE, EASE_IN, MOTION } from '../src/renderer/src/motion'
+import { EASE, EASE_IN, MOTION } from '@/motion/timing'
 
 const css = readFileSync('src/renderer/src/styles/tokens.css', 'utf8')
 const token = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1].trim()

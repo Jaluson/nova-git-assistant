@@ -1,5 +1,18 @@
 import { expect, test } from 'vitest'
-import { blockText, editable, emptyDraft, hasMarkers, isDirty, linesOf, nextOpen, remaining, resolved, swap, toggle, withEol } from '../src/renderer/src/conflict/model'
+import {
+  blockText,
+  editable,
+  emptyDraft,
+  hasMarkers,
+  isDirty,
+  linesOf,
+  nextOpen,
+  remaining,
+  resolved,
+  swap,
+  toggle,
+  withEol,
+} from '@/features/conflict/model'
 import type { ConflictSegment } from '../src/shared/ipc'
 
 const segments: ConflictSegment[] = [

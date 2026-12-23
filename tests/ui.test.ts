@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest'
-import { inlineCode, isPersonTrailer, parseMessage } from '../src/renderer/src/commitMessage'
-import { highlight, langOf } from '../src/renderer/src/highlight'
-import { changedRanges, pairLines, whitespaceOnly } from '../src/renderer/src/wordDiff'
-import { parseDiff, splitRows } from '../src/renderer/src/diffParse'
-import { branchFolders, dayGroup, groupRemoteBranches, splitMatches, splitMiddle } from '../src/renderer/src/format'
+import { inlineCode, isPersonTrailer, parseMessage } from '@/git/commitMessage'
+import { highlight, langOf } from '@/lib/highlight'
+import { changedRanges, pairLines, whitespaceOnly } from '@/lib/wordDiff'
+import { parseDiff, splitRows } from '@/lib/diffParse'
+import { branchFolders, dayGroup, groupRemoteBranches, splitMatches, splitMiddle } from '@/lib/format'
 
 /** The Chinese text of a phrase: its template with the values filled in. */
 const zh = (p: { text: string; vars?: Record<string, string | number> }) =>

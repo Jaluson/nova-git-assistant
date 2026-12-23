@@ -1,0 +1,22 @@
+/* The only stylesheet entry. Later layers win over earlier ones whatever their selectors, so a component never has to
+   out-specify an old rule. `splash` is the inline sheet of index.html.
+   !important works the other way round between layers (the earliest layer wins): do not use it in a new layer. */
+@layer splash, legacy, base, ui, git, features, app;
+
+/* Sheets from before the layers. The order is part of the design: it is what the import graph used to produce.
+   Only remove lines here; new styles live beside their component. */
+@import './history-rewrite.css' layer(legacy);
+@import './multi.css' layer(legacy);
+@import './conflict.css' layer(legacy);
+@import './history-motion.css' layer(legacy);
+@import './insights.css' layer(legacy);
+@import './history-graph.css' layer(legacy);
+@import './history-toolbar.css' layer(legacy);
+@import './history-list.css' layer(legacy);
+@import './history-detail.css' layer(legacy);
+@import './history-blame.css' layer(legacy);
+@import './workspace.css' layer(legacy);
+@import './tokens.css' layer(legacy);
+@import './i18n.css' layer(legacy);
+/* Last on purpose: its reduced-motion keyframes replace the same-named ones in the other sheets. */
+@import './motion.css' layer(legacy);

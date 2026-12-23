@@ -13,7 +13,7 @@ import {
   removeIgnore,
   ROW_H,
   visibleRows,
-} from '../src/renderer/src/history/blameModel'
+} from '@/features/history/blameModel'
 import type { BlameCommit, BlameGroup } from '../src/shared/ipc'
 
 const h = (n: number) => n.toString(16).padStart(40, '0')
