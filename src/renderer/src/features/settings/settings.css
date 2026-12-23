@@ -42,7 +42,7 @@ dialog:has(.settings) {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-columns: 192px minmax(0, 1fr);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -59,6 +59,7 @@ dialog:has(.settings) {
   min-height: 0;
 }
 .settings-main {
+  --fade: 24px;
   flex: 1 1 auto;
   min-height: 0;
   align-content: start;
@@ -68,20 +69,55 @@ dialog:has(.settings) {
   /* A stable gutter keeps the content from shifting; the margin keeps the bar off the rounded edge. */
   scrollbar-gutter: stable;
   margin-inline-end: 4px;
+  /* The list ends short of the dialog's edge and fades out there, so a cut line reads as "more below"
+     rather than as clipped. The padding is as tall as the fade: at the end nothing is faded. */
+  margin-block-end: 8px;
+  padding-bottom: var(--fade);
+  /* Keyboard focus is scrolled clear of the fade. */
+  scroll-padding-bottom: var(--fade);
+  mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent);
   /* .pad sets overflow-wrap: anywhere for the other pages; here it lets flex items shrink to one character. */
   overflow-wrap: normal;
 }
 .settings section {
   display: grid;
-  gap: 8px;
+  gap: 16px;
 }
 .settings section[hidden] {
   display: none;
 }
+/* Three levels, each with its own look: the section title, the group title, then the rows on a card. */
 .settings h3 {
   margin: 0 2px;
-  font-size: var(--fs-md);
+  font-size: var(--fs-xl);
   font-weight: 600;
+  line-height: 1.3;
+}
+.settings h3 .bi-sub {
+  margin-inline-start: 4px;
+  font-size: var(--fs-sm);
+}
+.settings-group {
+  display: grid;
+  gap: 6px;
+}
+.settings h4 {
+  margin: 0 2px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+.settings h4 .bi-sub {
+  margin-inline-start: 2px;
+}
+.settings :is(h3, h4, .settings-nav) .bi-sub {
+  font-weight: 400;
+  color: var(--faint);
+}
+.settings-card {
+  border-radius: var(--panel-radius);
+  background: var(--well);
+  box-shadow: 0 0 0 0.5px var(--line-strong);
 }
 .settings-row {
   display: flex;
@@ -90,7 +126,10 @@ dialog:has(.settings) {
   align-items: center;
   gap: 8px 16px;
   min-height: 44px;
-  padding: 9px 2px;
+  padding: 11px 14px;
+}
+.settings-row + .settings-row {
+  border-top: 1px solid var(--line);
 }
 /* Text takes the room it can; a control that does not fit moves to its own line instead of overflowing the dialog. */
 .settings-text {
@@ -180,29 +219,49 @@ dialog:has(.settings) {
   gap: 2px;
   min-width: 0;
 }
-/* Each entry is its main-language name with the secondary one on a second, smaller line beneath. */
+/* Each entry is an icon beside its main-language name, with the secondary one small and faint beneath. */
 .settings-nav button {
+  position: relative;
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 10px;
   min-height: 30px;
-  padding-block: 4px;
+  padding-block: 7px;
   padding-inline: 12px;
   border-radius: var(--radius);
   line-height: 1.25;
   text-align: start;
   white-space: normal;
-  color: var(--muted);
+  color: var(--fg);
+  font-weight: 600;
   background: transparent;
   transition:
     color var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease),
     box-shadow var(--dur-fast) var(--ease);
 }
+.settings-nav button > .ic {
+  color: var(--muted);
+}
+.settings-nav .bi-sub {
+  display: block;
+  font-size: var(--fs-2xs);
+}
 .settings-nav button[aria-current='true'] {
-  color: var(--fg);
-  background: var(--selected-idle);
+  background: var(--selected);
+}
+.settings-nav button[aria-current='true'] > .ic {
+  color: var(--accent);
+}
+/* A bar on the leading edge marks the open section without relying on the tint alone. */
+.settings-nav button[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 9px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 .settings-status {
   /* Reserve the line so the layout does not jump when "已保存" appears. */
@@ -229,7 +288,13 @@ dialog:has(.settings) {
   }
   .settings-nav button {
     flex: none;
-    align-items: center;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .settings-nav button[aria-current='true']::before {
+    inset: auto 8px 0;
+    width: auto;
+    height: 2px;
   }
   .settings-status {
     margin-top: 0;

@@ -17,15 +17,16 @@
     color: var(--fg);
     background: none;
   }
-  /* The ground of tabs and segments: one piece of glass that slides to the pressed one (motion/indicator.ts). */
+  /* The ground of tabs and segments: one piece that slides to the pressed one (motion/indicator.ts). It carries the
+     accent, so the choice is told from the others at a glance in either theme. */
   .segmented-thumb {
     position: absolute;
     top: 0;
     left: 0;
     z-index: -1;
     border-radius: var(--radius);
-    background: var(--lift);
-    box-shadow: var(--lift-edge);
+    background: color-mix(in srgb, var(--accent) 16%, var(--raised));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
     transform-origin: 0 50%;
   }
   .segmented[data-disabled] {

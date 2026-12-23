@@ -1,5 +1,5 @@
-import { type CSSProperties, type KeyboardEvent, useRef, useState } from 'react'
-import { IconFolderOpen, IconMinus, IconPlus, IconSwap } from '@/icons'
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
+import { type Icon, IconBrush, IconCommit, IconFolderOpen, IconGlobe, IconHelp, IconMinus, IconPlus, IconRefresh, IconSwap } from '@/icons'
 import type { Action, Prefs, State } from '@shared/ipc'
 import { accentColors } from '@shared/accents'
 import { defaultPrefs } from '@shared/defaults'
@@ -36,12 +36,12 @@ const backdrops: [Prefs['backdrop'], string][] = [
 ]
 /** Radio order for the accent group: the presets, then the custom colour. */
 const choices: Prefs['accent'][] = [...accents.map(([value]) => value), 'custom']
-const sections: [SectionId, string][] = [
-  ['appearance', '外观'],
-  ['language', '语言'],
-  ['sync', '同步与通知'],
-  ['git', 'Git'],
-  ['about', '关于'],
+const sections: [SectionId, string, Icon][] = [
+  ['appearance', '外观', IconBrush],
+  ['language', '语言', IconGlobe],
+  ['sync', '同步与通知', IconRefresh],
+  ['git', 'Git', IconCommit],
+  ['about', '关于', IconHelp],
 ]
 /** Preferences that "restore defaults" resets: the ones this page edits. Layout widths, diff options and the language stay. */
 const resettable = [
@@ -66,6 +66,18 @@ const resetValues = () => Object.fromEntries(resettable.map((key) => [key, defau
 const arrowSteps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 /** Shown on the custom swatch while another accent is chosen: a hue ring, not a colour of its own. */
 const hueRing = 'conic-gradient(#ef4444, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)'
+
+/** A titled card of related rows within a section. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="settings-group">
+      <h4>
+        <T>{title}</T>
+      </h4>
+      <div className="settings-card">{children}</div>
+    </div>
+  )
+}
 
 export function Settings({
   state,
@@ -128,7 +140,7 @@ export function Settings({
     <div className="settings">
       <aside className="settings-side">
         <nav className="settings-nav" aria-label={t('设置分类')}>
-          {sections.map(([id, name]) => (
+          {sections.map(([id, name, Glyph]) => (
             <button
               key={id}
               type="button"
@@ -136,7 +148,10 @@ export function Settings({
               aria-controls={`settings-${id}`}
               onClick={() => open(id)}
             >
-              <T>{name}</T>
+              <Glyph aria-hidden="true" />
+              <span>
+                <T>{name}</T>
+              </span>
             </button>
           ))}
         </nav>
@@ -156,7 +171,7 @@ export function Settings({
             <h3>
               <T>外观</T>
             </h3>
-            <div className="settings-card">
+            <Group title="主题与显示">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -296,6 +311,8 @@ export function Settings({
                   ]}
                 />
               </div>
+            </Group>
+            <Group title="布局与背景">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -353,6 +370,8 @@ export function Settings({
                 </div>
                 <Switch label={t('边缘高光')} checked={prefs.edgeLight} describedBy="edge-hint" onChange={(edgeLight) => save({ edgeLight })} />
               </div>
+            </Group>
+            <Group title="窗口行为">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -363,7 +382,7 @@ export function Settings({
                   </small>
                 </div>
                 <Segmented
-                  label="关闭窗口时"
+                  label={t('关闭窗口时')}
                   value={prefs.closeAction}
                   onChange={(closeAction) => save({ closeAction })}
                   options={[
@@ -373,7 +392,7 @@ export function Settings({
                   ]}
                 />
               </div>
-            </div>
+            </Group>
           </section>
 
           <section id="settings-language" hidden={current !== 'language'}>
@@ -433,7 +452,7 @@ export function Settings({
             <h3>
               <T>同步与通知</T>
             </h3>
-            <div className="settings-card">
+            <Group title="获取与拉取">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -516,6 +535,8 @@ export function Settings({
                   onChange={(prune) => save({ prune })}
                 />
               </div>
+            </Group>
+            <Group title="通知">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong id="notify-name">
@@ -532,12 +553,12 @@ export function Settings({
                   onChange={(notify) => save({ notify })}
                 />
               </div>
-            </div>
+            </Group>
           </section>
 
           <section id="settings-git" hidden={current !== 'git'}>
             <h3>Git</h3>
-            <div className="settings-card">
+            <Group title="程序">
               <div className="settings-row settings-git">
                 <div className="settings-text">
                   <strong>
@@ -593,6 +614,8 @@ export function Settings({
                   </button>
                 </div>
               </div>
+            </Group>
+            <Group title="历史与提交">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -633,14 +656,14 @@ export function Settings({
                   onChange={(commitLint) => save({ commitLint })}
                 />
               </div>
-            </div>
+            </Group>
           </section>
 
           <section id="settings-about" hidden={current !== 'about'}>
             <h3>
               <T>关于</T>
             </h3>
-            <div className="settings-card">
+            <Group title="版本与诊断">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -664,6 +687,8 @@ export function Settings({
                   <T>打开日志目录</T>
                 </button>
               </div>
+            </Group>
+            <Group title="重置">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -694,7 +719,7 @@ export function Settings({
                   </button>
                 )}
               </div>
-            </div>
+            </Group>
           </section>
         </div>
       </div>
