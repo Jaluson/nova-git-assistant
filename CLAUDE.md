@@ -11,8 +11,11 @@
 
 ## 验证入口
 
-- 日常改动：`npm run typecheck`、`npm run lint`、`npm test`。
-- 改动 UI、IPC 或主进程流程：先 `npm run build`，再 `npm run test:e2e`。e2e 使用 Playwright 启动真实 Electron，截图写入 `.test-output/`。
+- 默认只做增量验证，只覆盖本次改动及受它直接影响的部分。用户明确要求时才跑全量（`npm test`、`npm run test:e2e`）。
+  - 代码改动：`npm run typecheck`；`npx eslint <改过的文件>`；`npx vitest related --run <改过的源文件>`。
+  - 改动 UI、IPC 或主进程流程：先 `npm run build`，再只跑对应场景的脚本，如 `node tests/e2e-motion.mjs`。e2e 使用 Playwright 启动真实 Electron，截图写入 `.test-output/`。
+  - 纯文档改动不跑检查。
+- 最终说明里写明跑了哪些检查，未跑的按未验证说明。
 - 命令细节和打包步骤见 `README.md`「检查和打包」。
 
 ## 设计取舍（改动时不要破坏）
@@ -41,6 +44,7 @@
 ## 收尾审查
 
 - 编码任务（新增或修改代码、测试、IPC、主进程或构建相关改动）结束前，必须依次运行 `/code-review` 和 `/simplify`，并自动修复审查发现的问题，以这两步作为收尾。
+- 两步都只审查本次任务的改动，不扩大到工作区里其他未提交的内容。
 - 仅限编码任务。普通文档修正等不涉及编码的改动无需这两步审查。
 
 ## 维护本文件
