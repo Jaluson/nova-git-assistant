@@ -82,6 +82,9 @@ export function create() {
     crashes = [...crashes.filter((t) => now - t < 60000), now]
     if (crashes.length <= 3) win.webContents.reload()
   })
+  // No window menu of Windows, neither on a right click in a drag region (the title bar, with its logo)
+  // nor on Alt+Space: the title bar has its own window buttons.
+  win.on('system-context-menu', (e) => e.preventDefault())
   win.on('maximize', () => win.webContents.send('maximized', true))
   win.on('unmaximize', () => win.webContents.send('maximized', false))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
