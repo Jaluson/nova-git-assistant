@@ -107,9 +107,9 @@ export function Settings({
   const [confirmReset, setConfirmReset] = useState(false)
   const statusText: Record<SaveState, string> = {
     idle: '',
-    saving: t('正在保存…'),
-    saved: t('更改已自动保存'),
-    failed: t('保存失败，已恢复为已保存的设置'),
+    saving: '正在保存…',
+    saved: '更改已自动保存',
+    failed: '保存失败，已恢复为已保存的设置',
   }
 
   function open(id: SectionId) {
@@ -156,7 +156,7 @@ export function Settings({
           ))}
         </nav>
         <span className="settings-status" role="status">
-          {statusText[saveState]}
+          {statusText[saveState] && <T>{statusText[saveState]}</T>}
         </span>
       </aside>
 

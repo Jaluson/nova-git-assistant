@@ -21,7 +21,7 @@
     --floaty: calc(0.86 - 0.36 * var(--clear));
   }
   dialog::backdrop {
-    background: light-dark(linear-gradient(#e8efee75, #d9e4e594), linear-gradient(#1b222666, #1b22268c));
+    background: light-dark(linear-gradient(#e8efee75, #d9e4e594), linear-gradient(#0a0f1273, #0a0f12a6));
   }
   dialog[open]::backdrop {
     animation: fade-in var(--dur-modal) var(--ease);

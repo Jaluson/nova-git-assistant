@@ -26,7 +26,9 @@
     z-index: -1;
     border-radius: var(--radius);
     background: color-mix(in srgb, var(--accent) 16%, var(--raised));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+      0 2px 6px -2px color-mix(in srgb, var(--accent) 45%, transparent);
     transform-origin: 0 50%;
   }
   .segmented[data-disabled] {
