@@ -346,6 +346,8 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 
 /* ---- sidebar and page ---- */
 .desk {
+  /* Keep the sliding nav below the toolbar and above the status bar when it leaves the flex layout. */
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -401,8 +403,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 :is(.divider, .ws-resizer):is(:hover, :active, :focus-visible)::after {
   opacity: 0.7;
 }
-/* Views that take each other's place (motion/Stage.tsx). The open one is there from the start; the one it replaces
-   lies over it, waits until there is something to see underneath, and fades out. */
+/* Keep the incoming view measurable while only the previous view is painted. */
 .stage {
   position: relative;
   display: flex;
@@ -420,11 +421,9 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .stage-layer[data-leaving] {
   position: absolute;
   inset: 0;
-  z-index: 1;
-  pointer-events: none;
 }
-.stage-layer[data-leaving='fade'] {
-  animation: fade-out var(--dur-exit) var(--ease-in) forwards;
+.stage-layer[data-pending] {
+  visibility: hidden;
 }
 
 /* ---- the panes of a view ---- */

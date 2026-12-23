@@ -16,16 +16,19 @@ export function SidePane({ saved, save, children }: { saved: number; save: (pref
   // Folded away it keeps its last width, so nothing in it is laid out anew.
   const openWidth = useRef(width || 240)
   if (open) openWidth.current = width
-  const was = useRef(open)
+  const was = useRef<boolean>(undefined)
   useLayoutEffect(() => {
-    if (was.current === open) return
+    const el = nav.current
+    if (!el || was.current === open) return
+    const stage = el.parentElement?.querySelector<HTMLElement>(':scope > .stage')
+    // Leave the previous layout in place until foldSide has measured the scrolled text.
+    if (was.current === undefined || !stage) el.toggleAttribute('data-collapsed', !open)
+    else foldSide(el, stage, open)
     was.current = open
-    const stage = nav.current?.parentElement?.querySelector<HTMLElement>(':scope > .stage')
-    if (nav.current && stage) foldSide(nav.current, stage, open)
   }, [open])
   return (
     <>
-      <nav className="nav" ref={nav} style={{ width: openWidth.current }} data-glass="thin" data-collapsed={!open || undefined} inert={!open}>
+      <nav className="nav" ref={nav} style={{ width: openWidth.current }} data-glass="thin" inert={!open}>
         <Glass />
         {children}
       </nav>

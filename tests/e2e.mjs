@@ -84,7 +84,7 @@ const escape = async () => {
   await page.keyboard.press('Escape')
   await page.locator('dialog[open]').waitFor({ state: 'detached' })
 }
-/** Waits until the page that was left has faded out, so that only the open one can be seen. */
+/** Waits until the requested view replaces the previous one. */
 const arrived = () => page.waitForFunction(() => !document.querySelector('.stage-layer[data-leaving]'))
 const button = (name) => page.getByRole('button', { name, exact: true }).first()
 async function choose(dir) {

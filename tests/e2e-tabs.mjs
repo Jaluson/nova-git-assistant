@@ -42,7 +42,7 @@ const tab = (name) => page.locator('.tab', { has: page.locator('strong', { hasTe
 /** The tab in front, the branch in the toolbar and the files listed all belong to `name`. */
 async function shows(name) {
   await page.locator('.tab[data-open] strong', { hasText: new RegExp(`^${name}$`) }).waitFor()
-  // The page that was left fades out over the new one; only then is there one of everything.
+  // Wait for the requested repository to replace the one shown during loading.
   await page.waitForFunction(() => !document.querySelector('.stage-layer[data-leaving]'))
   await page.locator('.bar .branch').getByText('on-' + name, { exact: true }).waitFor()
   if (name === 'gamma') await page.getByText('没有未提交的更改').first().waitFor()

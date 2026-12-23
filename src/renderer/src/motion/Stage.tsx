@@ -1,6 +1,6 @@
-import { Activity, type ReactNode, useEffect, useRef, useState } from 'react'
-import { exitMs } from './timing'
+import { Activity, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HOLD_MS } from './held'
+import { enterView } from './enter'
 
 export type Layer = {
   name: string
@@ -22,53 +22,56 @@ export function useOnHide(hide: () => void) {
 const PLACEHOLDER = '.skeleton, .hx-skeleton, .loading'
 
 /**
- * Shows one of several views that fill the same place, without a flash between them. The view that opens is opaque from
- * its first frame. The one it replaces stays on top as it was, until the new one has something to show (HOLD_MS at
- * most), then fades out, or simply goes when motion is reduced. A view left or out of sight is not drawn again, so
- * nothing in it changes on the way out.
+ * Lay out the requested view out of sight until it has content (HOLD_MS at most). Swap the two in one
+ * paint, since even a fully opaque layer has transparent glass panels. If another request interrupts
+ * the wait, keep the last view actually shown on screen. The view that takes the place then slides in (enter.ts):
+ * sideways with `sideways`, for views that stand next to each other in the order given, otherwise from below.
  */
-export function Stage({ show, layers }: { show: string; layers: readonly Layer[] }) {
+export function Stage({ show, layers, sideways }: { show: string; layers: readonly Layer[]; sideways?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
-  const [turn, setTurn] = useState<{ show: string; leaving?: string; fading?: boolean }>({ show })
-  // Set while rendering: in an effect, the old view would first be taken off the page and then put back.
-  let now = turn
-  if (turn.show !== show) {
-    now = { show, leaving: turn.show }
-    setTurn(now)
-  }
-  const { leaving, fading } = now
+  const [visible, setVisible] = useState(show)
+  const holding = visible !== show && layers.some((l) => l.name === visible)
   /** The last drawing of each view that is (or may again be) on the page. */
   const drawn = useRef(new Map<string, ReactNode>())
-  // A turn of its own (the old view starts to fade, or is gone) changes nothing in the views, so they are not drawn again.
-  const from = useRef<readonly Layer[]>(undefined)
-  const same = from.current === layers && turn.show === show
-  from.current = layers
+  // Revealing a prepared view does not require rendering it again.
+  const from = useRef<{ layers: readonly Layer[]; show: string }>(undefined)
+  const same = from.current?.layers === layers && from.current.show === show
+  from.current = { layers, show }
   // A view no longer offered (a closed tab) is not kept.
   for (const name of drawn.current.keys()) if (!layers.some((l) => l.name === name)) drawn.current.delete(name)
 
-  useEffect(() => {
-    if (!leaving) return
-    if (fading) {
-      const timer = setTimeout(() => setTurn({ show }), exitMs())
-      return () => clearTimeout(timer)
-    }
+  useLayoutEffect(() => {
+    if (visible === show) return
     const until = performance.now() + HOLD_MS
     let frame = 0
     const look = () => {
       const next = root.current?.querySelector(':scope > .stage-layer[data-open]')
-      if (next?.querySelector(PLACEHOLDER) && performance.now() < until) frame = requestAnimationFrame(look)
-      else setTurn(exitMs() ? { show, leaving, fading: true } : { show })
+      if (holding && next?.querySelector(PLACEHOLDER) && performance.now() < until) frame = requestAnimationFrame(look)
+      else setVisible(show)
     }
     look()
     return () => cancelAnimationFrame(frame)
-  }, [show, leaving, fading])
+  }, [show, visible, holding])
+
+  // The view last on screen. Not set before there is one, so the first does not slide in; and kept while this stage is
+  // itself out of sight, so coming back to it does not play again.
+  const shown = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    if (visible !== show || !drawn.current.has(visible)) return
+    const last = shown.current
+    shown.current = visible
+    const page = root.current?.querySelector<HTMLElement>(':scope > .stage-layer[data-open]')
+    if (!last || last === visible || !page) return
+    const at = (name: string) => layers.findIndex((l) => l.name === name)
+    enterView(root.current!, page, !sideways ? 0 : at(visible) > at(last) ? 1 : -1)
+  })
 
   return (
     <div className="stage" ref={root}>
       {/* In the order given, not the order opened, so where a view is on the page never depends on what was used first. */}
       {layers.map(({ name, render, keep }) => {
         const open = name === show
-        const left = name === leaving
+        const left = holding && name === visible
         if (open) {
           if (!same || !drawn.current.has(name)) drawn.current.set(name, render())
         }
@@ -79,8 +82,9 @@ export function Stage({ show, layers }: { show: string; layers: readonly Layer[]
             <div
               className="stage-layer"
               data-open={open || undefined}
-              data-leaving={left ? (fading ? 'fade' : 'hold') : undefined}
-              inert={left || undefined}
+              data-leaving={left ? 'hold' : undefined}
+              data-pending={(open && holding) || undefined}
+              inert={(left || (open && holding)) || undefined}
             >
               {drawn.current.get(name)}
             </div>

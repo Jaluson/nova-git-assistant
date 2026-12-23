@@ -151,27 +151,24 @@ export function WorkspaceDiff({
           </Fragment>
         )
       ) : null)
-  // The diff before this one stays until this one is read. It is inert: its lines are not those of the file named above it.
-  const {
-    value: { content: body, parsed: counted },
-    held,
-    late,
-  } = useHeld({ content, parsed }, loading)
+  // Keep the file label, counts and lines together until the next diff is ready.
+  // Actions still target the new request, so don't offer them under the previous file's name.
+  const { value: shown, held, late } = useHeld({ content, parsed, path, oldPath, side, hash, range, place }, loading)
   return (
     <section className="ws-diff" data-flow={flow || undefined} ref={setRoot}>
-      <div className="ws-bar" onContextMenu={(e) => menu(e, actions)}>
-        <FileIcon path={path} />
-        <PathLabel path={path} oldPath={oldPath} />
-        {counted && !counted.binary && <Stat added={counted.added} removed={counted.removed} />}
-        <span className="chip" data-side={side}>
-          {range ? (
-            `${range.base}...${range.head}`
-          ) : side === 'index' ? (
+      <div className="ws-bar" inert={(held && shown.place !== place) || undefined} onContextMenu={(e) => menu(e, actions)}>
+        <FileIcon path={shown.path} />
+        <PathLabel path={shown.path} oldPath={shown.oldPath} />
+        {shown.parsed && !shown.parsed.binary && <Stat added={shown.parsed.added} removed={shown.parsed.removed} />}
+        <span className="chip" data-side={shown.side}>
+          {shown.range ? (
+            `${shown.range.base}...${shown.range.head}`
+          ) : shown.side === 'index' ? (
             <T>已暂存</T>
-          ) : side === 'work' ? (
+          ) : shown.side === 'work' ? (
             <T>未暂存</T>
           ) : (
-            hash?.slice(0, 8)
+            shown.hash?.slice(0, 8)
           )}
         </span>
         {pickedChange && patcher && !split && (
@@ -260,7 +257,7 @@ export function WorkspaceDiff({
         </button>
       </div>
       <div className="ws-diff-body" inert={held || undefined} data-late={late || undefined}>
-        {body}
+        {shown.content}
         {!flow && <div className="ws-overview-slot" />}
       </div>
     </section>

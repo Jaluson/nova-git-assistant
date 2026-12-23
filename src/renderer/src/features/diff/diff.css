@@ -85,6 +85,12 @@
 .ws-code:focus-visible {
   outline-offset: -2px;
 }
+/* Preserve the horizontal scroll range while the sidebar animation translates long lines. */
+.ws-code[data-fold-width]::after {
+  content: '';
+  display: block;
+  width: attr(data-fold-width px);
+}
 .ws-fade {
   position: absolute;
   top: 0;

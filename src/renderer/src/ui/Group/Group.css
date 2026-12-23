@@ -48,6 +48,10 @@
     color: inherit;
     background: none;
   }
+  /* Keep the same offset parent for useFlip before, during and after the entrance transform. */
+  .group > [data-list] {
+    position: relative;
+  }
   /* What a group holds rises into place as it opens; its height changes in one step, so nothing is laid out again and
      again on the way. */
   .group[open] > [data-list] {

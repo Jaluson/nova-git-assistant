@@ -36,10 +36,11 @@ const WATCH = `window.watchInk = (selector, ms) => {
           if (cache.get(el)) solid += text.length
         }
       }
-      // A placeholder under the view that is still standing in for its own is not on screen.
-      const covered = (el) => el.closest('.stage-layer[data-open]')?.parentElement.querySelector(':scope > [data-leaving="hold"]')
-      const loading = [...document.querySelectorAll('.skeleton, .hx-skeleton, .loading')].some((el) => seen(el) && opacity(el) > 0.05 && !covered(el))
-      frames.push({ t: Math.round(performance.now() - start), solid, loading,
+      const loading = [...document.querySelectorAll('.skeleton, .hx-skeleton, .loading')].some((el) => seen(el) && opacity(el) > 0.05)
+      // Glass panels let the other view's text through, even with the top layer at full opacity.
+      const overlap = [...document.querySelectorAll('.stage')].some((stage) =>
+        [...stage.querySelectorAll(':scope > .stage-layer')].filter((el) => seen(el) && opacity(el) > 0).length > 1)
+      frames.push({ t: Math.round(performance.now() - start), solid, loading, overlap,
         side: document.querySelectorAll('.repo-node[data-live] .group-wrap').length, branch: !!document.querySelector('.bar .branch') })
       performance.now() - start < ms ? requestAnimationFrame(look) : done(frames)
     }
@@ -97,6 +98,7 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
         await page.waitForTimeout(60)
         await act()
         const frames = await running
+        assert.ok(!frames.some((f) => f.overlap), '新旧视图不应在同一帧叠加显示')
         const floor = Math.min(frames[0].solid, frames.at(-1).solid) / 2
         assert.ok(floor > 0, '前后都应有内容')
         const empty = frames.filter((f) => f.solid < floor && !(reads && f.loading))
@@ -125,7 +127,7 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       await page.locator('.ws-diff .ws-code').first().waitFor()
 
       // ---- the three views -------------------------------------------------------------------------------------------
-      await scene('第一次打开历史', () => smooth(MAIN, () => page.keyboard.press('Control+2'), { reads: true }))
+      await scene('第一次打开历史', () => smooth(MAIN, () => page.locator('.bar').getByText('历史', { exact: true }).click(), { reads: true }))
       await scene('历史回到工作区', () => smooth(MAIN, () => page.keyboard.press('Control+1')))
       await scene('第一次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3'), { reads: true }))
       await scene('概况到历史', () => smooth(MAIN, () => page.keyboard.press('Control+2')))
@@ -218,10 +220,15 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
         await settle()
         const restore = await slow('diff', { 'f2.txt': 200 })
         await change('f2.txt').click()
-        const inert = await page.evaluate(() => !!document.querySelector('.ws-diff-body .ws-hunk')?.closest('[inert]'))
+        const held = await page.locator('.ws-diff:visible').evaluate((el) => ({
+          title: el.querySelector('.ws-name').textContent,
+          disabled: el.querySelector('.ws-bar').inert,
+          inert: !!el.querySelector('.ws-diff-body .ws-hunk')?.closest('[inert]'),
+        }))
         await restore()
-        assert.ok(inert, '保留的旧差异应为 inert')
+        assert.deepEqual(held, { title: 'f1.txt', disabled: true, inert: true }, '保留旧差异时标题应匹配正文，工具栏与正文都不能操作')
         await page.locator('.ws-diff:visible').getByText('edited2 line 3').first().waitFor()
+        await page.locator('.ws-diff:visible .ws-bar:not([inert]) .ws-name', { hasText: 'f2.txt' }).waitFor()
       })
       await page.keyboard.press('Control+2')
       await row(58).click()

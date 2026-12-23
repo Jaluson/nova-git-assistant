@@ -137,8 +137,6 @@
 }
 /* Fetch, Pull and Push sit side by side as plain toolbar buttons. */
 /* Caption glyphs come from the system icon font, as in native Windows 11 windows. */
-/* Views that take each other's place (Stage.tsx). The open one is opaque from the start; the one it replaces lies over
-   it, waits until there is something to see underneath, and fades out. At no point does the window show through. */
 /* While the divider drags, the width follows the pointer directly. */
 /* Fixed-width body inside the animated nav: collapsing clips it instead of squeezing the text.
    Clamped the same way as the nav itself (--nav-max), so a narrow window reflows as before. */

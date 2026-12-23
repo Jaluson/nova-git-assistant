@@ -517,6 +517,7 @@ export function Workspace(props: Props) {
   return (
     <div className="ws-root" ref={root}>
       <Stage
+        sideways
         show={view}
         layers={[
           { name: 'changes', keep: true, render: changesView },

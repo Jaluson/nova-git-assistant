@@ -657,7 +657,6 @@ export function Sidebar({
         </div>
       )}
       <div className="side-scroll" ref={boxRef}>
-      <span className="shared-indicator tree-indicator" ref={markRef} aria-hidden="true" />
       <Group
         name="仓库"
         count={roots.length}
@@ -674,6 +673,7 @@ export function Sidebar({
           </button>
         }
       >
+        <span className="shared-indicator tree-indicator" ref={markRef} aria-hidden="true" />
         {grouped
           ? sections.map((sec) => (
               <details

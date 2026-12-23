@@ -40,9 +40,8 @@ class Ground {
  * Keeps one shared indicator over the element that matches `selector` inside `container`, so it glides between rows as
  * the selection moves. This hook only measures and writes straight to the DOM, so the list never renders again.
  *
- * `container` must be positioned (position: relative), as the indicator uses its content coordinates. The indicator is
- * placed after every render, when the container resizes, and when any <details> inside it opens or closes. A missing or
- * zero-height match hides it.
+ * The indicator and rows share a positioned ancestor, which may be an animated list inside the container.
+ * Place it after every render, when the container resizes, and when any <details> inside it opens or closes.
  */
 export function useSharedIndicator(
   container: RefObject<HTMLElement | null>,
@@ -57,9 +56,10 @@ export function useSharedIndicator(
     if (!box || !mark) return
     ground.current ??= new Ground(mark, stretch)
     const target = box.querySelector<HTMLElement>(selector)
-    if (!target || !target.offsetHeight) return ground.current.hide()
+    // A folded <details> can preserve the row's layout height even while its contents are hidden.
+    if (!target || target.closest('details:not([open])') || !target.offsetHeight) return ground.current.hide()
     // Offsets, not client rects: they do not count a slide the row itself is in.
-    const { left: x, top: y } = offsetIn(target, box)
+    const { left: x, top: y } = offsetIn(target, mark.offsetParent ?? box)
     ground.current.place({ x, y, w: target.offsetWidth, h: target.offsetHeight })
   }, [container, indicator, selector, stretch])
 

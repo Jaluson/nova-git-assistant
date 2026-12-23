@@ -48,7 +48,7 @@ const places = new WeakMap<HTMLElement, Place[]>()
 const LEAVING_LIMIT = 40
 
 /** Position in the scrolling content of `root` (which is positioned; the page when left out), not counting transforms. */
-export function offsetIn(el: HTMLElement, root?: HTMLElement) {
+export function offsetIn(el: HTMLElement, root?: Element) {
   let top = 0
   let left = 0
   for (let at: Element | null = el; at instanceof HTMLElement && at !== root; at = at.offsetParent) {
