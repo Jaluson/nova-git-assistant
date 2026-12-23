@@ -35,7 +35,9 @@ export function Group({
       <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
           <IconChevronDown aria-hidden="true" />
-          <T>{name}</T>
+          <span className="group-name">
+            <T>{name}</T>
+          </span>
           {count !== undefined && <span className="badge">{count}</span>}
         </summary>
         <div data-list ref={list}>

@@ -25,7 +25,7 @@
   margin-top: 1px;
 }
 /* A short label that must stay on one line: the toolbar, the status bar, the tabs and table cells. */
-:is(.bar, .statusbar, .onboard header, .ov-table, .hx-detail-containshead, .ws-files-toggle) .bi-sub {
+:is(.bar, .statusbar, .onboard header, .ov-table, .hx-detail-containshead, .ws-files-toggle, .group-name) .bi-sub {
   white-space: nowrap;
 }
 .statusbar .bi-sub {

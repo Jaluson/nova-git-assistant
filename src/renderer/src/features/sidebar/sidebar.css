@@ -25,7 +25,10 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 20px;
+  --width: 20px;
+  width: var(--width);
+  /* Its arrow stands in one column with the arrow of the section above, which starts --sp-4 in (ui/Group). */
+  margin-left: calc(var(--sp-4) + (var(--icon-sm) - var(--width)) / 2);
   min-height: var(--row-h);
   padding: 0;
   color: var(--muted);
@@ -43,7 +46,7 @@
 .repo-row:not([data-open]) .repo-toggle svg {
   transform: rotate(-90deg);
 }
-/* The indent guide sits under the fold toggle's centre and is a hairline, as in VS Code. */
+/* What a repository holds is indented under its row. */
 .repo-body {
   margin-left: 12px;
   padding-left: 0;
@@ -202,6 +205,8 @@
   display: none;
 }
 .group-wrap {
+  /* Set on every section: a nested one must not take the number of the section around it. */
+  --actions: 0;
   position: relative;
   padding-block: 6px;
 }
@@ -243,6 +248,18 @@
 .group-wrap.sub:is(:hover, :focus-within) > .group-extra,
 .group-wrap.sub > .group-extra:has([data-on], [aria-busy='true']) {
   opacity: 1;
+}
+/* The actions lie over the end of the section's title line, which makes room for as many as there are while they show. */
+/* Counts up to two icon buttons, direct children of .group-extra: a third needs a rule of its own. */
+.group-wrap:has(> .group-extra > button) {
+  --actions: 1;
+}
+.group-wrap:has(> .group-extra > button + button) {
+  --actions: 2;
+}
+.group-wrap:not(.sub) > .group > summary,
+.group-wrap.sub:is(:hover, :focus-within, :has(> .group-extra :is([data-on], [aria-busy='true']))) > .group > summary {
+  padding-right: calc(var(--actions) * (var(--icon-sm) + 2 * var(--sp-3)) + var(--sp-2) + var(--sp-2));
 }
 .group-extra button {
   min-height: 22px;

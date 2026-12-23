@@ -18,7 +18,7 @@
     align-items: center;
     gap: 6px;
     min-height: var(--row-h);
-    padding: 0 8px;
+    padding: 0 var(--sp-4);
     border-radius: var(--row-radius);
     font-size: var(--fs-sm);
     font-weight: var(--fw-medium);
@@ -40,6 +40,12 @@
   }
   .group:not([open]) > summary > .ic {
     transform: rotate(-90deg);
+  }
+  /* A long name gives way, so the count beside it always shows. */
+  .group > summary > .group-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .group > summary .badge {
     min-width: 0;
