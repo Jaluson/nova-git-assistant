@@ -35,13 +35,14 @@ import {
   WrapText,
   type LucideIcon,
 } from 'lucide-react'
-import type { Command, Output, Result, Status } from '../../shared/ipc'
+import type { Command, Commit, Output, Result, Status } from '../../shared/ipc'
 import { changeMarks, parseDiff, splitRows, type DiffLine, type Hunk, type Mark, type ParsedDiff } from './diffParse'
 import { fileKind, splitPath, type FileKind } from './format'
 import { highlight, langOf, type State as LexState, type Token } from './highlight'
 import { changedRanges, pairLines, whitespaceOnly, type Range } from './wordDiff'
 import { Skeleton, Ui, type Option } from './components'
 import { T, useTx } from './i18n'
+import { HOLD_MS, recentCache, useHeld } from './held'
 import { reducedMotion } from './motion'
 import type { PatchMode } from '../../shared/patch'
 
@@ -62,13 +63,74 @@ export function refsKey(status: Status) {
 }
 
 /** Reads of commits never change, so they are kept (most recent 80) and shown again without a request. */
-const memory = new Map<string, unknown>()
+const memory = recentCache<unknown>(80)
+const memoryKeyOf = (id: string, command: string) => id + '\0' + command
 const immutable = (c: ReadCommand) =>
   c.op === 'detail' || c.op === 'commitInfo' || ((c.op === 'diff' || c.op === 'blob') && c.side === 'commit')
-function remember(key: string, data: unknown) {
-  memory.delete(key)
-  memory.set(key, data)
-  if (memory.size > 80) memory.delete(memory.keys().next().value!)
+/** Reads of commits under way, so that one read ahead of its view is not started again by that view. */
+const underWay = new Map<string, Promise<unknown>>()
+/** Reads something about a commit into the memory; `command` is the JSON of the command. */
+function readFixed(id: string, command: string): Promise<unknown> {
+  const key = memoryKeyOf(id, command)
+  if (memory.has(key)) return Promise.resolve(memory.get(key))
+  const running = underWay.get(key)
+  if (running) return running
+  const read = window.nova
+    .run(id, JSON.parse(command) as ReadCommand)
+    .then((data) => {
+      memory.set(key, data)
+      return data as unknown
+    })
+    .finally(() => underWay.delete(key))
+  underWay.set(key, read)
+  return read
+}
+/**
+ * The last answers of the reads that a whole view waits for. When such a view opens again (another repository was shown
+ * in between, or a search is undone) it starts from the last answer, marked stale, while a new one is read.
+ */
+const recent = recentCache<{ dep: unknown; data: unknown }>(12)
+
+/** The JSON of the commands the commit detail reads first; reading ahead must ask for exactly the same. */
+const detailOf = (hash: string) => JSON.stringify({ op: 'detail', hash })
+const diffOf = (path: string, side: Side, hash?: string) => ({ op: 'diff' as const, path, side, hash })
+/** The first diff the detail of a commit shows, when its detail is known. */
+function firstDiff(id: string, hash: string) {
+  const detail = memory.get(memoryKeyOf(id, detailOf(hash))) as Output['detail'] | undefined
+  return detail && (detail.files.length ? JSON.stringify(diffOf(detail.files[0].path, 'commit', hash)) : '')
+}
+function isRead(id: string, hash: string) {
+  const diff = firstDiff(id, hash)
+  return diff !== undefined && (!diff || memory.has(memoryKeyOf(id, diff)))
+}
+/**
+ * The commit whose detail to show: `commit` once its detail and first diff are read (or HOLD_MS went by), until then the
+ * one before it. The detail then changes in one step instead of filling up piece by piece.
+ */
+export function useReadyCommit(id: string, commit: Commit | undefined): Commit | undefined {
+  const [shown, show] = useState(commit)
+  const hash = commit?.hash
+  useEffect(() => {
+    if (!commit) return
+    let active = true
+    const done = () => active && show(commit)
+    const timer = setTimeout(done, HOLD_MS)
+    readFixed(id, detailOf(commit.hash))
+      .then(() => {
+        const diff = firstDiff(id, commit.hash)
+        // A pick that was passed over already needs no diff.
+        return active && diff ? readFixed(id, diff) : undefined
+      })
+      .then(done, done)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [id, hash])
+  if (!commit || !shown || shown.hash === hash) return commit
+  if (!isRead(id, commit.hash)) return shown
+  show(commit)
+  return commit
 }
 
 /**
@@ -88,7 +150,9 @@ export function useRead<C extends ReadCommand>(
   const byRefs = command.op === 'history' || command.op === 'mergeCandidates' || command.op === 'tagInfo' || command.op === 'insights'
   const refs = useMemo(() => (byRefs ? refsKey(status) : ''), [byRefs, status])
   const dep: unknown = fixed ? '' : byRefs ? refs : status
-  const memoryKey = fixed ? id + '\0' + key : ''
+  /** Reads a view starts from when it opens again; see `recent`. */
+  const opens = (command.op === 'history' && !command.skip) || command.op === 'insights'
+  const memoryKey = memoryKeyOf(id, key)
   const [attempt, retry] = useState(0)
   const [result, set] = useState<{
     key: string
@@ -99,11 +163,14 @@ export function useRead<C extends ReadCommand>(
   }>()
   useEffect(() => {
     if (fixed && memory.has(memoryKey) && attempt === 0) return
+    // Effects run again when a kept view comes back; an answer for the same refs still holds.
+    if (byRefs && result && !result.error && result.key === memoryKey && result.dep === dep && result.attempt === attempt) return
     let active = true
-    const request = { key, dep, attempt }
-    window.nova.run(id, JSON.parse(key) as C).then(
+    const request = { key: memoryKey, dep, attempt }
+    const read = fixed ? (readFixed(id, key) as Promise<Result<C>>) : window.nova.run(id, JSON.parse(key) as C)
+    read.then(
       (data) => {
-        if (fixed) remember(memoryKey, data)
+        if (opens && active) recent.set(memoryKey, { dep, data })
         if (active) set({ ...request, data })
       },
       (error) => {
@@ -114,14 +181,14 @@ export function useRead<C extends ReadCommand>(
       active = false
     }
   }, [id, key, dep, attempt])
-  const remembered = fixed && attempt === 0 ? (memory.get(memoryKey) as Result<C> | undefined) : undefined
+  /** An answer from before this view asked: always right for a commit, maybe out of date for a view that opens. */
+  const kept =
+    attempt !== 0 ? undefined : fixed ? (memory.has(memoryKey) ? { dep, data: memory.get(memoryKey) } : undefined) : opens ? recent.get(memoryKey) : undefined
+  // The old answer stays up while a newer read for the same request is under way.
   const current =
-    remembered !== undefined
-      ? { key, dep, attempt, data: remembered, error: undefined }
-      : // The old answer stays up while a newer read for the same request is under way.
-        result?.key === key && result.attempt === attempt
-        ? result
-        : undefined
+    result?.key === memoryKey && result.attempt === attempt
+      ? result
+      : kept && { dep: kept.dep, data: kept.data as Result<C>, error: undefined }
   const message = !current ? (
     <Skeleton kind={skeleton} lines={skeleton === 'text' ? 3 : 8} />
   ) : current.error ? (
@@ -135,7 +202,8 @@ export function useRead<C extends ReadCommand>(
     </div>
   ) : null
   // `stale`: the answer shown was read before the latest status (a newer read is under way).
-  return { data: current?.data, message, failed: !!current?.error, stale: !!current && current.dep !== dep }
+  // `loading`: there is no answer to this request yet, not even an older one.
+  return { data: current?.data, message, failed: !!current?.error, stale: !!current && current.dep !== dep, loading: !current }
 }
 
 export const fileIcons: Record<FileKind, LucideIcon> = {
@@ -722,18 +790,21 @@ export function WorkspaceDiff({
   const [space, setSpace] = useState(false)
   const [extra, setExtra] = useState({ path: '', context: 3 })
   const context = extra.path === path ? extra.context : 3
-  const [selection, select] = useState<Selection & { path: string }>()
+  /** What the diff is of; a selection and the scroll place belong to one of these. */
+  const place = JSON.stringify([side, path, hash, range])
+  const [selection, select] = useState<Selection & { place: string }>()
   const options = { ...(context !== 3 && { context }), ...(space && { ignoreSpace: true }) }
   const command = range
     ? { op: 'compareDiff' as const, ...range, path, ...options }
-    : { op: 'diff' as const, path, side, hash, ...options }
-  const { data, message } = useRead(id, status, command as Extract<Command, { op: 'diff' }>, 'code')
+    : { ...diffOf(path, side, hash), ...options }
+  const { data, message, loading } = useRead(id, status, command as Extract<Command, { op: 'diff' }>, 'code')
   const parsed = useMemo(() => (data ? parseDiff(data) : undefined), [data])
   const [root, setRoot] = useState<HTMLElement | null>(null)
+  const big = !!parsed && countLines(parsed.hunks) > BIG_DIFF
   const image = !range && fileKind(path) === 'image' && !!parsed?.binary
   const expand = (more: number) =>
     setExtra({ path, context: more === Infinity ? FULL : Math.min(FULL, context + more) })
-  const current = selection?.path === path ? selection : undefined
+  const current = selection?.place === place ? selection : undefined
   const picked = current && parsed?.hunks[current.hunk]?.lines.slice(current.from, current.to + 1)
   // Line and hunk operations need the plain 3-line diff the main process regenerates, and a file that exists on both sides.
   const patchable =
@@ -772,12 +843,63 @@ export function WorkspaceDiff({
         ] as Option[])
       : []),
   ]
+  const content: ReactNode =
+    message ||
+      (parsed ? (
+        image ? (
+          // Keyed like the text diff: another image starts over instead of taking on the state of the one before.
+          <ImagePreview
+            key={place}
+            id={id}
+            status={status}
+            path={path}
+            oldPath={oldPath}
+            side={side}
+            hash={hash}
+          />
+        ) : (
+          <Fragment key={place}>
+            {(!!parsed.notes.length || big) && (
+              <div className="ws-notes">
+                {big && (
+                  <span className="chip" title={t('差异超过 4000 行，为保持流畅已关闭语法高亮和行内差异')}>
+                    <T>大文件：已简化显示</T>
+                  </span>
+                )}
+                {parsed.notes.map((n) => (
+                  <span key={n.text + JSON.stringify(n.vars ?? {})} className="chip">
+                    <T vars={n.vars}>{n.text}</T>
+                  </span>
+                ))}
+              </div>
+            )}
+            <DiffBody
+              parsed={parsed}
+              path={path}
+              wrap={wrap}
+              split={split}
+              flow={flow}
+              expand={context < FULL ? expand : undefined}
+              selection={current}
+              select={(s) => select(s && { ...s, place })}
+              patcher={patcher}
+              root={root}
+            />
+          </Fragment>
+        )
+      ) : null)
+  // The diff before this one stays until this one is read. It is inert: its lines are not those of the file named above it.
+  const {
+    value: { content: body, parsed: counted },
+    held,
+    late,
+  } = useHeld({ content, parsed }, loading)
   return (
     <section className="ws-diff" data-flow={flow || undefined} ref={setRoot}>
       <div className="ws-bar" onContextMenu={(e) => menu(e, actions)}>
         <FileIcon path={path} />
         <PathLabel path={path} oldPath={oldPath} />
-        {parsed && !parsed.binary && <Stat added={parsed.added} removed={parsed.removed} />}
+        {counted && !counted.binary && <Stat added={counted.added} removed={counted.removed} />}
         <span className="chip" data-side={side}>
           {range ? (
             `${range.base}...${range.head}`
@@ -874,51 +996,8 @@ export function WorkspaceDiff({
           <Ellipsis />
         </button>
       </div>
-      <div className="ws-diff-body">
-        {message ||
-          (parsed ? (
-            image ? (
-              // Keyed like the text diff, so switching images replays the body fade instead of swapping in place.
-              <ImagePreview
-                key={JSON.stringify([side, path, hash])}
-                id={id}
-                status={status}
-                path={path}
-                oldPath={oldPath}
-                side={side}
-                hash={hash}
-              />
-            ) : (
-              <Fragment key={JSON.stringify([side, path, hash])}>
-                {(!!parsed.notes.length || parsed.hunks.reduce((n, h) => n + h.lines.length, 0) > BIG_DIFF) && (
-                  <div className="ws-notes">
-                    {parsed.hunks.reduce((n, h) => n + h.lines.length, 0) > BIG_DIFF && (
-                      <span className="chip" title={t('差异超过 4000 行，为保持流畅已关闭语法高亮和行内差异')}>
-                        <T>大文件：已简化显示</T>
-                      </span>
-                    )}
-                    {parsed.notes.map((n) => (
-                      <span key={n.text + JSON.stringify(n.vars ?? {})} className="chip">
-                        <T vars={n.vars}>{n.text}</T>
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <DiffBody
-                  parsed={parsed}
-                  path={path}
-                  wrap={wrap}
-                  split={split}
-                  flow={flow}
-                  expand={context < FULL ? expand : undefined}
-                  selection={current}
-                  select={(s) => select(s && { ...s, path })}
-                  patcher={patcher}
-                  root={root}
-                />
-              </Fragment>
-            )
-          ) : null)}
+      <div className="ws-diff-body" inert={held || undefined} data-late={late || undefined}>
+        {body}
         {!flow && <div className="ws-overview-slot" />}
       </div>
     </section>

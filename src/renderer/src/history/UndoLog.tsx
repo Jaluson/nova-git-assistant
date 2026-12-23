@@ -94,6 +94,9 @@ export function UndoLog({ shared }: { shared: Shared }) {
     return () => {
       el.removeEventListener('toggle', toggle)
       el.removeEventListener('beforetoggle', place)
+      // The history was left with the panel open: it is closed when the history shows again.
+      if (el.matches(':popover-open')) el.hidePopover()
+      setOpen(false)
     }
   }, [])
 

@@ -35,6 +35,27 @@ export async function insights(ctx: RepoCtx): Promise<Insights> {
   }
 }
 
+/** Who made the latest commits, each address once; the user's own is left out, as nobody is their own co-author. */
+export async function recentAuthors(ctx: RepoCtx): Promise<{ name: string; email: string }[]> {
+  if (!(await ctx.hasHead())) return []
+  const [log, own] = await Promise.all([
+    ctx.git(['log', '-z', '--max-count=1000', '--format=%aN%x1f%aE', 'HEAD', '--']),
+    ctx.git(['config', '--get', 'user.email'], { allowOne: true }),
+  ])
+  const seen = new Set([own.trim().toLowerCase()])
+  const people: { name: string; email: string }[] = []
+  for (const record of records(log)) {
+    const [name, email = ''] = record.split('\x1f')
+    const key = email.toLowerCase()
+    // The trailer is `Name <address>`, so an address that would break it is of no use.
+    if (!name || !/^[^\s<>]+@[^\s<>]+$/.test(email) || seen.has(key)) continue
+    seen.add(key)
+    people.push({ name: redact(name), email })
+    if (people.length === 30) break
+  }
+  return people
+}
+
 async function read(ctx: RepoCtx): Promise<Insights> {
   const [log, names] = await Promise.all([
     ctx.git([

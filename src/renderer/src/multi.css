@@ -166,13 +166,13 @@
 
 /* ------------------------------------------------------- overview --- */
 .overview {
+  container: overview / inline-size;
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
   background: var(--surface);
   overflow: hidden;
-  animation: ov-in var(--dur-base) var(--ease);
 }
 @keyframes ov-in {
   from {
@@ -182,39 +182,41 @@
 }
 .ov-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 12px;
+  gap: 4px;
+  min-height: 36px;
+  padding: 3px 8px 3px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-.ov-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: var(--muted);
-}
+/* The comparison names its branches' counts after its heading, on the same line while there is room. */
 .ov-title {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
   min-width: 0;
   margin-right: auto;
 }
-.ov-title h2 {
+.ov-head h2 {
   margin: 0;
   font-size: var(--fs-md);
   font-weight: 600;
+  white-space: nowrap;
 }
 .ov-title small {
+  min-width: 0;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.ov-head > h2 {
+  margin-right: auto;
 }
 .ov-search {
   position: relative;
   display: flex;
   align-items: center;
-  width: min(260px, 28vw);
+  flex: 0 1 260px;
 }
 .ov-search svg {
   position: absolute;
@@ -234,14 +236,24 @@
   width: 15px;
   height: 15px;
 }
+/* Filters and batch actions share a row; the filters take the slack, so actions that wrap start at the left edge. */
+.ov-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
 .ov-filters,
 .ov-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--line);
+}
+.ov-filters {
+  flex: 1 1 auto;
 }
 .ov-chip {
   min-height: 24px;
@@ -253,58 +265,86 @@
   background: var(--selected-idle);
 }
 .ov-count {
-  min-width: 1.4em;
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
-  color: var(--faint);
-}
-.ov-chip[aria-pressed='true'] .ov-count {
-  color: inherit;
 }
 .ov-group {
   height: 28px;
   margin-left: 4px;
 }
-.ov-actions {
-  gap: 6px;
+.ov-actions button {
+  min-height: 24px;
 }
 .ov-scope {
-  min-width: 9em;
+  margin-right: 6px;
   color: var(--muted);
   font-size: var(--fs-sm);
-}
-.ov-actions .spacer {
-  flex: 1;
+  white-space: nowrap;
 }
 .ov-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
+/* Fixed columns: the repository takes what the others leave. Widths follow the font size setting (rem). */
 .ov-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
   font-variant-numeric: tabular-nums;
+}
+.ov-table :is(th, td) {
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
 }
 .ov-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 32px;
-  padding: 0 10px;
+  height: 26px;
   text-align: left;
   font-weight: 500;
   font-size: var(--fs-xs);
-  color: var(--faint);
+  color: var(--muted);
   background: var(--surface);
-  border-bottom: 1px solid var(--line);
 }
 .ov-table td {
-  height: calc(var(--row-h) + 14px);
-  padding: 2px 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-  vertical-align: middle;
+  height: calc(var(--row-h) + 4px);
+  border-bottom-color: color-mix(in srgb, var(--line) 50%, transparent);
+}
+.ov-table .ov-check {
+  width: 34px;
+  padding: 0 0 0 12px;
+}
+.ov-check input {
+  display: block;
+}
+.ov-branch {
+  width: 15rem;
+}
+.ov-changes {
+  width: 7rem;
+}
+.ov-tracking {
+  width: 10.5rem;
+}
+.ov-time {
+  width: 13rem;
+}
+.ov-status {
+  width: 22%;
+}
+.ov-table .ov-open {
+  width: 40px;
+  text-align: right;
+  text-overflow: clip;
+}
+.overview h2 .bi-sub {
+  font-weight: 400;
 }
 .ov-table tbody tr {
   transition: background-color var(--dur-fast) var(--ease);
@@ -314,14 +354,6 @@
 }
 .ov-table tbody tr[data-picked] {
   background: var(--selected);
-}
-.ov-check {
-  width: 36px;
-  padding-right: 0 !important;
-}
-.ov-repo {
-  max-width: 0;
-  width: 34%;
 }
 .ov-repo > div {
   display: flex;
@@ -342,12 +374,12 @@
   color: var(--st-mod);
 }
 .ov-repo small {
-  display: block;
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--faint);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   direction: rtl;
   text-align: left;
 }
@@ -361,26 +393,21 @@
   background: var(--hover);
 }
 .ov-table .chip {
-  max-width: 220px;
+  max-width: 100%;
+  vertical-align: middle;
 }
-.ov-num {
-  text-align: right !important;
-  white-space: nowrap;
+.ov-table .ov-num {
+  text-align: right;
 }
 .ov-sync {
   display: inline-flex;
   gap: 8px;
 }
-.ov-time {
-  white-space: nowrap;
+td.ov-time {
   color: var(--muted);
 }
 .ov-faint {
   color: var(--faint);
-}
-.ov-status {
-  max-width: 0;
-  width: 26%;
 }
 .ov-state {
   display: flex;
@@ -395,7 +422,8 @@
   height: 14px;
   flex: none;
 }
-.ov-state[data-tone='ok'] {
+/* Good news stays quiet: only the tick is green. */
+.ov-state[data-tone='ok'] > svg {
   color: var(--st-add);
 }
 .ov-state[data-tone='error'] {
@@ -424,10 +452,6 @@ button.link:hover:not(:disabled) {
 button.link svg {
   width: 12px;
   height: 12px;
-}
-.ov-open {
-  width: 40px;
-  text-align: right;
 }
 .ov-open button {
   width: 28px;
@@ -459,68 +483,9 @@ button.link svg {
   font-size: var(--fs-lg);
 }
 
-/* Two languages in the overview: each keeps its own line where there is room, and never breaks inside a cell. */
-.ov-title small {
-  line-height: 1.45;
-}
-.ov-title small .bi-sub {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ov-scope {
-  line-height: 1.3;
-}
-.ov-scope .bi-sub {
-  display: block;
-}
-/* A narrow window: the search drops to a second row instead of squeezing the title and the buttons. */
-.overview .ov-head {
-  flex-wrap: wrap;
-  row-gap: 8px;
-}
-.overview .ov-title {
-  flex: 1 1 220px;
-}
-.overview .ov-title h2 {
-  white-space: nowrap;
-}
-.overview .ov-search {
-  flex: 0 1 260px;
-  width: auto;
-}
-.overview .ov-head > button {
-  white-space: nowrap;
-}
-@media (max-width: 1100px) {
-  .overview .ov-search {
-    order: 1;
-    flex-basis: 100%;
-  }
-  /* The buttons keep their tooltips, which have both languages. */
-  .overview .ov-head > button .bi-sub {
-    display: none;
-  }
-}
+/* A badge never breaks, also with two languages in it. */
 .ov-repo .badge {
   flex: none;
-  white-space: nowrap;
-}
-/* Column headings: the main name, with the second language beneath it in a smaller line. */
-.ov-table th {
-  height: 40px;
-  padding-block: 4px;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-.ov-table th .bi-sub {
-  display: block;
-  font-size: 0.92em;
-  font-weight: 400;
-  white-space: nowrap;
-}
-.ov-table td .bi-sub {
   white-space: nowrap;
 }
 .badge .bi-sub {
@@ -598,9 +563,33 @@ dialog:has(.ov-confirm) {
   color: var(--fg);
 }
 
-@media (max-width: 900px) {
-  .ov-time,
-  .ov-table th:nth-child(6) {
+@container overview (width < 77rem) {
+  .ov-time {
+    display: none;
+  }
+  /* The buttons keep their tooltips, which have both languages. */
+  .overview .ov-head > button .bi-sub {
+    display: none;
+  }
+}
+@container overview (width < 54rem) {
+  .ov-repo small {
+    display: none;
+  }
+  .ov-branch {
+    width: 11rem;
+  }
+  .ov-changes {
+    width: 5rem;
+  }
+  .ov-tracking {
+    width: 7rem;
+  }
+  .overview .ov-search {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .ov-table .bi-sub {
     display: none;
   }
 }
@@ -619,14 +608,16 @@ dialog:has(.ov-confirm) {
 .cmp-pick .select {
   max-width: 220px;
 }
+/* Only there to make a comparison inert while the next one is read. */
+.cmp-held {
+  display: contents;
+}
 .cmp-body {
   display: grid;
   grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   border-top: 1px solid var(--line);
-  /* Re-keyed by head (Compare.tsx): a short fade when the compared head changes. */
-  animation: fade-in var(--dur-fast) var(--ease);
 }
 /* A task row enters with a 4px rise; rows that leave are handled by the list's FLIP (flip.ts). */
 .task-row {
@@ -743,9 +734,6 @@ dialog:has(.ov-confirm) {
   .cmp-side {
     border-right: 0;
     border-bottom: 1px solid var(--line);
-  }
-  .compare .ov-head {
-    flex-wrap: wrap;
   }
 }
 

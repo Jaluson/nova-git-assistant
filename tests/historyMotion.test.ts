@@ -15,7 +15,6 @@ import {
   applyType,
   coAuthorLine,
   coAuthorsOf,
-  distinctAuthors,
   lintMessage,
   parseConventional,
   suggestTypes,
@@ -225,13 +224,6 @@ describe('commit message helpers', () => {
     expect(addCoAuthor(named, { name: 'Ada', email: 'a@x.org' })).toBe(named)
     expect(coAuthorLine({ name: ' Ada ' })).toBe('Co-authored-by: Ada')
     expect(addCoAuthor('', { name: 'Ada' })).toBe('\n\nCo-authored-by: Ada')
-  })
-  it('lists distinct authors in order', () => {
-    expect(distinctAuthors([{ author: 'Ada' }, { author: 'ada' }, { author: ' ' }, { author: 'Bob' }])).toEqual([
-      { name: 'Ada' },
-      { name: 'Bob' },
-    ])
-    expect(distinctAuthors([{ author: 'a' }, { author: 'b' }, { author: 'c' }], 2)).toHaveLength(2)
   })
 })
 

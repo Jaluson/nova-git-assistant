@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -70,6 +70,13 @@ test('a summary says which remote to use and when the repository last fetched', 
   s = await run({ op: 'summary' })
   expect(s.remote).toBe('team/a')
   expect(s.fetched).toBeGreaterThan(before)
+  // The status bar reads it from the status, which also sees a fetch made outside the app.
+  utimesSync(join(repo, '.git', 'FETCH_HEAD'), 1_700_000_000, 1_700_000_000)
+  expect((await run({ op: 'status' })).fetched).toBe(1_700_000_000_000)
+  // Git empties FETCH_HEAD before it finds out that the remote cannot be reached.
+  rmSync(remote, { recursive: true, force: true })
+  await expect(run({ op: 'fetch', remote: 'team/a' })).rejects.toThrow()
+  expect((await run({ op: 'status' })).fetched).toBe(1_700_000_000_000)
 })
 
 test('trusting a folder adds it to safe.directory once, with forward slashes', async () => {

@@ -345,6 +345,7 @@ function Contains({
 
 export function CommitDetail({
   commit,
+  passing,
   loaded,
   choose,
   shared,
@@ -353,6 +354,8 @@ export function CommitDetail({
   locate,
 }: {
   commit: Commit
+  /** Another commit is picked and about to take this one's place: nothing here can be acted on any more. */
+  passing?: boolean
   loaded: Set<string>
   choose: (hash: string) => void
   shared: Shared
@@ -385,7 +388,7 @@ export function CommitDetail({
   useEffect(() => {
     const onNav = (e: Event) => {
       const { kind, step } = (e as CustomEvent<{ kind: string; step: number }>).detail
-      if (kind !== 'file' || files.length < 2) return
+      if (kind !== 'file' || files.length < 2 || passing) return
       const i = files.findIndex((f) => f.path === path)
       pick(files[(i + step + files.length) % files.length].path)
     }
@@ -418,7 +421,7 @@ export function CommitDetail({
   const recommitted = Math.abs(Date.parse(commit.committerDate) - Date.parse(commit.date)) > 60_000
   return (
     <>
-      <div className={(split ? 'hx-under' : 'ws-flow') + ' hx-detail-fade'} ref={flow} key={commit.hash}>
+      <div className={(split ? 'hx-under' : 'ws-flow') + ' hx-detail-fade'} ref={flow} inert={passing || undefined}>
         <div className="ws-info" aria-label={t('提交详情')}>
           <div className="ws-subject-row">
             <h2 className="selectable">{subject || <T>（无标题）</T>}</h2>

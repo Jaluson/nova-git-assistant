@@ -118,15 +118,22 @@ try {
   await page.keyboard.press('Control+O')
   const guide = page.getByRole('region', { name: '新手引导' })
   const guideToggle = guide.getByRole('button', { name: /三步开始/ })
-  await guideToggle.waitFor()
+  // A repository with commits is past the first steps: the guide shows only when asked for.
+  await page.locator('.ws-groupbar').first().waitFor()
+  assert.equal(await guide.count(), 0)
+  const showGuide = async () => {
+    await page.keyboard.press('Control+/')
+    await button('重新显示新手引导').click()
+    await guide.getByRole('list').waitFor()
+  }
+  await showGuide()
+  await guideToggle.press('Enter')
   assert.equal(await guideToggle.getAttribute('aria-expanded'), 'false')
   await guideToggle.press('Enter')
-  await guide.getByRole('list').waitFor()
+  assert.equal(await guideToggle.getAttribute('aria-expanded'), 'true')
   await button('关闭新手引导').click()
   await guide.waitFor({ state: 'hidden' })
-  await page.keyboard.press('Control+/')
-  await button('重新显示新手引导').click()
-  await guide.getByRole('list').waitFor()
+  await showGuide()
   await guideToggle.press('Space')
   // The steps fold closed by animating their clip box to zero height; they stay in the DOM and inert.
   await guide.locator('.onboard-fold:not([data-open])').waitFor()
@@ -277,7 +284,8 @@ try {
   await win.evaluate((w) => w.setMinimumSize(500, 500))
   await resize([590, 720])
   await page.waitForFunction(() => innerWidth <= 590)
-  assert.equal(await separator.isVisible(), false)
+  // The sidebar that just came back is still growing to its width, so the breakpoint may be a few frames away.
+  await separator.waitFor({ state: 'hidden' })
   const pane = await page.locator('.ws-pane:visible').boundingBox()
   const detail = await page.locator('.ws-detail:visible').boundingBox()
   assert.ok(detail.y > pane.y + pane.height)
@@ -421,7 +429,7 @@ try {
   assert.equal(await page.getByRole('searchbox', { name: '搜索提交信息' }).inputValue(), '')
   // From the sidebar, a tag leads to its commit in the history, also from the changes view.
   await page.keyboard.press('Control+1')
-  await page.locator('.ws-commit').first().waitFor({ state: 'detached' })
+  await page.locator('.ws-commit').first().waitFor({ state: 'hidden' })
   await page.locator('.sidebar [title^="v1.0 →"]').click()
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   await page.locator('.ws-commit[aria-pressed="true"] .chip[data-kind="tag"]').getByText('v1.0').waitFor()
@@ -604,7 +612,8 @@ try {
   // A hunk can be staged on its own from the diff.
   const before = git('rev-parse', 'HEAD')
   writeFileSync(join(repo, 'index.ts'), 'export const ready = "hunk"\n')
-  await page.getByText('index.ts', { exact: true }).first().click()
+  // The history left open earlier is kept out of sight, with a file of that name in it.
+  await page.getByText('index.ts', { exact: true }).filter({ visible: true }).first().click()
   await page.getByRole('button', { name: '暂存此块' }).click()
   await page.locator('.ws-group', { hasText: '已暂存' }).getByText('index.ts').waitFor()
   assert.match(git('diff', '--cached'), /hunk/)

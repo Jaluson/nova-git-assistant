@@ -65,4 +65,20 @@ describe('insights of a repository', () => {
     at(0, 'Bo', 'four', { 'x.txt': '1' })
     expect((await t.run({ op: 'insights' })).total).toBe(5)
   })
+  test('people to pick a co-author from: latest first, each address once, without oneself', async () => {
+    expect(await t.run({ op: 'authors' })).toEqual([])
+    const by = (name: string, email: string) => {
+      t.commit(name, { 'a.txt': name + email })
+      t.cli('commit', '-q', '--amend', '--no-edit', '--author', `${name} <${email}>`)
+    }
+    by('Ann', 'ann@example.invalid')
+    by('Bo', 'bo@example.invalid')
+    by('Ann B', 'ANN@example.invalid')
+    by('Nobody', 'no address')
+    by('Me elsewhere', 'T@example.invalid')
+    expect(await t.run({ op: 'authors' })).toEqual([
+      { name: 'Ann B', email: 'ANN@example.invalid' },
+      { name: 'Bo', email: 'bo@example.invalid' },
+    ])
+  })
 })

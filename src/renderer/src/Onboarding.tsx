@@ -10,6 +10,10 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
   const [shown, show] = usePersisted('onboarding', true)
   const [open, setOpen] = useState<boolean>()
   const header = useRef<HTMLElement>(null)
+  // Git reports the literal '(initial)' instead of an object ID on an unborn branch.
+  const committed = !!status.head && status.head !== '(initial)'
+  /** Someone who opens a repository with commits is past these steps; the guide is then only there once it was opened. */
+  const [fresh] = useState(!committed)
   useEffect(() => {
     const again = () => {
       show(true)
@@ -19,9 +23,7 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
     addEventListener('nova:onboarding', again)
     return () => removeEventListener('nova:onboarding', again)
   }, [show])
-  if (!shown) return null
-  // Git reports the literal '(initial)' instead of an object ID on an unborn branch.
-  const committed = !!status.head && status.head !== '(initial)'
+  if (!shown || (!fresh && open === undefined)) return null
   const steps = [
     { done: true, title: '打开仓库', text: '从左上角切换仓库。' },
     {

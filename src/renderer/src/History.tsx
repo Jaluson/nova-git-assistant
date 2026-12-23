@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { History as HistoryIcon, Maximize2, Minimize2, SearchX } from 'lucide-react'
 import type { Commit } from '../../shared/ipc'
-import { refsKey, useRead } from './WorkspaceDiff'
+import { refsKey, useRead, useReadyCommit } from './WorkspaceDiff'
+import { useHeld } from './held'
 import { plainLabel } from './components'
 import { writeStored } from './persist'
 import { ipcError } from './useTagRemotes'
@@ -49,12 +50,23 @@ export function ActionButton({ action }: { action: Action }) {
 
 
 
+/** Runs `run` once for each new `ask` object, also for one that came while the view was out of sight; `done` is one already met. */
+function useAsked<A extends object>(ask: A | undefined, run: (ask: A) => void, done?: A) {
+  const met = useRef(done)
+  useEffect(() => {
+    if (!ask || met.current === ask) return
+    met.current = ask
+    run(ask)
+  })
+}
+
 export function HistoryView({
   layout,
   scope,
   setScope,
   reveal,
   request,
+  refilter,
   openChanges,
   ...shared
 }: Shared & {
@@ -66,6 +78,8 @@ export function HistoryView({
   reveal?: { hash: string }
   /** A panel to open in the detail column; each new object asks again. */
   request?: { panel: HistoryPanel }
+  /** Filters to take over in place of the current ones; each new object asks again. */
+  refilter?: { filters: Filters }
   /** Opens the working tree's changes (the "uncommitted changes" row). */
   openChanges?: () => void
 }) {
@@ -116,7 +130,7 @@ export function HistoryView({
   // Loaded pages are only dropped when HEAD or a ref moved, not when status was merely re-read.
   if (page.refs !== refs) update({ ...page, refs, previous: [] })
   const { filters } = page
-  const { data, message, stale } = useRead(
+  const { data, message, stale, loading } = useRead(
     id,
     status,
     {
@@ -136,22 +150,38 @@ export function HistoryView({
     },
     'rows',
   )
+  // The chips: the name of each filter (for its clear button) and the text it shows.
+  const active = buildActive(filters, scope)
   // A query shaped like a hash is also looked up as one (whichever branch has it): that commit leads the results.
   const byHash =
     looksLikeHash(filters.query) && single?.hash.startsWith(filters.query.toLowerCase()) ? [single] : []
+  // The list on screen. While another search or page is read it stays as it is, with what it was asked for: it must not
+  // pass for the plain history (new commits are announced there) before it is. A commit found by its hash is not kept waiting.
+  const { value: listed, held, late } = useHeld(
+    { data, message, previous: page.previous, query: filters.query, filtered: !!(filters.query || active.length) },
+    loading && !byHash.length,
+  )
   const list = useMemo(
-    () => Array.from(new Map([...byHash, ...page.previous, ...(data ?? [])].map((c) => [c.hash, c])).values()),
+    () => Array.from(new Map([...byHash, ...listed.previous, ...(listed.data ?? [])].map((c) => [c.hash, c])).values()),
     // byHash is derived from single and the query.
-    [page.previous, data, single, filters.query],
+    [listed.previous, listed.data, single, filters.query],
   )
   const loaded = useMemo(() => new Set(list.map((c) => c.hash)), [list])
   // Unknown while the list was read before the latest status (it is refreshing after a write): saying "not on the
   // current branch" then would hide the entries of commits that are. A filter that leaves HEAD out still blocks them.
   const reach = useMemo(
-    () => (stale && !list.some((c) => c.hash === status.head) ? undefined : reachable(list, status.head)),
-    [list, status.head, stale],
+    () => ((stale || held) && !list.some((c) => c.hash === status.head) ? undefined : reachable(list, status.head)),
+    [list, status.head, stale, held],
   )
-  const commit = list.find((c) => c.hash === selected) ?? (single?.hash === selected ? single : undefined) ?? list[0]
+  /** The commit shown before a new list was asked for; the list still on screen has no say in what comes next. */
+  const settled = useRef<Commit>(undefined)
+  const commit =
+    list.find((c) => c.hash === selected) ??
+    (single?.hash === selected ? single : undefined) ??
+    (held ? settled.current : undefined) ??
+    list[0]
+  if (!held) settled.current = commit
+  const detailed = useReadyCommit(id, commit)
   const order = useMemo(() => list.map((c) => c.hash), [list])
   /** A commit picked in the list shows its detail; the rebase panel stays, so its unsaved plan is not lost. */
   const focusCommit = (hash: string) => {
@@ -181,22 +211,16 @@ export function HistoryView({
     setActiveHistory({ shared: shown, commits: pickedCommits.length ? pickedCommits : commit ? [commit] : [] })
   })
   useEffect(() => () => setActiveHistory(undefined), [])
+  // Filters asked for from outside. The first ones were saved before this view opened, and it started from them.
+  useAsked(refilter, ({ filters }) => apply(filters), refilter)
   // A revealed commit is selected, and its row scrolled into view once it is on the page (it may arrive late).
-  const revealed = useRef<{ hash: string }>(undefined)
   const [scrollTo, setScrollTo] = useState<{ hash: string }>()
   const scrolled = useCallback(() => setScrollTo(undefined), [])
-  useEffect(() => {
-    if (!reveal || revealed.current === reveal) return
-    revealed.current = reveal
-    setScrollTo({ hash: reveal.hash })
-    choose(reveal.hash)
+  useAsked(reveal, ({ hash }) => {
+    setScrollTo({ hash })
+    choose(hash, true)
   })
-  const requested = useRef<{ panel: HistoryPanel }>(undefined)
-  useEffect(() => {
-    if (!request || requested.current === request) return
-    requested.current = request
-    setPanel(request.panel)
-  })
+  useAsked(request, (asked) => setPanel(asked.panel))
   // A commit that is not on the loaded page is not scrolled to later, when a further page happens to have it.
   useEffect(() => {
     if (scrollTo && data && !loaded.has(scrollTo.hash)) setScrollTo(undefined)
@@ -308,9 +332,7 @@ export function HistoryView({
     if (hit) goto(hit.hash)
     else setJumpError(t('已加载的提交里没有这一天或更早的，请先加载更多'))
   }
-  // The chips: the name of each filter (for its clear button) and the text it shows.
-  const active = buildActive(filters, scope)
-  const filtered = !!(filters.query || active.length)
+  const { filtered } = listed
   /** The detail column: the selected commit, or the panel opened over it. */
   function detailColumn(): ReactNode {
     const close = closePanel
@@ -328,15 +350,16 @@ export function HistoryView({
       case 'rangeDiff':
         return <RangeDiff shared={shown} base={panel.base} before={panel.before} after={panel.after} close={close} />
     }
-    return commit ? (
+    return detailed ? (
       <CommitDetail
-        key={commit.hash}
-        commit={commit}
+        key={detailed.hash}
+        commit={detailed}
+        passing={detailed !== commit}
         loaded={loaded}
         choose={choose}
         shared={shown}
         byAuthor={(author) => apply({ ...filters, author })}
-        children={list.filter((c) => c.parents.includes(commit.hash)).map((c) => c.hash)}
+        children={list.filter((c) => c.parents.includes(detailed.hash)).map((c) => c.hash)}
         locate={(name) => void gotoRev(name)}
       />
     ) : (
@@ -368,13 +391,13 @@ export function HistoryView({
           <span>{jumpError}</span>
         </div>
       )}
-      <div className="ws-scroll hx-list-scroll" ref={scroller}>
+      <div className="ws-scroll hx-list-scroll" ref={scroller} data-late={late || undefined}>
         <HistoryList
           list={list}
           selected={commit?.hash}
           choose={focusCommit}
           shared={shown}
-          needle={filters.query}
+          needle={listed.query}
           scrollTo={scrollTo}
           scrolled={scrolled}
           selection={selection}
@@ -384,15 +407,16 @@ export function HistoryView({
           keyScope={root}
           onAction={onAction}
         />
-        {message ||
+        {/* A further page is announced below the rows, which stay anyway. */}
+        {(page.previous.length ? message : listed.message) ||
           (!list.length ? (
             <div className="ws-empty">
               {filtered ? <SearchX aria-hidden="true" /> : <HistoryIcon aria-hidden="true" />}
               <strong>{filtered ? <T>没有匹配的提交</T> : <T>暂无提交</T>}</strong>
               <span>
                 {filtered ? (
-                  filters.query ? (
-                    <T vars={{ query: filters.query }}>{'未找到包含“{query}”的提交信息。'}</T>
+                  listed.query ? (
+                    <T vars={{ query: listed.query }}>{'未找到包含“{query}”的提交信息。'}</T>
                   ) : (
                     <T>没有符合筛选条件的提交。</T>
                   )
@@ -406,8 +430,8 @@ export function HistoryView({
                 </button>
               )}
             </div>
-          ) : data?.length === 50 ? (
-            <button className="ws-more" onClick={() => update({ ...page, previous: list })}>
+          ) : listed.data?.length === 50 ? (
+            <button className="ws-more" disabled={held} onClick={() => update({ ...page, previous: list })}>
               <T>加载更多提交</T>
             </button>
           ) : (

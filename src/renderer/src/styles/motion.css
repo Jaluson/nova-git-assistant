@@ -28,11 +28,6 @@
       opacity: 0;
     }
   }
-  @keyframes view-in {
-    from {
-      opacity: 0;
-    }
-  }
   @keyframes task-in {
     from {
       opacity: 0;

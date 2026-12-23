@@ -1,4 +1,4 @@
-// End-to-end check of the repository overview and of the small file tools (ignoring, stashing some files).
+// End-to-end check of the repository overview, the small file tools (ignoring, stashing some files) and co-authors.
 import assert from 'node:assert/strict'
 import { until, withApp } from './app.mjs'
 
@@ -15,7 +15,7 @@ await withApp(
     put('logs/one.log', '1\n')
     put('two.log', '2\n')
   },
-  async ({ page, git, get, shot }) => {
+  async ({ page, git, get, put, shot }) => {
     const change = (file) => page.locator('.ws-change', { hasText: file })
     const menu = (name) => page.getByRole('menuitem', { name })
     const overview = page.getByTestId('insights')
@@ -61,5 +61,47 @@ await withApp(
     assert.equal(get('c.txt'), 'c\n')
     assert.equal(get('src/a.txt'), 'a3\n')
     assert.match(git('stash', 'list'), /only c/)
+
+    // ---- a co-author from the history, and the clean tree after the commit --------------------------------------------
+    git('commit', '-qam', 'by Ada', '--author', 'Ada <ada@example.invalid>')
+    await page.keyboard.press('F5')
+    await until(async () => !(await change('a.txt').count()), 'a.txt 已提交')
+    await change('.gitignore').dblclick()
+    await page.getByRole('textbox', { name: '提交摘要' }).fill('with help')
+    const add = page.getByRole('button', { name: '添加协作者' })
+    await add.click()
+    const ada = menu('Ada <ada@example.invalid>')
+    await ada.waitFor()
+    // At the bottom of the window the menu opens upwards instead of covering its button.
+    const [top, list] = [await add.boundingBox(), await page.getByRole('menu').boundingBox()]
+    assert.ok(list.y + list.height <= top.y, '菜单在按钮上方')
+    await ada.click()
+    await add.click()
+    await menu(/^其他人/).click()
+    const other = page.getByRole('dialog', { name: '添加协作者' })
+    await other.getByLabel('姓名').fill('Bo')
+    await other.getByLabel('邮箱').fill('bo@example.invalid')
+    await page.keyboard.press('Enter')
+    await other.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '提交 1 个文件' }).click()
+    await page.getByText('工作区干净').first().waitFor()
+    await page.locator('.ws-last', { hasText: 'with help' }).waitFor()
+    assert.equal(
+      git('log', '-1', '--format=%B').trim(),
+      'with help\n\nCo-authored-by: Ada <ada@example.invalid>\nCo-authored-by: Bo <bo@example.invalid>',
+    )
+    await shot('clean')
+
+    // ---- a filter goes away with its field ----------------------------------------------------------------------------
+    for (let i = 0; i < 8; i++) put(`many/${i}.txt`, 'x\n')
+    await page.keyboard.press('F5')
+    await page.getByRole('searchbox', { name: '筛选改动文件' }).fill('nothing like it')
+    await page.getByText('没有匹配的文件').waitFor()
+    git('add', '-A')
+    git('commit', '-qm', 'many')
+    put('late.txt', 'x\n')
+    await page.keyboard.press('F5')
+    await change('late.txt').waitFor()
+    assert.equal(await page.getByText('没有匹配的文件').count(), 0)
   },
 )

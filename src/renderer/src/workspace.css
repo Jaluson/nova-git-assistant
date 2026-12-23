@@ -11,15 +11,6 @@
 .ws-root [hidden] {
   display: none !important;
 }
-/* The open view, under the tabs. */
-.ws-stage {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-.ws-view,
 .ws-panes {
   display: flex;
   flex: 1;
@@ -49,29 +40,6 @@
   position: absolute;
   inset: 0;
   background: var(--surface);
-}
-/* Switching views: the view that comes in rises 4px and fades in. The outgoing view leaves at once,
-   so nothing waits on an exit and a fast Ctrl+1 / Ctrl+2 never queues animations. */
-.ws-view:not([hidden]) {
-  animation: view-in var(--dur-page) var(--ease);
-}
-@keyframes view-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-/* The outgoing view fades for 120ms, stacked over the incoming one, then unmounts. It takes no pointer input. */
-.ws-root .ws-view[data-leaving] {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  animation: view-out var(--dur-exit) var(--ease-in) forwards;
-}
-@keyframes view-out {
-  to {
-    opacity: 0;
-  }
 }
 .ws-pane,
 .ws-detail,
@@ -294,6 +262,29 @@
   max-width: 300px;
   line-height: 1.5;
 }
+/* The last commit, under "nothing to commit". */
+.ws-empty .ws-last {
+  max-width: min(100%, 480px);
+  min-width: 0;
+  min-height: 24px;
+  color: var(--fg);
+}
+.ws-last svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.ws-last .ws-clip {
+  max-width: none;
+}
+.ws-last small {
+  flex: none;
+  color: var(--muted);
+}
+.ws-last .bi-sub {
+  display: none;
+}
 .ws-file-keys {
   display: flex;
   flex-wrap: wrap;
@@ -346,6 +337,7 @@
 /* --------------------------------------------------------- commit form --- */
 /* Sits under the diff: the subject on one line, the description beside or below it, the actions on the last line. */
 .ws-form {
+  container: commit-form / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
@@ -414,7 +406,7 @@
 }
 /* What keeps the button disabled, beside it. */
 .ws-form-why {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-sm);
 }
 .ws-form-foot {
@@ -423,7 +415,11 @@
   flex-wrap: wrap;
   font-size: var(--fs-code);
 }
-.ws-form-foot .ws-split {
+/* The button and what it still waits for wrap together and stay at the right edge. */
+.ws-form-go {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-left: auto;
 }
 .ws-check {
@@ -1091,9 +1087,6 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 .ws-diff[data-flow] .ws-diff-body {
   flex: none;
 }
-.ws-diff-body > :not(.skeleton, .ws-overview-slot) {
-  animation: ws-in var(--dur-fast) var(--ease);
-}
 @keyframes ws-in {
   from {
     opacity: 0;
@@ -1502,12 +1495,10 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
     display: none;
   }
 }
-@container list-pane (width < 320px) {
-  .ws-form-foot small {
+@container commit-form (width < 54rem) {
+  .ws-form-foot .bi-sub {
     display: none;
   }
-}
-@container list-pane (width < 280px) {
 }
 /* The files heading keeps to one line; its second language gives way first. */
 .ws-files-toggle {

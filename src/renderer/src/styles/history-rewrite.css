@@ -44,7 +44,6 @@
 }
 @keyframes hx-rb-in {
   from {
-    opacity: 0;
     transform: translateX(16px);
   }
 }

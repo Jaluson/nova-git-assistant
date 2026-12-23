@@ -18,8 +18,8 @@
   font-weight: 400;
   margin-top: 1px;
 }
-/* A short label that must stay on one line: the toolbar, the status bar and the tabs. */
-:is(.bar, .statusbar, .ws-tabs, .onboard header) .bi-sub {
+/* A short label that must stay on one line: the toolbar, the status bar, the tabs and table cells. */
+:is(.bar, .statusbar, .ws-tabs, .onboard header, .ov-table) .bi-sub {
   white-space: nowrap;
 }
 .statusbar .bi-sub {

@@ -89,6 +89,7 @@ const reads = new Set([
   'trashDiff',
   'lostCommits',
   'insights',
+  'authors',
 ])
 /** Commands that talk to a remote and wait their turn in the network queue. */
 const networkOps = new Set(['fetch', 'pull', 'push', 'pushTo', 'pushTag', 'pushBranch', 'deleteRemoteBranch', 'tagDeleteRemote', 'remoteTags'])

@@ -149,7 +149,7 @@ export function StatusBar({
   busy: string
   loading: boolean
   error: string
-  fetched: Record<string, number>
+  fetched?: number
   openChanges: () => void
   cancel: () => void
   openLogs: () => void
@@ -207,9 +207,9 @@ export function StatusBar({
       </span>
       {status && !!status.remotes.length && (
         <span className="last-fetch" title={t('最近一次 Fetch 或 Pull 的时间')}>
-          {fetched[id] ? (
+          {fetched ? (
             <>
-              <T>上次获取</T> <Ago date={new Date(fetched[id]).toISOString()} />
+              <T>上次获取</T> <Ago date={new Date(fetched).toISOString()} />
             </>
           ) : (
             <T>尚未获取</T>

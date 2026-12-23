@@ -12,11 +12,9 @@
 @keyframes hx-blame-in {
   from {
     transform: translateX(16px);
-    opacity: 0;
   }
   to {
     transform: none;
-    opacity: 1;
   }
 }
 

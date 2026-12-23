@@ -20,7 +20,7 @@ import { predict } from './predict'
 import * as undo from './undo'
 import * as trash from './trash'
 import { ignore } from './ignore'
-import { insights } from './insights'
+import { insights, recentAuthors } from './insights'
 import { copyIndex, withTemp } from './files'
 import { readConflict, resolveSide, resolveText, sidesOf } from './conflict'
 import { pushTo } from './pushTo'
@@ -111,6 +111,8 @@ async function checkWorktreePath(path: string, cwd: string) {
   return target
 }
 
+/** The last successful fetch seen, by FETCH_HEAD path. */
+const fetchTimes = new Map<string, number>()
 /** Raw reads behind the branch, tag, stash, remote and worktree lists of a status. */
 type RefReads = [string, string, string, string, string, string, Worktree[]]
 /**
@@ -317,26 +319,28 @@ export class Git {
       ...diff,
       hash,
     ]
+    /**
+     * When this repository last fetched, whichever program did it. Git empties FETCH_HEAD before it contacts the remote,
+     * so an empty one is a fetch that failed or still runs: the time seen before it stays.
+     */
+    const lastFetch = async (path: string) => {
+      const file = await stat(path).catch(() => undefined)
+      if (file?.size) fetchTimes.set(path, Math.round(file.mtimeMs))
+      return file && fetchTimes.get(path)
+    }
+    /** Files under .git that say what goes on in this working tree; one call, as every status needs them. */
+    const gitFiles = async () => {
+      const names = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'FETCH_HEAD']
+      const paths = lines(await git(['rev-parse', ...names.flatMap((name) => ['--git-path', name])])).map((path) => resolve(cwd, path))
+      return { running: paths.slice(0, 5), fetchHead: paths[5] }
+    }
     /** The merge, rebase, cherry-pick or revert in progress, from the files Git keeps while one runs. */
-    const operation = async (): Promise<Status['operation']> => {
-      const [merge, pick, revert, rebaseMerge, rebaseApply] = lines(
-        await git([
-          'rev-parse',
-          '--git-path',
-          'MERGE_HEAD',
-          '--git-path',
-          'CHERRY_PICK_HEAD',
-          '--git-path',
-          'REVERT_HEAD',
-          '--git-path',
-          'rebase-merge',
-          '--git-path',
-          'rebase-apply',
-        ]),
-      ).map((path) => existsSync(resolve(cwd, path)))
+    const operationIn = (running: string[]): Status['operation'] => {
+      const [merge, pick, revert, rebaseMerge, rebaseApply] = running.map((path) => existsSync(path))
       // A rebase stopped on a conflicting pick also leaves CHERRY_PICK_HEAD; the rebase is what to continue.
       return rebaseMerge || rebaseApply ? 'rebase' : merge ? 'merge' : pick ? 'cherry-pick' : revert ? 'revert' : ''
     }
+    const operation = async () => operationIn((await gitFiles()).running)
     /** The branch a merge takes its commits from: the local branch of that name, else the remote one; exactly one must match. */
     const mergeSource = async (name: string) => {
       const candidates = [`refs/heads/${name}`, `refs/remotes/${name}`]
@@ -466,15 +470,16 @@ export class Git {
     }
     const fullStatus = async (cached = false): Promise<Status> => {
           // Independent reads run side by side; Git handles concurrent readers.
-          const [s, [refs, remoteList, tags, stashes, merged, config, worktreeList], paths] = await Promise.all([
+          const [s, [refs, remoteList, tags, stashes, merged, config, worktreeList], files] = await Promise.all([
             state(),
             refsFor(cached),
-            operation(),
+            gitFiles(),
           ])
+          s.fetched = await lastFetch(files.fetchHead)
           s.worktrees = worktreeList
           const identity = config
           s.branches = branchList(refs, merged)
-          s.operation = paths
+          s.operation = operationIn(files.running)
           // Only a name for the page: a missing one must not cost the whole status.
           const sides = s.changes.some((f) => f.conflict) ? sidesOf(ctx, s).catch(() => undefined) : undefined
           const set = new Set(lines(identity).filter((l) => /^user\.\w+ \S/.test(l)).map((l) => l.split(' ')[0]))
@@ -564,16 +569,12 @@ export class Git {
       }
       case 'summary': {
         // Untracked folders count once (-unormal), which keeps this cheap in large trees.
-        const [raw, remoteList, fetchHead] = await Promise.all([
+        const [raw, remoteList, fetched] = await Promise.all([
           git(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=normal']),
           git(['remote']),
-          git(['rev-parse', '--git-path', 'FETCH_HEAD']),
+          gitFiles().then((files) => lastFetch(files.fetchHead)),
         ])
         const s = parseStatus(raw)
-        const fetched = await stat(resolve(cwd, fetchHead.trim())).then(
-          (f) => Math.round(f.mtimeMs),
-          () => undefined,
-        )
         return {
           head: s.head,
           branch: s.branch,
@@ -585,7 +586,7 @@ export class Git {
           tracked: s.changes.filter((f) => f.x !== '?').length,
           conflicts: s.changes.filter((f) => f.conflict).length,
           remote: upstreamRemote(s.upstream, lines(remoteList)),
-          ...(fetched === undefined ? {} : { fetched }),
+          fetched,
         }
       }
       case 'history': {
@@ -711,6 +712,8 @@ export class Git {
         return trash.trashDiff(ctx, c.id, c.path, diff)
       case 'insights':
         return insights(ctx)
+      case 'authors':
+        return recentAuthors(ctx)
       case 'lostCommits':
         return trash.lostCommits(ctx)
       case 'diff': {

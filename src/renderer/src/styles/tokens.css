@@ -243,10 +243,13 @@ button:active:not(:disabled) {
   background-color: color-mix(in srgb, var(--fg) 12%, transparent);
   transition-duration: 0s;
 }
+/* Most Git commands are done in a moment. The look of a control that is off waits 150ms, so a
+   short command does not make every button blink; the control itself is off at once. */
 button:disabled {
   opacity: 0.42;
   transition-property: opacity;
   transition-duration: var(--dur-fast);
+  transition-delay: 150ms;
 }
 /* Badges and markers of a control are placed against it. Rows and tools are left out: theirs rely on an ancestor. */
 button:not(
@@ -276,6 +279,7 @@ button.primary:disabled {
   background: var(--hover);
   color: var(--muted);
   opacity: 1;
+  transition-property: background-color, color;
 }
 button.secondary {
   background: var(--raised);
@@ -485,6 +489,10 @@ kbd {
   gap: 8px;
   padding: 12px 16px;
   animation: appear 1ms 150ms both;
+}
+/* The content before it already stood in for a while (useHeld). */
+[data-late] > .skeleton {
+  animation-delay: 0ms;
 }
 .skeleton i {
   display: block;
@@ -702,6 +710,32 @@ body:has(dialog[open]) .crash-bar {
   min-height: 0;
   flex: 1;
   overflow: hidden;
+}
+/* Views that take each other's place (Stage.tsx). The open one is opaque from the start; the one it replaces lies over
+   it, waits until there is something to see underneath, and fades out. At no point does the window show through. */
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.stage-layer {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  isolation: isolate;
+}
+.stage-layer[data-leaving] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.stage-layer[data-leaving='fade'] {
+  animation: fade-out var(--dur-exit) var(--ease-in) forwards;
 }
 .ws-pane,
 .ws-detail {
@@ -1416,6 +1450,7 @@ body:has(dialog[open]) .crash-bar {
   justify-items: center;
   gap: 12px;
   color: var(--muted);
+  animation: appear 1ms 150ms both;
 }
 
 /* --------------------------------------------------- popups & dialogs --- */

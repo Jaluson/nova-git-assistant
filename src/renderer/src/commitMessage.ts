@@ -174,18 +174,3 @@ export function addCoAuthor(message: string, person: Person): string {
   const inTrailers = last.length > 0 && last.every((l) => trailerLine.test(l))
   return text + (inTrailers ? '\n' : '\n\n') + line
 }
-
-/** Distinct authors (by name, case-insensitive) in the order given, at most `limit`; blank names are dropped. */
-export function distinctAuthors(commits: readonly { author: string }[], limit = 30): Person[] {
-  const seen = new Set<string>()
-  const out: Person[] = []
-  for (const { author } of commits) {
-    const name = author.trim()
-    const k = name.toLowerCase()
-    if (!name || seen.has(k)) continue
-    seen.add(k)
-    out.push({ name })
-    if (out.length >= limit) break
-  }
-  return out
-}

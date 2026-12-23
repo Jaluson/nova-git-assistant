@@ -1,15 +1,8 @@
-// Owner: R7. Helpers under the commit form (F29-F31): format hints, co-authors and the amend preview.
-import { useMemo, useState } from 'react'
+// Owner: R7. Helpers under the commit form (F29-F31): format hints and the amend preview.
+import { useMemo } from 'react'
 import type { Status } from '../../../shared/ipc'
-import { T, useTx, useTxPrimary } from '../i18n'
-import { useRead } from '../WorkspaceDiff'
-import {
-  addCoAuthor,
-  coAuthorsOf,
-  distinctAuthors,
-  lintMessage,
-  type LintCode,
-} from '../commitMessage'
+import { T, useTx } from '../i18n'
+import { lintMessage, type LintCode } from '../commitMessage'
 import { isStaged } from '../format'
 import '../styles/history-motion.css'
 
@@ -33,99 +26,26 @@ function Hint({ code }: { code: LintCode }) {
   }
 }
 
-/** Authors of the last commits, loaded only while the picker is open. */
-function AuthorPicker({
-  id,
-  status,
-  message,
-  setMessage,
-  close,
-}: {
-  id: string
-  status: Status
-  message: string
-  setMessage: (m: string) => void
-  close: () => void
-}) {
-  const t = useTx()
-  const tp = useTxPrimary()
-  const [email, setEmail] = useState('')
-  const { data, message: note } = useRead(id, status, { op: 'history', skip: 0, query: '' }, 'text')
-  const authors = useMemo(() => distinctAuthors((data ?? []).slice(0, 200)), [data])
-  const taken = coAuthorsOf(message).map((p) => p.name.toLowerCase())
-  return (
-    <div className="hx-assist-pick-box" data-testid="coauthor-picker">
-      {note}
-      <div className="hx-assist-row">
-        <input
-          type="email"
-          aria-label={t('协作者邮箱（可选）')}
-          placeholder={tp('协作者邮箱（可选）')}
-          value={email}
-          maxLength={200}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <span className="hx-assist-hint">
-          <T>历史中取不到邮箱；不填时只写名字</T>
-        </span>
-      </div>
-      <div className="hx-assist-pick" role="listbox" aria-label={t('最近提交的作者')}>
-        {authors.map((a) => (
-          <button
-            key={a.name}
-            type="button"
-            role="option"
-            aria-selected={taken.includes(a.name.toLowerCase())}
-            disabled={taken.includes(a.name.toLowerCase())}
-            onClick={() => {
-              setMessage(addCoAuthor(message, { name: a.name, email: /^\S+@\S+$/.test(email.trim()) ? email : undefined }))
-              setEmail('')
-              close()
-            }}
-          >
-            {a.name}
-          </button>
-        ))}
-        {!authors.length && !note && (
-          <span className="hx-assist-hint">
-            <T>最近的提交里没有作者</T>
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
-
 /**
  * Between the message and the commit button, and only there when it has something to say. With `lint` it shows format
- * hints for the subject; it lists the co-authors, picks more from recent authors, and with `amend` lists the staged
- * files that the amended commit takes in. `message` is the whole message (subject first); `setMessage` replaces it.
+ * hints for the subject; with `amend` it lists the staged files that the amended commit takes in. `message` is the
+ * whole message (subject first).
  */
 export function CommitAssist({
-  id,
   status,
   message,
-  setMessage,
   amend,
   lint,
-  picking,
-  close,
 }: {
-  id: string
   status: Status
   message: string
-  setMessage: (m: string) => void
   amend: boolean
   lint: boolean
-  /** The co-author picker is open (its button is in the form's last row); `close` shuts it after a pick. */
-  picking: boolean
-  close: () => void
 }) {
   const t = useTx()
   const staged = useMemo(() => status.changes.filter(isStaged), [status.changes])
   const hints = lint ? lintMessage(message) : []
-  const coAuthors = coAuthorsOf(message)
-  if (!hints.length && !coAuthors.length && !picking && !amend) return null
+  if (!hints.length && !amend) return null
   return (
     <div className="hx-assist" data-testid="commit-assist">
       {hints.map((h) => (
@@ -133,25 +53,6 @@ export function CommitAssist({
           <Hint code={h.code} />
         </div>
       ))}
-      {!!coAuthors.length && (
-        <div className="hx-assist-row">
-          <span className="hx-assist-hint">
-            <T>协作者</T>
-          </span>
-          {coAuthors.map((p) => (
-            <span key={p.email ?? p.name}>{p.name}</span>
-          ))}
-        </div>
-      )}
-      {picking && (
-        <AuthorPicker
-          id={id}
-          status={status}
-          message={message}
-          setMessage={setMessage}
-          close={close}
-        />
-      )}
       {amend && (
         <div data-testid="amend-preview">
           <div className="hx-assist-hint">

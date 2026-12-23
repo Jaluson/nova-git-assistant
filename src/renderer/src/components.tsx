@@ -18,6 +18,7 @@ import { avatarHue, initials, splitMiddle, type Ref } from './format'
 import { useFlip } from './flip'
 import { exitMs } from './motion'
 import { usePersisted } from './persist'
+import { useOnHide } from './Stage'
 import { T, useTx } from './i18n'
 
 /** A menu label: Chinese source text, with values for its placeholders when it has any (see `lbl`). */
@@ -47,13 +48,14 @@ export function grouped(...groups: Options[]): Options {
 export function submenu(label: Label, items: Options): Options {
   return items.length > 1 ? [[label, items]] : items
 }
-export type Popup = { x: number; y: number; items: Options }
+/** `above`: where the menu may end instead, when there is no room for it below `y`. */
+export type Popup = { x: number; y: number; above?: number; items: Options }
 export function menuAt(e: MouseEvent, items: Options): Popup {
   e.preventDefault()
   const r = e.currentTarget.getBoundingClientRect()
   return e.type === 'contextmenu' && e.clientX
     ? { x: e.clientX, y: e.clientY, items }
-    : { x: r.left, y: r.bottom + 4, items }
+    : { x: r.left, y: r.bottom + 4, above: r.top - 4, items }
 }
 /** Time the pointer may cross other entries on its way into an open submenu before that closes. */
 const SUBMENU_GRACE = 180
@@ -202,7 +204,9 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     }
     const r = el.getBoundingClientRect()
     const left = Math.max(4, Math.min(innerWidth - r.width - 4, popup.x))
-    const top = Math.max(4, Math.min(innerHeight - r.height - 4, popup.y))
+    const above = (popup.above ?? 0) - r.height
+    const fits = popup.y + r.height <= innerHeight - 4
+    const top = !fits && above >= 4 ? above : Math.max(4, Math.min(innerHeight - r.height - 4, popup.y))
     el.style.left = left + 'px'
     el.style.top = top + 'px'
     el.style.transformOrigin = `${left < popup.x ? 'right' : 'left'} ${top < popup.y ? 'bottom' : 'top'}`
@@ -239,6 +243,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     }
     // Keyed by position: a menu whose labels fill in after opening (repo switcher) keeps its focus.
   }, [popup.x, popup.y, close])
+  useOnHide(close)
   return (
     <>
       <div

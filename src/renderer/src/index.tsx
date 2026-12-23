@@ -64,7 +64,9 @@ import { Compare } from './Compare'
 import { MergePicker } from './MergePicker'
 import { useSummaries } from './summaries'
 import { ErrorBoundary } from './ErrorBoundary'
-import { readStored, writeStored } from './persist'
+import { Stage } from './Stage'
+import { HOLD_MS } from './held'
+import { writeStored } from './persist'
 import { isWindows11 } from './platform'
 import { applyAccent } from './accent'
 import './styles/tokens.css'
@@ -82,6 +84,8 @@ const nav = (kind: 'file' | 'hunk', step: number) =>
 /** A run of merges into one branch. `branches[0]` is the one being chosen now; `done` went in before it. */
 type MergeRun = { id: string; into: string; branches: string[]; done: number; total: number }
 const none: never[] = []
+/** How long opening another repository waits for its status, so that both change on screen in one step. */
+const SWITCH_WAIT_MS = 400
 /** The batch summary line: one template per combination, so every part translates as a whole. */
 function batchText(auto: boolean, bad: number, skipped: number): string {
   const mode = auto ? '自动' : '批量'
@@ -90,9 +94,14 @@ function batchText(auto: boolean, bad: number, skipped: number): string {
   if (skipped) return `${mode} {op}：成功 {ok} 个，跳过 {skipped} 个`
   return `${mode} {op}：成功 {ok} 个`
 }
+/** The status of a repository as the window keeps it: the time of the last fetch beside it, not in it. */
+async function readStatus(id: string, cached = false) {
+  const { fetched, ...status } = await api.run(id, { op: 'status', ...(cached && { cached: true }) })
+  return { id, status, fetched }
+}
 function App() {
   const [state, set] = useState<State>(),
-    [snap, snapshot] = useState<{ id: string; status: Status }>(),
+    [snap, snapshot] = useState<{ id: string; status: Status; fetched?: number }>(),
     [error, fail] = useState(''),
     /** Label of the repository action (add, clone, switch…) in progress; these run one at a time. */
     [managing, setManaging] = useState(''),
@@ -107,7 +116,6 @@ function App() {
     [view, setView] = useState<View>('changes'),
     [notices, setNotices] = useState<Toasted[]>([]),
     [switcher, openSwitcher] = useState<SwitcherAnchor>(),
-    [fetched, setFetched] = useState<Record<string, number>>(() => readStored('fetched', {})),
     [overview, setOverview] = useState(false),
     [comparing, setComparing] = useState<{ id: string; base: string; heads: string[] }>(),
     /** Merges into the current branch in the repository `id`, choosing commits, one branch after another. */
@@ -193,22 +201,36 @@ function App() {
   /** A status read slower than 1.5 s offers Git's speedups once per repository and session. */
   const offered = useRef(new Set<string>())
   const slowRef = useRef<(rid: string, ms: number, s: Status) => void>(() => {})
+  /** The status read that opening a repository began; the first refresh of that repository takes it over. */
+  const early = useRef<{ id: string; started: number; read: ReturnType<typeof readStatus> }>(undefined)
+  /** Reads the status of a repository about to open; undefined when it fails or takes too long (refresh then deals with it). */
+  const readAhead = async (rid: string) => {
+    const read = readStatus(rid)
+    early.current = { id: rid, started: performance.now(), read }
+    const late = new Promise<undefined>((done) => setTimeout(done, SWITCH_WAIT_MS))
+    return Promise.race([read, late]).catch(() => undefined)
+  }
   const refresh = useCallback(
     async (force = true) => {
+      // Taken even when this refresh does not run: once a command has ended, a status read before it is out of date.
+      const begun = early.current?.id === id ? early.current : undefined
+      if (begun) early.current = undefined
       if (!id || !state?.version || locks.current[id] || manageLock.current || (!force && pending.current)) return
       const token = ++serial.current
       pending.current = true
       if (force) load(true)
       try {
-        const started = performance.now()
+        const started = begun?.started ?? performance.now()
         // A forced read (opening, focus, F5) reads branches and tags again; the rest may use the cache.
-        const s = await api.run(id, { op: 'status', ...(!force && { cached: true }) })
+        const { fetched, status: s } = await (begun?.read ?? readStatus(id, !force))
         slowRef.current(id, performance.now() - started, s)
         if (token === serial.current) {
-          // An unchanged status keeps its identity, so history paging and open menus survive a re-read.
-          snapshot((old) =>
-            old?.id === id && JSON.stringify(old.status) === JSON.stringify(s) ? old : { id, status: s },
-          )
+          // An unchanged status keeps its identity, so history paging and open menus survive a re-read. The time of the
+          // last fetch is kept beside it: a fetch that brings nothing must not make open diffs read again.
+          snapshot((old) => {
+            const same = old?.id === id && (old.status === s || JSON.stringify(old.status) === JSON.stringify(s))
+            return same && old.fetched === fetched ? old : { id, status: same ? old.status : s, fetched }
+          })
         }
       } catch (e) {
         if (token === serial.current) {
@@ -254,8 +276,13 @@ function App() {
       }),
     [],
   )
+  /** The repository asked for while another one was opening; it is opened next. */
+  const visitNext = useRef<string>(undefined)
   async function manage(a: Action): Promise<State | undefined> {
-    if (manageLock.current) return
+    if (manageLock.current) {
+      if (manageLock.current === 'visit' && a.op === 'visit') visitNext.current = a.id
+      return
+    }
     if ((a.op === 'forget' || a.op === 'locate') && locks.current[a.id]) {
       notify({
         message: '{repo} 正在{op}，请等它完成后再试',
@@ -272,16 +299,25 @@ function App() {
       a.op === 'openTerminal' ||
       a.op === 'openLogs' ||
       a.op === 'group'
+    let announce: ReturnType<typeof setTimeout> | undefined
     if (!quiet) {
       manageLock.current = a.op
-      setManaging(a.op === 'clone' ? '克隆中' : '处理中')
+      // Opening another repository is usually done before a busy state could be read, so that is only shown when it lasts.
+      if (a.op === 'visit') announce = setTimeout(() => setManaging('处理中'), HOLD_MS)
+      else setManaging(a.op === 'clone' ? '克隆中' : '处理中')
       clearProgress('')
       fail('')
     }
     try {
+      // Which repository a visit opens is known beforehand, so its status is read meanwhile.
+      const ahead = a.op === 'visit' && a.id !== current.current ? { id: a.id, status: readAhead(a.id) } : undefined
       const result = await api.manage(a)
       const { scan, added, ...next } = result
+      // The open repository stays on screen until the status of the next one is there.
+      const opens = !!stateRef.current && !!next.version && !!next.active && next.active !== current.current
+      const first = opens ? await (ahead?.id === next.active ? ahead.status : readAhead(next.active)) : undefined
       set(next)
+      if (first) snapshot(first)
       if (scan) setScanned(scan)
       if (added) {
         const bad = added.filter((x) => x.error)
@@ -302,10 +338,14 @@ function App() {
     } catch (e) {
       problem(e)
     } finally {
+      clearTimeout(announce)
       if (!quiet) {
         manageLock.current = ''
         setManaging('')
         clearProgress('')
+        const next = visitNext.current
+        visitNext.current = undefined
+        if (a.op === 'visit' && next && next !== a.id) void manage({ op: 'visit', id: next })
       }
     }
   }
@@ -357,12 +397,6 @@ function App() {
       const result = await api.run(rid, c)
       const output = typeof result === 'string' ? result : ''
       log('{repo} · {label} 完成 {output}', 'info', { repo, label, output })
-      if (c.op === 'fetch' || c.op === 'pull')
-        setFetched((f) => {
-          const next = { ...f, [rid]: Date.now() }
-          writeStored('fetched', next)
-          return next
-        })
       return { output }
     } catch (e) {
       const error = errorText(e)
@@ -553,9 +587,10 @@ function App() {
     setOverview(false)
     setComparing({ id, base: base ?? current, heads: heads?.length ? heads : [other] })
   }
-  function openRepo(rid: string) {
+  async function openRepo(rid: string) {
+    // The overview closes onto the repository asked for, not onto the one open before it.
+    if (rid !== id) await manage({ op: 'visit', id: rid })
     setOverview(false)
-    if (rid !== id) void manage({ op: 'visit', id: rid })
   }
   // The overview reads every repository when it opens, then again each minute while the window has focus.
   const reloadAll = sums.reload
@@ -817,13 +852,19 @@ function App() {
     const r = e.currentTarget.getBoundingClientRect()
     openSwitcher({ left: r.left, bottom: r.bottom, width: r.width })
   }
-  const ui = {
-    prefs: prefs!,
-    save,
-    copy: (text: string) => void copy(text),
-    reveal: (path: string) => void manage({ op: 'revealFile', id, path }),
-    edit: (path: string) => void manage({ op: 'openEditor', id, path }),
-  }
+  const uiNow = useRef({ id, save, copy, manage })
+  uiNow.current = { id, save, copy, manage }
+  // Only new when a preference changes: views kept out of sight draw again with it.
+  const ui = useMemo(
+    () => ({
+      prefs: prefs!,
+      save: (next: Partial<Prefs>) => uiNow.current.save(next),
+      copy: (text: string) => void uiNow.current.copy(text),
+      reveal: (path: string) => void uiNow.current.manage({ op: 'revealFile', id: uiNow.current.id, path }),
+      edit: (path: string) => void uiNow.current.manage({ op: 'openEditor', id: uiNow.current.id, path }),
+    }),
+    [prefs],
+  )
   const paletteCommands: PaletteCommand[] = [
     { label: '刷新状态', keys: keyLabel('refresh').split(' / ')[0], run: doRefresh },
     { label: '打开设置', keys: keyLabel('settings'), run: () => show('设置') },
@@ -923,6 +964,8 @@ function App() {
         run: () => void manage({ op: 'visit', id: r.id }),
       })),
   ]
+  /** What fills the window beside the sidebar. */
+  const open = overview && state ? 'overview' : comparing?.id === id && status ? 'compare' : status && prefs ? 'workspace' : 'welcome'
   const remoteOps = [
     { op: 'fetch', label: 'Fetch', icon: CloudDownload, count: 0, hint: '获取远程更新，不修改工作区' },
     { op: 'pull', label: 'Pull', icon: ArrowDownToLine, count: status?.behind ?? 0, hint: pullHint },
@@ -1177,71 +1220,92 @@ function App() {
               )}
             </>
           )}
-          {overview && state ? (
-            <Overview
-              state={state}
-              current={id}
-              summaries={sums.summaries}
-              errors={sums.errors}
-              loading={sums.loading}
-              reload={() => void sums.reload()}
-              results={results}
-              running={running}
-              fetched={fetched}
-              runBatch={(op, steps) => void runBatch(op, steps)}
-              onError={(message) => notify({ message, tone: 'error' })}
-              cancel={(ids) => ids.forEach((rid) => api.cancel(rid).catch(problem))}
-              manage={(a) => void manage(a)}
-              prompt={prompt}
-              open={openRepo}
-              close={() => setOverview(false)}
-            />
-          ) : comparing?.id === id && status ? (
-            <Compare
-              id={id}
-              status={status}
-              base={comparing.base}
-              heads={comparing.heads}
-              pick={(base, heads) => setComparing({ id, base, heads })}
-              close={() => setComparing(undefined)}
-              menu={(e, actions) => menu(menuAt(e, actions))}
-            />
-          ) : status && prefs ? (
-            <Workspace
-              key={id}
-              commitLint={!!prefs?.commitLint}
-              id={id}
-              status={status}
-              busy={!!busy}
-              write={write}
-              manage={manage}
-              middle={prefs.middle}
-              resize={(middle) => save({ middle: Math.round(middle) })}
-              view={view}
-              setView={switchView}
-              historyScope={historyScope}
-              setHistoryScope={setHistoryScope}
-              historyReveal={historyReveal?.id === id ? historyReveal : undefined}
-              tagRemotes={tagRemotes}
-              prompt={prompt}
-              notify={notify}
-              problem={problem}
-            />
-          ) : (
-            <Welcome
-              state={state}
-              failed={!!id && !!error}
-              loading={!state || ((loading || !!busy) && !!id)}
-              busy={!!busy}
-              add={add}
-              manage={manage}
-              settings={() => show('设置')}
-              shortcuts={() => show('快捷键')}
-            />
-          )}
+          <Stage
+            show={open}
+            layers={[
+              {
+                name: 'overview',
+                render: () => state && (
+                  <Overview
+                    state={state}
+                    current={id}
+                    summaries={sums.summaries}
+                    errors={sums.errors}
+                    loading={sums.loading}
+                    reload={() => void sums.reload()}
+                    results={results}
+                    running={running}
+                    runBatch={(op, steps) => void runBatch(op, steps)}
+                    onError={(message) => notify({ message, tone: 'error' })}
+                    cancel={(ids) => ids.forEach((rid) => api.cancel(rid).catch(problem))}
+                    manage={(a) => void manage(a)}
+                    prompt={prompt}
+                    open={openRepo}
+                    close={() => setOverview(false)}
+                  />
+                ),
+              },
+              {
+                name: 'compare',
+                render: () => status && comparing && (
+                  <Compare
+                    id={id}
+                    status={status}
+                    base={comparing.base}
+                    heads={comparing.heads}
+                    pick={(base, heads) => setComparing({ id, base, heads })}
+                    close={() => setComparing(undefined)}
+                    menu={(e, actions) => menu(menuAt(e, actions))}
+                  />
+                ),
+              },
+              {
+                name: 'workspace',
+                keep: true,
+                render: () => status && prefs && (
+                  <Workspace
+                    key={id}
+                    commitLint={!!prefs?.commitLint}
+                    id={id}
+                    status={status}
+                    busy={!!busy}
+                    write={write}
+                    manage={manage}
+                    middle={prefs.middle}
+                    resize={(middle) => save({ middle: Math.round(middle) })}
+                    view={view}
+                    setView={switchView}
+                    historyScope={historyScope}
+                    setHistoryScope={setHistoryScope}
+                    historyReveal={historyReveal?.id === id ? historyReveal : undefined}
+                    tagRemotes={tagRemotes}
+                    prompt={prompt}
+                    notify={notify}
+                    problem={problem}
+                  />
+                ),
+              },
+              {
+                name: 'welcome',
+                render: () => (
+                  <Welcome
+                    state={state}
+                    failed={!!id && !!error}
+                    loading={!state || ((loading || !!busy) && !!id)}
+                    busy={!!busy}
+                    add={add}
+                    manage={manage}
+                    settings={() => show('设置')}
+                    shortcuts={() => show('快捷键')}
+                  />
+                ),
+              },
+            ]}
+          />
         </div>
         <StatusBar
-          {...{ status, id, busy, loading, error, fetched }}
+          {...{ status, id, busy, loading, error }}
+          fetched={snap?.id === id ? snap.fetched : undefined}
           openChanges={() => switchView('changes')}
           cancel={() => api.cancel(manageLock.current === 'clone' ? '' : id).catch(problem)}
           openLogs={() => show('操作日志')}
@@ -1301,9 +1365,12 @@ function App() {
               <ShortcutList
                 replay={() => {
                   writeStored('onboarding', true)
-                  show('')
-                  if (status) switchView('changes')
-                  else notify({ message: '打开仓库后可在工作区查看新手引导' })
+                  // On the page before the event is sent: a view out of sight does not listen.
+                  flushSync(() => {
+                    show('')
+                    if (status) switchView('changes')
+                  })
+                  if (!status) notify({ message: '打开仓库后可在工作区查看新手引导' })
                   dispatchEvent(new Event('nova:onboarding'))
                 }}
               />

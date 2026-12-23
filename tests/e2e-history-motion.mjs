@@ -230,6 +230,8 @@ const scenes = (ctx) => {
     },
     {
       name: 'filter-flip', kind: 'flip', roots: ['LIST'], ms: 1200, // 筛选：行 FLIP 移动 / 直接切换
+      // Rows stay on the page through a search, so one that ends up under the pointer would also show its hover shade.
+      prepare: async () => page.mouse.move(2, 2),
       trigger: async () => page.getByTestId('history-search').fill('local'),
       after: async () => page.getByTestId('history-search').fill(''),
     },

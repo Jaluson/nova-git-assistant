@@ -29,23 +29,25 @@ import { Insights, type InsightTarget } from './Insights'
 import { sideName } from '../../shared/sides'
 import { askRecovery } from './history/Recovery'
 import { createPortal } from 'react-dom'
-import { Menu, MiddleText, Segmented, Ui, lbl, menuAt, type Form, type Notice, type Option, type Popup } from './components'
+import { Menu, MiddleText, Segmented, Ui, grouped, lbl, menuAt, type Form, type Notice, type Option, type Popup } from './components'
 import { ActionButton, HistoryView, type Action, type Context } from './History'
 import type { HistoryPanel } from './history/types'
-import { blank } from './history/filters'
+import { blank, type Filters } from './history/filters'
 import { expectAbove } from './history/motion'
 import { CommitAssist } from './history/CommitAssist'
-import { applyType, parseConventional, suggestTypes } from './commitMessage'
+import { addCoAuthor, applyType, parseConventional, suggestTypes, type Person } from './commitMessage'
 import { worktreePrompt } from './Sidebar'
 import type { TagRemotes } from './useTagRemotes'
 import { keyLabel } from './shortcuts'
 import { Onboarding } from './Onboarding'
 import { readStored, usePersisted, writeStored } from './persist'
 import { duration } from './motion'
-import { useFlipAcross } from './flip'
+import { flipRoot, useFlipAcross } from './flip'
 import { isStaged, splitPath } from './format'
 import { ignoreRule } from '../../shared/ignoreRule'
+import { Ago } from './Ago'
 import { T, useTx, useTxPrimary } from './i18n'
+import { Stage } from './Stage'
 import './workspace.css'
 
 export type View = 'changes' | 'history' | 'insights'
@@ -417,13 +419,14 @@ function CommitForm({
   conflict,
   committed,
   commitLint,
+  prompt,
 }: {
   id: string
   status: Status
   count: number
   conflict: boolean
   committed: (hash: string | undefined, subject: string, amended: boolean) => void
-} & Pick<Props, 'busy' | 'write' | 'commitLint'>) {
+} & Pick<Props, 'busy' | 'write' | 'commitLint' | 'prompt'>) {
   const t = useTx()
   const tp = useTxPrimary()
   const draftKey = 'draft:' + id
@@ -434,7 +437,6 @@ function CommitForm({
   const [done, setDone] = useState(false)
   // A commit in flight shows a spinner.
   const [pending, setPending] = useState(false)
-  const [picking, setPicking] = useState(false)
   const sending = useRef(false)
   const [menu, showMenu] = useState<Popup>()
   const [who, setWho] = useState({ name: '', email: '' })
@@ -496,6 +498,42 @@ function CommitForm({
     setTimeout(() => setDone(false), duration(1400))
     if (push && remote) await write({ op: 'push', remote })
   }
+  const latest = useRef(message)
+  latest.current = message
+  const addAuthor = (person: Person) => {
+    const [first = '', ...rest] = addCoAuthor(latest.current, person).split('\n')
+    setSummary(first)
+    setBody(rest.join('\n').replace(/^\n+/, ''))
+  }
+  /** Recent authors in a menu, which opens at once and fills in when they are read; anyone else by name and email. */
+  async function pickAuthor(e: React.MouseEvent) {
+    const other: Option = [
+      '其他人…',
+      () =>
+        prompt({
+          title: '添加协作者',
+          fields: [
+            { label: '姓名', validate: (v) => (/[<>]/.test(v) ? '姓名或邮箱含有无效字符' : '') },
+            { label: '邮箱', validate: (v) => (/^[^\s<>]+@[^\s<>]+$/.test(v.trim()) ? '' : '例如 name@example.com') },
+          ],
+          confirm: '添加',
+          submit: ([name, email]) => addAuthor({ name, email }),
+        }),
+    ]
+    const first = menuAt(e, grouped([['读取中…', () => {}, 'muted']], [other]))
+    showMenu(first)
+    let people: Option[]
+    try {
+      people = (await window.nova.run(id, { op: 'authors' }))
+        .filter((p) => addCoAuthor(latest.current, p) !== latest.current)
+        .map((p) => [`${p.name} <${p.email}>`, () => addAuthor(p)])
+    } catch {
+      people = [['读取最近的作者失败', () => {}, 'muted']]
+    }
+    // Only this menu is filled in: not one opened since, and not one that is closing, which new items would open again.
+    if (document.querySelector('.popup[data-leaving]')) return
+    showMenu((now) => (now === first ? { ...first, items: grouped(people, [other]) } : now))
+  }
   const keys = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
@@ -515,7 +553,9 @@ function CommitForm({
         ? ''
         : amend
           ? '仅修改提交信息'
-          : '请先暂存文件'
+          : status.changes.length
+            ? '请先暂存文件'
+            : '没有可提交的更改'
   return (
     <form
       className="ws-form"
@@ -601,20 +641,7 @@ function CommitForm({
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={keys}
       />
-      <CommitAssist
-        id={id}
-        status={status}
-        message={message}
-        setMessage={(m) => {
-          const [first = '', ...rest] = m.split('\n')
-          setSummary(first)
-          setBody(rest.join('\n').replace(/^\n+/, ''))
-        }}
-        amend={amend}
-        lint={!!commitLint}
-        picking={picking}
-        close={() => setPicking(false)}
-      />
+      <CommitAssist status={status} message={message} amend={amend} lint={!!commitLint} />
       <div className="ws-row ws-form-foot">
         <label
           className="ws-check"
@@ -646,45 +673,47 @@ function CommitForm({
           {type ? <span>{type}</span> : <T>类型</T>}
           <ChevronDown aria-hidden="true" />
         </button>
-        <button type="button" className="ws-tool" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+        <button type="button" className="ws-tool" aria-haspopup="menu" onClick={(e) => void pickAuthor(e)}>
           <T>添加协作者</T>
         </button>
-        {why && (
-          <small className="ws-form-why">
-            <T>{why}</T>
-          </small>
-        )}
-        <span className="ws-split">
-          <button
-            className="primary"
-            data-done={done || undefined}
-            aria-busy={pending || undefined}
-            disabled={(disabled || pending) && !done}
-            title={amend ? t('修改提交 ({keys})', { keys: keyLabel('commit') }) : t('提交 ({keys})', { keys: keyLabel('commit') })}
-          >
-            {pending ? <span className="spinner" aria-hidden="true" /> : done ? <Check className="tick" /> : <GitCommitHorizontal />}
-            {done ? (
-              <T>已提交</T>
-            ) : amend ? (
-              <T>修改提交</T>
-            ) : count ? (
-              count === 1 ? <T>提交 1 个文件</T> : <T vars={{ count }}>{'提交 {count} 个文件'}</T>
-            ) : (
-              <T>提交</T>
-            )}
-          </button>
-          {!amend && !!remote && (
-            <button
-              type="button"
-              className="primary ws-split-more"
-              disabled={disabled}
-              title={t('更多提交方式')}
-              aria-label={t('更多提交方式')}
-              onClick={(e) => showMenu(menuAt(e, [['提交并推送', () => void submit(true)]]))}
-            >
-              <ChevronDown />
-            </button>
+        <span className="ws-form-go">
+          {why && (
+            <small className="ws-form-why">
+              <T>{why}</T>
+            </small>
           )}
+          <span className="ws-split">
+            <button
+              className="primary"
+              data-done={done || undefined}
+              aria-busy={pending || undefined}
+              disabled={(disabled || pending) && !done}
+              title={amend ? t('修改提交 ({keys})', { keys: keyLabel('commit') }) : t('提交 ({keys})', { keys: keyLabel('commit') })}
+            >
+              {pending ? <span className="spinner" aria-hidden="true" /> : done ? <Check className="tick" /> : <GitCommitHorizontal />}
+              {done ? (
+                <T>已提交</T>
+              ) : amend ? (
+                <T>修改提交</T>
+              ) : count ? (
+                count === 1 ? <T>提交 1 个文件</T> : <T vars={{ count }}>{'提交 {count} 个文件'}</T>
+              ) : (
+                <T>提交</T>
+              )}
+            </button>
+            {!amend && !!remote && (
+              <button
+                type="button"
+                className="primary ws-split-more"
+                disabled={disabled}
+                title={t('更多提交方式')}
+                aria-label={t('更多提交方式')}
+                onClick={(e) => showMenu(menuAt(e, [['提交并推送', () => void submit(true)]]))}
+              >
+                <ChevronDown />
+              </button>
+            )}
+          </span>
         </span>
       </div>
       {menu && createPortal(<Menu popup={menu} close={() => showMenu(undefined)} />, document.body)}
@@ -701,16 +730,6 @@ export default function Workspace(props: Props) {
   const ui = useContext(Ui)!
   /** The history puts its detail under the list, unless the preference says beside it. */
   const stacked = ui.prefs.historyLayout === 'bottom'
-  // The view just left stays on screen for the exit fade (120ms) while the new one comes in.
-  const [leaving, setLeaving] = useState<View>()
-  const lastView = useRef(view)
-  useLayoutEffect(() => {
-    if (lastView.current === view) return
-    setLeaving(lastView.current)
-    lastView.current = view
-    const timer = setTimeout(() => setLeaving(undefined), 120)
-    return () => clearTimeout(timer)
-  }, [view])
   // Line counts per list; they refresh with the status and keep the last values while a new read runs.
   // Lists with no changes are not counted, and nothing is counted past MANY, to keep big repos responsive.
   const countable = status.changes.length <= MANY
@@ -862,8 +881,9 @@ export default function Workspace(props: Props) {
   }
   /** A click in the overview: its commits in the history. */
   const showCommits = ({ filters, branch, hash }: InsightTarget) => {
-    // The history reads its saved filters when it opens; any older ones could hide what was clicked.
+    // The filters the history was left with could hide what was clicked. One not opened yet starts from the saved ones.
     writeStored('history:' + id, filters ?? blank)
+    setHistoryFilters({ filters: filters ?? blank })
     setView('history')
     setHistoryScope?.(branch ? [branch] : undefined)
     if (hash) setRevealed({ hash })
@@ -916,7 +936,11 @@ export default function Workspace(props: Props) {
   const [marks, setMarks] = useState<Marks>({ group: '', paths: [] })
   /** A panel the history opens when it is shown next (each new object asks again). */
   const [historyPanel, setHistoryPanel] = useState<{ panel: HistoryPanel }>()
-  const needle = filter.trim().toLowerCase()
+  /** Filters the history takes over when it is shown next (each new object asks again). */
+  const [historyFilters, setHistoryFilters] = useState<{ filters: Filters }>()
+  // The filter only applies while its field is there to clear it.
+  const filterable = status.changes.length > 6
+  const needle = filterable ? filter.trim().toLowerCase() : ''
   const visible = (c: Change) => !needle || c.path.toLowerCase().includes(needle)
   const conflicts = status.changes.filter((c) => c.conflict)
   const staged = status.changes.filter(isStaged)
@@ -947,7 +971,7 @@ export default function Workspace(props: Props) {
   const scrollTo = useRef(false)
   const step = useRef<(by: number) => void>(undefined)
   step.current = (by) => {
-    if (history || !order.length) return
+    if (view !== 'changes' || !order.length) return
     const i = order.findIndex((o) => o.path === selected?.path && o.index === selected.index)
     const next = order[i < 0 ? (by > 0 ? 0 : order.length - 1) : (i + by + order.length) % order.length]
     scrollTo.current = true
@@ -991,205 +1015,199 @@ export default function Workspace(props: Props) {
     )
   }
   const operation = operations[status.operation]
+  /** The checked-out branch; its tip is the last commit. */
+  const tip = status.branches.find((b) => !b.remote && b.name === status.branch)
+  const changesView = () =>
+    layout(
+      <>
+        <div className="ws-scroll" data-flip-root ref={flipRoot}>
+          <Onboarding status={status} staged={staged.length} />
+          {status.changes.length > MANY && (
+            <div className="ws-banner" role="status">
+              <TriangleAlert aria-hidden="true" />
+              <span>
+                <T vars={{ count: status.changes.length }}>
+                  {'改动文件多达 {count} 个：为保持流畅，批量暂存和丢弃已停用，列表分页显示。请检查 .gitignore 是否漏掉了生成目录。'}
+                </T>
+              </span>
+            </div>
+          )}
+          {(operation || !!conflicts.length) && (
+            <div className="ws-conflict" role="alert">
+              <TriangleAlert aria-hidden="true" />
+              <div>
+                <strong>{operation ? <T vars={{ op: operation }}>{'正在{op}'}</T> : <T>存在冲突</T>}</strong>
+                <small>
+                  {conflicts.length ? (
+                    <T vars={{ count: conflicts.length }}>
+                      {'还有 {count} 个文件存在冲突。选择文件逐处解决，或右键整个采用一方。'}
+                    </T>
+                  ) : (
+                    <T vars={{ op: operation ?? '' }}>{'冲突已全部解决，点“继续{op}”完成。'}</T>
+                  )}
+                </small>
+              </div>
+              {operation && !conflicts.length && (
+                <button disabled={busy} onClick={() => void write({ op: 'continue' })}>
+                  <Check />
+                  <T vars={{ op: operation }}>{'继续{op}'}</T>
+                </button>
+              )}
+              {operation && (
+                <button className="secondary" disabled={busy} onClick={() => void write({ op: 'abort' })}>
+                  <X />
+                  <T vars={{ op: operation }}>{'中止{op}'}</T>
+                </button>
+              )}
+            </div>
+          )}
+          {filterable && (
+            <div className="ws-filterbar">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t('筛选改动文件')}
+                placeholder={tp('筛选改动文件')}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+              <button
+                className="ws-tool"
+                aria-pressed={tree}
+                title={tree ? t('切换为平铺列表') : t('按文件夹分组')}
+                aria-label={tree ? t('切换为平铺列表') : t('按文件夹分组')}
+                onClick={() => setTree(!tree)}
+              >
+                {tree ? <Rows3 /> : <ListTree />}
+              </button>
+            </div>
+          )}
+          {!!conflicts.length && group('冲突', conflicts, false, true)}
+          {/* Both lists stay when the tree is clean, so nothing jumps when the first change comes in. */}
+          {group('未暂存', work)}
+          {group('已暂存', staged, true)}
+          {!!needle && ![...conflicts, ...work, ...staged].some(visible) && (
+            <div className="ws-empty">
+              <FileX aria-hidden="true" />
+              <strong>
+                <T>没有匹配的文件</T>
+              </strong>
+            </div>
+          )}
+        </div>
+      </>,
+      <>
+      {current?.conflict ? (
+        <ConflictView
+          key={id + current.path}
+          {...{ id, status, busy, write }}
+          path={current.path}
+          menu={context}
+          done={() => {
+            const at = conflicts.findIndex((c) => c.path === current.path)
+            const next = conflicts[at + 1] ?? conflicts[at - 1]
+            if (next) select({ path: next.path, index: false })
+          }}
+        />
+      ) : current ? (
+        <WorkspaceDiff
+          id={id}
+          status={status}
+          path={current.path}
+          oldPath={selected.index ? current.oldPath : undefined}
+          side={selected.index ? 'index' : 'work'}
+          menu={context}
+          write={write}
+          busy={busy}
+        />
+      ) : (
+        <div className="ws-empty">
+          {status.changes.length ? (
+            <>
+              <FileDiff aria-hidden="true" />
+              <strong>
+                <T>选择文件查看差异</T>
+              </strong>
+              <span>
+                <T>单击查看差异，双击暂存或取消暂存。</T>
+              </span>
+              <span className="ws-file-keys">
+                <kbd>{keyLabel('prevFile')}</kbd>
+                <kbd>{keyLabel('nextFile')}</kbd>
+                <T>切换文件</T>
+              </span>
+            </>
+          ) : (
+            <>
+              <CircleCheck aria-hidden="true" className="ok" />
+              <strong>
+                <T>工作区干净</T>
+              </strong>
+              {!!status.stashes.length && (
+                <span>
+                  <T vars={{ count: status.stashes.length }}>{'没有待提交的更改，另有 {count} 条储藏可在侧栏恢复。'}</T>
+                </span>
+              )}
+              {tip?.subject && (
+                <button className="ws-last" title={t('查看历史')} onClick={() => setView('history')}>
+                  <GitCommitHorizontal aria-hidden="true" />
+                  <span className="ws-clip">{tip.subject}</span>
+                  <small>
+                    <Ago date={tip.date} />
+                  </small>
+                </button>
+              )}
+              <span className="ws-file-keys">
+                <span className="ws-key">
+                  <kbd>{keyLabel('refresh')}</kbd>
+                  <T>刷新</T>
+                </span>
+                <span className="ws-key">
+                  <kbd>{keyLabel('history')}</kbd>
+                  <T>查看历史</T>
+                </span>
+              </span>
+            </>
+          )}
+        </div>
+      )}
+        <CommitForm
+          commitLint={commitLint}
+          prompt={prompt}
+          id={id}
+          status={status}
+          count={staged.length}
+          conflict={!!conflicts.length}
+          busy={busy}
+          write={write}
+          committed={committed}
+        />
+      </>,
+      { of: 'changes' },
+    )
+  const historyView = () => (
+    <HistoryView
+      {...{ id, status, layout, context, copy, write, prompt, tagRemotes }}
+      worktree={(from) => worktreePrompt(prompt, write, (path) => manage({ op: 'openWorktree', id, path }), status, '', '', from)}
+      scope={historyScope}
+      setScope={setHistoryScope}
+      request={historyPanel}
+      refilter={historyFilters}
+      openChanges={() => setView('changes')}
+      reveal={revealed ?? historyReveal}
+    />
+  )
   return (
     <div className="ws-root" ref={root}>
       {tabs}
-      <div className="ws-stage">
-        <div
-          className="ws-view"
-          hidden={view !== 'changes' && leaving !== 'changes'}
-          data-leaving={leaving === 'changes' || undefined}
-          inert={leaving === 'changes' || undefined}
-        >
-          {layout(
-            <>
-              <div className="ws-scroll" data-flip-root>
-                <Onboarding status={status} staged={staged.length} />
-                {status.changes.length > MANY && (
-                  <div className="ws-banner" role="status">
-                    <TriangleAlert aria-hidden="true" />
-                    <span>
-                      <T vars={{ count: status.changes.length }}>
-                        {'改动文件多达 {count} 个：为保持流畅，批量暂存和丢弃已停用，列表分页显示。请检查 .gitignore 是否漏掉了生成目录。'}
-                      </T>
-                    </span>
-                  </div>
-                )}
-                {(operation || !!conflicts.length) && (
-                  <div className="ws-conflict" role="alert">
-                    <TriangleAlert aria-hidden="true" />
-                    <div>
-                      <strong>{operation ? <T vars={{ op: operation }}>{'正在{op}'}</T> : <T>存在冲突</T>}</strong>
-                      <small>
-                        {conflicts.length ? (
-                          <T vars={{ count: conflicts.length }}>
-                            {'还有 {count} 个文件存在冲突。选择文件逐处解决，或右键整个采用一方。'}
-                          </T>
-                        ) : (
-                          <T vars={{ op: operation ?? '' }}>{'冲突已全部解决，点“继续{op}”完成。'}</T>
-                        )}
-                      </small>
-                    </div>
-                    {operation && !conflicts.length && (
-                      <button disabled={busy} onClick={() => void write({ op: 'continue' })}>
-                        <Check />
-                        <T vars={{ op: operation }}>{'继续{op}'}</T>
-                      </button>
-                    )}
-                    {operation && (
-                      <button className="secondary" disabled={busy} onClick={() => void write({ op: 'abort' })}>
-                        <X />
-                        <T vars={{ op: operation }}>{'中止{op}'}</T>
-                      </button>
-                    )}
-                  </div>
-                )}
-                {status.changes.length > 6 && (
-                  <div className="ws-filterbar">
-                    <Search aria-hidden="true" />
-                    <input
-                      type="search"
-                      aria-label={t('筛选改动文件')}
-                      placeholder={tp('筛选改动文件')}
-                      value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
-                    />
-                    <button
-                      className="ws-tool"
-                      aria-pressed={tree}
-                      title={tree ? t('切换为平铺列表') : t('按文件夹分组')}
-                      aria-label={tree ? t('切换为平铺列表') : t('按文件夹分组')}
-                      onClick={() => setTree(!tree)}
-                    >
-                      {tree ? <Rows3 /> : <ListTree />}
-                    </button>
-                  </div>
-                )}
-                {status.changes.length ? (
-                  <>
-                    {!!conflicts.length && group('冲突', conflicts, false, true)}
-                    {group('未暂存', work)}
-                    {group('已暂存', staged, true)}
-                    {!!needle && ![...conflicts, ...work, ...staged].some(visible) && (
-                      <div className="ws-empty">
-                        <FileX aria-hidden="true" />
-                        <strong>
-                          <T>没有匹配的文件</T>
-                        </strong>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="ws-empty">
-                    <CircleCheck aria-hidden="true" className="ok" />
-                    <strong>
-                      <T>工作区干净</T>
-                    </strong>
-                    <span>
-                      {status.stashes.length ? (
-                        <T vars={{ count: status.stashes.length }}>{'没有待提交的更改，另有 {count} 条储藏可在侧栏恢复。'}</T>
-                      ) : (
-                        <T>没有待提交的更改。</T>
-                      )}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </>,
-            <>
-            {current?.conflict && !history ? (
-              <ConflictView
-                key={id + current.path}
-                {...{ id, status, busy, write }}
-                path={current.path}
-                menu={context}
-                done={() => {
-                  const at = conflicts.findIndex((c) => c.path === current.path)
-                  const next = conflicts[at + 1] ?? conflicts[at - 1]
-                  if (next) select({ path: next.path, index: false })
-                }}
-              />
-            ) : current && !history ? (
-              <WorkspaceDiff
-                id={id}
-                status={status}
-                path={current.path}
-                oldPath={selected.index ? current.oldPath : undefined}
-                side={selected.index ? 'index' : 'work'}
-                menu={context}
-                write={write}
-                busy={busy}
-              />
-            ) : (
-              <div className="ws-empty">
-                <FileDiff aria-hidden="true" />
-                <strong>
-                  {status.changes.length ? <T>选择文件查看差异</T> : <T>暂无更改</T>}
-                </strong>
-                {!!status.changes.length && (
-                  <>
-                    <span>
-                      <T>单击查看差异，双击暂存或取消暂存。</T>
-                    </span>
-                    <span className="ws-file-keys">
-                      <kbd>{keyLabel('prevFile')}</kbd>
-                      <kbd>{keyLabel('nextFile')}</kbd>
-                      <T>切换文件</T>
-                    </span>
-                  </>
-                )}
-                {!status.changes.length && (
-                  <>
-                    <span>
-                      <T>改动出现后，这里会显示所选文件的差异。</T>
-                    </span>
-                    <span className="ws-file-keys">
-                      <span className="ws-key">
-                        <kbd>{keyLabel('refresh')}</kbd>
-                        <T>刷新</T>
-                      </span>
-                      <span className="ws-key">
-                        <kbd>{keyLabel('history')}</kbd>
-                        <T>查看历史</T>
-                      </span>
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
-              <CommitForm
-                commitLint={commitLint}
-                id={id}
-                status={status}
-                count={staged.length}
-                conflict={!!conflicts.length}
-                busy={busy}
-                write={write}
-                committed={committed}
-              />
-            </>,
-            { of: 'changes' },
-          )}
-        </div>
-        {(history || leaving === 'history') && (
-          <div className="ws-view" data-leaving={leaving === 'history' || undefined} inert={leaving === 'history' || undefined}>
-            <HistoryView
-              {...{ id, status, layout, context, copy, write, prompt, tagRemotes }}
-              worktree={(from) => worktreePrompt(prompt, write, (path) => manage({ op: 'openWorktree', id, path }), status, '', '', from)}
-              scope={historyScope}
-              setScope={setHistoryScope}
-              request={historyPanel}
-              openChanges={() => setView('changes')}
-              reveal={revealed ?? historyReveal}
-            />
-          </div>
-        )}
-        {(view === 'insights' || leaving === 'insights') && (
-          <div className="ws-view" data-leaving={leaving === 'insights' || undefined} inert={leaving === 'insights' || undefined}>
-            <Insights key={id} id={id} status={status} open={showCommits} />
-          </div>
-        )}
-      </div>
+      <Stage
+        show={view}
+        layers={[
+          { name: 'changes', keep: true, render: changesView },
+          { name: 'history', keep: true, render: historyView },
+          { name: 'insights', keep: true, render: () => <Insights id={id} status={status} open={showCommits} /> },
+        ]}
+      />
       {menu &&
         menu.status === status &&
         menu.busy === busy &&

@@ -290,8 +290,11 @@ function Blocks({
     addEventListener('nova:nav', onNav)
     return () => removeEventListener('nova:nav', onNav)
   }, [])
-  // The first conflict is what the user came for, however far down it is.
+  // The first conflict is what the user came for, however far down it is. Coming back to this view later keeps its place.
+  const arrived = useRef(false)
   useLayoutEffect(() => {
+    if (arrived.current) return
+    arrived.current = true
     const first = nextOpen(draft, -1)
     if (first > 0) go(first, 'auto')
   }, [])

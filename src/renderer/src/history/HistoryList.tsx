@@ -20,6 +20,7 @@ import { Ago } from '../Ago'
 import { visibleRange, WINDOW_MIN } from '../historyWindow'
 import { dayGroup, fullTime, parseRefs, splitMatches, type Phrase } from '../format'
 import { T, useTx } from '../i18n'
+import { useOnHide } from '../Stage'
 import { useSharedIndicator } from '../indicator'
 import { commitActions, selectionActions } from './commitActions'
 import { defaultDisplay, type DisplayPrefs } from './displayPrefs'
@@ -289,7 +290,11 @@ export function HistoryList({
       if (commit && row.isConnected) setCard({ commit, anchor: row.getBoundingClientRect() })
     }, HOVER_MS)
   }
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useOnHide(() => {
+    clearTimeout(timer.current)
+    resting.current = undefined
+    setCard(undefined)
+  })
   // Scrolling moves the row away from the card.
   useEffect(() => {
     const scroller = root.current?.closest<HTMLElement>('.ws-scroll')

@@ -8,7 +8,6 @@ import {
   CloudDownload,
   FolderSearch,
   GitBranch,
-  LayoutGrid,
   Minus,
   RefreshCw,
   RotateCcw,
@@ -63,7 +62,6 @@ type Props = {
   reload: () => void
   results: Record<string, BatchResult>
   running: Record<string, string>
-  fetched: Record<string, number>
   runBatch: (op: BatchOp, steps: Step[]) => void
   onError: (message: string) => void
   cancel: (ids: string[]) => void
@@ -131,28 +129,13 @@ export function Overview(p: Props) {
       steps.map((s) => (s.command && !approved.includes(s.repo.id) ? { repo: s.repo, skip: '状态已变化，未推送' } : s)),
     )
   }
-  const totals = {
-    changes: count('changes'),
-    ahead: count('ahead'),
-    behind: count('behind'),
-  }
   const allPicked = shown.length > 0 && shown.every((r) => picked.has(r.id))
   return (
     <section className="overview" aria-label={t('仓库总览')}>
       <header className="ov-head">
-        <span className="ov-icon" aria-hidden="true">
-          <LayoutGrid />
-        </span>
-        <div className="ov-title">
-          <h2>
-            <T>仓库总览</T>
-          </h2>
-          <small>
-            <T vars={{ repos: p.state.repos.length, changes: totals.changes, ahead: totals.ahead, behind: totals.behind }}>
-              {'{repos} 个仓库 · {changes} 个有改动 · {ahead} 个待推送 · {behind} 个落后'}
-            </T>
-          </small>
-        </div>
+        <h2>
+          <T>仓库总览</T>
+        </h2>
         <div className="ov-search">
           <Search aria-hidden="true" />
           <input
@@ -163,12 +146,11 @@ export function Overview(p: Props) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <button className="secondary" title={t('重新读取所有仓库的状态')} onClick={p.reload} disabled={p.loading}>
+        <button title={t('重新读取所有仓库的状态')} onClick={p.reload} disabled={p.loading}>
           <RefreshCw className={p.loading ? 'spin' : undefined} />
           <T>刷新</T>
         </button>
         <button
-          className="secondary"
           title={t('选择一个父目录，找出其中的 Git 仓库并批量添加')}
           onClick={() => p.manage({ op: 'scan' })}
         >
@@ -179,61 +161,63 @@ export function Overview(p: Props) {
           <X />
         </button>
       </header>
-      <div className="ov-filters" role="toolbar" aria-label={t('筛选')}>
-        {filters.map(([f, label]) => (
-          <button key={f} className="ov-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-            <T>{label}</T>
-            <span className="ov-count">{count(f)}</span>
-          </button>
-        ))}
-        {!!groups.length && (
-          <select className="ov-group" aria-label={t('按分组筛选')} value={group} onChange={(e) => setGroup(e.target.value)}>
-            <option value="">{t('所有分组')}</option>
-            {groups.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-            <option value={'\0'}>{t('未分组')}</option>
-          </select>
-        )}
-      </div>
-      <div className="ov-actions" role="toolbar" aria-label={t('批量操作')}>
-        <span className="ov-scope">
-          {selected.length ? (
-            <T vars={{ count: selected.length }}>{'已选 {count} 个'}</T>
-          ) : (
-            <T vars={{ count: shown.length }}>{'对当前列表 {count} 个'}</T>
+      <div className="ov-bar">
+        <div className="ov-filters" role="toolbar" aria-label={t('筛选')}>
+          {filters.map(([f, label]) => {
+            const n = count(f)
+            return (
+              <button key={f} className="ov-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                <T>{label}</T>
+                {!!n && <span className="ov-count">{n}</span>}
+              </button>
+            )
+          })}
+          {!!groups.length && (
+            <select className="ov-group" aria-label={t('按分组筛选')} value={group} onChange={(e) => setGroup(e.target.value)}>
+              <option value="">{t('所有分组')}</option>
+              {groups.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+              <option value={'\0'}>{t('未分组')}</option>
+            </select>
           )}
-        </span>
-        {batchOps.map(({ op, label, icon: Icon, hint }) => (
+        </div>
+        <div className="ov-actions" role="toolbar" aria-label={t('批量操作')}>
+          <span className="ov-scope">
+            {selected.length ? (
+              <T vars={{ count: selected.length }}>{'已选 {count} 个'}</T>
+            ) : (
+              <T vars={{ count: shown.length }}>{'对当前列表 {count} 个'}</T>
+            )}
+          </span>
+          {batchOps.map(({ op, label, icon: Icon, hint }) => (
+            <button
+              key={op}
+              title={t(hint)}
+              disabled={!targets.length || p.loading}
+              onClick={() => void start(op, targets)}
+            >
+              <Icon />
+              {label}
+            </button>
+          ))}
           <button
-            key={op}
-            className="secondary"
-            title={t(hint)}
-            disabled={!targets.length || p.loading}
-            onClick={() => void start(op, targets)}
+            disabled={!selected.length}
+            title={t('把选中的仓库放进一个分组；留空则移出分组')}
+            onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
           >
-            <Icon />
-            {label}
+            <Tags />
+            <T>分组…</T>
           </button>
-        ))}
-        <button
-          className="secondary"
-          disabled={!selected.length}
-          title={t('把选中的仓库放进一个分组；留空则移出分组')}
-          onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
-        >
-          <Tags />
-          <T>分组…</T>
-        </button>
-        <div className="spacer" />
-        {!!runningIds.length && (
-          <button className="secondary" onClick={() => p.cancel(runningIds)}>
-            <X />
-            <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
-          </button>
-        )}
+          {!!runningIds.length && (
+            <button onClick={() => p.cancel(runningIds)}>
+              <X />
+              <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
+            </button>
+          )}
+        </div>
       </div>
       <div className="ov-scroll">
         {shown.length ? (
@@ -254,22 +238,22 @@ export function Overview(p: Props) {
                 <th>
                   <T>仓库</T>
                 </th>
-                <th>
+                <th className="ov-branch">
                   <T>分支</T>
                 </th>
-                <th className="ov-num">
+                <th className="ov-num ov-changes">
                   <T>改动</T>
                 </th>
-                <th className="ov-num">
+                <th className="ov-num ov-tracking">
                   <T>同步</T>
                 </th>
-                <th>
+                <th className="ov-time">
                   <T>上次 Fetch</T>
                 </th>
-                <th>
+                <th className="ov-status">
                   <T>状态</T>
                 </th>
-                <th aria-label={t('操作')} />
+                <th className="ov-open" aria-label={t('操作')} />
               </tr>
             </thead>
             <tbody>
@@ -283,7 +267,6 @@ export function Overview(p: Props) {
                   missing={missing.includes(r.id)}
                   result={p.results[r.id]}
                   running={p.running[r.id]}
-                  fetched={Math.max(p.summaries[r.id]?.fetched ?? 0, p.fetched[r.id] ?? 0)}
                   picked={picked.has(r.id)}
                   toggle={() =>
                     pick((prev) => {
@@ -342,7 +325,6 @@ function Row({
   missing,
   result,
   running,
-  fetched,
   picked,
   toggle,
   open,
@@ -356,7 +338,6 @@ function Row({
   missing: boolean
   result?: BatchResult
   running?: string
-  fetched: number
   picked: boolean
   toggle: () => void
   open: () => void
@@ -447,8 +428,8 @@ function Row({
             </span>
           )}
           {repo.group && <span className="ov-tag">{repo.group}</span>}
+          <small title={repo.path}>{repo.path}</small>
         </div>
-        <small title={repo.path}>{repo.path}</small>
       </td>
       <td>
         {s ? (
@@ -490,13 +471,13 @@ function Row({
         ) : (
           s && (
             <span className="ov-faint">
-              {s.upstream ? <T>同步</T> : <T>无上游</T>}
+              {s.upstream ? <T>已同步</T> : <T>无上游</T>}
             </span>
           )
         )}
       </td>
       <td className="ov-time">
-        {fetched ? <Ago date={new Date(fetched).toISOString()} /> : <span className="ov-faint"><T>从未</T></span>}
+        {s?.fetched ? <Ago date={new Date(s.fetched).toISOString()} /> : s && <span className="ov-faint"><T>从未</T></span>}
       </td>
       <td className="ov-status">{status}</td>
       <td className="ov-open">

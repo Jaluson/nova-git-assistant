@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowLeftRight, GitCommitHorizontal, GitCompareArrows, X } from 'lucide-react'
+import { ArrowLeftRight, GitCommitHorizontal, X } from 'lucide-react'
 import type { Commit, Status } from '../../shared/ipc'
 import { Segmented, Select, type SelectOption } from './components'
 import { fullTime, relativeTime } from './format'
+import { useHeld } from './held'
 import { T, useTx } from './i18n'
 import { FileIcon, PathLabel, Stat, WorkspaceDiff, useRead, type Menu } from './WorkspaceDiff'
 
@@ -57,7 +58,7 @@ export function Compare({
   // The shown head: the one picked in the list, or the first one when that was removed.
   const head = picked && heads.includes(picked) ? picked : heads[0]
   const same = heads.every((h) => h === base)
-  const { data, message, failed } = useRead(id, status, { op: 'compare', base: same ? 'HEAD' : base, head }, 'rows')
+  const { data, message, failed, loading } = useRead(id, status, { op: 'compare', base: same ? 'HEAD' : base, head }, 'rows')
   const targets = compareTargets(status)
   const known = (name: string) => targets.some((t) => t.value === name)
   const files = same ? [] : (data?.files ?? [])
@@ -101,12 +102,118 @@ export function Compare({
   ) : (
     <T>正在读取…</T>
   )
+  const content: ReactNode =
+    message ?? (
+      data && (
+        <div className="cmp-body">
+          <div className="cmp-side">
+            {multi && (
+              <ul className="cmp-heads" aria-label={t('比较的分支')}>
+                {heads.map((h) => (
+                  <li key={h}>
+                    <button
+                      aria-pressed={h === head}
+                      onClick={() => {
+                        setPicked(h)
+                        choose(undefined)
+                      }}
+                    >
+                      <span>{h}</span>
+                      <HeadCounts id={id} status={status} base={base} head={h} />
+                    </button>
+                    <button
+                      title={t('移除 {name}', { name: h })}
+                      aria-label={t('移除 {name}', { name: h })}
+                      onClick={() => pick(base, heads.filter((x) => x !== h))}
+                    >
+                      <X />
+                    </button>
+                  </li>
+                ))}
+                <li className="cmp-add">
+                  <Select
+                    label={t('添加分支')}
+                    value=""
+                    options={[
+                      { value: '', label: '添加分支…' },
+                      ...targets.filter((t) => t.value !== base && !heads.includes(t.value)),
+                    ]}
+                    onChange={(next) => next && pick(base, [...heads, next])}
+                  />
+                </li>
+              </ul>
+            )}
+            <Segmented
+              label={t('比较内容')}
+              value={tab}
+              onChange={setTab}
+              options={[
+                ['files', <T vars={{ count: files.length }}>{'文件 {count}'}</T>],
+                ['commits', <T vars={{ count: data.ahead.length + data.behind.length }}>{'提交 {count}'}</T>],
+              ]}
+            />
+            {tab === 'files' ? (
+              files.length ? (
+                <ul className="cmp-files" aria-label={t('改动的文件')}>
+                  {files.map((f) => (
+                    <li key={f.path}>
+                      <button aria-current={f === file || undefined} onClick={() => choose(f.path)}>
+                        <FileIcon path={f.path} />
+                        <PathLabel path={f.path} oldPath={f.oldPath} />
+                        {f.added >= 0 && <Stat added={f.added} removed={f.removed} />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="hint">
+                  <T vars={{ head }}>{'{head} 自分叉以来没有改动文件'}</T>
+                </div>
+              )
+            ) : (
+              <div className="cmp-lists">
+                {commits(data.ahead, <T vars={{ head }}>{'仅在 {head}'}</T>)}
+                {commits(data.behind, <T vars={{ base }}>{'仅在 {base}'}</T>)}
+                {!data.ahead.length && !data.behind.length && (
+                  <div className="hint">
+                    <T>两个分支指向同一个提交</T>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          {file ? (
+            <WorkspaceDiff
+              id={id}
+              status={status}
+              path={file.path}
+              oldPath={file.oldPath}
+              side="commit"
+              range={{ base, head }}
+              menu={menu}
+            />
+          ) : (
+            <div className="ov-empty">
+              <strong>
+                <T>没有文件差异</T>
+              </strong>
+              <span>
+                {data.behind.length ? (
+                  <T vars={{ head, base }}>{'{head} 只是落后于 {base}，合并它不会带来改动。'}</T>
+                ) : (
+                  <T>两边内容相同。</T>
+                )}
+              </span>
+            </div>
+          )}
+        </div>
+      )
+    )
+  // The comparison before this one stays until this one is read, and cannot be acted on meanwhile.
+  const { value: body, held, late } = useHeld(content, loading)
   return (
     <section className="overview compare" aria-label={t('比较分支')}>
       <header className="ov-head">
-        <span className="ov-icon" aria-hidden="true">
-          <GitCompareArrows />
-        </span>
         <div className="ov-title">
           <h2>
             <T>比较分支</T>
@@ -148,114 +255,9 @@ export function Compare({
           </span>
         </div>
       ) : (
-        message ?? (
-          data && (
-            // Keyed by the shown head: switching heads fades the new comparison in instead of swapping it in place.
-            <div className="cmp-body" key={head}>
-              <div className="cmp-side">
-                {multi && (
-                  <ul className="cmp-heads" aria-label={t('比较的分支')}>
-                    {heads.map((h) => (
-                      <li key={h}>
-                        <button
-                          aria-pressed={h === head}
-                          onClick={() => {
-                            setPicked(h)
-                            choose(undefined)
-                          }}
-                        >
-                          <span>{h}</span>
-                          <HeadCounts id={id} status={status} base={base} head={h} />
-                        </button>
-                        <button
-                          title={t('移除 {name}', { name: h })}
-                          aria-label={t('移除 {name}', { name: h })}
-                          onClick={() => pick(base, heads.filter((x) => x !== h))}
-                        >
-                          <X />
-                        </button>
-                      </li>
-                    ))}
-                    <li className="cmp-add">
-                      <Select
-                        label={t('添加分支')}
-                        value=""
-                        options={[
-                          { value: '', label: '添加分支…' },
-                          ...targets.filter((t) => t.value !== base && !heads.includes(t.value)),
-                        ]}
-                        onChange={(next) => next && pick(base, [...heads, next])}
-                      />
-                    </li>
-                  </ul>
-                )}
-                <Segmented
-                  label={t('比较内容')}
-                  value={tab}
-                  onChange={setTab}
-                  options={[
-                    ['files', <T vars={{ count: files.length }}>{'文件 {count}'}</T>],
-                    ['commits', <T vars={{ count: data.ahead.length + data.behind.length }}>{'提交 {count}'}</T>],
-                  ]}
-                />
-                {tab === 'files' ? (
-                  files.length ? (
-                    <ul className="cmp-files" aria-label={t('改动的文件')}>
-                      {files.map((f) => (
-                        <li key={f.path}>
-                          <button aria-current={f === file || undefined} onClick={() => choose(f.path)}>
-                            <FileIcon path={f.path} />
-                            <PathLabel path={f.path} oldPath={f.oldPath} />
-                            {f.added >= 0 && <Stat added={f.added} removed={f.removed} />}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <div className="hint">
-                      <T vars={{ head }}>{'{head} 自分叉以来没有改动文件'}</T>
-                    </div>
-                  )
-                ) : (
-                  <div className="cmp-lists">
-                    {commits(data.ahead, <T vars={{ head }}>{'仅在 {head}'}</T>)}
-                    {commits(data.behind, <T vars={{ base }}>{'仅在 {base}'}</T>)}
-                    {!data.ahead.length && !data.behind.length && (
-                      <div className="hint">
-                        <T>两个分支指向同一个提交</T>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              {file ? (
-                <WorkspaceDiff
-                  key={head + '\0' + file.path}
-                  id={id}
-                  status={status}
-                  path={file.path}
-                  oldPath={file.oldPath}
-                  side="commit"
-                  range={{ base, head }}
-                  menu={menu}
-                />
-              ) : (
-                <div className="ov-empty">
-                  <strong>
-                    <T>没有文件差异</T>
-                  </strong>
-                  <span>
-                    {data.behind.length ? (
-                      <T vars={{ head, base }}>{'{head} 只是落后于 {base}，合并它不会带来改动。'}</T>
-                    ) : (
-                      <T>两边内容相同。</T>
-                    )}
-                  </span>
-                </div>
-              )}
-            </div>
-          )
-        )
+        <div className="cmp-held" inert={held || undefined} data-late={late || undefined}>
+          {body}
+        </div>
       )}
     </section>
   )

@@ -1,9 +1,9 @@
 /* History detail column (R4): commit navigation, "contains", signature, batch bar, comparison. */
 
-/* Detail switch: the new content rises in and fades up; nothing moves with reduced motion. */
+/* Detail switch: the new content settles 4px into place. It is opaque throughout: it takes the place of another commit's
+   detail, and a fade would blank the column in between. Nothing moves with reduced motion. */
 @keyframes hx-detail-in {
   from {
-    opacity: 0;
     transform: translateY(4px);
   }
 }

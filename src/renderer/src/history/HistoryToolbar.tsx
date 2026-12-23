@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { CaseSensitive, Eye, EyeOff, GitBranch, LocateFixed, Regex, Search, SlidersHorizontal, Star, X } from 'lucide-react'
 import { Lbl, plainLabel, Select } from '../components'
 import { T, useTx, useTxPrimary } from '../i18n'
+import { useOnHide } from '../Stage'
 import { DENSITIES, pruneDisplay, type DisplayPrefs, type Density } from './displayPrefs'
 import {
   blank,
@@ -349,6 +350,7 @@ function Popover({
   const id = useId()
   const close = useRef(setOpen)
   close.current = setOpen
+  useOnHide(() => setOpen(false))
   useEffect(() => {
     if (!open) return
     const onDown = (e: PointerEvent) => {

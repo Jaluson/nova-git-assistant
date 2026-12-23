@@ -111,13 +111,6 @@
   gap: 6px;
   font-size: 0.92em;
 }
-.hx-assist-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-}
 .hx-assist-hint {
   color: var(--muted);
   line-height: 1.4;
@@ -155,26 +148,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.hx-assist-pick {
-  display: flex;
-  flex-direction: column;
-  max-height: 160px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.hx-assist-pick > button {
-  text-align: left;
-  border: 0;
-  background: none;
-  padding: 3px 8px;
-  color: var(--fg);
-}
-.hx-assist-pick > button:hover,
-.hx-assist-pick > button:focus-visible {
-  background: var(--selected);
-}
-
 /* ------------------------------------------------------ reduced motion --- */
 @media (prefers-reduced-motion: reduce) {
   /* Busy shimmer stands still: the rows are shown at full strength. */

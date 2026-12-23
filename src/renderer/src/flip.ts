@@ -123,6 +123,14 @@ export function flipAcross(root: HTMLElement, limit = 200) {
   }
 }
 
+/**
+ * Ref of a `[data-flip-root]`. A root taken out of sight forgets where its rows were: what changes meanwhile is
+ * simply there when it shows again, instead of moving into place on top of the switch.
+ */
+export const flipRoot = (root: HTMLElement | null) => () => {
+  if (root) places.delete(root)
+}
+
 /** Roots measured in the present commit: several lists share one, and by the first effect all of them are in place. */
 const measured = new WeakSet<HTMLElement>()
 /** Runs `flipAcross` on the closest `[data-flip-root]` around `inside` after every render of the calling component. */

@@ -196,6 +196,10 @@ try {
 
   // ---- F4 display controls -------------------------------------------------------------------------------------
   await section('F4 只看第一父提交：主题分支的提交被隐藏，再次点击恢复', async () => {
+    // Among all branches the topic branch is listed for its own sake; on the current one it only comes in by the merge.
+    const currentOnly = page.getByRole('button', { name: '仅当前分支' })
+    await currentOnly.click()
+    await until(async () => !(await visibleHashes(page)).some((x) => s7(x) === s7(h.clash)), '只剩当前分支的提交')
     assert.ok((await visibleHashes(page)).some((x) => s7(x) === s7(h.topic1)), '默认应显示 topic 提交')
     await openDisplay()
     await toggle(/第一父|first.?parent/i)
@@ -211,6 +215,8 @@ try {
     await toggle(/第一父|first.?parent/i)
     await until(async () => (await visibleHashes(page)).some((x) => s7(x) === s7(h.topic1)), 'topic 提交恢复')
     await page.keyboard.press('Escape')
+    await currentOnly.click()
+    await until(async () => (await visibleHashes(page)).some((x) => s7(x) === s7(h.clash)), '所有分支恢复')
   })
   await section('F4 折叠线性段：“… N 个提交”占一行，点击展开', async () => {
     await openDisplay()
@@ -260,6 +266,8 @@ try {
     assert.match(text, /\bmain\b/)
     assert.match(text, /v1/, '标签 v1 在 add logo 上')
     await rowByHash(page, h.u3).click()
+    // The detail of the commit before stays until this one's is read; both have the tag "lite".
+    await page.locator('.ws-detail:visible').getByText(h.u3.slice(0, 8)).first().waitFor()
     const unpushed = page.getByTestId('contains')
     const open = unpushed.getByRole('button').first()
     if ((await open.getAttribute('aria-expanded')) === 'false') await open.click()

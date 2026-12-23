@@ -1,6 +1,5 @@
 /** English for the window shell, the view layout and the commit form (see i18n-en.ts). */
 export const shell: Record<string, string> = {
-  协作者: 'Co-authors',
   '搜索提交、哈希或标签': 'Search commits, hashes or tags',
   还原面板大小: 'Restore panel size',
   放大到整个视图: 'Enlarge to the whole view',

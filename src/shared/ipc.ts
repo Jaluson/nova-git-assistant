@@ -137,6 +137,8 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('lostCommits') }),
   /** Commits per day, people and often changed files of the current branch. */
   z.object({ op: z.literal('insights') }),
+  /** People of the latest commits, to pick a co-author from. */
+  z.object({ op: z.literal('authors') }),
   /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page. */
   z.object({ op: z.literal('commitInfo'), rev: z.string().regex(/^[0-9a-fA-F]{4,64}$/) }),
   z.object({
@@ -379,6 +381,8 @@ export type Status = {
   }[]
   /** Working trees of this repository: the main one first, then linked ones. */
   worktrees: Worktree[]
+  /** When this repository last fetched, by this app or any other (FETCH_HEAD written), ms since epoch; absent if never. */
+  fetched?: number
   /** Git's speedups for large trees set in this repository: core.untrackedCache and core.fsmonitor. */
   speedup: { untrackedCache: boolean; fsmonitor: boolean }
 }
@@ -623,6 +627,8 @@ export type Output = {
   trashDiff: string
   lostCommits: Commit[]
   insights: Insights
+  /** Latest first; the configured user is left out. */
+  authors: { name: string; email: string }[]
 }
 export type Result<C extends Command> = C['op'] extends keyof Output ? Output[C['op']] : string
 const preferenceFields = {
