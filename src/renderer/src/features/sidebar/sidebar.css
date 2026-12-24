@@ -135,6 +135,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A name in one piece fills its row and fades at the end of it, so that it follows the width as the row's tools come
+   and go. A long branch name keeps the "…" in its middle. */
+.tree > button:first-child > span:not(.mid),
+.tree .mid > span:only-child {
+  flex: 1;
+  text-overflow: clip;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent);
+}
 /* Fetch, Pull and Push sit side by side as plain toolbar buttons. */
 /* Caption glyphs come from the system icon font, as in native Windows 11 windows. */
 /* While the divider drags, the width follows the pointer directly. */
@@ -229,17 +237,19 @@
   /* The title gives way at the pace the buttons come and go. */
   transition:
     color var(--dur-fast) ease-out,
-    padding-right var(--dur-base) var(--ease);
+    padding-right var(--dur-base) ease-out;
 }
-/* The buttons at the end of a row or a heading stand in one column. */
+/* The buttons at the end of a row or a heading stand in one column, smaller than the row all round, so that one
+   pointed at reads as lying on it. */
 .sidebar {
-  --tool-w: calc(var(--icon-sm) + 10px);
+  --tool-inset: 3px;
+  --tool-size: calc(var(--row-h) - 2 * var(--tool-inset));
 }
 /* Level with the title line of its section. */
 .group-extra {
   position: absolute;
   top: var(--pad-y);
-  right: 0;
+  right: var(--tool-inset);
   display: flex;
   height: var(--row-h);
   align-items: center;
@@ -266,14 +276,16 @@
 }
 .group-wrap:not(.sub) > .group > summary,
 .group-wrap.sub:is(:hover, :focus-within, :has(> .group-extra :is([data-on], [aria-busy='true']))) > .group > summary {
-  padding-right: calc(var(--actions) * var(--tool-w) + var(--sp-2) + var(--sp-2));
+  padding-right: calc(var(--actions) * var(--tool-size) + var(--sp-2) + var(--sp-2));
 }
-.group-extra button {
-  width: var(--tool-w);
-  min-height: 22px;
+.group-extra button,
+.tree button + button {
+  width: var(--tool-size);
+  height: var(--tool-size);
+  min-height: 0;
   padding: 0;
   color: var(--muted);
-  border-radius: var(--row-radius);
+  border-radius: var(--radius-sm);
 }
 .group-extra svg,
 .tree button > svg {
@@ -307,7 +319,7 @@
   min-width: 0;
   /* The name and counts make room for the menu, and take it back. */
   transition:
-    padding-right var(--dur-base) var(--ease),
+    padding-right var(--dur-base) ease-out,
     background-color var(--dur-fast) ease-out,
     color var(--dur-fast) ease-out;
 }
@@ -330,12 +342,9 @@
 /* Keep the menu in the tab order without reserving space in every row. */
 .tree button + button {
   position: absolute;
-  right: 0;
-  width: var(--tool-w);
-  padding: 0;
+  right: var(--tool-inset);
   opacity: 0;
   pointer-events: none;
-  color: var(--muted);
 }
 .tree:is(:hover, :focus-within) {
   --tucked: 0;
@@ -346,13 +355,11 @@
   pointer-events: auto;
 }
 .tree:is(:hover, :focus-within) > button:first-child:not(:only-child) {
-  padding-right: calc(var(--tool-w) + 5px);
+  padding-right: calc(var(--tool-size) + var(--tool-inset) + var(--sp-1));
 }
-.tree button:hover:not(:disabled) {
+/* The row has its own ground; the menu button takes the one of a tool (base.css). */
+.tree > button:first-child:hover:not(:disabled) {
   background: transparent;
-}
-.tree button + button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 /* "chosen" (the open repository or worktree) is drawn by the shared indicator below.
    "picked" is a row clicked for batch actions or Shift-range: a neutral outline only, so it never

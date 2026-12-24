@@ -11,12 +11,13 @@
 
 ## 验证入口
 
-- 只做增量验证，只覆盖本次改动及受它直接影响的部分。改动大、跨模块或准备提交都不是跑全量的理由；只有用户明确要求时才跑 `npm run lint`、`npm test`、`npm run test:e2e`。
-  - 代码改动：`npm run typecheck`（只能整体检查，耗时很短）；`npx eslint <改过的文件>`；`npx vitest related --run <改过的源文件>`。
+- 不主动启动测试或应用。能从代码定位的问题直接读代码定位并修改，不为定位或复核而跑 vitest、e2e 或临时探测脚本。本条优先于 AGENTS.md 中的验证要求。
+- 代码改动默认只做静态检查：`npm run typecheck`（只能整体检查，耗时很短）；`npx eslint <改过的文件>`。纯样式和文档改动不跑检查。
+- 下列测试命令只在用户明确要求时使用，并且只做增量验证，只覆盖本次改动及受它直接影响的部分。改动大、跨模块或准备提交都不是跑全量的理由；全量的 `npm run lint`、`npm test`、`npm run test:e2e` 要单独点名才跑。
+  - 代码改动：`npx vitest related --run <改过的源文件>`。
   - 改到被广泛引用的文件（如 `src/shared/ipc.ts`、`src/main/git/runner.ts`）时，`related` 会牵出近一半测试，改为 `npx vitest run <覆盖本次行为的测试文件>`。
   - 有些测试直接读取源文件，`related` 找不到，按改动补跑：改 import 或新增、移动文件跑 `tests/architecture.test.ts`；改界面文字跑 `tests/i18n-coverage.test.ts`；改 `tokens.css` 跑 `tests/contrast.test.ts` 和 `tests/motion.test.ts`；改样式或内联样式跑 `tests/design-rules.test.ts`。
   - 改动 UI、IPC 或主进程流程：先 `npm run build`，再只跑对应场景的脚本，如 `node tests/e2e-motion.mjs`。e2e 使用 Playwright 启动真实 Electron，截图写入 `.test-output/`。
-  - 纯文档改动不跑检查。
 - 不重复跑：检查通过后，相关代码没有再改就不重跑；之后又有修改，只重跑受影响的那几项。构建和 e2e 等代码改完再跑，不在每一小步后都跑。
 - 最终说明里写明跑了哪些检查，未跑的按未验证说明。
 - 命令细节和打包步骤见 `README.md`「检查和打包」。

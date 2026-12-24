@@ -88,7 +88,7 @@
   text-align: left;
   background: none;
 }
-.sw-row button:hover:not(:disabled) {
+.sw-fix button:hover:not(:disabled) {
   background: none;
 }
 .sw-mark {
@@ -221,7 +221,6 @@
 }
 .sw-row .sw-star:hover,
 .sw-row .sw-more:hover {
-  background: var(--hover);
   color: var(--fg);
 }
 .sw-empty {

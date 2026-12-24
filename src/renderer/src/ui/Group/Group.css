@@ -41,11 +41,14 @@
   .group:not([open]) > summary > .ic {
     transform: rotate(-90deg);
   }
-  /* A long name gives way, so the count beside it always shows. */
+  /* A long name gives way, so the count beside it always shows. It fades out rather than ending in "…", which would
+     jump in whole while the width changes. The fade lies in the padding, so a name that fits stays whole. */
   .group > summary > .group-name {
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
+    padding-right: 10px;
+    margin-right: -6px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent calc(100% - 2px));
   }
   .group > summary .badge {
     min-width: 0;

@@ -180,7 +180,16 @@ button:not(
     transform var(--dur-spring) var(--ease),
     background-color var(--dur-fast) ease-out,
     color var(--dur-fast) ease-out,
+    box-shadow var(--dur-fast) ease-out,
     scale var(--dur-press) var(--ease);
+  /* Pointed at, it rises off its row on a surface of its own. */
+  &:hover:not(:disabled) {
+    background: var(--lift);
+    box-shadow: var(--lift-edge);
+  }
+  &:active:not(:disabled) {
+    background: var(--lift) var(--press);
+  }
 }
 /* Rows and labels that are no buttons take their tint the way a button does. */
 :is(
