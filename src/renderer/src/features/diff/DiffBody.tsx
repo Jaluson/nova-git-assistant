@@ -98,8 +98,13 @@ export function DiffBody({
       frame.current!.dataset.left = String(el.scrollLeft > 1)
       frame.current!.dataset.right = String(el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
     }
-    update()
-    const observer = new ResizeObserver(update)
+    // The right fade stops short of a vertical scrollbar. One that comes or goes resizes the box: no need on scroll.
+    const resize = () => {
+      frame.current!.style.setProperty('--ws-scrollbar', `${el.offsetWidth - el.clientWidth}px`)
+      update()
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
     observer.observe(el)
     el.addEventListener('scroll', update, { passive: true })
     return () => {
@@ -308,13 +313,15 @@ export function DiffBody({
 }
 
 /**
- * Change map along the right edge of the scrolling area: one tick per run of added or removed
- * lines and a thumb for the visible part. Clicking jumps there.
+ * Change map beside the scrollbar of the scrolling area: one tick per run of added or removed
+ * lines. The map stands for everything that scrolls, of which a flowed diff is only a part.
+ * Clicking jumps there.
  */
 function Overview({ root, flow, marks, layout }: { root: HTMLElement | null; flow: boolean; marks: Mark[]; layout: string }) {
   const t = useTx()
   const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const [view, setView] = useState<{ top: number; height: number }>()
+  // The part of the scroll height the code takes up; unset while nothing scrolls.
+  const [span, setSpan] = useState<{ top: number; size: number }>()
   const scrollerOf = (el: HTMLElement) =>
     (flow ? el.closest<HTMLElement>('.ws-flow') : el.querySelector<HTMLElement>('.ws-code')) ?? null
   useLayoutEffect(() => {
@@ -324,24 +331,25 @@ function Overview({ root, flow, marks, layout }: { root: HTMLElement | null; flo
       ? root.closest('.ws-detail')?.querySelector<HTMLElement>(':scope > .ws-overview-slot')
       : root.querySelector<HTMLElement>('.ws-overview-slot')
     setSlot(target ?? null)
-    if (!scroller) return setView(undefined)
-    const measure = () =>
-      setView(
-        scroller.scrollHeight > scroller.clientHeight
-          ? { top: scroller.scrollTop / scroller.scrollHeight, height: scroller.clientHeight / scroller.scrollHeight }
-          : undefined,
-      )
+    const code = root.querySelector<HTMLElement>('.ws-code')
+    if (!scroller || !code) return setSpan(undefined)
+    const measure = () => {
+      const { scrollHeight, clientHeight, scrollTop } = scroller
+      if (scrollHeight <= clientHeight) return setSpan(undefined)
+      // Code that scrolls by itself is the whole of it. In a flowed commit the message comes first.
+      const own = code === scroller
+      const top = own ? 0 : (code.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scrollTop) / scrollHeight
+      // Without the room under the last line and the horizontal scrollbar, which hold no rows.
+      const size = own ? 1 : (code.clientHeight - parseFloat(getComputedStyle(code).paddingBottom)) / scrollHeight
+      setSpan((prev) => (prev?.top === top && prev.size === size ? prev : { top, size }))
+    }
     measure()
     // Folding a hunk or collapsing the commit text changes the scroll height.
     const observer = new ResizeObserver(measure)
     for (const el of [scroller, root, ...scroller.children]) observer.observe(el)
-    scroller.addEventListener('scroll', measure, { passive: true })
-    return () => {
-      observer.disconnect()
-      scroller.removeEventListener('scroll', measure)
-    }
+    return () => observer.disconnect()
   }, [root, flow, marks, layout])
-  if (!slot || !view || !marks.length) return null
+  if (!slot || !span || !marks.length) return null
   const shown = marks.length > 600 ? marks.filter((_, i) => i % Math.ceil(marks.length / 600) === 0) : marks
   return createPortal(
     <div
@@ -357,9 +365,12 @@ function Overview({ root, flow, marks, layout }: { root: HTMLElement | null; flo
       }}
     >
       {shown.map((m, i) => (
-        <i key={i} data-kind={m.kind} style={{ top: `${m.top * 100}%`, height: `max(2px, ${m.height * 100}%)` }} />
+        <i
+          key={i}
+          data-kind={m.kind}
+          style={{ top: `${(span.top + m.top * span.size) * 100}%`, height: `max(2px, ${m.height * span.size * 100}%)` }}
+        />
       ))}
-      <b style={{ top: `${view.top * 100}%`, height: `${view.height * 100}%` }} />
     </div>,
     slot,
   )

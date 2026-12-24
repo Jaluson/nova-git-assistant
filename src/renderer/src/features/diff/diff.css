@@ -105,7 +105,7 @@
   background: linear-gradient(90deg, var(--cover), transparent);
 }
 .ws-fade[data-side='right'] {
-  right: 0;
+  right: var(--ws-scrollbar, 0px);
   background: linear-gradient(-90deg, var(--cover), transparent);
 }
 .ws-code-frame[data-left='true'] .ws-fade[data-side='left'],
@@ -356,12 +356,12 @@
 .tk-prop {
   color: var(--syn-prop);
 }
-/* Change map beside the scrollbar. */
+/* Change map, laid over the code just left of the scrollbar and ending above the horizontal one. */
 .ws-overview-slot {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 10px;
+  right: var(--scrollbar-size);
   width: 6px;
   pointer-events: none;
 }
@@ -370,7 +370,7 @@
 }
 .ws-overview {
   position: absolute;
-  inset: 4px 0;
+  inset: 4px 0 var(--scrollbar-size);
   pointer-events: auto;
   cursor: pointer;
 }
@@ -385,12 +385,6 @@
 }
 .ws-overview i[data-kind='del'] {
   background: var(--st-del);
-}
-.ws-overview b {
-  position: absolute;
-  left: -2px;
-  right: -2px;
-  background: color-mix(in srgb, var(--fg) 10%, transparent);
 }
 .ws-preview {
   display: grid;

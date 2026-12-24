@@ -73,8 +73,8 @@ code {
 
 /* ---- scrollbars: no arrows, no track, a pill that firms up under the pointer ---- */
 ::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
 }
 ::-webkit-scrollbar-button,
 ::-webkit-scrollbar-corner,
