@@ -21,7 +21,7 @@ export function submenu(label: Label, items: Options): Options {
 /**
  * `above`: where the menu may end instead, when there is no room for it below `y`.
  * `opener`: the button it hangs from; pressing that again puts it away.
- * `source`: what was pressed to open it; marked while it is open, so the row it acts on stays in sight (Menu.css).
+ * `source`: what was pressed to open it; marked while it is open, so the row it acts on stands out from the others (Menu.css).
  */
 export type Popup = { x: number; y: number; above?: number; opener?: Element; source?: Element; items: Options }
 export function menuAt(e: MouseEvent, items: Options): Popup {

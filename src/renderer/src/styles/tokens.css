@@ -97,6 +97,9 @@
   /* Raised controls: secondary buttons, the sliding pill. */
   --lift: light-dark(linear-gradient(#ffffffd9, #ffffffa8), linear-gradient(#ffffff24, #ffffff17));
   --lift-edge: inset 0 0.5px 0 light-dark(#ffffff, #ffffff2e), 0 0 0 0.5px light-dark(#2b3f481f, #0000003d), 0 1px 3px light-dark(#24343c1f, #00000033);
+  /* One row or tab raised off the others: the held tab, and the row a menu is about. */
+  --lift-high: var(--lift-edge), 0 8px 18px -8px light-dark(#24343c57, #00000080);
+  --lift-ground: light-dark(#ffffffc7, #ffffff1f);
 
   /* The one accent: primary action, focus and the open item. Mist unless settings say otherwise. */
   --accent: light-dark(#3f6577, #9cc0cf);

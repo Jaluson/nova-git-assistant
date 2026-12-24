@@ -169,7 +169,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .tab[data-held] {
   z-index: 1;
   background: var(--lift);
-  box-shadow: var(--lift-edge), 0 8px 18px -8px light-dark(#24343c57, #00000080);
+  box-shadow: var(--lift-high);
 }
 .window-controls {
   display: flex;

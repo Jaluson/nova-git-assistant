@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconChevronRight, IconTrash } from '@/icons'
 import { useTx } from '@/lib/i18n'
+import { GAP } from '@/lib/place'
 import { useSharedIndicator } from '@/motion/indicator'
 import { triggerRect } from '@/motion/morph'
 import { appear, disappear, stay } from '@/motion/presence'
@@ -201,8 +202,8 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     if (!el || !open) return
     const menu = ref.current!.getBoundingClientRect()
     const row = trigger(open.index)!.getBoundingClientRect()
-    const flip = menu.right + el.offsetWidth + 4 > innerWidth
-    el.style.left = Math.max(4, flip ? menu.left - el.offsetWidth : menu.right) + 'px'
+    const flip = menu.right + GAP + el.offsetWidth + 4 > innerWidth
+    el.style.left = Math.max(4, flip ? menu.left - GAP - el.offsetWidth : menu.right + GAP) + 'px'
     el.style.top = Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, row.top - 4)) + 'px'
     el.style.transformOrigin = flip ? 'right top' : 'left top'
     el.style.visibility = ''

@@ -84,18 +84,57 @@
     }
   }
 }
-/* The row a menu is about stays marked while the menu is open: the pointer and the focus have left it for the menu.
-   A ring and no tint: a tint says a row is selected or open, and the row keeps whichever it has of those.
-   In the last layer, over whatever the row has of its own. A new kind of row is added here. */
+/* While a menu is open, the row it is about is raised and the others on its level step back with all they hold: the
+   pointer and the focus have left the row for the menu. A shadow and a light ground, no tint: a tint says a row is
+   selected or open, and the row keeps whichever it has of those. In the last layer, over whatever the row has of its
+   own. A new kind of row is added to each part below. */
 @layer app {
   :is(.ws-commit, .ws-file, .hx-unmerged-row, .hx-blame-row, .tab)[data-menu-target],
   :is(.ws-change, .ws-groupbar, .tree):is([data-menu-target], :has([data-menu-target])) {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    z-index: 1;
     opacity: 1;
+    box-shadow: var(--lift-high);
+    &:not(.chosen, .picked, [data-open], [data-picked='true'], [data-current='true'], [aria-pressed='true']) {
+      background-color: var(--lift-ground);
+    }
     @media (forced-colors: active) {
       /* Dashed: selected rows have a solid one there. */
       outline: 2px dashed Highlight;
       outline-offset: -2px;
     }
+  }
+  /* Always declared, so that stepping back and coming forward both fade. A dragged tab keeps its own (frame.css). */
+  :where(.tree, .folder, .remote-block, .repo-node, .tabs:not([data-dragging]) > .tab, .ws-group, .ws-change, .ws-file, .ws-commit, .hx-unmerged li, .hx-blame-row, .hint) {
+    transition:
+      opacity var(--dur-base) ease-out,
+      background-color var(--dur-fast) ease-out,
+      color var(--dur-fast) ease-out,
+      box-shadow var(--dur-base) ease-out,
+      scale var(--dur-press) var(--ease);
+  }
+  /* Who steps back, list by list. A menu's button is the row itself or lies in it. */
+  /* Sidebar: branches, worktrees, tags and stashes, and the folders among them. */
+  :has(> .tree[data-menu-target], > .tree > [data-menu-target]) > :is(.tree:not([data-menu-target], :has(> [data-menu-target])), .folder, .remote-block, .hint),
+  /* Sidebar: remotes. */
+  :has(> .remote-block > .tree[data-menu-target], > .remote-block > .tree > [data-menu-target])
+    > :is(.tree, .remote-block:not(:has(> .tree[data-menu-target], > .tree > [data-menu-target]))),
+  /* Sidebar: repositories, across their groups. */
+  .side-scroll:has(.repo-row > .tree[data-menu-target], .repo-row > .tree > [data-menu-target])
+    .repo-node:not(:has(> .repo-row > .tree[data-menu-target], > .repo-row > .tree > [data-menu-target])),
+  .tabs:has(> .tab[data-menu-target], > .tab > [data-menu-target]) > .tab:not([data-menu-target], :has(> [data-menu-target])),
+  /* Changes: the files of one group, or the groups when the menu is a group's own. */
+  .ws-group:has(.ws-change > [data-menu-target]) .ws-change:not(:has(> [data-menu-target])),
+  :has(> .ws-group > .ws-groupbar > [data-menu-target]) > .ws-group:not(:has(> .ws-groupbar > [data-menu-target])),
+  .ws-files:has(.ws-file[data-menu-target]) .ws-file:not([data-menu-target]),
+  .ws-history:has(.ws-commit[data-menu-target]) .ws-commit:not([data-menu-target]),
+  .hx-unmerged ul:has(> li > [data-menu-target]) > li:not(:has(> [data-menu-target])),
+  :has(> .hx-blame-row[data-menu-target]) > .hx-blame-row:not([data-menu-target]) {
+    opacity: 0.55;
+  }
+  /* A menu opened on one of several selected rows acts on all of them: none of those steps back. */
+  :has(> .tree.picked[data-menu-target], > .tree.picked > [data-menu-target]) > :is(.tree.picked, .folder:has(> .tree.picked)),
+  .ws-group:has(.ws-change[data-marked] > [data-menu-target]) .ws-change[data-marked],
+  .ws-history:has(.ws-commit[data-picked='true'][data-menu-target]) .ws-commit[data-picked='true'] {
+    opacity: 1;
   }
 }

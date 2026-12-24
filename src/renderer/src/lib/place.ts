@@ -1,6 +1,7 @@
 /** Where a floating card or hint goes, next to what it explains and inside the window. */
 
-const GAP = 8
+/** Room between a floating layer and what it opens beside, so that the two read as separate sheets. */
+export const GAP = 8
 export const EDGE = 8
 
 type Size = { width: number; height: number }
