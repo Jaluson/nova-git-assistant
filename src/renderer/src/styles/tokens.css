@@ -115,6 +115,9 @@
   --st-untracked: light-dark(#52606a, #b4bfc3);
   --st-conflict: light-dark(#8a4416, #edb48f);
   --red: var(--st-del);
+  /* A commit marked to stay out of merges: the tint of its tag and of its row. */
+  --ignored: var(--st-conflict);
+  --ignored-tint: color-mix(in srgb, var(--ignored) 14%, transparent);
   --danger-solid: light-dark(#a94e44, #c0675c);
   --ring: light-dark(#2b3f4826, #ffffff26);
   --add-bg: light-dark(#5f957026, #74b0881f);

@@ -37,6 +37,7 @@ const reads = new Set([
   'compare',
   'compareDiff',
   'mergeCandidates',
+  'unmergedCommits',
   'contains',
   'fileHistory',
   'lineHistory',

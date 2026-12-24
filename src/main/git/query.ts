@@ -24,22 +24,22 @@ const SIGNATURE_TIMEOUT = 5000
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
+ * Every local and remote branch, as revision arguments; `hidden` ones are left out with --exclude. Git clears the
+ * exclusions after each --branches/--remotes and wants the names without their refs/heads/ or refs/remotes/ prefix,
+ * so each group gets its own.
+ */
+export function branchRefs(hidden: string[]): string[] {
+  hidden.forEach(checkName)
+  const excluded = hidden.map((n) => `--exclude=${n}`)
+  return [...excluded, '--branches', ...excluded, '--remotes']
+}
+/**
  * Which refs `history` walks before its other arguments: every branch, remote branch and tag unless only HEAD
- * (`current`) or chosen branches (`chosen`) are wanted; `hidden` branches are left out with --exclude.
- * Git clears the exclusions after each --branches/--remotes/--tags and wants the names without their refs/heads/
- * or refs/remotes/ prefix, so each group gets its own.
+ * (`current`) or chosen branches (`chosen`) are wanted.
  */
 export function historyRefs(c: Of<'history'>, chosen: boolean): string[] {
   if (c.current || chosen) return []
-  const hidden = c.hidden ?? []
-  hidden.forEach(checkName)
-  return [
-    ...hidden.map((n) => `--exclude=${n}`),
-    '--branches',
-    ...hidden.map((n) => `--exclude=${n}`),
-    '--remotes',
-    '--tags',
-  ]
+  return [...branchRefs(c.hidden ?? []), '--tags']
 }
 /** `git log` arguments for the `history` command's query, author, scope, regex, case and first-parent fields. */
 export function historyArgs(c: Of<'history'>): string[] {

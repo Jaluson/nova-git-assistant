@@ -30,6 +30,9 @@ dialog:has(.merge-pick) {
   cursor: default;
   color: var(--faint);
 }
+.merge-list li[data-ignored] label {
+  background: var(--ignored-tint);
+}
 .merge-list code {
   font-size: var(--fs-sm);
   color: var(--muted);

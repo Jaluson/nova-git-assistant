@@ -11,6 +11,8 @@ import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
 import { Panel } from '@/ui/Panel'
 import { useRead } from '@/git/useRead'
+import { IgnoredTag } from '@/git/IgnoredTag'
+import { useIgnored } from '@/git/ignoredMerge'
 import type { Menu } from '@/git/context'
 import { FileIcon } from '@/git/FileIcon'
 import { PathLabel } from '@/git/PathLabel'
@@ -61,6 +63,7 @@ export function Compare({
   menu: Menu
 }) {
   const t = useTx()
+  const ignored = useIgnored(id)
   const [tab, setTab] = useState<'files' | 'commits'>('files')
   const [chosen, choose] = useState<string>()
   const [picked, setPicked] = useState<string>()
@@ -88,7 +91,7 @@ export function Compare({
                 <IconCommit aria-hidden="true" />
                 <span className="cmp-subject">{c.subject}</span>
                 <small>
-                  {c.author} · <T vars={ago.vars}>{ago.text}</T>
+                  {c.author} · <T vars={ago.vars}>{ago.text}</T> <IgnoredTag marked={ignored.has(c.hash)} />
                 </small>
                 <code>{c.hash.slice(0, 7)}</code>
               </li>

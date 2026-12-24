@@ -9,8 +9,6 @@ export const detail: Record<string, string> = {
   '已推送的提交不可改写': 'Pushed commits cannot be rewritten',
   '至少选择两个提交': 'Pick at least two commits',
   '拣选 {count} 个提交': 'Cherry-pick {count} commits',
-  '按从旧到新的顺序把这些提交依次应用到 {branch}。某一个遇到冲突时会停在那里，可在工作区中止。':
-    'Applies these commits to {branch} one by one, oldest first. If one conflicts, it stops there and you can abort from the working tree.',
   '批量操作': 'Batch actions',
   '已选 {count} 个提交': '{count} commits selected',
   '比较这两个提交': 'Compare these two commits',

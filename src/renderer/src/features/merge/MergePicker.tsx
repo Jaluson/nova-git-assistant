@@ -3,7 +3,10 @@ import type { Command, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { Dialog, Leave } from '@/ui/Dialog'
 import { Ago } from '@/ui/Ago'
+import { useMorph } from '@/motion/morph'
 import { useRead } from '@/git/useRead'
+import { IgnoredTag } from '@/git/IgnoredTag'
+import { useIgnored } from '@/git/ignoredMerge'
 
 type PickerProps = {
   id: string
@@ -18,9 +21,9 @@ type PickerProps = {
 
 /**
  * Merging one branch into the current one, with a choice of commits. Ticked commits are brought in; unticked
- * ones are left out. All ticked is the ordinary whole-branch merge. Commits whose change HEAD already has
- * cannot be ticked, since picking them again would add nothing. In a batch, `position` says which branch this
- * is; `skip` moves past it without merging, and `close` ends the whole batch.
+ * ones are left out. All ticked is the ordinary whole-branch merge. Commits marked to stay out of merges start
+ * unticked. Commits whose change HEAD already has cannot be ticked, since picking them again would add nothing. In a
+ * batch, `position` says which branch this is; `skip` moves past it without merging, and `close` ends the whole batch.
  */
 export function MergePicker(props: PickerProps) {
   const { branch, status, position, close } = props
@@ -41,20 +44,22 @@ function PickerBody({ id, status, branch, position, submit, skip, close }: Picke
   const t = useTx()
   const leave = useContext(Leave)
   const { data, message } = useRead(id, status, { op: 'mergeCandidates', name: branch }, 'rows')
-  /** Commits the user unticked. Everything else starts ticked, so a new commit arriving is ticked too. */
-  const [left, setLeft] = useState<Set<string>>(() => new Set())
+  const ignored = useIgnored(id)
+  const morph = useMorph()
+  /**
+   * The ticks the user set. Everything else follows the mark: ticked unless the commit is to stay out of merges, so a
+   * new commit arriving is ticked too.
+   */
+  const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const [busy, setBusy] = useState(false)
   const whole = !!data?.more
   const list = data && !whole ? data.commits : []
   const open = list.filter((c) => !c.applied)
-  const picked = open.filter((c) => !left.has(c.hash))
-  const toggle = (hash: string) =>
-    setLeft((prev) => {
-      const next = new Set(prev)
-      if (next.has(hash)) next.delete(hash)
-      else next.add(hash)
-      return next
-    })
+  const ticked = (hash: string) => ticks.get(hash) ?? !ignored.has(hash)
+  const picked = open.filter((c) => ticked(c.hash))
+  const marked = open.filter((c) => ignored.has(c.hash)).length
+  const toggle = (hash: string) => setTicks(new Map(ticks).set(hash, !ticked(hash)))
+  const tickAll = (on: boolean) => setTicks(new Map(open.map((c) => [c.hash, on])))
   const go = () => {
     if (busy) return
     setBusy(true)
@@ -77,36 +82,47 @@ function PickerBody({ id, status, branch, position, submit, skip, close }: Picke
   return (
     <div className="pad merge-pick">
       <p>{hint}</p>
+      {marked > 0 && (
+        <p ref={morph}>
+          <T vars={{ count: marked }}>{'{count} 个提交已标记为忽略合并，默认不勾选。'}</T>
+        </p>
+      )}
+      {whole && ignored.size > 0 && (
+        <p ref={morph}>
+          <T>整个分支合并时，其中已标记忽略的提交也会一起合并进来。</T>
+        </p>
+      )}
       {message}
       {list.length > 0 && (
         <>
           <div className="merge-tools">
-            <button type="button" className="secondary" onClick={() => setLeft(new Set())}>
+            <button type="button" className="secondary" onClick={() => tickAll(true)}>
               <T>全选</T>
             </button>
             <button
               type="button"
               className="secondary"
               disabled={!open.length}
-              onClick={() => setLeft(new Set(open.map((x) => x.hash)))}
+              onClick={() => tickAll(false)}
             >
               <T>全不选</T>
             </button>
           </div>
           <ul className="merge-list" aria-label={t('待合并的提交')}>
             {list.map((c) => (
-              <li key={c.hash} data-applied={c.applied || undefined}>
+              <li key={c.hash} data-applied={c.applied || undefined} data-ignored={ignored.has(c.hash) || undefined}>
                 <label>
                   <input
                     type="checkbox"
                     disabled={c.applied}
-                    checked={!c.applied && !left.has(c.hash)}
+                    checked={!c.applied && ticked(c.hash)}
                     onChange={() => toggle(c.hash)}
                   />
                   <code>{c.hash.slice(0, 8)}</code>
                   <span className="merge-subject">{c.subject}</span>
                   <small>
-                    {c.applied ? <T>已有此更改</T> : c.author} · <Ago date={c.date} />
+                    {c.applied ? <T>已有此更改</T> : c.author} · <Ago date={c.date} />{' '}
+                    <IgnoredTag marked={ignored.has(c.hash)} />
                   </small>
                 </label>
               </li>

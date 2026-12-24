@@ -13,6 +13,12 @@ function typing(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, .select-list'))
 }
 
+/**
+ * The keys that act on the view, not on a commit. Only these work in a block with rows of its own ([data-own-keys]):
+ * any other would act there on the commit selected in the list.
+ */
+const viewKeys = new Set<HistoryKeyId>(['historySearch', 'historyHead', 'historyUndo', 'historyClear'])
+
 export type HistoryKeysOptions = {
   /** Keys of the rows in the order they are listed (a commit's hash, or a fold's key), including rows not rendered. */
   rows: () => readonly string[]
@@ -45,7 +51,7 @@ export function useHistoryKeys(scope: RefObject<HTMLElement | null>, options: Hi
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]') || typing(e.target)) return
       const id = historyKeyIds.find((i) => shortcuts[i].keys.some((k) => matches(e, k)))
-      if (!id) return
+      if (!id || (!viewKeys.has(id) && (e.target as Element).closest('[data-own-keys]'))) return
       const o = latest.current
       const rowKey = (e.target as Element).closest<HTMLElement>('[data-nav]')?.dataset.nav
       const arrow = e.key.startsWith('Arrow')

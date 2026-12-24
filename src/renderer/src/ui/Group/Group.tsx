@@ -12,6 +12,7 @@ export function Group({
   count,
   id,
   nested,
+  scroll,
   empty = count === 0,
 }: {
   name: string
@@ -22,6 +23,8 @@ export function Group({
   id?: string
   /** A section inside a repository node of the sidebar tree: tighter, with no divider line. */
   nested?: boolean
+  /** Where the section is given a height (by a flex column around it), its rows scroll and its heading stays. */
+  scroll?: boolean
   /** The section has nothing to show, so a nested one is left out; defaults to `count === 0`. */
   empty?: boolean
 }) {
@@ -31,7 +34,7 @@ export function Group({
   useFlip(list)
   if (empty && nested) return null
   return (
-    <div className={nested ? 'group-wrap sub' : 'group-wrap'}>
+    <div className={nested ? 'group-wrap sub' : 'group-wrap'} data-scroll={scroll || undefined}>
       <details open={open} className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
           <IconChevronDown aria-hidden="true" />

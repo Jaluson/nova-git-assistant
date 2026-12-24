@@ -4,7 +4,7 @@ import type { Commit, TrashEntry } from '../../shared/ipc'
 import type { RepoCtx } from './context'
 import { fileIn, replaceFile, withTemp } from './files'
 import { dropRecords, pruneRecords, readRecords, saveRecord } from './records'
-import { COMMIT_FORMAT, checkPath, lines, parseCommits, records } from './shared'
+import { COMMIT_FORMAT, checkPath, each, lines, parseCommits, records } from './shared'
 import { redact } from './runner'
 
 // Discarded changes, kept under refs/nova/trash/ so that they can be brought back, and commits no branch has any more.
@@ -28,13 +28,6 @@ type Stored = {
   staged?: true
   /** For files that were in conflict: their index entries, and the operation they belong to. */
   conflict?: { head: string; operation: string; stages: Record<string, Stages> }
-}
-
-/** Runs `fn` for every item, a few at a time, and returns the results in order. */
-async function each<T, R>(items: T[], fn: (item: T) => Promise<R>, width = 32): Promise<R[]> {
-  const out: R[] = []
-  for (let i = 0; i < items.length; i += width) out.push(...(await Promise.all(items.slice(i, i + width).map(fn))))
-  return out
 }
 
 const LINK = '120000'

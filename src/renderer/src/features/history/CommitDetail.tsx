@@ -20,6 +20,8 @@ import { tagActions } from '@/git/tagActions'
 import { remoteStates, remoteStateText } from '@/git/useTagRemotes'
 import { Ui } from '@/git/services'
 import { RefChips } from '@/git/RefChips'
+import { IgnoredTag } from '@/git/IgnoredTag'
+import { useIgnored } from '@/git/ignoredMerge'
 import { WorkspaceDiff } from '@/features/diff'
 import { type Shared, short } from './types'
 import { commitActions, tagPrompt } from './commitActions'
@@ -345,6 +347,7 @@ export function CommitDetail({
 }) {
   const t = useTx()
   const { id, status, copy, context } = shared
+  const ignored = useIgnored(id)
   const { data, message } = useRead(id, status, { op: 'detail', hash: commit.hash })
   // Under the list there is room for the files and the diff side by side; beside it they follow each other.
   const split = useContext(Ui)!.prefs.historyLayout === 'bottom'
@@ -466,6 +469,7 @@ export function CommitDetail({
             </div>
           )}
           <div className="ws-facts">
+            <IgnoredTag marked={ignored.has(commit.hash)} />
             <button
               className="ws-author"
               {...tip(t('只看 {author} 的提交', { author: commit.author }))}

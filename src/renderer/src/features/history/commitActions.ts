@@ -8,6 +8,7 @@ import type { Form } from '@/ui/Dialog'
 import { grouped, type Option, type Options, submenu } from '@/ui/Menu'
 import { lbl } from '@/ui/label'
 import { errorText } from '@/git/session'
+import { readIgnored, setIgnored } from '@/git/ignoredMerge'
 import { type Shared, short } from './types'
 import type { PredictWhat } from './Prediction'
 import {
@@ -330,15 +331,17 @@ export async function cherryPickPrompt(shared: Shared, c: Commit) {
   const merge = c.parents.length > 1
   const mainline = merge ? { mainline: 1 } : {}
   const f = dirty ? undefined : await forecast(shared, { kind: 'cherryPick', hash: c.hash, ...mainline })
+  const marked = readIgnored(shared.id).has(c.hash) ? '这个提交已标记为忽略合并。\n' : ''
   shared.prompt(
     withForecast(
       {
         title: 'Cherry-pick 提交',
         hint: dirty
           ? dirtyHint
-          : merge
-            ? '把合并提交 {hash} {subject} 相对第一父提交的更改作为新提交应用到 {branch}。遇到冲突时可在工作区中止。'
-            : '把 {hash} {subject} 的更改作为新提交应用到 {branch}。遇到冲突时可在工作区中止。',
+          : marked +
+            (merge
+              ? '把合并提交 {hash} {subject} 相对第一父提交的更改作为新提交应用到 {branch}。遇到冲突时可在工作区中止。'
+              : '把 {hash} {subject} 的更改作为新提交应用到 {branch}。遇到冲突时可在工作区中止。'),
         vars: { hash: short(c.hash), subject: c.subject, branch: status.branch ?? '' },
         fields: [],
         confirm: '拣选',
@@ -480,6 +483,7 @@ export function commitActions(shared: Shared, c: Commit): Option[] {
   const apply: Options = [
     [merge ? 'Cherry-pick 合并提交到当前分支…' : 'Cherry-pick 到当前分支…', () => void cherryPickPrompt(shared, c)],
     [merge ? 'Revert 合并提交…' : 'Revert 此提交…', () => void revertPrompt(shared, c)],
+    toOption(shared, ignoreEntry(shared, [c])),
     ...compare,
     pushTo!,
   ]
@@ -525,10 +529,14 @@ export function commitActions(shared: Shared, c: Commit): Option[] {
 export function pickManyPrompt(shared: Shared, commits: Commit[]) {
   const { status, write } = shared
   const oldestFirst = [...commits].reverse()
+  const ignored = readIgnored(shared.id)
+  const marked = commits.filter((c) => ignored.has(c.hash)).length
   shared.prompt({
     title: '拣选 {count} 个提交',
-    vars: { count: commits.length, branch: status.branch ?? '' },
-    hint: '按从旧到新的顺序逐个应用到 {branch}。遇到冲突时会停在那个提交，可在工作区解决或中止。',
+    vars: { count: commits.length, branch: status.branch ?? '', marked },
+    hint:
+      '按从旧到新的顺序逐个应用到 {branch}。遇到冲突时会停在那个提交，可在工作区解决或中止。' +
+      (marked ? '\n其中 {marked} 个提交已标记为忽略合并。' : ''),
     fields: [],
     confirm: '拣选',
     submit: () =>
@@ -539,6 +547,21 @@ export function pickManyPrompt(shared: Shared, commits: Commit[]) {
         }
       })(),
   })
+}
+
+/**
+ * Marks `commits` to stay out of merges, or takes the mark off when all of them carry it. A merge commit has no change
+ * of its own (the merge window does not list it), so it is passed over.
+ */
+export function ignoreEntry(shared: Shared, commits: Commit[]): Entry {
+  const own = commits.filter((c) => c.parents.length < 2)
+  const ignored = readIgnored(shared.id)
+  const marked = !!own.length && own.every((c) => ignored.has(c.hash))
+  return {
+    name: marked ? '取消忽略合并' : '忽略合并',
+    reason: own.length ? '' : '合并提交本身没有单独的更改，请标记它合入的提交',
+    run: () => setIgnored(shared.id, own.map((c) => c.hash), !marked),
+  }
 }
 
 const needTwo = '请先选择两个或更多提交'
@@ -569,6 +592,7 @@ export function selectionEntries(shared: Shared, commits: Commit[]): Entry[] {
         shared.open!({ kind: 'rebase', from: oldest.hash })
       },
     })
+  entries.push(ignoreEntry(shared, commits))
   entries.push({ name: '复制提交哈希', run: copy(commits.map((c) => c.hash).join('\n'), '复制提交哈希').run })
   return entries
 }

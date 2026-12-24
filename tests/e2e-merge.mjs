@@ -1,12 +1,15 @@
 import { seedProfile } from './profile.mjs'
-// End-to-end check of merging a branch with a choice of commits: untick one commit, merge the rest,
-// then see that the merged ones are listed as already applied and cannot be ticked again.
+// End-to-end check of merging a branch with a choice of commits: mark one commit to be skipped, merge the rest,
+// then see that the merged ones are listed as already applied and cannot be ticked again. The skipped commit stays
+// in the block of unmerged commits until its mark is taken off.
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { pickEntry } from './menu.mjs'
+import { still } from './fixtures/big-repo.mjs'
 
 const base = mkdtempSync(join(tmpdir(), 'nova-merge-ui-')),
   profile = join(base, 'profile'),
@@ -42,10 +45,14 @@ async function until(check, what) {
   }
   throw new Error('等待超时：' + what)
 }
+// Each commit a minute after the one before, so the order of the unmerged block, and so which of its rows move up when
+// one leaves, is the same in every run.
+let made = Math.floor(Date.now() / 1000) - 3600
 const commit = (file, text, message) => {
   writeFileSync(join(repo, file), text)
   git('add', '.')
-  git('commit', '-qm', message)
+  const date = `${(made += 60)} +0000`
+  execFileSync('git', ['commit', '-qm', message], { cwd: repo, env: { ...env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } })
 }
 // main has one commit; feat-x has three: "keep a", "drop b", "keep c" (oldest first).
 git('init', '-q')
@@ -77,6 +84,35 @@ try {
   await page.getByRole('button', { name: /打开仓库/ }).first().click()
   await row('feat-x').waitFor()
 
+  // The history lists what main does not have, from every branch; one of them is marked there.
+  await page.keyboard.press('Control+2')
+  const unmerged = page.getByTestId('unmerged-row')
+  await unmerged.nth(4).waitFor()
+  assert.equal(await unmerged.count(), 5)
+  const left = unmerged.filter({ hasText: 'drop b' })
+  await left.click({ button: 'right' })
+  await pickEntry(page, '忽略合并')
+  await left.locator('.ignored-tag').waitFor()
+  const listed = page.locator('[data-testid="history-row"]', { hasText: 'drop b' })
+  assert.equal(await listed.getAttribute('data-ignored'), 'true')
+  await left.click()
+  await page.locator('.ws-facts .ignored-tag').waitFor()
+  // Delete in the block must not reach the commit selected in the list.
+  await left.press('d')
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await still(page)
+    await page.screenshot({ path: `.test-output/merge-ignored-${scheme}.png` })
+  }
+  await page.emulateMedia({ colorScheme: null })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 640))
+  await still(page)
+  await page.screenshot({ path: '.test-output/merge-ignored-narrow.png' })
+  // Even in a small window the history under the block keeps rows of its own.
+  assert.ok((await page.locator('.hx-list-scroll').boundingBox()).height >= 60)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1240, 790))
+
   // Right-click the branch, then merge it into main with a choice of commits.
   await row('feat-x').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '合并到 main…', exact: true }).click()
@@ -85,8 +121,19 @@ try {
   const items = picker.locator('.merge-list li')
   await items.nth(2).waitFor()
   assert.deepEqual(await items.locator('.merge-subject').allInnerTexts(), ['keep c', 'drop b', 'keep a'])
-  // Leave "drop b" out: unticked, the button counts the rest.
-  await picker.locator('.merge-list li', { hasText: 'drop b' }).getByRole('checkbox').click()
+  // The marked "drop b" starts unticked and can still be ticked; the button counts what is ticked.
+  const box = picker.locator('.merge-list li', { hasText: 'drop b' }).getByRole('checkbox')
+  assert.equal(await box.isChecked(), false)
+  await box.click()
+  await picker.getByRole('button', { name: '合并 3 个提交', exact: true }).waitFor()
+  await box.click()
+  // A commit without a mark is left out by hand the same way.
+  const byHand = picker.locator('.merge-list li', { hasText: 'keep a' }).getByRole('checkbox')
+  await byHand.click()
+  await picker.getByRole('button', { name: '合并 1 个提交', exact: true }).waitFor()
+  await byHand.click()
+  await still(page)
+  await page.screenshot({ path: '.test-output/merge-ignored-picker.png' })
   const go = picker.getByRole('button', { name: '合并 2 个提交', exact: true })
   await go.click()
   await picker.waitFor({ state: 'detached' })
@@ -106,7 +153,8 @@ try {
   assert.equal(await applied.count(), 2)
   assert.equal(await applied.first().getByRole('checkbox').isDisabled(), true)
   assert.match(await again.locator('.merge-list').innerText(), /已有此更改/)
-  await again.getByRole('button', { name: '合并 1 个提交', exact: true }).waitFor()
+  // The one left is still marked, so nothing is ticked and there is nothing to merge until the user ticks it.
+  assert.equal(await again.getByRole('button', { name: '合并 0 个提交', exact: true }).isDisabled(), true)
   await again.getByRole('button', { name: '取消', exact: true }).click()
   await again.waitFor({ state: 'detached' })
 
@@ -137,6 +185,42 @@ try {
   assert.equal(existsSync(join(repo, skipped.slice(5) + '.txt')), false)
   // The batch's summary comes only after its Git write has finished, so the app is idle before it is closed.
   await page.getByText('已合并 1 个分支到 main').waitFor()
+  // What is left stays listed; the mark comes off from the same menu, and goes back on.
+  const kept = page.getByTestId('unmerged-row').filter({ hasText: 'drop b' })
+  await kept.click({ button: 'right' })
+  await pickEntry(page, '取消忽略合并')
+  await kept.locator('.ignored-tag').waitFor({ state: 'detached' })
+  assert.equal(await kept.getAttribute('data-ignored'), null)
+  await kept.click({ button: 'right' })
+  await pickEntry(page, '忽略合并')
+  await kept.locator('.ignored-tag').waitFor()
+
+  // A pick in the block leaves an open rebase plan alone; Escape from the block still closes the panel.
+  const rows = page.getByTestId('history-row')
+  await page.locator(`[data-testid="history-row"][data-hash="${git('rev-parse', 'HEAD^1')}"]`).click({ button: 'right' })
+  await pickEntry(page, '从此处交互式变基…')
+  const plan = page.getByTestId('rebase-panel')
+  await plan.waitFor()
+  await kept.click()
+  await still(page)
+  assert.equal(await plan.isVisible(), true)
+  await kept.press('Escape')
+  await plan.waitFor({ state: 'detached' })
+
+  // Picking several from the batch bar says that one is marked, and picks them all.
+  const other = 'add ' + skipped.slice(5)
+  await rows.filter({ hasText: 'drop b' }).click()
+  await rows.filter({ hasText: other }).click({ modifiers: ['Control'] })
+  await page.getByTestId('batch-bar').getByRole('button', { name: '拣选到当前分支', exact: true }).click()
+  const ask = page.getByRole('dialog', { name: '拣选 2 个提交' })
+  await ask.getByText('其中 1 个提交已标记为忽略合并。').waitFor()
+  await ask.getByRole('button', { name: '拣选', exact: true }).click()
+  await until(() => {
+    const top = git('log', '--format=%s', '-2').split('\n')
+    return top.includes('drop b') && top.includes(other)
+  }, 'both picked commits')
+  // The write ends after Git does (it also records the operation log); closing earlier would ask about a running write.
+  await page.locator('.statusbar .outcome.busy').waitFor({ state: 'detached' })
   assert.deepEqual(errors, [])
   console.log('Merge with a choice of commits UI OK')
 } catch (e) {

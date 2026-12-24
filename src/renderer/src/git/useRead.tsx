@@ -104,8 +104,9 @@ export function useRead<C extends ReadCommand>(
 ) {
   const key = JSON.stringify(command)
   const fixed = immutable(command)
-  // History, the overview, merge candidates and a commit's tags depend only on refs and HEAD, not on the rest of the status (changes, stashes...).
-  const byRefs = command.op === 'history' || command.op === 'mergeCandidates' || command.op === 'tagInfo' || command.op === 'insights'
+  // History, the overview, merge candidates, unmerged commits and a commit's tags depend only on refs and HEAD, not on
+  // the rest of the status (changes, stashes...).
+  const byRefs = ['history', 'mergeCandidates', 'unmergedCommits', 'tagInfo', 'insights'].includes(command.op)
   const refs = useMemo(() => (byRefs ? refsKey(status) : ''), [byRefs, status])
   const dep: unknown = fixed ? '' : byRefs ? refs : status
   /** Reads a view starts from when it opens again; see `recent`. */

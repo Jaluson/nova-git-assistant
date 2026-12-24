@@ -309,6 +309,11 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('compare'), base: text, head: text }),
   /** Commits a merge of this branch into HEAD would bring in, for choosing which to merge. */
   z.object({ op: z.literal('mergeCandidates'), name: text }),
+  /**
+   * Commits of the local and remote branches that HEAD lacks, newest first, without merge commits and without those
+   * whose change HEAD already has. `hidden` branches (names as in the branch list) are left out.
+   */
+  z.object({ op: z.literal('unmergedCommits'), hidden: z.array(text).max(500).optional() }),
   /** Diff of one file between where two branches split and `head` (git diff base...head). */
   z.object({
     op: z.literal('compareDiff'),
@@ -609,6 +614,8 @@ export type Output = {
   remoteTags: RemoteTag[]
   compare: Compare
   mergeCandidates: MergeCandidates
+  /** At most 300 commits; `more` when the branches have further ones. */
+  unmergedCommits: { commits: Commit[]; more: boolean }
   compareDiff: string
   diff: string
   blob: Blob

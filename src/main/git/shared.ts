@@ -3,6 +3,16 @@ import type { Commit, DetailFile } from '../../shared/ipc'
 // Helpers shared by the Git modules: output splitting, the commit log format and argument checks.
 export const lines = (s: string) => s.split('\n').filter(Boolean)
 export const records = (s: string) => s.split('\0').slice(0, -1)
+/** Runs `fn` for every item, a few at a time, and returns the results in order. */
+export async function each<T, R>(items: T[], fn: (item: T) => Promise<R>, width = 32): Promise<R[]> {
+  const out: R[] = []
+  for (let i = 0; i < items.length; i += width) out.push(...(await Promise.all(items.slice(i, i + width).map(fn))))
+  return out
+}
+/** The commits `git cherry` reports as already applied upstream. */
+export const appliedIn = (cherry: string) => lines(cherry).filter((l) => l.startsWith('- ')).map((l) => l.slice(2))
+/** The branch a full ref names, as the branch list and the hidden branches write it. */
+export const branchName = (ref: string) => ref.replace(/^refs\/(heads|remotes)\//, '')
 
 export const COMMIT_FORMAT = '--format=%H%x00%P%x00%an%x00%aI%x00%cn%x00%cI%x00%s%x00%D'
 

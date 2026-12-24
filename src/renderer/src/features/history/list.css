@@ -105,6 +105,12 @@
   background-color: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
+/* --- commits marked to stay out of merges: the whole row is tinted, under the selection and the picks --- */
+.ws-root .ws-history .ws-commit[data-ignored]:not([data-current='true'], [data-picked='true'], :hover),
+.ws-root .hx-unmerged-row[data-ignored]:not([aria-pressed='true'], :hover) {
+  background-color: var(--ignored-tint);
+}
+
 /* --- commits that are not on the current branch --- */
 .ws-root .ws-history .ws-commit[data-dim] {
   opacity: 0.55;
@@ -158,6 +164,55 @@
 }
 .hx-list-fold:hover:not(:disabled) {
   color: var(--fg);
+}
+
+/* --- commits the current branch does not have (UnmergedSection) --- */
+/* At most two fifths of the pane, so the history under it keeps its room; its group scrolls inside that. */
+.hx-unmerged {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40%;
+  padding: 0 8px;
+  container: hx-unmerged / inline-size;
+}
+.hx-unmerged ul {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-root .hx-unmerged-row {
+  position: relative;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 0 8px 0 10px;
+  border-radius: var(--row-radius);
+  transition: background-color var(--dur-fast) var(--ease);
+  --tap: 1;
+}
+.hx-unmerged-row .ws-clip:first-child {
+  flex: 1 1 auto;
+}
+.hx-unmerged-row :is(small, code) {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.hx-unmerged-row small {
+  max-width: 120px;
+}
+.hx-unmerged-more {
+  display: block;
+  padding: 4px 10px;
+  color: var(--faint);
+}
+@container hx-unmerged (max-width: 500px) {
+  .hx-unmerged-row :is(code, small.ws-clip) {
+    display: none;
+  }
 }
 
 /* --- the line between unpushed and pushed commits --- */

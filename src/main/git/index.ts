@@ -24,7 +24,7 @@ import { insights, recentAuthors } from './insights'
 import { copyIndex, withTemp } from './files'
 import { readConflict, resolveSide, resolveText, sidesOf } from './conflict'
 import { pushTo } from './pushTo'
-import { COMMIT_FORMAT, FROM_STDIN, checkName, checkPath, lines, parseCommits, parseDetailFiles, parseNumstat, pathInput, records } from './shared'
+import { COMMIT_FORMAT, FROM_STDIN, appliedIn, branchName, checkName, checkPath, each, lines, parseCommits, parseDetailFiles, parseNumstat, pathInput, records } from './shared'
 export { parseDetailFiles, parseNumstat } from './shared'
 export { redact }
 
@@ -362,12 +362,36 @@ export class Git {
         git(['log', '-z', '--no-merges', '--topo-order', COMMIT_FORMAT, `-${LIMIT + 1}`, `HEAD..${source}`, '--']),
         git(['cherry', 'HEAD', source]),
       ])
-      const applied = new Set(lines(cherry).filter((l) => l.startsWith('- ')).map((l) => l.slice(2)))
+      const applied = new Set(appliedIn(cherry))
       const commits = parseCommits(records(log).map(redact))
       return {
         commits: commits.slice(0, LIMIT).map((c) => ({ ...c, applied: applied.has(c.hash) })),
         more: commits.length > LIMIT,
       }
+    }
+    /** See the `unmergedCommits` command. */
+    const unmergedCommits = async (hidden: string[]) => {
+      const LIMIT = 300
+      /** How many branch tips, the latest first, are searched for changes HEAD already has: one Git process each. */
+      const CHECKED = 20
+      if (!(await hasHead())) return { commits: [], more: false }
+      const refs = lines(
+        await git(['for-each-ref', '--no-merged=HEAD', '--sort=-committerdate', '--format=%(objectname) %(refname)', 'refs/heads', 'refs/remotes']),
+      )
+      const left = new Set(hidden)
+      // A branch and its remote copy often share a tip, which is searched once.
+      const tips = new Set<string>()
+      for (const line of refs) {
+        const [tip, name] = line.split(' ')
+        if (!left.has(branchName(name))) tips.add(tip)
+      }
+      if (!tips.size) return { commits: [], more: false }
+      const answers = await each([...tips].slice(0, CHECKED), (tip) => git(['cherry', 'HEAD', tip]), 4)
+      const applied = new Set(answers.flatMap(appliedIn))
+      // Read past the limit by as many as may be taken out, so that the list is still full and `more` still true.
+      const log = await git(['log', '-z', '--no-merges', '--topo-order', '--decorate=short', COMMIT_FORMAT, `-${LIMIT + 1 + applied.size}`, ...query.branchRefs(hidden), '^HEAD', '--'])
+      const commits = parseCommits(records(log).map(redact)).filter((c) => !applied.has(c.hash))
+      return { commits: commits.slice(0, LIMIT), more: commits.length > LIMIT }
     }
     /** Whether this full hash names a commit here (a tree, a blob or a hash that is not there is not one). */
     const isCommit = async (hash: string) => (await git(['cat-file', '-t', hash]).catch(() => '')).trim() === 'commit'
@@ -440,7 +464,7 @@ export class Git {
         const [ref, upstream, symbolic, track = '', date = '', author = '', subject = ''] = line.split('\0')
         if (!symbolic)
           list.push({
-            name: ref.replace(/^refs\/(heads|remotes)\//, ''),
+            name: branchName(ref),
             remote: ref.startsWith('refs/remotes/'),
             upstream,
             ...parseTrack(track),
@@ -1107,6 +1131,8 @@ export class Git {
       }
       case 'mergeCandidates':
         return mergeCandidates(await mergeSource(c.name))
+      case 'unmergedCommits':
+        return unmergedCommits(c.hidden ?? [])
       case 'addRemote':
         return write(['remote', 'add', c.name, c.url])
       case 'editRemote':

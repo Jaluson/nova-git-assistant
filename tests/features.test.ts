@@ -165,6 +165,32 @@ test('merges only the picked commits, and lists the ones already in HEAD as appl
   expect(readFileSync(join(repo, 'b'), 'utf8')).toBe('b\n')
 })
 
+test('lists what HEAD lacks from every branch, without merges and without changes it already has', async () => {
+  await commitFile('f', 'base\n', 'base')
+  expect((await run({ op: 'unmergedCommits' })).commits).toEqual([])
+  cli('switch', '-c', 'one')
+  await commitFile('a', 'a\n', 'picked already')
+  await commitFile('b', 'b\n', 'only on one')
+  cli('switch', '-c', 'two', 'main')
+  await commitFile('c', 'c\n', 'only on two')
+  cli('switch', '-c', 'side', 'main')
+  await commitFile('s', 's\n', 'merged into two')
+  cli('switch', 'two')
+  cli('merge', '--no-edit', 'side')
+  cli('switch', 'main')
+  cli('update-ref', 'refs/remotes/origin/one', 'one')
+  cli('cherry-pick', 'one~1')
+  const subjects = async (hidden?: string[]) =>
+    (await run({ op: 'unmergedCommits', hidden })).commits.map((c) => c.subject).sort()
+  expect(await subjects()).toEqual(['merged into two', 'only on one', 'only on two'])
+  // A branch is hidden by its name in the branch list; its commits stay while another branch has them.
+  expect(await subjects(['one'])).toEqual(['merged into two', 'only on one', 'only on two'])
+  expect(await subjects(['one', 'origin/one'])).toEqual(['merged into two', 'only on two'])
+  // With HEAD on a commit of its own (detached), what is missing is measured from there.
+  cli('switch', '--detach', 'two')
+  expect(await subjects()).toEqual(['only on one', 'picked already', 'picked already'])
+})
+
 test('refuses a picked merge when the branch got commits after the list was read', async () => {
   await commitFile('f', 'base\n', 'base')
   cli('switch', '-c', 'feature')

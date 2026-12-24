@@ -65,4 +65,18 @@
   .group-wrap {
     position: relative;
   }
+  /* The height is handed down to the rows, so only they scroll. */
+  .group-wrap[data-scroll],
+  .group-wrap[data-scroll] > .group,
+  .group-wrap[data-scroll] > .group::details-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .group-wrap[data-scroll] > .group > [data-list] {
+    min-height: 0;
+    overflow: auto;
+    /* Focus rings at the edge of the scrolled rows stay whole. */
+    padding: 2px;
+  }
 }

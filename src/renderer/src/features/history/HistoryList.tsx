@@ -23,6 +23,8 @@ import { Ago } from '@/ui/Ago'
 import { tip } from '@/ui/Tooltip'
 import { Ui } from '@/git/services'
 import { RefChips } from '@/git/RefChips'
+import { IgnoredTag } from '@/git/IgnoredTag'
+import { useIgnored } from '@/git/ignoredMerge'
 import type { GraphRow, LayoutItem } from './commitGraph'
 import { lane, type Shared, short } from './types'
 import { type SelectionApi, useSelection } from './selection'
@@ -113,6 +115,7 @@ export function HistoryList({
   const h = ROW_HEIGHT[shown.density]
   const { status } = shared
   const root = useRef<HTMLDivElement>(null)
+  const ignored = useIgnored(shared.id)
 
   // --- layout and selection ---
   const [unfold, setUnfold] = useState<ReadonlySet<number>>(() => new Set())
@@ -365,6 +368,7 @@ export function HistoryList({
         data-current={selected === c.hash}
         data-lc={color}
         data-merge={merge || undefined}
+        data-ignored={ignored.has(c.hash) || undefined}
         data-head={head || undefined}
         data-dim={(shown.dimOthers && reach && !reach.has(c.hash)) || undefined}
         data-opened={(opened && index >= opened.from && index <= opened.to) || undefined}
@@ -406,6 +410,7 @@ export function HistoryList({
               </span>
             )}
             <span className="ws-clip">{c.subject ? <Matched text={c.subject} needle={needle} /> : <T>（无标题）</T>}</span>
+            <IgnoredTag marked={ignored.has(c.hash)} />
             {sync && (
               <span className="ws-sync-mark" data-dir={sync} {...tip(sync === 'out' ? t('尚未推送到上游') : t('上游有此提交，尚未拉取'))}>
                 {sync === 'out' ? '↑' : '↓'}

@@ -72,6 +72,16 @@
   flex: none;
   min-width: 0;
 }
+/* A commit marked to stay out of merges (IgnoredTag). */
+.ignored-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ignored-tint);
+  color: var(--ignored);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
 button.ws-chip-btn:hover:not(:disabled) .chip {
   background: color-mix(in srgb, var(--fg) 16%, transparent);
 }

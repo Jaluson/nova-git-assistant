@@ -31,6 +31,7 @@ import { HistoryToolbar } from './HistoryToolbar'
 import { UndoLog } from './UndoLog'
 import { HistoryList } from './HistoryList'
 import { BatchBar } from './BatchBar'
+import { UnmergedSection } from './UnmergedSection'
 import { RewriteHost } from './SplitDialog'
 
 /** Runs `run` once for each new `ask` object, also for one that came while the view was out of sight; `done` is one already met. */
@@ -183,6 +184,11 @@ export function HistoryView({
     setPanel({ kind: 'detail' })
     setScrollTo({ hash })
     choose(hash)
+  }
+  /** A commit picked in the unmerged block: brought into view and picked like a row, so a rebase plan stays open. */
+  const pickInList = (hash: string) => {
+    setScrollTo({ hash })
+    focusCommit(hash)
   }
   /** Finds a ref (branch, remote branch, tag, upstream) and goes to the commit it points at. */
   const gotoRev = (rev: string) =>
@@ -376,6 +382,7 @@ export function HistoryView({
           <span>{jumpError}</span>
         </div>
       )}
+      <UnmergedSection shared={shown} hidden={display.hidden} selected={commit?.hash} choose={pickInList} />
       <div className="ws-scroll hx-list-scroll" ref={scroller} data-late={late || undefined}>
         <HistoryList
           list={list}

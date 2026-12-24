@@ -90,6 +90,17 @@ export class Spring<V extends Values> {
   }
 }
 
+/**
+ * After a slide Chromium can keep hitting an element where it no longer is, so that it cannot be pointed at (seen on
+ * rows that moved up in a scrolled list). Painting it once more, with a change nobody sees, puts it right.
+ */
+function repaint(el: HTMLElement) {
+  const { filter } = el.style
+  // A filter, not `opacity`: it adds to the element's own opacity (a dimmed or disabled row) instead of replacing it.
+  el.style.filter = 'opacity(0.999)'
+  requestAnimationFrame(() => (el.style.filter = filter))
+}
+
 /** The slide now playing on each element. */
 const sliding = new WeakMap<Element, Animation>()
 /** An element and how far it is from its place. */
@@ -112,7 +123,9 @@ export function slideAll(moves: Slide[]) {
     })
     sliding.set(el, move)
     move.onfinish = () => {
-      if (sliding.get(el) === move) sliding.delete(el)
+      if (sliding.get(el) !== move) return
+      sliding.delete(el)
+      repaint(el)
     }
   }
 }

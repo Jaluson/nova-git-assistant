@@ -1,6 +1,6 @@
 // Owner: R6. The commands of the command palette that act on the commit(s) in focus.
 import type { Commit } from '@shared/ipc'
-import { cherryPickPrompt, type Entry, keyOf, placeEntries, rewriteEntries, selectionEntries } from './commitActions'
+import { cherryPickPrompt, type Entry, ignoreEntry, keyOf, placeEntries, rewriteEntries, selectionEntries } from './commitActions'
 import type { Shared } from './types'
 
 export type ContextCommand = { label: string; keys?: string; run: () => void; disabled?: string }
@@ -27,6 +27,7 @@ export function contextCommands(shared: Shared, commits: Commit[]): ContextComma
       reason: shared.status.operation ? '有未完成的操作，请先完成或中止' : '',
       run: () => void cherryPickPrompt(shared, c),
     },
+    ignoreEntry(shared, [c]),
     ...placeEntries(shared, c),
   )
   return entries.map(asCommand)
