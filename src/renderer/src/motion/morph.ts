@@ -59,21 +59,81 @@ export function morphFrom(el: Element, from: DOMRect) {
 }
 
 /**
+ * When `key` changes, measures the elements of `root` that match `selector` as the page still shows them, and hands each
+ * to `play` once the new layout is in.
+ */
+function useChangeFrom(
+  root: RefObject<HTMLElement | null>,
+  selector: string,
+  key: string | boolean,
+  play: (el: HTMLElement, from: DOMRect) => void,
+) {
+  const seen = useRef(key)
+  const before = useRef<[HTMLElement, DOMRect][]>([])
+  if (seen.current !== key) {
+    seen.current = key
+    // Still rendering: the page shows the old layout, or how far a change cut short had got.
+    before.current = [...(root.current?.querySelectorAll<HTMLElement>(selector) ?? [])].map((el) => [el, el.getBoundingClientRect()])
+  }
+  useLayoutEffect(() => {
+    for (const [el, from] of before.current) if (el.isConnected) play(el, from)
+    before.current = []
+  }, [key])
+}
+
+/**
  * Morphs the elements of `root` that match `selector` when `key` (a layout choice) changes: each goes from the size and
  * place it had to the new one.
  */
 export function useMorphLayout(root: RefObject<HTMLElement | null>, selector: string, key: string) {
-  const seen = useRef(key)
-  const before = useRef<[Element, DOMRect][]>([])
-  if (seen.current !== key) {
-    seen.current = key
-    // Still rendering: the page shows the old layout.
-    before.current = [...(root.current?.querySelectorAll(selector) ?? [])].map((el) => [el, el.getBoundingClientRect()])
+  useChangeFrom(root, selector, key, morphFrom)
+}
+
+/* ------------------------------------------------------------ folding panes --- */
+/** Names the fold of a pane and of what is in it, so one cut short is replaced. */
+const FOLD = 'morph-fold'
+
+/**
+ * Folds the panes of `root` that match `selector` away, or back out, when `closed` changes: each gives up or takes its
+ * room along the line it shares with its neighbours, which follow. What is in it keeps its open size and slides past
+ * the edge. A closed pane is laid out with no size and hidden, not taken off the page (`display: none`); the width its
+ * content keeps while it stays closed is the caller's to give.
+ */
+export function useFoldPanes(root: RefObject<HTMLElement | null>, selector: string, closed: boolean) {
+  useChangeFrom(root, selector, closed, (el, from) => fold(el, from, closed))
+}
+
+function fold(el: HTMLElement, from: DOMRect, closed: boolean) {
+  if (typeof el.animate !== 'function') return
+  const parent = el.parentElement && getComputedStyle(el.parentElement)
+  const size = parent?.flexDirection.startsWith('column') ? 'height' : 'width'
+  const content = [...el.querySelectorAll<HTMLElement>(':scope > :not(.g)')]
+  // Cut short, the content is still held at its open size: measured before that is let go.
+  const holding = content
+    .filter((child) => child.getAnimations().some((a) => a.id === FOLD))
+    .map((child) => child.getBoundingClientRect()[size])
+  for (const running of el.getAnimations({ subtree: true })) if (running.id === FOLD) running.cancel()
+  const to = el.getBoundingClientRect()
+  // Out of sight with everything around it, or nothing changes for this one.
+  if (Math.abs(from[size] - to[size]) < 1) return
+  if (reducedMotion()) {
+    if (!closed) el.animate([{ opacity: 0 }, { opacity: 1 }], { id: FOLD, duration: MOTION.fast, easing: EASE })
+    return
   }
-  useLayoutEffect(() => {
-    for (const [el, from] of before.current) if (el.isConnected) morphFrom(el, from)
-    before.current = []
-  }, [key])
+  const o = { id: FOLD, duration: closed ? MOTION.shut : MOTION.open, easing: EASE }
+  const shape = (box: DOMRect, opacity: number): Keyframe => ({
+    [size]: box[size] + 'px',
+    minWidth: '0px',
+    minHeight: '0px',
+    overflow: 'clip',
+    visibility: 'visible',
+    opacity,
+  })
+  el.animate([shape(from, closed ? 1 : 0), shape(to, closed ? 0 : 1)], o)
+  const whole = Math.max(from[size], to[size], ...holding) + 'px'
+  // Side by side the content stays against the edge it shares with the neighbour; one above the other, against the top.
+  const held: Keyframe = size === 'width' ? { width: whole, alignSelf: 'flex-end' } : { height: whole, flex: 'none' }
+  for (const child of content) child.animate([held, held], o)
 }
 
 /* ------------------------------------------------------- blocks in the flow --- */

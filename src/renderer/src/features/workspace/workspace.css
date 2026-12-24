@@ -20,15 +20,21 @@
   max-width: none;
   min-height: 90px;
 }
+/* Folded away: no size and out of sight, its content still laid out at the width it had (useFoldPanes moves it). */
 .ws-pane[data-closed] {
-  display: none;
+  visibility: hidden;
+}
+.ws-pane[data-closed] > .ws-body {
+  align-self: flex-end;
+  width: var(--ws-open);
 }
 /* A panel enlarged over the list; the list keeps its size (and scroll place) out of sight. */
 .ws-panes[data-full] {
   position: relative;
 }
 .ws-panes[data-full] > :is(.ws-pane, .ws-resizer) {
-  visibility: hidden;
+  /* Also while the list folds or comes back underneath. */
+  visibility: hidden !important;
 }
 .ws-pane {
   flex: none;
@@ -327,6 +333,15 @@
     width: 100% !important;
     max-width: none;
     height: 45%;
+  }
+  /* One above the other it gives up its height, and the gap under it. */
+  .ws-pane[data-closed] {
+    height: 0;
+    margin-bottom: calc(-1 * var(--gutter));
+  }
+  .ws-pane[data-closed] > .ws-body {
+    width: auto;
+    align-self: auto;
   }
 }
 

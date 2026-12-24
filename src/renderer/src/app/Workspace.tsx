@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { IconCheck, IconClose, IconCommit, IconCopy, Glyph, IconSearch, IconWarn } from '@/icons'
 import { createPortal } from 'react-dom'
 import type { Change, LineCount, Status } from '@shared/ipc'
@@ -6,8 +6,9 @@ import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { isStaged } from '@/lib/format'
 import { usePersisted, writeStored } from '@/lib/persist'
 import { keyLabel } from '@/lib/shortcuts'
+import { useLastOpen } from '@/lib/useLastOpen'
 import { flipRoot } from '@/motion/flip'
-import { useMorph, useMorphLayout } from '@/motion/morph'
+import { useFoldPanes, useMorph, useMorphLayout } from '@/motion/morph'
 import { Stage } from '@/motion/Stage'
 import type { Form } from '@/ui/Dialog'
 import type { Notice } from '@/ui/Toast'
@@ -89,8 +90,12 @@ export function Workspace(props: Props) {
   const [drag, setDrag] = useState<number>()
   const width = drag ?? middle
   const morph = useMorph()
-  // Panes moved by a preference (the history's detail under or beside, the list folded away) go there.
-  useMorphLayout(root, '.ws-pane, .ws-detail', `${stacked} ${!middle}`)
+  // Panes moved by a preference (the history's detail under or beside) go there.
+  useMorphLayout(root, '.ws-pane, .ws-detail', String(stacked))
+  // The list folds away and comes back, whether by the toolbar, the divider's keys or a drag to the edge.
+  useFoldPanes(root, '.ws-pane', !width)
+  /** The width a folded list keeps its content at, so nothing in it is laid out anew or loses its scroll place. */
+  const openWidth = useLastOpen(width, 360)
   const close = useCallback(() => show(undefined), [])
   const context: Context = (e, actions) => {
     const items = actions.flatMap((a): Option[] =>
@@ -153,10 +158,10 @@ export function Workspace(props: Props) {
           className="ws-pane"
           data-closed={(!vertical && !width) || undefined}
           data-glass="thick"
-          style={vertical ? { height: part + '%' } : { width }}
+          style={vertical ? { height: part + '%' } : ({ width, '--ws-open': openWidth + 'px' } as CSSProperties)}
         >
           <Glass />
-          <div className="ws-body" hidden={!vertical && !width}>
+          <div className="ws-body">
             {list}
           </div>
         </div>

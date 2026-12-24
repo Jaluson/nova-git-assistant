@@ -75,6 +75,7 @@ src/renderer/src/
 | 条件显示的区块开合所占空间 | `useMorph`：`{error && <div ref={morph}>}` |
 | 折叠内容 | 用 `<details>`，`base.css` 已处理开合 |
 | 窗格换位置或大小 | `useMorphLayout`、`morphFrom` |
+| 窗格收起、展开 | `useFoldPanes`：收起的窗格保持零尺寸并隐藏，不用 `display: none` |
 | 列表增删、重排 | `useFlip`（直接子元素）、`useFlipAcross`（跨列表） |
 | 控件切换图标 | 保留元素，换 `Glyph` 的 `name` |
 | 选中底色滑动 | 列表包一层 `ui/Glide`；容器已有别的职责时直接用 `useSharedIndicator` |

@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import type { Prefs } from '@shared/ipc'
 import { useTx } from '@/lib/i18n'
+import { useLastOpen } from '@/lib/useLastOpen'
 import { Glass } from '@/ui/Glass'
 import { foldSide } from './foldSide'
 
@@ -14,8 +15,7 @@ export function SidePane({ saved, save, children }: { saved: number; save: (pref
   const width = left ?? saved
   const open = width > 0
   // Folded away it keeps its last width, so nothing in it is laid out anew.
-  const openWidth = useRef(width || 240)
-  if (open) openWidth.current = width
+  const openWidth = useLastOpen(width, 240)
   const was = useRef<boolean>(undefined)
   useLayoutEffect(() => {
     const el = nav.current
@@ -28,7 +28,7 @@ export function SidePane({ saved, save, children }: { saved: number; save: (pref
   }, [open])
   return (
     <>
-      <nav className="nav" ref={nav} style={{ width: openWidth.current }} data-glass="thin" inert={!open}>
+      <nav className="nav" ref={nav} style={{ width: openWidth }} data-glass="thin" inert={!open}>
         <Glass />
         {children}
       </nav>
