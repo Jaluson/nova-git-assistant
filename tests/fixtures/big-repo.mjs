@@ -553,6 +553,9 @@ export async function setSearchScope(page, pattern) {
   await choice.first().click()
 }
 
+/** Waits until no animation is running, so that what is measured or pictured is at rest. */
+export const still = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+
 /** Waits until the rows drawn stop changing (two equal reads in a row, 100 ms apart). */
 export async function settled(page) {
   let last = null

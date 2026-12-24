@@ -1,5 +1,7 @@
-import { picturesIn } from '@/ui/Glass'
 import { EASE, MOTION, reducedMotion } from './timing'
+
+/** The pictures in the glass (ui/Glass) inside `el`: they stay put while the glass itself moves. */
+export const picturesIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.g-pic, .g-rim > i')]
 
 /** How far (px) a view travels as it comes in. */
 const TRAVEL = 28

@@ -9,7 +9,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   createSandbox, buildScenario, buildBigRepo, launchApp, openHistory, closeApp, failureShot, until, repoRoot,
-  rowByHash, selectedHash, visibleHashes, contextClick, closeMenu, setSearchScope,
+  rowByHash, selectedHash, visibleHashes, contextClick, closeMenu, setSearchScope, still,
 } from './fixtures/big-repo.mjs'
 
 const sb = createSandbox('nova-hist-browse-')
@@ -295,6 +295,8 @@ try {
     await rowByHash(page, h.u5).click()
     const info = page.locator('.hx-under .ws-info')
     await info.waitFor()
+    // Measured at rest: the panel is still on its way up while it comes in.
+    await still(page)
     const box = await info.evaluate((el) => ({
       overflow: getComputedStyle(el).overflowY,
       bottom: el.getBoundingClientRect().bottom,
@@ -520,11 +522,14 @@ try {
     try {
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setMinimumSize(500, 500))
       await rowByHash(page, h.u3).click()
+      await still(page)
       await page.screenshot({ path: out('history-browse-wide.png') })
       const wideRow = await rowByHash(page, h.u3).boundingBox()
       const wideDetail = await page.locator('.ws-detail:visible').boundingBox()
       assert.ok(wideRow.y + wideRow.height <= wideDetail.y + 1, '宽窗口：列表在详情上方')
       await page.getByRole('button', { name: '把提交详情放到右侧' }).click()
+      // The panes morph into their new places; their boxes are read once they are there.
+      await still(page)
       const sideRow = await rowByHash(page, h.u3).boundingBox()
       const sideDetail = await page.locator('.ws-detail:visible').boundingBox()
       assert.ok(sideRow.x + sideRow.width <= sideDetail.x + 1, '左右分栏：列表在详情左侧')

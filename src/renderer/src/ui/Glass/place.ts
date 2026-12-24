@@ -58,8 +58,6 @@ export function pane(glass: HTMLElement | null) {
     sizes!.unobserve(el)
   }
 }
-/** The pictures inside `el`: they stay put while the glass itself moves (see motion of the sidebar). */
-export const picturesIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.g-pic, .g-rim > i')]
 
 /* ------------------------------------------------------------------ light on the edges --- */
 const far = -999

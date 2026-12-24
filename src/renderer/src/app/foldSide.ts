@@ -1,4 +1,5 @@
-import { alignGlass, picturesIn } from '@/ui/Glass'
+import { alignGlass } from '@/ui/Glass'
+import { picturesIn } from '@/motion/enter'
 import { EASE, MOTION, reducedMotion } from '@/motion/timing'
 
 /** What is playing on a sidebar. */

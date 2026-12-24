@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import assert from 'node:assert/strict'
-import { closeApp, createSandbox, failureShot, launchApp, until } from './fixtures/big-repo.mjs'
+import { closeApp, createSandbox, failureShot, launchApp, still, until } from './fixtures/big-repo.mjs'
 
 export { until }
 
@@ -34,7 +34,7 @@ export async function withApp(name, prepare, scenario) {
     ;({ app, page, errors } = await launchApp(sandbox, repo, { openHistory: false, timeout: 9000 }))
     await page.locator('.ws-root').waitFor()
     const shot = async (file) => {
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
+      await still(page)
       await page.screenshot({ path: `.test-output/${file}.png` })
     }
     /** Answers the app's own confirmation, checking what it says. */
