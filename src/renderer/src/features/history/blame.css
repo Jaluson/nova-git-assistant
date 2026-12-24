@@ -238,6 +238,7 @@
   cursor: pointer;
   user-select: none;
   font-variant-numeric: tabular-nums;
+  transition: color var(--dur-hover) ease-out;
 }
 .hx-blame-num:hover,
 .hx-blame-num[aria-pressed='true'] {
@@ -308,7 +309,7 @@
   padding: var(--sp-3) var(--sp-4) var(--sp-3) 12px;
   cursor: pointer;
   border-radius: var(--row-radius);
-  transition: background-color var(--dur-fast) ease-out;
+  transition: background-color var(--dur-hover) ease-out;
 }
 .hx-blame-node:not([data-selected]) > button:hover {
   background: var(--hover);

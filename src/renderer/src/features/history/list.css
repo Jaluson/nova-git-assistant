@@ -14,10 +14,6 @@
   /* Keeps a focused row clear of the sticky day heading. */
   scroll-margin-top: 26px;
   scroll-margin-bottom: 4px;
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease),
-    opacity var(--dur-fast) var(--ease);
 }
 .ws-root .ws-history .ws-commit-text {
   display: flex;
@@ -200,8 +196,8 @@
   padding: 0 8px 0 10px;
   border-radius: var(--row-radius);
   transition:
-    background-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+    background-color var(--dur-hover) ease-out,
+    box-shadow var(--dur-hover) ease-out;
   --tap: 1;
 }
 .hx-unmerged-row .ws-clip:first-child {

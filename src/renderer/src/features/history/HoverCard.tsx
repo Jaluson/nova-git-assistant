@@ -23,7 +23,7 @@ export const splitMessage = (message: string) => {
 }
 
 /** Card for `commit`, placed next to `anchor` (the row's bounding box). Rendered by the list while hovering. */
-export function HoverCard({ commit, anchor, shared, id }: { commit: Commit; anchor: DOMRect; shared: Shared; id?: string }) {
+export function HoverCard({ commit, anchor, shared, id, leaving }: { commit: Commit; anchor: DOMRect; shared: Shared; id?: string; leaving?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<Place>()
   // The card grows when the detail arrives; keep it inside the window and re-place it.
@@ -43,6 +43,7 @@ export function HoverCard({ commit, anchor, shared, id }: { commit: Commit; anch
       role="tooltip"
       className="hx-card float"
       data-fade
+      data-leaving={leaving || undefined}
       data-testid="hover-card"
       data-ready={place ? '' : undefined}
       style={{ width: Math.min(WIDTH, innerWidth - 2 * EDGE), left: place?.left ?? 0, top: place?.top ?? 0, transformOrigin: place?.origin }}

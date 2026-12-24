@@ -3,11 +3,11 @@
  * Motion says where something came from and where it went. It never holds the user up: whatever moves can be cut short.
  */
 export const MOTION = {
-  /** A control giving way under the pointer. */
+  /** A control giving way under the pointer, and its tint while held down. */
   press: 100,
-  /** Hover and focus. */
+  /** Small changes of state, such as focus. */
   fast: 140,
-  /** Menus, lists, hints and other popovers. */
+  /** Menus, lists, hints and other popovers; tints and row tools coming up under the pointer. */
   base: 200,
   /** The time a spring (motion/spring.ts) takes to come to rest: tabs, the selected ground, rows changing places. */
   spring: 340,
@@ -15,7 +15,7 @@ export const MOTION = {
   page: 280,
   /** Dialogs and other modal surfaces. */
   modal: 280,
-  /** The sidebar opening, and folding away. */
+  /** The sidebar opening, and folding away; tints and row tools leaving after the pointer. */
   open: 300,
   shut: 220,
   /** Whatever leaves. */

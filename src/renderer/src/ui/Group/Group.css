@@ -25,7 +25,7 @@
     color: var(--faint);
     list-style: none;
     cursor: default;
-    transition: color var(--dur-fast) ease-out;
+    transition: color var(--dur-hover) ease-out;
   }
   .group > summary::-webkit-details-marker {
     display: none;

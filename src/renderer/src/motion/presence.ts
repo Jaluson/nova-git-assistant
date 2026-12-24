@@ -1,6 +1,7 @@
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { transformOnto, triggerRect } from './morph'
 import { SPRING_EASE } from './spring'
+import { useOnHide } from './Stage'
 import { EASE, MOTION, reducedMotion } from './timing'
 
 /** What is playing on each surface that came in, so that it can leave from wherever that had got to. */
@@ -107,6 +108,25 @@ export function useLinger(ref: RefObject<HTMLElement | null>, open: boolean, fro
     }
   }, [open, drawn, ref, from, ms])
   return drawn
+}
+
+/**
+ * For a small card that comes and goes with the pointer (`.float[data-fade]`, ui/Glass): `value` says what it shows,
+ * undefined for none, and keeps its identity from one render to the next. Hands back what to draw: the last value stays
+ * while the card fades out, marked `data-leaving`. It goes at once when the view is put out of sight. Unlike
+ * useLinger, the fade also takes what was put into the card after it came in.
+ */
+export function useFadeAway<T>(value: T | undefined): { shown: T | undefined; leaving: boolean } {
+  const [held, setHeld] = useState(value)
+  if (value !== undefined && value !== held) setHeld(() => value)
+  const leaving = value === undefined && held !== undefined
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setHeld(undefined), MOTION.exit)
+    return () => clearTimeout(timer)
+  }, [leaving])
+  useOnHide(() => setHeld(undefined))
+  return { shown: value ?? held, leaving }
 }
 
 /**

@@ -17,6 +17,7 @@ import { dayGroup, fullTime, parseRefs, type Phrase, splitMatches } from '@/lib/
 import { T, useTx } from '@/lib/i18n'
 import { motionKeys, playExits, stagger, useEnterHighlight, useFlipList } from '@/motion/list'
 import { useSharedIndicator } from '@/motion/indicator'
+import { useFadeAway } from '@/motion/presence'
 import { useOnHide } from '@/motion/Stage'
 import { Avatar } from '@/ui/Avatar'
 import { Ago } from '@/ui/Ago'
@@ -282,6 +283,7 @@ export function HistoryList({
 
   // --- pointer: lane highlight, hover card ---
   const [card, setCard] = useState<{ commit: Commit; anchor: DOMRect }>()
+  const drawnCard = useFadeAway(card)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const resting = useRef<string>(undefined)
   const rest = (row: HTMLElement | null | undefined) => {
@@ -502,7 +504,15 @@ export function HistoryList({
         )
       })}
       {windowed && <div aria-hidden="true" style={{ height: starts[items.length] - starts[end] }} />}
-      {card && <HoverCard commit={card.commit} anchor={card.anchor} shared={shared} />}
+      {drawnCard.shown && (
+        <HoverCard
+          key={drawnCard.shown.commit.hash}
+          commit={drawnCard.shown.commit}
+          anchor={drawnCard.shown.anchor}
+          shared={shared}
+          leaving={drawnCard.leaving}
+        />
+      )}
     </div>
   )
 }

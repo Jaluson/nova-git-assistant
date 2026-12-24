@@ -12,6 +12,7 @@ import { EmptyState } from '@/ui/EmptyState'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass } from '@/ui/Glass'
 import { useRead } from '@/git/useRead'
+import { useFadeAway } from '@/motion/presence'
 import { type Shared, short } from './types'
 import {
   addIgnore,
@@ -210,6 +211,14 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
     setRange(next.range)
   }
 
+  // What the card on a block says, kept as it was while the card fades out.
+  const peek = useMemo(() => {
+    const group = hover && groups[hover.gi]
+    const commit = group && data?.commits[group.hash]
+    return commit && { top: hover.top, group, commit }
+  }, [hover, groups, data])
+  const card = useFadeAway(peek)
+
   const { first, last } = visibleRows(scroll.top, scroll.height, total)
   const rows: ReactNode[] = []
   for (let i = first; i < last; i++) {
@@ -296,8 +305,8 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
     )
   }
 
-  const hovered = hover && groups[hover.gi]
-  const hoveredCommit = hovered && data?.commits[hovered.hash]
+  const hovered = card.shown?.group
+  const hoveredCommit = card.shown?.commit
   const title = current.path
   const view = (
     <>
@@ -372,11 +381,12 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
               {rows}
             </div>
           </div>
-          {hover && hovered && hoveredCommit && (
+          {card.shown && hovered && hoveredCommit && (
             <div
               className="hx-blame-card float"
               data-fade
-              style={{ top: Math.max(0, Math.min(hover.top - scroll.top + ROW_H + 2, scroll.height - 150)) }}
+              data-leaving={card.leaving || undefined}
+              style={{ top: Math.max(0, Math.min(card.shown.top - scroll.top + ROW_H + 2, scroll.height - 150)) }}
               onMouseEnter={keepHover}
               onMouseLeave={hideHover}
               onKeyDown={(e) => e.key === 'Escape' && setHover(undefined)}

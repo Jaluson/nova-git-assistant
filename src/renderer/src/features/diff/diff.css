@@ -77,6 +77,8 @@
   font: var(--fs-code) / var(--diff-lh) var(--mono);
   padding-bottom: 12px;
   padding: 2px 8px 12px;
+  /* The I-beam is for the lines only, not for the room around them. */
+  cursor: default;
 }
 .ws-diff[data-flow] .ws-code {
   overflow-y: hidden;
@@ -162,7 +164,7 @@
   align-items: center;
   padding-right: 8px;
   opacity: 0;
-  transition: opacity var(--dur-base) ease-out;
+  transition: opacity var(--dur-tool) ease-out;
 }
 .ws-hunk-bar:is(:hover, :focus-within) .ws-hunk-actions {
   --tucked: 0;
@@ -325,6 +327,7 @@
 }
 .ws-blank {
   background: color-mix(in srgb, var(--fg) 4%, transparent);
+  cursor: default;
 }
 /* Syntax colors. */
 .tk-kw {
@@ -459,6 +462,7 @@
 }
 .ws-hunk-lines {
   overflow: clip;
+  cursor: text;
 }
 .ws-code[data-big] .ws-hunk {
   content-visibility: auto;

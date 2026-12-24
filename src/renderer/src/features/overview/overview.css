@@ -176,7 +176,7 @@
   font-weight: 400;
 }
 .ov-table tbody tr {
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-hover) ease-out;
 }
 .ov-table tbody tr:hover {
   background: var(--hover);

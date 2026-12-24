@@ -234,6 +234,21 @@
       transform: translateY(6px) scale(0.9);
     }
   }
+  /* Its way out (useFadeAway, motion). `translate` and `scale` leave alone a `transform` that places it. */
+  .float[data-fade][data-leaving] {
+    animation: float-sink var(--dur-exit) var(--ease-in) forwards;
+  }
+  .float[data-fade][data-leaving] > *,
+  .float[data-fade][data-leaving]::before,
+  .float[data-fade][data-leaving]::after {
+    animation: fade-out var(--dur-exit) var(--ease-in) forwards;
+  }
+  @keyframes float-sink {
+    to {
+      translate: 0 6px;
+      scale: 0.9;
+    }
+  }
   /* One the browser opens and closes (popover="auto"). */
   .float[data-pop] {
     transition:
@@ -276,7 +291,8 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .float[data-fade] {
+    .float[data-fade],
+    .float[data-fade][data-leaving] {
       animation: none;
     }
     .float[data-pop],

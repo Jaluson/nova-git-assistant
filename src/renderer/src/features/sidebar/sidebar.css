@@ -236,8 +236,8 @@
   letter-spacing: 0.02em;
   /* The title gives way at the pace the buttons come and go. */
   transition:
-    color var(--dur-fast) ease-out,
-    padding-right var(--dur-base) ease-out;
+    color var(--dur-hover) ease-out,
+    padding-right var(--dur-tool) ease-out;
 }
 /* The buttons at the end of a row or a heading stand in one column, smaller than the row all round, so that one
    pointed at reads as lying on it. */
@@ -253,7 +253,7 @@
   display: flex;
   height: var(--row-h);
   align-items: center;
-  transition: opacity var(--dur-base) ease-out;
+  transition: opacity var(--dur-tool) ease-out;
 }
 /* Actions of a section inside a repository appear on hover and focus, like VS Code's view toolbars. They stay up
    while a filter is on or a check is running.
@@ -276,6 +276,7 @@
 }
 .group-wrap:not(.sub) > .group > summary,
 .group-wrap.sub:is(:hover, :focus-within, :has(> .group-extra :is([data-on], [aria-busy='true']))) > .group > summary {
+  --tucked: 0;
   padding-right: calc(var(--actions) * var(--tool-size) + var(--sp-2) + var(--sp-2));
 }
 .group-extra button,
@@ -319,9 +320,9 @@
   min-width: 0;
   /* The name and counts make room for the menu, and take it back. */
   transition:
-    padding-right var(--dur-base) ease-out,
-    background-color var(--dur-fast) ease-out,
-    color var(--dur-fast) ease-out;
+    padding-right var(--dur-tool) ease-out,
+    background-color var(--dur-hover) ease-out,
+    color var(--dur-hover) ease-out;
 }
 .tree button:first-child > span {
   flex: 1;

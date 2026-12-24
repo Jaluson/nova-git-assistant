@@ -106,8 +106,8 @@
   :where(.tree, .folder, .remote-block, .repo-node, .tabs:not([data-dragging]) > .tab, .ws-group, .ws-change, .ws-file, .ws-commit, .hx-unmerged li, .hx-blame-row, .hint) {
     transition:
       opacity var(--dur-base) ease-out,
-      background-color var(--dur-fast) ease-out,
-      color var(--dur-fast) ease-out,
+      background-color var(--dur-hover) ease-out,
+      color var(--dur-hover) ease-out,
       box-shadow var(--dur-base) ease-out,
       scale var(--dur-press) var(--ease);
   }

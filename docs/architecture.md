@@ -72,6 +72,7 @@ src/renderer/src/
 | 需要 | 使用 |
 |---|---|
 | 浮层进出场，可中途反向；默认从刚按下的控件长出、收回 | `usePresence`、`useLinger`；自己调 `appear` 时传 `triggerRect()` |
+| 跟着指针出现、消失的小卡片（`.float[data-fade]`） | `useFadeAway`：卡片在淡出期间保留原内容，并标上 `data-leaving` |
 | 条件显示的区块开合所占空间 | `useMorph`：`{error && <div ref={morph}>}` |
 | 折叠内容 | 用 `<details>`，`base.css` 已处理开合 |
 | 窗格换位置或大小 | `useMorphLayout`、`morphFrom` |
@@ -79,6 +80,7 @@ src/renderer/src/
 | 列表增删、重排 | `useFlip`（直接子元素）、`useFlipAcross`（跨列表） |
 | 控件切换图标 | 保留元素，换 `Glyph` 的 `name` |
 | 选中底色滑动 | 列表包一层 `ui/Glide`；容器已有别的职责时直接用 `useSharedIndicator` |
+| 悬停底色、悬停才出现的行内工具 | 过渡时长用 `--dur-hover`、`--dur-tool`（`styles/base.css`）：出现快、消失慢；工具的显示状态设 `--tucked: 0` |
 | 同一位置换内容 | `useSettle` 淡入，快速连切时不播放 |
 | 历史列表按键值补位 | `useFlipList` |
 | 占同一位置的页面切换 | `Stage` |

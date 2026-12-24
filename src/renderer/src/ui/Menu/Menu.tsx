@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconChevronRight, IconTrash } from '@/icons'
 import { useTx } from '@/lib/i18n'
 import { GAP } from '@/lib/place'
@@ -108,6 +108,76 @@ function MenuEntries({
     )
   })
 }
+/**
+ * The submenu of one entry, beside it: to the right, or to the left when there is no room. `shown` is set while it is
+ * the open one. After that it plays its way in backwards, out of reach, and asks to be dropped; asked for again before
+ * then, it turns around where it is.
+ */
+function Submenu({
+  shown,
+  label,
+  menu,
+  row,
+  current,
+  drop,
+  onPointerEnter,
+  onKeyDown,
+  children,
+}: {
+  shown?: { focus: boolean }
+  label: string
+  menu: RefObject<HTMLDivElement | null>
+  row: () => HTMLElement
+  current: RefObject<HTMLDivElement | null>
+  drop: () => void
+  onPointerEnter: () => void
+  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void
+  children: ReactNode
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current!
+    if (!shown) {
+      let live = true
+      void disappear(el).then(() => live && drop())
+      return () => {
+        live = false
+      }
+    }
+    current.current = el
+    const turned = 'leaving' in el.dataset && stay(el)
+    const beside = menu.current!.getBoundingClientRect()
+    const at = row().getBoundingClientRect()
+    const flip = beside.right + GAP + el.offsetWidth + 4 > innerWidth
+    el.style.left = Math.max(4, flip ? beside.left - GAP - el.offsetWidth : beside.right + GAP) + 'px'
+    el.style.top = Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, at.top - 4)) + 'px'
+    el.style.transformOrigin = flip ? 'right top' : 'left top'
+    el.style.visibility = ''
+    if (!turned) appear(el, FROM, MOTION.base, at)
+    if (shown.focus) el.querySelector('button')?.focus()
+    return () => {
+      current.current = null
+    }
+  }, [shown])
+  return (
+    <div
+      data-list
+      className="popup float"
+      // On its way out it is no menu any more.
+      role={shown ? 'menu' : undefined}
+      aria-label={shown ? label : undefined}
+      aria-hidden={!shown || undefined}
+      inert={!shown}
+      ref={box}
+      style={{ left: 0, top: 0, visibility: 'hidden' }}
+      tabIndex={-1}
+      onPointerEnter={onPointerEnter}
+      onKeyDown={onKeyDown}
+    >
+      <Sheet>{children}</Sheet>
+    </div>
+  )
+}
 export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   const t = useTx()
   const ref = useRef<HTMLDivElement>(null)
@@ -123,6 +193,10 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   const open = opened?.popup === popup ? opened : undefined
   const entry = open && popup.items[open.index]
   const nested = entry && entry !== '-' && Array.isArray(entry[1]) ? { label: entry[0], items: entry[1] } : undefined
+  // The submenus drawn: the open one, and those still on their way out.
+  const [drawn, setDrawn] = useState<({ popup: Popup; index: number } & NonNullable<typeof nested>)[]>([])
+  if (open && nested && !drawn.some((sheet) => sheet.popup === popup && sheet.index === open.index))
+    setDrawn([...drawn.filter((sheet) => sheet.popup === popup), { popup, index: open.index, ...nested }])
   const trigger = (index: number) => ref.current!.querySelector<HTMLElement>(`[data-index="${index}"]`)
   const show = (index: number, focus: boolean) => {
     clearTimeout(hovering.current)
@@ -196,20 +270,6 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   }, [popup])
   // Labels may fill in after opening: only a menu in another place comes in anew.
   useLayoutEffect(() => appear(ref.current!, FROM, MOTION.base, triggerRect()), [popup.x, popup.y])
-  // A submenu opens beside its entry: to the right, or to the left when there is no room.
-  useLayoutEffect(() => {
-    const el = subRef.current
-    if (!el || !open) return
-    const menu = ref.current!.getBoundingClientRect()
-    const row = trigger(open.index)!.getBoundingClientRect()
-    const flip = menu.right + GAP + el.offsetWidth + 4 > innerWidth
-    el.style.left = Math.max(4, flip ? menu.left - GAP - el.offsetWidth : menu.right + GAP) + 'px'
-    el.style.top = Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, row.top - 4)) + 'px'
-    el.style.transformOrigin = flip ? 'right top' : 'left top'
-    el.style.visibility = ''
-    appear(el, FROM, MOTION.base, row)
-    if (open.focus) el.querySelector('button')?.focus()
-  }, [open])
   useEffect(() => {
     const el = ref.current!
     const prev = document.activeElement
@@ -272,30 +332,28 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
           <MenuEntries items={popup.items} run={run} sub={{ open: open?.index, hover, show }} />
         </Sheet>
       </div>
-      {nested && (
-        <div
-          // A new element for each submenu, so it is measured and animated afresh.
-          key={open!.index}
-          data-list
-          className="popup float"
-          role="menu"
-          aria-label={plainLabel(nested.label, t)}
-          ref={subRef}
-          style={{ left: 0, top: 0, visibility: 'hidden' }}
-          tabIndex={-1}
-          onPointerEnter={() => clearTimeout(hovering.current)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' || e.key === 'ArrowLeft') {
-              e.preventDefault()
-              closeSub()
-            } else subKeys(e)
-          }}
-        >
-          <Sheet>
-            <MenuEntries items={nested.items} run={run} />
-          </Sheet>
-        </div>
-      )}
+      {drawn
+        .filter((sheet) => sheet.popup === popup)
+        .map(({ index, label, items }) => (
+          <Submenu
+            key={index}
+            shown={open?.index === index ? open : undefined}
+            label={plainLabel(label, t)}
+            menu={ref}
+            row={() => trigger(index)!}
+            current={subRef}
+            drop={() => setDrawn((list) => list.filter((sheet) => sheet.index !== index))}
+            onPointerEnter={() => clearTimeout(hovering.current)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' || e.key === 'ArrowLeft') {
+                e.preventDefault()
+                closeSub()
+              } else subKeys(e)
+            }}
+          >
+            <MenuEntries items={items} run={run} />
+          </Submenu>
+        ))}
     </>
   )
 }

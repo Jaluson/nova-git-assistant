@@ -77,8 +77,8 @@
   padding: 0 8px 0 4px;
   gap: 0;
   transition:
-    background-color var(--dur-fast) ease-out,
-    box-shadow var(--dur-fast) ease-out;
+    background-color var(--dur-hover) ease-out,
+    box-shadow var(--dur-hover) ease-out;
 }
 .ws-row:has(> .ws-main):not([data-current='true']):hover {
   background: var(--hover);
@@ -106,7 +106,7 @@
 }
 .ws-acts,
 .ws-change .stat {
-  transition: opacity var(--dur-base) ease-out;
+  transition: opacity var(--dur-tool) ease-out;
 }
 .ws-change:is(:hover, :has(:focus-visible)) > .ws-acts {
   --tucked: 0;
@@ -114,6 +114,7 @@
   pointer-events: auto;
 }
 .ws-change:is(:hover, :has(:focus-visible)) .stat {
+  --tucked: 0;
   opacity: 0;
 }
 /* The name never runs under the buttons: the counts are at least as wide, and a row without them keeps the room free, so

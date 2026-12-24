@@ -250,9 +250,9 @@ dialog:has(.settings)::backdrop {
   font-weight: 600;
   background: transparent;
   transition:
-    color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+    color var(--dur-hover) ease-out,
+    background-color var(--dur-hover) ease-out,
+    box-shadow var(--dur-hover) ease-out;
 }
 .settings-nav button > .ic {
   color: var(--muted);

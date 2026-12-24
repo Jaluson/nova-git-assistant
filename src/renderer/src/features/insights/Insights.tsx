@@ -7,6 +7,7 @@ import { MoreRows } from '@/ui/MoreRows'
 import { Ago } from '@/ui/Ago'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass, Glass } from '@/ui/Glass'
+import { useFadeAway } from '@/motion/presence'
 import { NoCommitsArt } from '@/art'
 import { blank, type Filters } from '@/git/filters'
 import { useRead } from '@/git/useRead'
@@ -27,6 +28,7 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
   const [at, setAt] = useState<[number, number]>(() => [weeks.length - 1, weeks.at(-1)!.length - 1])
   const [tip, setTip] = useState<{ day: Day; x: number; y: number }>()
   const grid = useRef<HTMLDivElement>(null)
+  const drawnTip = useFadeAway(tip)
   const text = (d: Day) => {
     const date = dateText(day(d.date), { dateStyle: 'medium' })
     return d.count ? t('{date}：{count} 次提交', { date, count: d.count }) : t('{date}：没有提交', { date })
@@ -100,10 +102,16 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
         ))}
         <T>多</T>
       </div>
-      {tip && (
-        <div className="in-tip float" data-fade role="presentation" style={{ left: tip.x, top: tip.y }}>
+      {drawnTip.shown && (
+        <div
+          className="in-tip float"
+          data-fade
+          data-leaving={drawnTip.leaving || undefined}
+          role="presentation"
+          style={{ left: drawnTip.shown.x, top: drawnTip.shown.y }}
+        >
           <FloatGlass />
-          <span>{text(tip.day)}</span>
+          <span>{text(drawnTip.shown.day)}</span>
         </div>
       )}
     </div>
