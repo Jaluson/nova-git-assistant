@@ -37,11 +37,11 @@ describe.each([
       it(`--${text} on --${ground} is at least ${floor}:1`, () => {
         expect(contrast(c(text), c(ground))).toBeGreaterThanOrEqual(floor)
       })
-  // --selected is 16% accent over --surface (and drawn over --panel in the sidebar): secondary text must still read.
+  // --selected is 20% accent over --surface (and drawn over --panel in the sidebar): secondary text must still read.
   const accent = c('accent')
   for (const ground of ['surface', 'panel'])
     it(`--faint and --muted keep 4.5:1 on the selected tint over --${ground}`, () => {
-      const tint = mix(accent, c(ground), 0.16)
+      const tint = mix(accent, c(ground), 0.2)
       expect(contrast(c('faint'), tint)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(c('muted'), tint)).toBeGreaterThanOrEqual(4.5)
     })

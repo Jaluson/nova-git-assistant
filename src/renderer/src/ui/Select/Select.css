@@ -9,7 +9,7 @@
     box-shadow: var(--lift-edge);
   }
   .select-trigger:is(:hover, :active):not(:disabled) {
-    background: var(--lift) var(--hover);
+    background: linear-gradient(var(--hover) 0 0), var(--lift);
   }
   .select-trigger > .ic {
     margin-left: auto;

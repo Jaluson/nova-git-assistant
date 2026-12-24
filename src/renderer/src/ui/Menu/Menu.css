@@ -128,7 +128,7 @@
   .ws-history:has(.ws-commit[data-menu-target]) .ws-commit:not([data-menu-target]),
   .hx-unmerged ul:has(> li > [data-menu-target]) > li:not(:has(> [data-menu-target])),
   :has(> .hx-blame-row[data-menu-target]) > .hx-blame-row:not([data-menu-target]) {
-    opacity: 0.55;
+    opacity: 0.7;
   }
   /* A menu opened on one of several selected rows acts on all of them: none of those steps back. */
   :has(> .tree.picked[data-menu-target], > .tree.picked > [data-menu-target]) > :is(.tree.picked, .folder:has(> .tree.picked)),

@@ -188,7 +188,7 @@ button:not(
     box-shadow: var(--lift-edge);
   }
   &:active:not(:disabled) {
-    background: var(--lift) var(--press);
+    background: linear-gradient(var(--press) 0 0), var(--lift);
   }
 }
 /* Rows and labels that are no buttons take their tint the way a button does. */
@@ -259,7 +259,7 @@ button.secondary {
   box-shadow: var(--lift-edge);
 }
 button.secondary:not(:disabled):is(:hover, :active) {
-  background: var(--lift) var(--hover);
+  background: linear-gradient(var(--hover) 0 0), var(--lift);
 }
 button.secondary:not(:disabled):active {
   box-shadow: inset 0 0 0 0.5px var(--line-strong);

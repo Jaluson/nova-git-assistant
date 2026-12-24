@@ -330,7 +330,7 @@
   white-space: pre;
 }
 .hx-detail-no {
-  color: var(--ghost);
+  color: var(--faint);
   text-align: right;
   user-select: none;
 }

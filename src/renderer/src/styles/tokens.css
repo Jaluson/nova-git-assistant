@@ -79,24 +79,25 @@
   --raised: light-dark(#ffffff, #39434a);
   /* Under what stays put while a list scrolls beneath it. */
   --cover: light-dark(#f4f8f7f2, #2f383df2);
-  --line: light-dark(#2b3f481a, #dbe9ee1f);
-  --line-strong: light-dark(#2b3f4833, #dbe9ee38);
+  --line: light-dark(#2b3f4829, #dbe9ee1f);
+  --line-strong: light-dark(#2b3f484d, #dbe9ee38);
   /* Text on --desk, --surface and --panel: --fg 9:1 or more, --muted 5.5:1, --faint 4.5:1 (tests/contrast.test.ts). */
   --fg: light-dark(#26333a, #e6ecec);
   --muted: light-dark(#3d4c54, #d2dadc);
   --faint: light-dark(#4d5b62, #c3cdd0);
   /* Decorative only (icons, rules), never body text. */
   --ghost: light-dark(#83939a, #7f8d93);
-  /* Translucent, so it reads on every ground. Weaker than --selected. */
-  --hover: light-dark(#ffffff8c, #ffffff14);
-  --press: light-dark(#ffffffbf, #ffffff24);
+  /* Translucent, so it reads on every ground: a shade on the light theme, where white would not show. Weaker than
+     --selected. */
+  --hover: light-dark(#2b3f4812, #ffffff14);
+  --press: light-dark(#2b3f481f, #ffffff24);
   /* Fields: a shallow well in the glass. */
-  --well: light-dark(#ffffff94, #1a212559);
-  --well-focus: light-dark(#ffffffd9, #1a21258c);
-  --well-edge: inset 0 0 0 0.5px light-dark(#2b3f4833, #dbe9ee33), inset 0 1px 2px light-dark(#24343c0f, #0000002e);
+  --well: light-dark(#ffffffd9, #1a212559);
+  --well-focus: light-dark(#ffffff, #1a21258c);
+  --well-edge: inset 0 0 0 1px light-dark(#2b3f4840, #dbe9ee33), inset 0 1px 2px light-dark(#24343c14, #0000002e);
   /* Raised controls: secondary buttons, the sliding pill. */
-  --lift: light-dark(linear-gradient(#ffffffd9, #ffffffa8), linear-gradient(#ffffff24, #ffffff17));
-  --lift-edge: inset 0 0.5px 0 light-dark(#ffffff, #ffffff2e), 0 0 0 0.5px light-dark(#2b3f481f, #0000003d), 0 1px 3px light-dark(#24343c1f, #00000033);
+  --lift: light-dark(linear-gradient(#ffffff, #ffffffe6), linear-gradient(#ffffff24, #ffffff17));
+  --lift-edge: inset 0 0.5px 0 light-dark(#ffffff, #ffffff2e), 0 0 0 1px light-dark(#2b3f4838, #0000003d), 0 1px 3px light-dark(#24343c29, #00000033);
   /* One row or tab raised off the others: the held tab, and the row a menu is about. */
   --lift-high: var(--lift-edge), 0 8px 18px -8px light-dark(#24343c57, #00000080);
   --lift-ground: light-dark(#ffffffc7, #ffffff1f);
@@ -107,8 +108,8 @@
   --accent-fg: light-dark(#ffffff, #17252c);
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   /* The open item: a muted tint while the list has the focus, paler once it does not. */
-  --selected: color-mix(in srgb, var(--accent) 16%, transparent);
-  --selected-idle: color-mix(in srgb, var(--accent) 11%, transparent);
+  --selected: color-mix(in srgb, var(--accent) 20%, transparent);
+  --selected-idle: color-mix(in srgb, var(--accent) 15%, transparent);
   --focus: var(--accent);
 
   /* Semantic status colours: muted, and always next to a letter, an icon or a word. */
@@ -152,8 +153,10 @@
   --syn-attr: light-dark(#6b5215, #dcc78b);
   --syn-prop: light-dark(#3b5683, #b3c7ea);
 
+  /* The outline of glass that lies on a pale ground. */
+  --hairline: 0 0 0 1px light-dark(#2b3f4826, #00000033);
   /* Shadows are the light's: a contact line and a wide, faint fall. */
-  --shadow-panel: 0 0.5px 1px light-dark(#24343c12, #0000002e), 0 3px 7px -2px light-dark(#24343c14, #0000002e), 0 14px 30px -14px light-dark(#24343c33, #00000059);
+  --shadow-panel: var(--hairline), 0 0.5px 1px light-dark(#24343c12, #0000002e), 0 3px 7px -2px light-dark(#24343c14, #0000002e), 0 14px 30px -14px light-dark(#24343c33, #00000059);
   /* What floats also has a hairline around it: its glass is as pale as the panels it lies on. */
   --shadow-pop: 0 0 0 1px light-dark(#2b3f482e, #00000066), 0 2px 6px light-dark(#24343c24, #00000047), 0 10px 22px -6px light-dark(#24343c38, #0000005c), 0 30px 60px -18px light-dark(#24343c66, #0000008c);
 

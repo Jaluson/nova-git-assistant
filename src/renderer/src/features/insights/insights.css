@@ -22,7 +22,7 @@
 }
 /* 53 weeks; they scroll sideways when there is no room for all, from the right end: the latest weeks show first. */
 .in-activity {
-  --in-0: light-dark(#ffffff8f, #ffffff14);
+  --in-0: light-dark(#2b3f4814, #ffffff14);
   --in-1: color-mix(in srgb, var(--accent) 26%, transparent);
   --in-2: color-mix(in srgb, var(--accent) 48%, transparent);
   --in-3: color-mix(in srgb, var(--accent) 72%, transparent);

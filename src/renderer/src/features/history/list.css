@@ -122,7 +122,7 @@
 
 /* --- commits that are not on the current branch --- */
 .ws-root .ws-history .ws-commit[data-dim] {
-  opacity: 0.55;
+  opacity: 0.7;
 }
 .ws-root .ws-history .ws-commit[data-dim]:hover,
 .ws-root .ws-history .ws-commit[data-dim]:focus-visible {
