@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FloatGlass } from '@/ui/Glass'
-import { appear, disappear } from '@/motion/presence'
+import { appear, disappear, stay } from '@/motion/presence'
 import { MOTION } from '@/motion/timing'
+import { placeAlong, placeBeside } from '@/lib/place'
 import './Tooltip.css'
 
 /** How long to rest on something before its hint shows, and how long after one hint the next shows at once. */
@@ -10,6 +11,13 @@ const REST = 400
 const WARM = 250
 type Tip = { el: HTMLElement; text: string; keys?: string }
 const MARK = '[data-tip]'
+/** Where a hint comes in from, by the side of the element it lies on: it grows out of the element. */
+const FROM = {
+  right: 'translateX(-10px) scale(0.92)',
+  left: 'translateX(10px) scale(0.92)',
+  bottom: 'translateY(-8px) scale(0.92)',
+  top: 'translateY(8px) scale(0.92)',
+}
 
 /**
  * The one hint of the window. It watches for the pointer resting on, or the keyboard reaching, anything with `tip()`.
@@ -90,13 +98,19 @@ export function TooltipHost() {
     // In the top layer, over an open dialog.
     el.showPopover()
     const r = shown.el.getBoundingClientRect()
-    const above = r.bottom + 7 + el.offsetHeight > innerHeight - 4
-    el.style.left = Math.round(Math.max(6, Math.min(innerWidth - el.offsetWidth - 6, r.left + r.width / 2 - el.offsetWidth / 2))) + 'px'
-    el.style.top = Math.round(above ? r.top - el.offsetHeight - 7 : r.bottom + 7) + 'px'
+    const size = { width: el.offsetWidth, height: el.offsetHeight }
+    // In a list marked `data-tip-side="right"` the hint lies beside the list, not over the rows that follow.
+    const list = shown.el.closest('[data-tip-side="right"]')?.getBoundingClientRect()
+    const place = (list && placeBeside(new DOMRect(list.left, r.top, list.width, r.height), size)) ?? placeAlong(r, size)
+    el.style.left = Math.round(place.left) + 'px'
+    el.style.top = Math.round(place.top) + 'px'
+    el.style.transformOrigin = place.origin
     const was = lay.current
     const near = was && performance.now() - was.at < WARM ? was.rect : undefined
-    appear(el, `translateY(${above ? 3 : -3}px)`, MOTION.fast, near)
+    // Measured before it starts to move.
     lay.current = { rect: el.getBoundingClientRect(), at: performance.now() }
+    // Asked for again while leaving, it is the same element: its way out turns around.
+    if (!stay(el)) appear(el, FROM[place.side], MOTION.base, near)
     return () => {
       if (lay.current) lay.current.at = performance.now()
     }

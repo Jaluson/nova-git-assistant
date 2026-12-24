@@ -53,10 +53,7 @@
 }
 /* Sections inside a repository: tighter than the sidebar's own groups, and no divider line between them. */
 .group-wrap.sub {
-  padding-block: 3px;
-}
-.group-wrap.sub > .group-extra {
-  top: 0;
+  --pad-y: 3px;
 }
 .tree .track[data-dir='gone'] {
   color: var(--st-del);
@@ -207,8 +204,9 @@
 .group-wrap {
   /* Set on every section: a nested one must not take the number of the section around it. */
   --actions: 0;
+  --pad-y: 6px;
   position: relative;
-  padding-block: 6px;
+  padding-block: var(--pad-y);
 }
 /* Hint shown in an empty list, with an icon that says what the list would hold. */
 .hint-empty {
@@ -228,15 +226,24 @@
   min-height: calc(var(--row-h) - 4px);
   font-size: var(--fs-xs);
   letter-spacing: 0.02em;
+  /* The title gives way at the pace the buttons come and go. */
+  transition:
+    color var(--dur-fast) ease-out,
+    padding-right var(--dur-base) var(--ease);
 }
+/* The buttons at the end of a row or a heading stand in one column. */
+.sidebar {
+  --tool-w: calc(var(--icon-sm) + 10px);
+}
+/* Level with the title line of its section. */
 .group-extra {
   position: absolute;
-  top: var(--sp-2);
-  right: var(--sp-2);
+  top: var(--pad-y);
+  right: 0;
   display: flex;
   height: var(--row-h);
   align-items: center;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-base) ease-out;
 }
 /* Actions of a section inside a repository appear on hover and focus, like VS Code's view toolbars. They stay up
    while a filter is on or a check is running.
@@ -245,8 +252,8 @@
   height: calc(var(--row-h) - 4px);
   opacity: 0;
 }
-.group-wrap.sub:is(:hover, :focus-within) > .group-extra,
-.group-wrap.sub > .group-extra:has([data-on], [aria-busy='true']) {
+.group-wrap.sub:is(:hover, :focus-within, :has(> .group-extra :is([data-on], [aria-busy='true']))) > .group-extra {
+  --tucked: 0;
   opacity: 1;
 }
 /* The actions lie over the end of the section's title line, which makes room for as many as there are while they show. */
@@ -259,11 +266,12 @@
 }
 .group-wrap:not(.sub) > .group > summary,
 .group-wrap.sub:is(:hover, :focus-within, :has(> .group-extra :is([data-on], [aria-busy='true']))) > .group > summary {
-  padding-right: calc(var(--actions) * (var(--icon-sm) + 2 * var(--sp-3)) + var(--sp-2) + var(--sp-2));
+  padding-right: calc(var(--actions) * var(--tool-w) + var(--sp-2) + var(--sp-2));
 }
 .group-extra button {
+  width: var(--tool-w);
   min-height: 22px;
-  padding: 0 var(--sp-3);
+  padding: 0;
   color: var(--muted);
   border-radius: var(--row-radius);
 }
@@ -271,6 +279,14 @@
 .tree button > svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
+}
+/* A gap between rows, so that the grounds of the current, picked and hovered ones do not run together. */
+.sidebar :is(.tree, .folder > summary),
+.repo-row {
+  margin-top: var(--sp-1);
+}
+.sidebar .repo-row > .tree {
+  margin-top: 0;
 }
 .tree {
   position: relative;
@@ -289,6 +305,11 @@
   gap: var(--sp-3);
   padding-left: var(--sp-4);
   min-width: 0;
+  /* The name and counts make room for the menu, and take it back. */
+  transition:
+    padding-right var(--dur-base) var(--ease),
+    background-color var(--dur-fast) ease-out,
+    color var(--dur-fast) ease-out;
 }
 .tree button:first-child > span {
   flex: 1;
@@ -310,21 +331,22 @@
 .tree button + button {
   position: absolute;
   right: 0;
+  width: var(--tool-w);
+  padding: 0;
   opacity: 0;
   pointer-events: none;
   color: var(--muted);
 }
 .tree:is(:hover, :focus-within) {
+  --tucked: 0;
   background: var(--hover);
 }
 .tree:is(:hover, :focus-within) button + button {
-  position: static;
   opacity: 1;
   pointer-events: auto;
-  /* Only on the way in: on the way out the row's counts are back in its place at once. */
-  transition:
-    opacity var(--dur-fast) ease-out,
-    background-color var(--dur-fast) ease-out;
+}
+.tree:is(:hover, :focus-within) > button:first-child:not(:only-child) {
+  padding-right: calc(var(--tool-w) + 5px);
 }
 .tree button:hover:not(:disabled) {
   background: transparent;

@@ -609,6 +609,7 @@ export function Sidebar({
   return (
     <aside
       className="sidebar"
+      data-tip-side="right"
       aria-label={t('仓库导航')}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && liveKeys.length) setSelection([])

@@ -160,10 +160,11 @@
 .hx-rb-nudge {
   display: inline-flex;
   opacity: 0;
-  transition: opacity var(--dur-fast) ease-out;
+  transition: opacity var(--dur-base) ease-out;
 }
 .hx-rb-row:hover .hx-rb-nudge,
 .hx-rb-row:focus-within .hx-rb-nudge {
+  --tucked: 0;
   opacity: 1;
 }
 .hx-rb-nudge button {

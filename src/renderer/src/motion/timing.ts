@@ -5,9 +5,9 @@
 export const MOTION = {
   /** A control giving way under the pointer. */
   press: 100,
-  /** Hover, focus, hints. */
+  /** Hover and focus. */
   fast: 140,
-  /** Menus, lists and other popovers. */
+  /** Menus, lists, hints and other popovers. */
   base: 200,
   /** The time a spring (motion/spring.ts) takes to come to rest: tabs, the selected ground, rows changing places. */
   spring: 340,

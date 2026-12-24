@@ -98,9 +98,10 @@
 }
 .ws-acts,
 .ws-change .stat {
-  transition: opacity var(--dur-fast) ease-out;
+  transition: opacity var(--dur-base) ease-out;
 }
 .ws-change:is(:hover, :has(:focus-visible)) > .ws-acts {
+  --tucked: 0;
   opacity: 1;
   pointer-events: auto;
 }

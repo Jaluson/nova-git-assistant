@@ -286,6 +286,7 @@ export function ChangeGroup({
   return (
     <div
       className="ws-group"
+      data-tip-side="right"
       ref={group}
       data-over={over || undefined}
       onDragOver={(e) => {

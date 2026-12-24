@@ -150,9 +150,9 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   border-radius: 6px;
   color: var(--faint);
   opacity: 0;
-  transition: opacity var(--dur-fast);
 }
 .tab:is(:hover, [data-open], :focus-within) .tab-close {
+  --tucked: 0;
   opacity: 1;
 }
 .tab-close svg {

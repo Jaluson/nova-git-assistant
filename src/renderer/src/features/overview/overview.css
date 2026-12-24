@@ -287,7 +287,6 @@ button.link svg {
   padding: 0;
   color: var(--muted);
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
 }
 .ov-open button svg {
   width: 15px;
@@ -296,6 +295,7 @@ button.link svg {
 .ov-table tr:hover .ov-open button,
 .ov-table tr:focus-within .ov-open button,
 .ov-table tr[data-current] .ov-open button {
+  --tucked: 0;
   opacity: 1;
 }
 .ov-empty {

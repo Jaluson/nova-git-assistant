@@ -140,10 +140,11 @@ button:active:not(:disabled) {
 /* Most Git commands are done in a moment. The look of a control that is off waits 150 ms, so a short command does not
    make every button blink; the control itself is off at once. */
 button:disabled {
+  --fade-wait: 150ms;
   opacity: 0.46;
   transition-property: opacity;
   transition-duration: var(--dur-fast);
-  transition-delay: 150ms;
+  transition-delay: var(--fade-wait);
 }
 /* Badges and markers of a control are placed against it. Rows and tools are left out: theirs rely on an ancestor. */
 button:not(
@@ -158,6 +159,28 @@ button:not(
 }
 :is(.ws-file, .ws-commit, .ws-main, .sw-main, .tree button, [role='menuitem'], [role='option'], .group > summary) {
   --tap: 1;
+}
+/* Tools that show only while their row, heading or tab is pointed at or has the focus, which sets --tucked: 0.
+   They fade there, slide out of its end and back into it. */
+:is(
+  .tree button + button,
+  .group-wrap.sub > .group-extra > button,
+  .ws-acts > button,
+  .ws-hunk-actions > button,
+  .hx-rb-nudge > button,
+  .tab-close,
+  .sw-more,
+  .sw-star,
+  .ov-open button
+) {
+  --tuck: calc(var(--move, 1) * var(--tucked, 1));
+  transform: translateX(calc(var(--tuck) * 12px)) scale(calc(1 - var(--tuck) * 0.5));
+  transition:
+    opacity var(--dur-base) ease-out var(--fade-wait, 0s),
+    transform var(--dur-spring) var(--ease),
+    background-color var(--dur-fast) ease-out,
+    color var(--dur-fast) ease-out,
+    scale var(--dur-press) var(--ease);
 }
 /* Rows and labels that are no buttons take their tint the way a button does. */
 :is(

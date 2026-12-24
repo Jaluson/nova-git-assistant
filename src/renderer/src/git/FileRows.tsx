@@ -10,7 +10,7 @@ import { Stat } from './Stat'
 /** The files of a commit, stash or comparison, one of them open. Holds `FileRow`s and the headings between them. */
 export function FileRows({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <Glide data-list className={('ws-files ' + className).trim()} chosen=".ws-file[data-current='true']">
+    <Glide data-list data-tip-side="right" className={('ws-files ' + className).trim()} chosen=".ws-file[data-current='true']">
       {children}
     </Glide>
   )

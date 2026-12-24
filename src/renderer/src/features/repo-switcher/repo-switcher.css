@@ -200,10 +200,6 @@
   min-height: 28px;
   padding: 0;
   color: var(--muted);
-  transition:
-    opacity var(--dur-fast) ease-out,
-    color var(--dur-fast) ease-out,
-    background-color var(--dur-fast) ease-out;
 }
 .sw-star svg,
 .sw-more svg {
@@ -218,6 +214,10 @@
 .sw-row:not(:hover):not(:focus-within) .sw-more,
 .sw-row:not(:hover):not(:focus-within) .sw-star:not([data-on]) {
   opacity: 0;
+}
+.sw-row:is(:hover, :focus-within),
+.sw-star[data-on] {
+  --tucked: 0;
 }
 .sw-row .sw-star:hover,
 .sw-row .sw-more:hover {

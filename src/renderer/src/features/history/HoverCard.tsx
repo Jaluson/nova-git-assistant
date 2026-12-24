@@ -4,6 +4,7 @@ import { IconBranch, IconTag } from '@/icons'
 import type { Commit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime } from '@/lib/format'
+import { EDGE, type Place, placeCard } from '@/lib/place'
 import { Avatar } from '@/ui/Avatar'
 import { FloatGlass } from '@/ui/Glass'
 import { useRead } from '@/git/useRead'
@@ -12,8 +13,6 @@ import { type Shared, short } from './types'
 import { Signature } from './Signature'
 
 const WIDTH = 360
-const GAP = 8
-const EDGE = 8
 /** Most names of "contains" shown before "more". */
 export const CONTAINS_SHOWN = 6
 
@@ -21,29 +20,6 @@ export const CONTAINS_SHOWN = 6
 export const splitMessage = (message: string) => {
   const at = message.indexOf('\n')
   return at < 0 ? { subject: message.trim(), body: '' } : { subject: message.slice(0, at).trim(), body: message.slice(at + 1).trim() }
-}
-
-type Place = { left: number; top: number; origin: string }
-
-/**
- * Where a card of `size` goes next to `anchor`: to the right of it when there is room, else to the left, else below
- * or above; kept inside the window. `origin` is the card's corner nearest the anchor, so it grows out of the row.
- */
-export function placeCard(anchor: DOMRect, size: { width: number; height: number }, win = { width: innerWidth, height: innerHeight }): Place {
-  const clampY = (y: number) => Math.max(EDGE, Math.min(y, win.height - size.height - EDGE))
-  const room = (side: 'right' | 'left') => (side === 'right' ? win.width - anchor.right : anchor.left) - GAP - EDGE
-  const side = room('right') >= size.width ? 'right' : room('left') >= size.width ? 'left' : undefined
-  if (side) {
-    const top = clampY(anchor.top)
-    const left = side === 'right' ? anchor.right + GAP : anchor.left - GAP - size.width
-    const y = Math.max(0, Math.min(anchor.top + anchor.height / 2 - top, size.height))
-    return { left, top, origin: `${side === 'right' ? 'left' : 'right'} ${y}px` }
-  }
-  // Too narrow beside the row: below it, or above when that fits better.
-  const below = win.height - anchor.bottom >= anchor.top
-  const top = clampY(below ? anchor.bottom + GAP : anchor.top - GAP - size.height)
-  const left = Math.max(EDGE, Math.min(anchor.left, win.width - size.width - EDGE))
-  return { left, top, origin: `${Math.max(0, Math.min(anchor.left + anchor.width / 2 - left, size.width))}px ${below ? 'top' : 'bottom'}` }
 }
 
 /** Card for `commit`, placed next to `anchor` (the row's bounding box). Rendered by the list while hovering. */

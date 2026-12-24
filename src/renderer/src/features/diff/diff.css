@@ -162,9 +162,10 @@
   align-items: center;
   padding-right: 8px;
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-base) ease-out;
 }
 .ws-hunk-bar:is(:hover, :focus-within) .ws-hunk-actions {
+  --tucked: 0;
   opacity: 1;
 }
 .ws-hunk-actions button {
