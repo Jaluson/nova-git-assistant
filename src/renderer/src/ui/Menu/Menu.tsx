@@ -206,18 +206,38 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     const prev = document.activeElement
     // Focus the menu itself: nothing is highlighted until the pointer or an arrow key picks an item.
     el.focus()
+    const { opener } = popup
     const off = (e: Event) => {
-      if (!el.contains(e.target as Node) && !subRef.current?.contains(e.target as Node)) leave(close)
+      const at = e.target as Node
+      // The left button on the opener is left to its click, below.
+      if (el.contains(at) || subRef.current?.contains(at) || ((e as PointerEvent).button === 0 && opener?.contains(at))) return
+      leave(close)
+    }
+    // Nor may that press take the focus: `focusin` would dismiss the menu and the click then open it anew.
+    // It also keeps Escape and the arrows with the menu when no click follows.
+    const hold = (e: MouseEvent) => {
+      if (e.button === 0 && opener?.contains(e.target as Node)) e.preventDefault()
+    }
+    // Pressed again, the opener puts the menu away: the click ends here, before it could open the menu anew.
+    // One already leaving is let through, and comes back.
+    const again = (e: Event) => {
+      if (leaving.current || !opener?.contains(e.target as Node)) return
+      e.stopPropagation()
+      leave(close)
     }
     document.addEventListener('pointerdown', off)
     document.addEventListener('focusin', off)
+    document.addEventListener('mousedown', hold)
+    document.addEventListener('click', again, true)
     return () => {
       document.removeEventListener('pointerdown', off)
       document.removeEventListener('focusin', off)
+      document.removeEventListener('mousedown', hold)
+      document.removeEventListener('click', again, true)
       if (prev instanceof HTMLElement && document.activeElement === document.body) prev.focus()
     }
     // Keyed by position: a menu whose labels fill in after opening (repo switcher) keeps its focus.
-  }, [popup.x, popup.y, close])
+  }, [popup.x, popup.y, popup.opener, close])
   useOnHide(close)
   return (
     <>
