@@ -7,6 +7,25 @@ import { EASE, MOTION, reducedMotion } from './timing'
 const playing = new WeakMap<Element, Animation[]>()
 
 const FADE: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }]
+/** How far (px) the pointer may stray from what was pressed and still count as resting on it. */
+const REST = 4
+/**
+ * A surface growing out of what was pressed lies over it on the way, and would take the pointer from it: the hover lost
+ * and found again, so tools tuck away and slide back and the hint shows anew. So it lets the pointer through
+ * (`data-entering`, ui/Glass) until it is in, or until the pointer sets off from there, which is on the way to it.
+ */
+function letThrough(el: HTMLElement, growing: Animation, origin: DOMRect) {
+  const done = () => {
+    delete el.dataset.entering
+    removeEventListener('pointermove', move, true)
+  }
+  const move = ({ clientX: x, clientY: y }: PointerEvent) => {
+    if (x < origin.left - REST || x > origin.right + REST || y < origin.top - REST || y > origin.bottom + REST) done()
+  }
+  el.dataset.entering = ''
+  addEventListener('pointermove', move, true)
+  void growing.finished.then(done, done)
+}
 /**
  * Brings a floating surface in. The surface itself only moves, while its parts fade: an opacity on the whole would
  * switch off the live blur of its glass until the end. It grows out of `origin` (what was pressed to open it);
@@ -29,6 +48,7 @@ export function appear(el: HTMLElement, from: string, ms: number, origin?: DOMRe
   }
   for (const pseudoElement of ['::before', '::after']) anims.push(el.animate(FADE, { ...opt, pseudoElement }))
   playing.set(el, anims)
+  if (morph) letThrough(el, anims[0]!, origin)
   const sheen = el.querySelector<HTMLElement>(':scope > .fg > .fg-sheen > i')
   if (sheen && !calm)
     sheen.animate([{ transform: 'translateX(-140%) rotate(14deg)' }, { transform: 'translateX(320%) rotate(14deg)' }], {

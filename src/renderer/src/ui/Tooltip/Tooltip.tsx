@@ -33,6 +33,8 @@ export function TooltipHost() {
   useEffect(() => {
     let timer = 0
     let left = 0
+    /** What was pressed and not yet left: it has been acted on, so moving about on it brings no hint back. */
+    let pressed: HTMLElement | null = null
     const read = (el: HTMLElement): Tip | undefined => (el.dataset.tip ? { el, text: el.dataset.tip, keys: el.dataset.tipKeys } : undefined)
     const hide = () => {
       clearTimeout(timer)
@@ -60,8 +62,14 @@ export function TooltipHost() {
     const over = (e: PointerEvent) => {
       if (e.pointerType === 'touch' || e.buttons) return
       const el = at(e)
+      if (el && el === pressed) return
+      pressed = null
       if (el) show(el, true)
       else hide()
+    }
+    const press = (e: PointerEvent) => {
+      hide()
+      pressed = at(e)
     }
     // Only for the keyboard: a click also moves the focus, and needs no explanation.
     const focus = (e: FocusEvent) => {
@@ -76,7 +84,7 @@ export function TooltipHost() {
     document.documentElement.addEventListener('pointerleave', hide)
     document.addEventListener('focusin', focus)
     document.addEventListener('focusout', hide)
-    document.addEventListener('pointerdown', hide, true)
+    document.addEventListener('pointerdown', press, true)
     document.addEventListener('wheel', hide, { passive: true, capture: true })
     document.addEventListener('keydown', key, true)
     addEventListener('blur', hide)
@@ -86,7 +94,7 @@ export function TooltipHost() {
       document.documentElement.removeEventListener('pointerleave', hide)
       document.removeEventListener('focusin', focus)
       document.removeEventListener('focusout', hide)
-      document.removeEventListener('pointerdown', hide, true)
+      document.removeEventListener('pointerdown', press, true)
       document.removeEventListener('wheel', hide, true)
       document.removeEventListener('keydown', key, true)
       removeEventListener('blur', hide)

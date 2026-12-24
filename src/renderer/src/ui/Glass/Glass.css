@@ -217,7 +217,7 @@
     background: linear-gradient(90deg, #fff0, light-dark(#ffffff73, #ffffff1f), #fff0);
     transform: translateX(-140%) rotate(14deg);
   }
-  .float[data-leaving] {
+  .float:is([data-leaving], [data-entering]) {
     pointer-events: none;
   }
   /* A small one that comes and goes with the pointer. Its parts fade, not the whole: see appear() in motion. */
