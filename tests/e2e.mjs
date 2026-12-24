@@ -449,7 +449,7 @@ try {
   // From the sidebar, a tag leads to its commit in the history, also from the changes view.
   await page.keyboard.press('Control+1')
   await page.locator('.ws-commit').first().waitFor({ state: 'hidden' })
-  await page.locator('.sidebar [data-tip^="v1.0 →"]').click()
+  await page.locator('.sidebar [data-tip^="v1.0 →"]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   await page.locator('.ws-commit[aria-pressed="true"] .chip[data-kind="tag"]').getByText('v1.0').waitFor()
   await button('设置').click()

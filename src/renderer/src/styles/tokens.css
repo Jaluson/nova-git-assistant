@@ -68,6 +68,7 @@
   --commit-h: max(26px, 1.54rem + 6px);
   --diff-lh: 1.7;
   --scrollbar-size: 12px;
+  --scrollbar-end: 6px;
 
   /* Around a field that has the focus. */
   --focus-ring: inset 0 0 0 1px color-mix(in srgb, var(--focus) 78%, transparent), 0 0 0 3px color-mix(in srgb, var(--focus) 17%, transparent);

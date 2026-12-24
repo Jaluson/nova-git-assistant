@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { Action, Command, State, Status } from '@shared/ipc'
 import { branchFolders, fullTime } from '@/lib/format'
 import { T, useTx } from '@/lib/i18n'
@@ -76,12 +76,20 @@ export function folderRows<B extends Branch>(list: B[], prefix: string, row: (b:
     ),
   )
 }
+/**
+ * For a row that does nothing on a left click: its menu answers the right button and the ⋯ at its end. Enter and Space
+ * on the row still open it; they arrive as a click with no click count.
+ */
+export const menuByKey = (items: Options, popup: SideTools['popup']) => (e: MouseEvent) => {
+  if (!e.detail) popup(menuAt(e, items))
+}
+
 /** A remote with its branches (`children`) under it. */
 export function RemoteRow({ name, url, count, items, popup, children }: { name: string; url: string; count: number; items: Options; popup: SideTools['popup']; children: ReactNode }) {
   return (
     <div className="remote-block">
       <div className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
-        <button {...tip(url)} onClick={(e) => popup(menuAt(e, items))}>
+        <button {...tip(url)} onClick={menuByKey(items, popup)}>
           <IconGlobe />
           <span>{name}</span>
           <small>{count || ''}</small>

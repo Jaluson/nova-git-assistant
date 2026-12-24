@@ -85,6 +85,15 @@ code {
   display: none;
   background: transparent;
 }
+/* Room at both ends, so the pill stops short of a rounded corner. An unseen button is what takes it: the hidden track
+   cannot have a margin. */
+::-webkit-scrollbar-button:start:decrement,
+::-webkit-scrollbar-button:end:increment {
+  display: block;
+  width: var(--scrollbar-end);
+  height: var(--scrollbar-end);
+  cursor: default;
+}
 ::-webkit-scrollbar-thumb {
   cursor: default;
   min-width: 32px;

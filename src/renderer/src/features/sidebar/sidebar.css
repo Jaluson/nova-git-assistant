@@ -15,7 +15,7 @@
   align-items: center;
 }
 .repo-row.in-folder {
-  margin-left: 14px;
+  margin-left: var(--indent);
 }
 .repo-row > .tree {
   flex: 1;
@@ -46,10 +46,19 @@
 .repo-row:not([data-open]) .repo-toggle svg {
   transform: rotate(-90deg);
 }
-/* What a repository holds is indented under its row. */
+/* Each level of the tree steps in by the same amount: what a repository holds, what a section of it holds, then the
+   branches of a remote or a folder. */
+.side-scroll {
+  --indent: 16px;
+}
 .repo-body {
-  margin-left: 12px;
-  padding-left: 0;
+  margin-left: var(--indent);
+}
+.repo-row.in-folder + .repo-body {
+  margin-left: calc(2 * var(--indent));
+}
+.group-wrap.sub > .group > [data-list] {
+  margin-left: var(--indent);
 }
 /* Sections inside a repository: tighter than the sidebar's own groups, and no divider line between them. */
 .group-wrap.sub {
@@ -399,6 +408,11 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+/* Under a repository the list is stepped in already. */
+.sidebar .repo-body > .hint,
+.sidebar .group-wrap.sub .hint {
+  padding-left: var(--sp-4);
+}
 .hint kbd {
   font-size: var(--fs-xs);
   padding: 0 4px;
@@ -426,7 +440,7 @@
   margin-left: 0;
 }
 .nested {
-  margin-left: 16px;
+  margin-left: var(--indent);
 }
 .folder > summary span {
   white-space: nowrap;
@@ -466,10 +480,10 @@
   font-size: var(--fs-xs);
 }
 .tree.in-folder {
-  margin-left: 14px;
+  margin-left: var(--indent);
 }
 @container sidebar (width < 210px) {
-  .group-wrap {
+  .group-wrap:not(.sub) {
     margin-inline: 4px;
   }
   .tree button:first-child {
@@ -486,8 +500,8 @@
   .tree .track + .track {
     margin-left: 0;
   }
-  .nested {
-    margin-left: 12px;
+  .side-scroll {
+    --indent: 12px;
   }
 }
 /* Sliding variant: the pressed state is drawn by one thumb that moves between options. */
@@ -500,9 +514,6 @@
   }
   .tree small:not(.track) {
     max-width: 35%;
-  }
-  .nested {
-    margin-left: 12px;
   }
 }
 @media (forced-colors: active) {

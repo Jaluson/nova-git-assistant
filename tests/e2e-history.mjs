@@ -119,7 +119,7 @@ try {
 
   // The sidebar's tag scrolls the list to its commit and selects it, though its row did not exist before.
   await scroller.evaluate((el) => (el.scrollTop = 0))
-  await page.locator('.sidebar [data-tip^="mid →"]').click()
+  await page.locator('.sidebar [data-tip^="mid →"]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   const picked = page.locator('.ws-commit[aria-pressed="true"]')
   await picked.waitFor()
@@ -157,7 +157,7 @@ try {
   assert.doesNotMatch(await top.getAttribute('data-tip'), /half way/)
   await page.locator('.sidebar .tag-sync[data-state="none"]').nth(1).waitFor()
   // Pushing from its menu asks again: "mid" is there, "top" still is not.
-  await mid.click()
+  await mid.click({ button: 'right' })
   await page.getByRole('menuitem', { name: '推送到 origin' }).click()
   await ask.getByText('推送标签到远程？').waitFor()
   await ask.getByRole('button', { name: '确认', exact: true }).click()
@@ -196,7 +196,7 @@ try {
   await bounded()
 
   // The newest commit's tag works from the top of the list too.
-  await page.locator('.sidebar [data-tip^="top →"]').click()
+  await page.locator('.sidebar [data-tip^="top →"]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   await rowOf(`c${COMMITS - 1}`).and(page.locator('[aria-pressed="true"]')).waitFor()
   // At the top of the list the up key stays on the first commit: a windowed list does not wrap to a row far away.

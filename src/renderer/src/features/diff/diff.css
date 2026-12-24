@@ -373,7 +373,8 @@
 }
 .ws-overview {
   position: absolute;
-  inset: 4px 0 var(--scrollbar-size);
+  /* The same stretch the thumb travels. */
+  inset: calc(var(--scrollbar-end) + 4px) 0 calc(var(--scrollbar-size) + var(--scrollbar-end));
   pointer-events: auto;
   cursor: pointer;
 }

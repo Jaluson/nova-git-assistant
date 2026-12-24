@@ -8,7 +8,7 @@ import { grouped as groupedMenu, menuAt } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import { tagActions } from '@/git/tagActions'
 import { remoteStates, remoteStateText, type TagRemotes, tagSync } from '@/git/useTagRemotes'
-import { RowMenu, type SideTools } from './kit'
+import { menuByKey, RowMenu, type SideTools } from './kit'
 
 /** The tags of the open repository, and which of them the remotes lack. */
 export function TagsSection({
@@ -114,7 +114,7 @@ export function TagsSection({
           <div key={name} className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
             <button
               {...tip([`${name} → ${hash.slice(0, 8)}`, tag.message, ...said].filter(Boolean).join('\n'))}
-              onClick={(e) => popup(menuAt(e, items))}
+              onClick={menuByKey(items, popup)}
             >
               <IconTag />
               <span>{name}</span>
