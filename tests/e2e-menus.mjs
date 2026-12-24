@@ -1,5 +1,6 @@
 import { seedProfile } from './profile.mjs'
 import { menuEntries, pickEntry } from './menu.mjs'
+import { still } from './fixtures/big-repo.mjs'
 // End-to-end check of the context menus of branches, remotes, worktrees, tags and commits: each one offers the
 // full set of actions, and a few of them (rebase, lock/unlock, rename remote, checkout, reset) run through the real UI.
 import { _electron as electron } from 'playwright'
@@ -205,8 +206,33 @@ try {
   assert.ok(await rewrite.evaluate((el) => el === document.activeElement))
   // Pointing opens it as well; Escape closes the submenu first, then the menu.
   await page.mouse.move(0, 0)
-  await menu().first().getByRole('menuitem', { name: '复制' }).hover()
+  const copyEntry = menu().first().getByRole('menuitem', { name: '复制' })
+  await copyEntry.hover()
   await page.getByRole('menu', { name: '复制' }).waitFor()
+  // The highlight lies under the words of the entry it marks, not over them. The submenu grows out of that entry and
+  // covers it on the way, so measure once it has arrived.
+  await still(page)
+  const onTop = await copyEntry.evaluate((el) => {
+    const ground = el.closest('.popup').querySelector('.shared-indicator')
+    const box = el.querySelector('span').getBoundingClientRect()
+    ground.style.pointerEvents = 'auto'
+    const hit = document.elementFromPoint(box.left + 4, box.top + box.height / 2)
+    ground.style.pointerEvents = ''
+    return el.contains(hit)
+  })
+  assert.ok(onTop, '菜单高亮盖住了文字')
+  // A label too long for one line grows its entry instead of spilling onto the next one. Measured on a copy, so the
+  // app's own nodes stay as they are.
+  const grown = await copyEntry.evaluate((el) => {
+    const copy = el.cloneNode(true)
+    copy.querySelector('span').innerHTML =
+      '重置到此提交'.repeat(5) + '<span class="bi-sub"> ' + 'keep changes in working tree '.repeat(4) + '</span>'
+    el.after(copy)
+    const size = { line: el.offsetHeight, height: copy.offsetHeight, spill: copy.scrollHeight - copy.clientHeight }
+    copy.remove()
+    return size
+  })
+  assert.ok(grown.height > grown.line && grown.spill <= 0, `长标签的菜单项排版错误：${JSON.stringify(grown)}`)
   await page.keyboard.press('Escape')
   await page.getByRole('menu', { name: '复制' }).waitFor({ state: 'detached' })
   assert.equal(await menu().count(), 1)

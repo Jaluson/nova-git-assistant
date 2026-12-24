@@ -152,7 +152,7 @@ button:not(
     .ws-main,
     .ws-tool,
     .sw-main,
-    :is(.ws-row, .tree, .popup, .select-list, .sw-list, .palette, .ov-table, .cmp-commits, .welcome-recent) button
+    :is(.ws-row, .tree, .select-list, .sw-list, .palette, .ov-table, .cmp-commits, .welcome-recent) button
   ) {
   position: relative;
 }
