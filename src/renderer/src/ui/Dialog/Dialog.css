@@ -20,14 +20,25 @@
   dialog.float {
     --floaty: calc(0.86 - 0.36 * var(--clear));
   }
+  /* The page goes out of focus, so the question in front is the one thing to read. */
   dialog::backdrop {
-    background: light-dark(linear-gradient(#e8efee75, #d9e4e594), linear-gradient(#0a0f1273, #0a0f12a6));
+    background: light-dark(linear-gradient(#e8efee59, #d9e4e578), linear-gradient(#0a0f1259, #0a0f128c));
+    backdrop-filter: blur(6px);
   }
   dialog[open]::backdrop {
     animation: fade-in var(--dur-modal) var(--ease);
   }
   dialog[data-leaving]::backdrop {
     animation: fade-out var(--dur-exit) var(--ease-in) forwards;
+  }
+  /* Where nothing shows through (see ui/Glass), nothing is blurred either. */
+  :root[data-solid] dialog::backdrop {
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    dialog::backdrop {
+      backdrop-filter: none;
+    }
   }
   .strip {
     display: flex;

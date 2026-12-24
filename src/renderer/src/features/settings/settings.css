@@ -42,6 +42,10 @@ dialog:has(.settings) {
   flex-direction: column;
   overflow: hidden;
 }
+/* Theme, background and type size are tried out from here, so the window behind stays sharp. */
+dialog:has(.settings)::backdrop {
+  backdrop-filter: none;
+}
 /* Left: section navigation and save status. Right: the chosen section. */
 .settings {
   flex: 1 1 auto;
