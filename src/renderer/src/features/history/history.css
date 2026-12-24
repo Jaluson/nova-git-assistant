@@ -195,6 +195,7 @@
   flex: none;
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .ws-sync-mark {
   flex: none;

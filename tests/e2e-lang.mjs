@@ -126,12 +126,18 @@ try {
   mkdirSync(repo)
   const git = (...args) => execFileSync('git', args, { cwd: repo, env: { ...env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com' }, stdio: 'pipe' })
   git('init', '-q')
-  for (const n of [1, 2, 3]) {
-    writeFileSync(join(repo, 'readme.md'), `step ${n}\n`)
+  // Old enough for long relative times, which are what a fixed-width column has to hold in both languages.
+  for (const [i, minutes] of [6 * 24 * 60, 23 * 60, 59].entries()) {
+    writeFileSync(join(repo, 'readme.md'), `step ${i + 1}\n`)
     git('add', '.')
-    git('commit', '-qm', `change ${n}`)
+    env.GIT_AUTHOR_DATE = env.GIT_COMMITTER_DATE = new Date(Date.now() - minutes * 60_000).toISOString()
+    git('commit', '-qm', `change ${i + 1}`)
   }
-  git('branch', 'topic')
+  // A commit only `topic` has, so the list of unmerged commits shows its time too.
+  const side = String(git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'side change')).trim()
+  delete env.GIT_AUTHOR_DATE
+  delete env.GIT_COMMITTER_DATE
+  git('branch', 'topic', side)
   git('tag', 'v1')
   git('remote', 'add', 'origin', join(base, 'none.git'))
   writeFileSync(join(repo, 'readme.md'), 'edited\n')
@@ -170,7 +176,41 @@ try {
   await page.locator('[data-switcher-trigger]').click()
   await look('repository switcher')
   assert.deepEqual([...left].map(([text, where]) => `${where}: ${text}`), [], '英文界面里还有中文')
-  console.log('双语显示 e2e OK：默认双语、副语言关闭、切换主语言、互换主副语言并保存')
+
+  // Back to both languages: the time of a history row stays on its one line, inside its column.
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Settings/ }).first().click()
+  await page.locator('.settings-nav').getByRole('button', { name: /^Language$/ }).click()
+  await primaryGroup.getByRole('button', { name: '中文', exact: true }).click()
+  await pickSecondary('English')
+  await esc()
+  await page.keyboard.press('Control+2')
+  await page.locator('.ws-commit-time .bi-sub').first().waitFor()
+  // The history rows and the rows of commits not merged yet.
+  const oneLine = async (shot) => {
+    const times = await page.locator('.ws-commit-time, .hx-unmerged-row small:last-child').evaluateAll((els) =>
+      els.map((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const tops = [...range.getClientRects()].map((r) => r.top + r.height / 2)
+        return { text: el.innerText, wrapped: Math.max(...tops) - Math.min(...tops) > 6, spill: el.scrollWidth - el.clientWidth }
+      }),
+    )
+    await page.screenshot({ path: `.test-output/${shot}.png` })
+    assert.equal(times.length, 5, '应有四条历史和一条未合并提交')
+    assert.deepEqual(times.filter((t) => t.wrapped || t.spill > 0), [], '历史面板的时间折行或超出所在列')
+  }
+  await page.getByTestId('unmerged-row').waitFor()
+  await oneLine('language-history')
+  // A narrow list keeps the main language only.
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    win.unmaximize()
+    win.setSize(840, 610)
+  })
+  await page.locator('.ws-commit-time .bi-sub').first().waitFor({ state: 'hidden' })
+  await oneLine('language-history-narrow')
+  console.log('双语显示 e2e OK：默认双语、副语言关闭、切换主语言、互换主副语言并保存、历史时间单行')
 } finally {
   await app.close().catch(() => {})
   rmSync(base, { recursive: true, force: true })

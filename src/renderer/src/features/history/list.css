@@ -52,9 +52,11 @@
 .ws-history[data-table] .ws-commit-hash {
   width: 68px;
 }
+/* Wide enough for both languages on one line ("59 分钟前 59 min ago"); the texts differ in length, so they end together. */
 .ws-history[data-table] .ws-commit-time {
-  width: 92px;
+  width: 11em;
   margin: 0;
+  text-align: right;
 }
 .hx-list-check {
   flex: none;
@@ -88,6 +90,13 @@
     width: 1px;
     height: 1px;
     clip-path: inset(50%);
+  }
+  /* The time keeps the main language only, and the title gets the room. */
+  .ws-history .ws-commit-time .bi-sub {
+    display: none;
+  }
+  .ws-history[data-table] .ws-commit-time {
+    width: 7em;
   }
 }
 @container hx-list (max-width: 500px) {
@@ -200,8 +209,9 @@
   flex: none;
   color: var(--muted);
   font-size: var(--fs-xs);
+  white-space: nowrap;
 }
-.hx-unmerged-row small {
+.hx-unmerged-row small.ws-clip {
   max-width: 120px;
 }
 .hx-unmerged-more {
@@ -210,7 +220,7 @@
   color: var(--faint);
 }
 @container hx-unmerged (max-width: 500px) {
-  .hx-unmerged-row :is(code, small.ws-clip) {
+  .hx-unmerged-row :is(code, small.ws-clip, small:last-child .bi-sub) {
     display: none;
   }
 }

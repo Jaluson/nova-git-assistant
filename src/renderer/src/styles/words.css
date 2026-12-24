@@ -24,8 +24,8 @@
   font-weight: 400;
   margin-top: 1px;
 }
-/* A short label that must stay on one line: the toolbar, the status bar, the tabs and table cells. */
-:is(.bar, .statusbar, .onboard header, .ov-table, .hx-detail-containshead, .ws-files-toggle, .group-name) .bi-sub {
+/* A short label that must stay on one line: the toolbar, the status bar, the tabs, table cells and the time in a list row. */
+:is(.bar, .statusbar, .onboard header, .ov-table, .hx-detail-containshead, .ws-files-toggle, .group-name, .ws-commit-time, .hx-unmerged-row, .hx-detail-commits li small) .bi-sub {
   white-space: nowrap;
 }
 .statusbar .bi-sub {
