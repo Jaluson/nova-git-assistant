@@ -52,6 +52,7 @@
     border-radius: 9px;
   }
   .select-list [role='option'] {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -63,6 +64,10 @@
   }
   .select-list [role='option']:focus {
     outline: none;
+  }
+  /* One highlight for the list, as in a menu: it follows the focus, and pointing moves the focus (focusOnHover). */
+  .select-items > .shared-indicator {
+    border-radius: 9px;
     background: var(--lift);
     box-shadow: var(--lift-edge);
   }

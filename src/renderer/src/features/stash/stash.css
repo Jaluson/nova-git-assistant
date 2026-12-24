@@ -24,11 +24,9 @@
 dialog:has(.stash-view) {
   width: min(900px, 94vw);
 }
+/* No sheet around them whose padding they would reach over. */
 .stash-body > .ws-files {
-  display: block;
-}
-.stash-body .ws-file {
-  width: 100%;
+  margin: 0;
 }
 .stash-view footer {
   display: flex;

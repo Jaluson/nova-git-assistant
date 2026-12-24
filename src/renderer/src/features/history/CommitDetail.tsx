@@ -9,11 +9,11 @@ import type { Option } from '@/ui/Menu'
 import { Ago } from '@/ui/Ago'
 import { tip } from '@/ui/Tooltip'
 import { EmptyState } from '@/ui/EmptyState'
+import { Glide } from '@/ui/Glide'
 import { Panel } from '@/ui/Panel'
 import { inlineCode, isPersonTrailer, parseMessage } from '@/git/commitMessage'
 import type { Context, Copy as CopyAction } from '@/git/context'
-import { FileIcon } from '@/git/FileIcon'
-import { PathLabel } from '@/git/PathLabel'
+import { FileRow, FileRows } from '@/git/FileRows'
 import { Stat, StatBar } from '@/git/Stat'
 import { useRead } from '@/git/useRead'
 import { tagActions } from '@/git/tagActions'
@@ -131,7 +131,7 @@ function FileList({
   let folder: string | undefined
   const sorted = tree ? [...files].sort((a, b) => a.path.localeCompare(b.path)) : files
   for (const f of sorted) {
-    const [dir, name] = splitPath(f.path)
+    const [dir] = splitPath(f.path)
     if (tree && dir !== folder) {
       folder = dir
       rows.push(
@@ -142,37 +142,17 @@ function FileList({
       )
     }
     rows.push(
-      <button
-        className="ws-file"
-        data-nested={tree || undefined}
+      <FileRow
         key={f.path}
-        data-current={f.path === path}
-        aria-pressed={f.path === path}
-        onClick={() => pick(f.path)}
+        file={f}
+        current={f.path === path}
+        pick={pick}
+        nested={tree}
         onContextMenu={(e) => context(e, [copy(f.path, '复制路径'), ...(menu?.(f) ?? [])])}
-      >
-        <b className="st" data-code={f.status}>
-          {f.status}
-        </b>
-        {tree ? (
-          <>
-            <FileIcon path={f.path} />
-            <span className="ws-path" {...tip(f.oldPath ? `${f.oldPath} → ${f.path}` : f.path)}>
-              <span className="ws-name">{name}</span>
-            </span>
-          </>
-        ) : (
-          <PathLabel path={f.path} oldPath={f.oldPath} />
-        )}
-        <Stat added={f.added} removed={f.removed} />
-      </button>,
+      />,
     )
   }
-  return (
-    <div data-list className="ws-files">
-      {rows}
-    </div>
-  )
+  return <FileRows>{rows}</FileRows>
 }
 
 /**
@@ -550,14 +530,14 @@ export function CommitDetail({
                   </button>
                   <Stat {...total} />
                   <StatBar {...total} />
-                  <span className="ws-view-toggle" role="group" aria-label={t('文件列表显示方式')}>
+                  <Glide className="ws-view-toggle" chosen="[aria-pressed='true']" role="group" aria-label={t('文件列表显示方式')}>
                     <button aria-pressed={!tree} {...tip(t('平铺列表'))} aria-label={t('平铺列表')} onClick={() => setTree(false)}>
                       <IconList />
                     </button>
                     <button aria-pressed={tree} {...tip(t('按目录分组'))} aria-label={t('按目录分组')} onClick={() => setTree(true)}>
                       <IconFolderTree />
                     </button>
-                  </span>
+                  </Glide>
                 </div>
                 {filesOpen && (
                   <FileList files={files} path={path} pick={pick} context={context} copy={copy} tree={tree} menu={fileMenu} />

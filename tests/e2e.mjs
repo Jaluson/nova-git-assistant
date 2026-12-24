@@ -310,6 +310,8 @@ try {
   await escape()
   // Confirmations are the app's own dialog (not the system one): cancel it the way a user would.
   const ask = page.getByRole('dialog', { name: '请确认' })
+  // The buttons of a row are there once it is pointed at.
+  await page.locator('.ws-change').first().hover()
   await button('丢弃更改').click()
   await ask.getByText('丢弃以下文件的未暂存修改？').waitFor()
   await ask.getByRole('button', { name: '取消' }).click()
@@ -364,6 +366,14 @@ try {
   const stash = page.getByRole('dialog', { name: /储藏/ })
   await stash.getByText('index.ts').first().waitFor()
   await stash.getByText(/stashed/).first().waitFor()
+  // The open file lies on a ground that can be seen.
+  await page.waitForFunction(() => {
+    const ground = document.querySelector('dialog .ws-files > .shared-indicator[data-visible]')
+    const file = document.querySelector('dialog .ws-file[aria-pressed="true"]')
+    if (!ground || !file) return false
+    const [a, b] = [ground.getBoundingClientRect(), file.getBoundingClientRect()]
+    return Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 1 && getComputedStyle(ground).backgroundColor !== 'rgba(0, 0, 0, 0)'
+  })
   await stash.getByRole('button', { name: '弹出（恢复并删除）' }).click()
   await page.locator('dialog[open]').waitFor({ state: 'detached' })
   await page.getByText('index.ts', { exact: true }).first().waitFor()
@@ -682,7 +692,10 @@ try {
   await activeBranch.focus()
   await page.keyboard.press('Tab')
   const menuButton = button(`${feature} 分支操作`)
-  assert.ok(await menuButton.evaluate((el) => document.activeElement === el && getComputedStyle(el).opacity === '1'))
+  assert.ok(await menuButton.evaluate((el) => document.activeElement === el))
+  // It fades in.
+  await menuButton.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  assert.equal(await menuButton.evaluate((el) => getComputedStyle(el).opacity), '1')
   assert.ok(await activeBranch.getByLabel('领先 1').isVisible())
   assert.ok(await sidebar.evaluate((el) => el.scrollWidth <= el.clientWidth))
   assert.ok(await activeBranch.evaluate((el) => el.getBoundingClientRect().top >= document.querySelector('.search').getBoundingClientRect().bottom))

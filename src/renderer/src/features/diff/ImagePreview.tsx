@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
+import { Glide } from '@/ui/Glide'
 import { type Side, useRead } from '@/git/useRead'
 
 const mimes: Record<string, string> = {
@@ -38,7 +39,7 @@ export function ImagePreview(props: { id: string; status: Status; path: string; 
   return (
     <div className="ws-preview-wrap">
       {both && (
-        <div className="ws-preview-modes" role="group" aria-label={t('对比方式')}>
+        <Glide className="ws-preview-modes" chosen="[aria-pressed='true']" role="group" aria-label={t('对比方式')}>
           {(
             [
               ['side', '并排'],
@@ -60,7 +61,7 @@ export function ImagePreview(props: { id: string; status: Status; path: string; 
               onChange={(e) => setAmount(Number(e.target.value))}
             />
           )}
-        </div>
+        </Glide>
       )}
       {both && mode !== 'side' ? (
         <div className="ws-preview-stack" data-mode={mode} style={{ '--amount': amount + '%' } as React.CSSProperties}>

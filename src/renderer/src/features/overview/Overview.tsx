@@ -8,6 +8,7 @@ import { Ago } from '@/ui/Ago'
 import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
+import { Glide } from '@/ui/Glide'
 import { errorText } from '@/git/session'
 import { groupPrompt } from '@/git/prompts/group'
 import { opName } from '@/git/ops'
@@ -152,7 +153,7 @@ export function Overview(p: Props) {
         </button>
       </header>
       <div className="ov-bar">
-        <div className="ov-filters" role="toolbar" aria-label={t('筛选')}>
+        <Glide className="ov-filters" chosen=".ov-chip[aria-pressed='true']" role="toolbar" aria-label={t('筛选')}>
           {filters.map(([f, label]) => {
             const n = count(f)
             return (
@@ -171,7 +172,7 @@ export function Overview(p: Props) {
               onChange={setGroup}
             />
           )}
-        </div>
+        </Glide>
         <div className="ov-actions" role="toolbar" aria-label={t('批量操作')}>
           <span className="ov-scope">
             {selected.length ? (

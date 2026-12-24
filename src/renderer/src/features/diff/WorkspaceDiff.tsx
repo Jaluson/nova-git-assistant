@@ -1,10 +1,11 @@
-import { Fragment, type ReactNode, useContext, useMemo, useState } from 'react'
+import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from 'react'
 import { IconColumns, IconCopy, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconRows, IconUndo, IconWrap } from '@/icons'
 import type { Command, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
 import { fileKind, splitPath } from '@/lib/format'
 import { useHeld } from '@/motion/held'
+import { useSettle } from '@/motion/settle'
 import type { Option } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import { diffOf, type Side, useRead } from '@/git/useRead'
@@ -154,6 +155,8 @@ export function WorkspaceDiff({
   // Keep the file label, counts and lines together until the next diff is ready.
   // Actions still target the new request, so don't offer them under the previous file's name.
   const { value: shown, held, late } = useHeld({ content, parsed, path, oldPath, side, hash, range, place }, loading)
+  const body = useRef<HTMLDivElement>(null)
+  useSettle(body, shown.side + shown.path, JSON.stringify([shown.hash, shown.range]))
   return (
     <section className="ws-diff" data-flow={flow || undefined} ref={setRoot}>
       <div className="ws-bar" inert={(held && shown.place !== place) || undefined} onContextMenu={(e) => menu(e, actions)}>
@@ -256,7 +259,7 @@ export function WorkspaceDiff({
           <IconMore />
         </button>
       </div>
-      <div className="ws-diff-body" inert={held || undefined} data-late={late || undefined}>
+      <div className="ws-diff-body" ref={body} inert={held || undefined} data-late={late || undefined}>
         {shown.content}
         {!flow && <div className="ws-overview-slot" />}
       </div>

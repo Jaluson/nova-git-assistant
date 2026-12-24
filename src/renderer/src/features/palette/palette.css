@@ -64,8 +64,7 @@ dialog:has(.palette) {
 }
 @media (forced-colors: active) {
   .palette [role='option'][aria-selected='true'],
-    .ws-change[data-marked],
-    .ws-file[aria-pressed='true'] {
+    .ws-change[data-marked] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

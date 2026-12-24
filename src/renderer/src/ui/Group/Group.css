@@ -66,25 +66,4 @@
   .group-wrap {
     position: relative;
   }
-  /* The ground under the chosen row of a list, shared by its rows (motion/indicator.ts places it). It lies inside the
-     scrolling container, so it scrolls with them. */
-  .shared-indicator {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 0;
-    border-radius: var(--row-radius);
-    background: var(--selected-idle);
-    pointer-events: none;
-    opacity: 0;
-    transition:
-      opacity var(--dur-fast) ease-out,
-      background-color var(--dur-fast) ease-out;
-  }
-  .shared-indicator[data-visible] {
-    opacity: 1;
-  }
-  :focus-within > .shared-indicator {
-    background: var(--selected);
-  }
 }

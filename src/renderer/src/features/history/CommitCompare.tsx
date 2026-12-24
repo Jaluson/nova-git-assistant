@@ -9,6 +9,7 @@ import { Ago } from '@/ui/Ago'
 import { EmptyState } from '@/ui/EmptyState'
 import { tip } from '@/ui/Tooltip'
 import { useRead } from '@/git/useRead'
+import { FileRow, FileRows } from '@/git/FileRows'
 import { PathLabel } from '@/git/PathLabel'
 import { Stat, StatBar } from '@/git/Stat'
 import { type Shared, short } from './types'
@@ -173,23 +174,11 @@ export function CommitCompare({
                   <Stat {...total} />
                   <StatBar {...total} />
                 </div>
-                <div data-list className="ws-files hx-detail-files">
+                <FileRows className="hx-detail-files">
                   {files.map((f) => (
-                    <button
-                      key={f.path}
-                      className="ws-file"
-                      data-current={f.path === path}
-                      aria-pressed={f.path === path}
-                      onClick={() => pick(f.path)}
-                    >
-                      <b className="st" data-code={f.status}>
-                        {f.status}
-                      </b>
-                      <PathLabel path={f.path} oldPath={f.oldPath} />
-                      <Stat added={f.added} removed={f.removed} />
-                    </button>
+                    <FileRow key={f.path} file={f} current={f.path === path} pick={pick} />
                   ))}
-                </div>
+                </FileRows>
                 {file && <FileDiffPane key={from + to + file.path} shared={shared} from={from} to={to} file={file} />}
               </>
             ) : (

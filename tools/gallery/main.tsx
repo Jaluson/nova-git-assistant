@@ -11,6 +11,7 @@ import { Button, IconButton } from '@/ui/Button'
 import { Dialog, Prompt } from '@/ui/Dialog'
 import { EmptyState } from '@/ui/EmptyState'
 import { Scene } from '@/ui/Glass'
+import { Glide } from '@/ui/Glide'
 import { Group } from '@/ui/Group'
 import { Menu, type Popup } from '@/ui/Menu'
 import { Panel } from '@/ui/Panel'
@@ -45,6 +46,7 @@ function Gallery() {
   const [theme, setTheme] = useState<Theme>(query.get('theme') === 'dark' ? 'dark' : 'light')
   const [backdrop, setBackdrop] = useState(query.get('backdrop') ?? 'mountains')
   const [view, setView] = useState('changes')
+  const [file, setFile] = useState('README.md')
   const [on, setOn] = useState(true)
   const [popup, setPopup] = useState<Popup | undefined>(query.has('menu') ? { x: 60, y: 90, items: items() } : undefined)
   const [open, setOpen] = useState(query.get('dialog') ?? '')
@@ -101,6 +103,9 @@ function Gallery() {
           </Part>
           <Part title="列表与加载">
             <div className="wide"><Group name="分支" count={3}><button><IconBranch />main</button><button><IconBranch />feature/tabs</button></Group></div>
+            <Glide className="wide rows" chosen="[aria-pressed='true']">
+              {['README.md', 'src/main/index.ts', 'package.json'].map((f) => <button key={f} aria-pressed={f === file} onClick={() => setFile(f)}>{f}</button>)}
+            </Glide>
             <div className="wide"><Skeleton /></div>
             <div className="wide"><SkeletonRows rows={4} /></div>
           </Part>

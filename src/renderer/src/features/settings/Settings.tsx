@@ -4,6 +4,7 @@ import type { Action, Prefs, State } from '@shared/ipc'
 import { accentColors } from '@shared/accents'
 import { defaultPrefs } from '@shared/defaults'
 import { T, useTx } from '@/lib/i18n'
+import { Glide } from '@/ui/Glide'
 import { Segmented } from '@/ui/Segmented'
 import { Switch } from '@/ui/Switch'
 import { Select } from '@/ui/Select'
@@ -139,7 +140,7 @@ export function Settings({
   return (
     <div className="settings">
       <aside className="settings-side">
-        <nav className="settings-nav" aria-label={t('设置分类')}>
+        <Glide className="settings-nav" chosen="[aria-current='true']" role="navigation" aria-label={t('设置分类')}>
           {sections.map(([id, name, Glyph]) => (
             <button
               key={id}
@@ -154,7 +155,7 @@ export function Settings({
               </span>
             </button>
           ))}
-        </nav>
+        </Glide>
         <span className="settings-status" role="status">
           {statusText[saveState] && <T>{statusText[saveState]}</T>}
         </span>

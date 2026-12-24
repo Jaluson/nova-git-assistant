@@ -200,6 +200,10 @@
   min-height: 28px;
   padding: 0;
   color: var(--muted);
+  transition:
+    opacity var(--dur-fast) ease-out,
+    color var(--dur-fast) ease-out,
+    background-color var(--dur-fast) ease-out;
 }
 .sw-star svg,
 .sw-more svg {

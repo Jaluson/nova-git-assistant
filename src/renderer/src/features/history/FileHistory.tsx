@@ -8,6 +8,7 @@ import { fullTime } from '@/lib/format'
 import { Switch } from '@/ui/Switch'
 import { SkeletonRows } from '@/ui/Skeleton'
 import { EmptyState } from '@/ui/EmptyState'
+import { Glide } from '@/ui/Glide'
 import { Avatar } from '@/ui/Avatar'
 import { Ago } from '@/ui/Ago'
 import { tip } from '@/ui/Tooltip'
@@ -124,50 +125,52 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
               text={<T>它可能还没有提交过，或路径不在当前仓库中。</T>}
             />
           ) : (
-            <ol className="hx-blame-timeline" ref={list} aria-label={t('改动过此文件的提交')} onKeyDown={move}>
-              {items.map((c) => (
-                <li key={c.hash + '\0' + c.path} className="hx-blame-node" data-selected={c.hash === selected?.hash || undefined}>
-                  <button
-                    data-hash={c.hash}
-                    aria-current={c.hash === selected?.hash}
-                    tabIndex={c.hash === selected?.hash ? 0 : -1}
-                    onClick={() => setPicked(c.hash)}
-                  >
-                    <Avatar name={c.author} small />
-                    <span className="hx-blame-node-text">
-                      <strong {...tip(c.subject)}>{c.subject}</strong>
-                      <span className="hx-blame-node-meta">
-                        {c.author} · <span {...tip(fullTime(c.date))}><Ago date={c.date} /></span> · <code>{short(c.hash)}</code>
-                      </span>
-                      <span className="hx-blame-node-meta">
-                        <span className={'hx-blame-status s-' + c.status[0]}>
-                          <T>{statusText[c.status[0]] ?? '修改'}</T>
+            <Glide chosen=".hx-blame-node[data-selected] > button">
+              <ol className="hx-blame-timeline" ref={list} aria-label={t('改动过此文件的提交')} onKeyDown={move}>
+                {items.map((c) => (
+                  <li key={c.hash + '\0' + c.path} className="hx-blame-node" data-selected={c.hash === selected?.hash || undefined}>
+                    <button
+                      data-hash={c.hash}
+                      aria-current={c.hash === selected?.hash}
+                      tabIndex={c.hash === selected?.hash ? 0 : -1}
+                      onClick={() => setPicked(c.hash)}
+                    >
+                      <Avatar name={c.author} small />
+                      <span className="hx-blame-node-text">
+                        <strong {...tip(c.subject)}>{c.subject}</strong>
+                        <span className="hx-blame-node-meta">
+                          {c.author} · <span {...tip(fullTime(c.date))}><Ago date={c.date} /></span> · <code>{short(c.hash)}</code>
                         </span>
-                        <Stat added={c.added} removed={c.removed} />
-                        {c.oldPath && c.oldPath !== c.path && (
-                          <span className="hx-blame-rename" {...tip(`${c.oldPath} → ${c.path}`)}>
-                            {c.oldPath} → {c.path}
+                        <span className="hx-blame-node-meta">
+                          <span className={'hx-blame-status s-' + c.status[0]}>
+                            <T>{statusText[c.status[0]] ?? '修改'}</T>
                           </span>
-                        )}
+                          <Stat added={c.added} removed={c.removed} />
+                          {c.oldPath && c.oldPath !== c.path && (
+                            <span className="hx-blame-rename" {...tip(`${c.oldPath} → ${c.path}`)}>
+                              {c.oldPath} → {c.path}
+                            </span>
+                          )}
+                        </span>
                       </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-              {page.error && <li>{retry}</li>}
-              {page.loading && (
-                <li>
-                  <SkeletonRows rows={2} height={44} />
-                </li>
-              )}
-              {page.more && !page.loading && !page.error && (
-                <li className="hx-blame-more">
-                  <button className="secondary" onClick={() => load(items.length)}>
-                    <T>加载更多</T>
-                  </button>
-                </li>
-              )}
-            </ol>
+                    </button>
+                  </li>
+                ))}
+                {page.error && <li>{retry}</li>}
+                {page.loading && (
+                  <li>
+                    <SkeletonRows rows={2} height={44} />
+                  </li>
+                )}
+                {page.more && !page.loading && !page.error && (
+                  <li className="hx-blame-more">
+                    <button className="secondary" onClick={() => load(items.length)}>
+                      <T>加载更多</T>
+                    </button>
+                  </li>
+                )}
+              </ol>
+            </Glide>
           )}
         </div>
         <div className="hx-blame-diff">

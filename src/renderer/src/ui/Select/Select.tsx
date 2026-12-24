@@ -5,6 +5,7 @@ import { T, useTx } from '@/lib/i18n'
 import { appear } from '@/motion/presence'
 import { MOTION } from '@/motion/timing'
 import { FloatGlass } from '@/ui/Glass'
+import { Glide } from '@/ui/Glide'
 import './Select.css'
 
 /** Moves focus to the hovered item, so pointer and keyboard share one highlight (:focus). */
@@ -141,30 +142,30 @@ export function Select<T extends string | number>({
         }}
       >
         <FloatGlass />
-        <div className="select-items" role="presentation">
-        {open && options.map((o) => (
-          <div
-            key={o.value}
-            role="option"
-            data-value={o.value}
-            tabIndex={-1}
-            aria-selected={o.value === value}
-            onPointerMove={focusOnHover}
-            onFocus={() => preview.current?.(o.value)}
-            onClick={() => pick(o.value)}
-          >
-            <IconCheck aria-hidden="true" />
-            <span>
-              <T>{o.label}</T>
-            </span>
-            {o.tag && (
-              <small>
-                <T>{o.tag}</T>
-              </small>
-            )}
-          </div>
-        ))}
-        </div>
+        <Glide className="select-items" chosen="[role=option]:focus" role="presentation">
+          {open && options.map((o) => (
+            <div
+              key={o.value}
+              role="option"
+              data-value={o.value}
+              tabIndex={-1}
+              aria-selected={o.value === value}
+              onPointerMove={focusOnHover}
+              onFocus={() => preview.current?.(o.value)}
+              onClick={() => pick(o.value)}
+            >
+              <IconCheck aria-hidden="true" />
+              <span>
+                <T>{o.label}</T>
+              </span>
+              {o.tag && (
+                <small>
+                  <T>{o.tag}</T>
+                </small>
+              )}
+            </div>
+          ))}
+        </Glide>
       </div>
     </div>
   )

@@ -1,0 +1,39 @@
+@layer ui {
+  /* The ground under the chosen row of a list, shared by its rows (motion/indicator.ts places it). It lies inside the
+     scrolling container, so it scrolls with them. */
+  .shared-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: var(--row-radius);
+    background: var(--selected-idle);
+    /* A row of another width: it grows or shrinks at its far end. */
+    transform-origin: 0 50%;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      opacity var(--dur-fast) ease-out,
+      background-color var(--dur-fast) ease-out;
+  }
+  .shared-indicator[data-visible] {
+    opacity: 1;
+  }
+  /* The list that has the focus shows its row in the stronger tint. No weight of its own: menus have another ground. */
+  :where(:focus-within) > .shared-indicator {
+    background: var(--selected);
+  }
+  .ui-glide {
+    position: relative;
+  }
+  /* The chosen one is on the ground already: pointing at it adds no tint of its own. */
+  .ui-glide button:is([aria-pressed='true'], [aria-current='true']):is(:hover, :active) {
+    background: none;
+  }
+  @media (forced-colors: active) {
+    .ui-glide > .shared-indicator {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+}

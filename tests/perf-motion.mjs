@@ -66,6 +66,7 @@ try {
     ['命令面板', key('Control+k'), key('Escape')],
     ['侧栏开合', key('Control+b'), key('Control+b')],
     ['视图标签', key('Control+2'), key('Control+1')],
+    ['选中文件', click(page.locator('.ws-change .ws-main').nth(6)), click(row)],
     ['仓库切换', key('Control+Tab'), key('Control+Tab')],
     ['分组折叠', click(page.locator('.sidebar summary').first()), click(page.locator('.sidebar summary').first())],
   ]

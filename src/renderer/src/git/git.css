@@ -90,6 +90,20 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
 .ws-diff .ws-bar .ws-path {
   font-weight: 600;
 }
+/* A file of a commit, stash or comparison (FileRows.tsx). The open one lies on the ground its list shares. */
+.ws-file {
+  position: relative;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--row-h);
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: var(--row-radius);
+}
+.ws-file[data-nested] {
+  padding-left: 26px;
+}
 .ws-file-icon {
   flex: none;
   color: var(--muted);
@@ -124,7 +138,8 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
     display: none;
   }
 }
-/* Line counts sit at the row's right edge; the file name gives way first when the pane is narrow. */
+/* Line counts sit at the row's right edge; the file name gives way first when the pane is narrow. What a row of the
+   working tree can do comes in their place (workspace.css). */
 .ws-change .stat {
   flex: none;
   margin-left: 8px;

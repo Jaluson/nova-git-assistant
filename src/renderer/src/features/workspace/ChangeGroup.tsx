@@ -1,5 +1,5 @@
-import { type DragEvent, useContext, useMemo, useRef, useState } from 'react'
-import { IconChevronDown, IconChevronRight, IconMinus, IconPlus, IconUndo } from '@/icons'
+import { type CSSProperties, type DragEvent, useContext, useMemo, useRef, useState } from 'react'
+import { IconChevronDown, IconMinus, IconPlus, IconUndo } from '@/icons'
 import type { Change, LineCount, Status } from '@shared/ipc'
 import { sideName } from '@shared/sides'
 import { ignoreRule } from '@shared/ignoreRule'
@@ -10,6 +10,7 @@ import { useFlipAcross } from '@/motion/flip'
 import { lbl } from '@/ui/label'
 import type { Option } from '@/ui/Menu'
 import { MiddleText } from '@/ui/MiddleText'
+import { MoreRows } from '@/ui/MoreRows'
 import { tip } from '@/ui/Tooltip'
 import type { Action, Context, HistoryPanel, Manage, Write } from '@/git/context'
 import { Ui } from '@/git/services'
@@ -226,6 +227,7 @@ export function ChangeGroup({
     const code = c.conflict ? 'U' : index ? c.x : c.y
     const buttons = actions([c])
     const marked = marks.includes(c.path)
+    const count = c.conflict ? undefined : counts.get(c.path)
     const where = (c.oldPath && index ? `${c.oldPath} → ` : '') + c.path
     return (
       <div
@@ -234,6 +236,8 @@ export function ChangeGroup({
         data-flip={c.path}
         data-current={selected === c.path}
         data-marked={marked || undefined}
+        data-counted={!!count || undefined}
+        style={{ '--acts': buttons.length } as CSSProperties}
         draggable={!conflict}
         onDragStart={(e) => dragStart(e, c)}
         onDragEnd={() => dragging(false)}
@@ -259,13 +263,13 @@ export function ChangeGroup({
             {code}
           </b>
           <PathLabel path={c.path} oldPath={index ? c.oldPath : undefined} bare={tree} />
-          {!c.conflict && counts.get(c.path) && (
-            <Stat added={counts.get(c.path)!.added} removed={counts.get(c.path)!.removed} />
-          )}
+          {count && <Stat added={count.added} removed={count.removed} />}
         </button>
-        {buttons.map((a) => (
-          <ActionButton key={JSON.stringify(a.label)} action={a} />
-        ))}
+        <span className="ws-acts">
+          {buttons.map((a) => (
+            <ActionButton key={JSON.stringify(a.label)} action={a} />
+          ))}
+        </span>
       </div>
     )
   }
@@ -312,7 +316,7 @@ export function ChangeGroup({
           onClick={() => setFold(!fold)}
           onContextMenu={(e) => context(e, [...actions(items, true), ...(index || conflict ? [] : (['-', ['找回丢弃的更改…', recover]] as Option[]))])}
         >
-          {fold ? <IconChevronRight /> : <IconChevronDown />}
+          <IconChevronDown aria-hidden="true" />
           <T>{title}</T>
           <span className="badge">{items.length}</span>
         </button>
@@ -332,9 +336,9 @@ export function ChangeGroup({
               ))
             : shown.map(row)}
           {items.length > limit && (
-            <button className="ws-more" onClick={() => setLimit(limit + PAGE)}>
+            <MoreRows within="[data-list]" row=".ws-main" at={limit} expand={() => setLimit(limit + PAGE)}>
               <T vars={{ count: items.length - limit }}>{'显示更多（还有 {count} 个）'}</T>
-            </button>
+            </MoreRows>
           )}
         </div>
       )}

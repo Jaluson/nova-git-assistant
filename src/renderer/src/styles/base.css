@@ -159,6 +159,21 @@ button:not(
 :is(.ws-file, .ws-commit, .ws-main, .sw-main, .tree button, [role='menuitem'], [role='option'], .group > summary) {
   --tap: 1;
 }
+/* Rows and labels that are no buttons take their tint the way a button does. */
+:is(
+  .tree,
+  .folder > summary,
+  .sw-row,
+  .task-row,
+  .cmp-commits li,
+  .hx-rb-row,
+  .hx-check,
+  .hx-branch,
+  .hx-blame-ignored summary,
+  .ov-found li
+) {
+  transition: background-color var(--dur-fast) ease-out;
+}
 button.primary {
   min-height: var(--control-h);
   padding-inline: 14px;

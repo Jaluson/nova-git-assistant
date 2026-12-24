@@ -8,6 +8,7 @@ import { Select, type SelectOption } from '@/ui/Select'
 import { Segmented } from '@/ui/Segmented'
 import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
+import { Glide } from '@/ui/Glide'
 import { Panel } from '@/ui/Panel'
 import { useRead } from '@/git/useRead'
 import type { Menu } from '@/git/context'
@@ -118,40 +119,42 @@ export function Compare({
           <div className="cmp-side" data-glass="thick">
             <Glass />
             {multi && (
-              <ul className="cmp-heads" aria-label={t('比较的分支')}>
-                {heads.map((h) => (
-                  <li key={h}>
-                    <button
-                      aria-pressed={h === head}
-                      onClick={() => {
-                        setPicked(h)
-                        choose(undefined)
-                      }}
-                    >
-                      <span>{h}</span>
-                      <HeadCounts id={id} status={status} base={base} head={h} />
-                    </button>
-                    <button
-                      {...tip(t('移除 {name}', { name: h }))}
-                      aria-label={t('移除 {name}', { name: h })}
-                      onClick={() => pick(base, heads.filter((x) => x !== h))}
-                    >
-                      <IconClose />
-                    </button>
+              <Glide chosen="[aria-pressed='true']">
+                <ul className="cmp-heads" aria-label={t('比较的分支')}>
+                  {heads.map((h) => (
+                    <li key={h}>
+                      <button
+                        aria-pressed={h === head}
+                        onClick={() => {
+                          setPicked(h)
+                          choose(undefined)
+                        }}
+                      >
+                        <span>{h}</span>
+                        <HeadCounts id={id} status={status} base={base} head={h} />
+                      </button>
+                      <button
+                        {...tip(t('移除 {name}', { name: h }))}
+                        aria-label={t('移除 {name}', { name: h })}
+                        onClick={() => pick(base, heads.filter((x) => x !== h))}
+                      >
+                        <IconClose />
+                      </button>
+                    </li>
+                  ))}
+                  <li className="cmp-add">
+                    <Select
+                      label={t('添加分支')}
+                      value=""
+                      options={[
+                        { value: '', label: '添加分支…' },
+                        ...targets.filter((t) => t.value !== base && !heads.includes(t.value)),
+                      ]}
+                      onChange={(next) => next && pick(base, [...heads, next])}
+                    />
                   </li>
-                ))}
-                <li className="cmp-add">
-                  <Select
-                    label={t('添加分支')}
-                    value=""
-                    options={[
-                      { value: '', label: '添加分支…' },
-                      ...targets.filter((t) => t.value !== base && !heads.includes(t.value)),
-                    ]}
-                    onChange={(next) => next && pick(base, [...heads, next])}
-                  />
-                </li>
-              </ul>
+                </ul>
+              </Glide>
             )}
             <Segmented
               label={t('比较内容')}
@@ -164,17 +167,19 @@ export function Compare({
             />
             {tab === 'files' ? (
               files.length ? (
-                <ul className="cmp-files" aria-label={t('改动的文件')}>
-                  {files.map((f) => (
-                    <li key={f.path}>
-                      <button aria-current={f === file || undefined} onClick={() => choose(f.path)}>
-                        <FileIcon path={f.path} />
-                        <PathLabel path={f.path} oldPath={f.oldPath} />
-                        {f.added >= 0 && <Stat added={f.added} removed={f.removed} />}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <Glide className="cmp-files" chosen="[aria-current]">
+                  <ul aria-label={t('改动的文件')}>
+                    {files.map((f) => (
+                      <li key={f.path}>
+                        <button aria-current={f === file || undefined} onClick={() => choose(f.path)}>
+                          <FileIcon path={f.path} />
+                          <PathLabel path={f.path} oldPath={f.oldPath} />
+                          {f.added >= 0 && <Stat added={f.added} removed={f.removed} />}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </Glide>
               ) : (
                 <div className="hint">
                   <T vars={{ head }}>{'{head} 自分叉以来没有改动文件'}</T>

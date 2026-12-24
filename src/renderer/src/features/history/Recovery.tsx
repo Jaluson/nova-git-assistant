@@ -1,6 +1,6 @@
 // Bringing back what was discarded: the tabs beside the operation log for discarded changes and lost commits.
 import { useEffect, useState } from 'react'
-import { IconBranchPlus, IconChevronDown, IconChevronRight, IconCommit, IconEye, IconTurnBack, IconUndo } from '@/icons'
+import { IconBranchPlus, IconChevronDown, IconCommit, IconEye, IconTurnBack, IconUndo } from '@/icons'
 import type { Command, Output, TrashEntry } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
@@ -112,7 +112,7 @@ function TrashItem({ shared, entry, busy, restore }: { shared: Shared; entry: Tr
           <li key={file}>
             <div>
               <button className="hx-rc-file" aria-expanded={open === file} {...tip(file)} onClick={() => setOpen(open === file ? '' : file)}>
-                {open === file ? <IconChevronDown aria-hidden="true" /> : <IconChevronRight aria-hidden="true" />}
+                <IconChevronDown aria-hidden="true" />
                 <span>{file}</span>
               </button>
               {entry.files.length > 1 && (

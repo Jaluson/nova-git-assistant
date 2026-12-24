@@ -321,6 +321,10 @@
   position: static;
   opacity: 1;
   pointer-events: auto;
+  /* Only on the way in: on the way out the row's counts are back in its place at once. */
+  transition:
+    opacity var(--dur-fast) ease-out,
+    background-color var(--dur-fast) ease-out;
 }
 .tree button:hover:not(:disabled) {
   background: transparent;

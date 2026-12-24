@@ -34,7 +34,7 @@
   align-self: flex-start;
   margin-left: 4px;
 }
-.cmp-files,
+.cmp-files ul,
 .cmp-commits ul {
   list-style: none;
   margin: 0;
@@ -54,17 +54,10 @@
   padding: 2px 8px;
   border-radius: var(--row-radius);
   text-align: left;
-  transition: background var(--dur-fast) var(--ease);
 }
 .cmp-files button > :nth-child(2) {
   flex: 1;
   min-width: 0;
-}
-.cmp-files button:hover {
-  background: var(--hover);
-}
-.cmp-files button[aria-current] {
-  background: var(--selected);
 }
 .cmp-commits h3 {
   display: flex;
@@ -154,12 +147,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.cmp-heads li > button:first-child:hover {
-  background: var(--hover);
-}
-.cmp-heads li > button[aria-pressed='true'] {
-  background: var(--selected);
 }
 .cmp-counts {
   color: var(--muted);

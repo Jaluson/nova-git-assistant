@@ -5,8 +5,7 @@ import { T } from '@/lib/i18n'
 import { Dialog, type Form } from '@/ui/Dialog'
 import type { Stash } from '@/git/context'
 import { useRead } from '@/git/useRead'
-import { PathLabel } from '@/git/PathLabel'
-import { Stat } from '@/git/Stat'
+import { FileRow, FileRows } from '@/git/FileRows'
 import { WorkspaceDiff } from '@/features/diff'
 
 /** Read-only view of what a stash holds, with the actions that make use of it. */
@@ -45,23 +44,11 @@ export function StashView({
         )}
         {!!files.length && (
           <div className="stash-body">
-            <div data-list className="ws-files">
+            <FileRows>
               {files.map((f) => (
-                <button
-                  key={f.path}
-                  className="ws-file"
-                  aria-pressed={f.path === path}
-                  data-current={f.path === path}
-                  onClick={() => pick(f.path)}
-                >
-                  <b className="st" data-code={f.status}>
-                    {f.status}
-                  </b>
-                  <PathLabel path={f.path} oldPath={f.oldPath} />
-                  <Stat added={f.added} removed={f.removed} />
-                </button>
+                <FileRow key={f.path} file={f} current={f.path === path} pick={pick} />
               ))}
-            </div>
+            </FileRows>
             {file && (
               <WorkspaceDiff
                 id={id}

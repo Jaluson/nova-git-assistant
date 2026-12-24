@@ -160,6 +160,7 @@
 .hx-rb-nudge {
   display: inline-flex;
   opacity: 0;
+  transition: opacity var(--dur-fast) ease-out;
 }
 .hx-rb-row:hover .hx-rb-nudge,
 .hx-rb-row:focus-within .hx-rb-nudge {
@@ -558,6 +559,10 @@ summary.hx-rd-line::-webkit-details-marker {
   flex: none;
   width: var(--icon-sm);
   height: var(--icon-sm);
+  transition: transform var(--dur-base) var(--ease);
+}
+.hx-rc-file[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
 }
 .hx-rc-file span {
   overflow: hidden;

@@ -30,7 +30,7 @@ for (const reduced of [false, true]) {
       put('a.txt', 'a changed '.repeat(30) + 'last column\n')
       for (const name of ['b', 'c', 'd']) put(name + '.txt', name + ' changed\n')
     },
-    async ({ page, git }) => {
+    async ({ app, page, git }) => {
       await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
       await page.evaluate(WATCH)
       const change = (file) => page.locator('.ws-change:not([data-ghost])', { hasText: file }).first()
@@ -68,7 +68,8 @@ for (const reduced of [false, true]) {
       await heading.press('Enter')
       await row.waitFor()
       await until(async () => (await opacity()) === '1', '展开仓库后恢复高亮')
-      await group.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
+      // A hover tint among them may be called off, which ends it as well.
+      await group.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))))
       const entry = await page.evaluate(() => window.entryFrames)
       check(entry, 'y', '仓库列表入场')
       assert.ok(entry.every(({ gap }) => gap < 1), '入场时高亮与仓库行错位：' + Math.max(...entry.map(({ gap }) => gap)))
@@ -116,6 +117,87 @@ for (const reduced of [false, true]) {
       await nav.waitFor()
       await until(() => nav.evaluate((el) => !el.getAnimations().length), '展开侧栏动画结束')
 
+      // ---- choosing a file: one ground glides to its row, and stays on it whatever happens to the list ----------------
+      const ground = page.locator('.ws-scroll .shared-indicator')
+      const chosen = page.locator('.ws-change[data-current="true"]')
+      const calm = () => page.evaluate(() => Promise.all(document.querySelector('.ws-scroll').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))))
+      const level = async (what) => {
+        let gap
+        await until(async () => {
+          await calm()
+          const [a, b] = [await ground.boundingBox(), await chosen.boundingBox()]
+          gap = a && b && Math.max(...['x', 'y', 'width', 'height'].map((k) => Math.abs(a[k] - b[k])))
+          return gap !== null && gap < 1
+        }, `${what}：选中底色应与行对齐`)
+      }
+      await change('a.txt').locator('.ws-main').click()
+      await level('选中 a.txt')
+      const [from, to] = [await change('a.txt').boundingBox(), await change('d.txt').boundingBox()]
+      const gliding = watch('.ws-scroll .shared-indicator', 700)
+      await change('d.txt').locator('.ws-main').click()
+      const between = new Set((await gliding).map((f) => f.top).filter((y) => y > from.y + 1 && y < to.y - 1)).size
+      if (reduced) assert.equal(between, 0, '减少动态效果时底色应直接就位')
+      else assert.ok(between >= 3, `底色应滑向新行，实际中间帧 ${between}`)
+      await level('选中 d.txt')
+
+      // What can be done with a file takes the place of its counts, for the pointer and for the keyboard.
+      const shown = (selector) => change('c.txt').locator(selector).evaluate((el) => getComputedStyle(el).opacity)
+      const taps = () => change('c.txt').locator('.ws-acts').evaluate((el) => getComputedStyle(el).pointerEvents)
+      const swapped = async (acts, stat, what) => until(async () => (await shown('.ws-acts')) === acts && (await shown('.stat')) === stat, what)
+      await page.mouse.move(0, 0)
+      await swapped('0', '1', '平时只显示行数')
+      assert.equal(await taps(), 'none', '看不见的按钮不应接收点击')
+      await change('c.txt').hover()
+      await swapped('1', '0', '悬停时按钮替换行数')
+      assert.equal(await taps(), 'auto')
+      await page.mouse.move(0, 0)
+      await swapped('0', '1', '移开后恢复行数')
+      await change('c.txt').locator('.ws-main').focus()
+      await page.keyboard.press('Tab')
+      assert.ok(await change('c.txt').locator('.ws-acts button').first().evaluate((el) => el === document.activeElement), 'Tab 应到行内第一个按钮')
+      await swapped('1', '0', '键盘聚焦按钮时按钮可见')
+
+      // Folding the group takes the ground with it, and unfolding brings it back to its row.
+      const fold = page.locator('.ws-groupbar .ws-main').first()
+      await fold.click()
+      await until(() => ground.evaluate((el) => !el.hasAttribute('data-visible')), '折叠分组后底色消失')
+      await fold.click()
+      await level('重新展开分组')
+
+      // A narrower window: every ground is as wide as its row in the very frame that shows the new width.
+      await page.evaluate(() => void (window.resized = new Promise((done) => {
+        const seen = []
+        const wide = innerWidth
+        let end = performance.now() + 5000
+        const gap = (a, b) => {
+          const [m, r] = [a, b].map((s) => document.querySelector(s).getBoundingClientRect())
+          return Math.max(Math.abs(m.left - r.left), Math.abs(m.right - r.right))
+        }
+        const side = document.querySelector('.side-scroll')
+        // After the frame is laid out, not before: what is seen here is what was painted.
+        const look = () => setTimeout(() => {
+          if (innerWidth !== wide && end > performance.now() + 500) end = performance.now() + 500
+          seen.push({
+            width: innerWidth,
+            file: gap('.ws-scroll .shared-indicator', '.ws-change[data-current="true"]'),
+            repo: gap('.tree-indicator', '.repo-row .tree.chosen'),
+            over: side.scrollWidth - side.clientWidth,
+          })
+          if (performance.now() < end) requestAnimationFrame(look)
+          else done(seen)
+        })
+        requestAnimationFrame(look)
+      })))
+      const wide = await page.evaluate(() => innerWidth)
+      const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize())
+      const resize = ([w, h]) => app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), [w, h])
+      await resize([860, 640])
+      const seen = await page.evaluate(() => window.resized)
+      assert.ok(seen.at(-1).width < wide - 300, '窗口应已变窄')
+      for (const key of ['file', 'repo', 'over']) assert.ok(seen.every((f) => f[key] < 1.5), `变窄时 ${key} 错位：${Math.max(...seen.map((f) => f[key]))}`)
+      await resize(size)
+      await until(() => page.evaluate((w) => Math.abs(innerWidth - w) < 3, wide), '窗口恢复原宽')
+
       // ---- staging: the row travels to the other group, and the rows it leaves close up ------------------------------
       let frames = watch('.ws-change[data-flip="b.txt"]')
       await change('b.txt').locator('.ws-main').focus()
@@ -128,6 +210,17 @@ for (const reduced of [false, true]) {
         const away = frames.filter((f) => f.y).map((f) => Math.abs(f.y))
         assert.ok(away.every((v, i) => !i || v <= away[i - 1]), '位移应单调减小：' + away.join(' '))
       }
+
+      // The open file goes to the other group and back: the ground is on its row either way.
+      await change('b.txt').locator('.ws-main').click()
+      await level('暂存后选中 b.txt')
+      for (const [title, what] of [['未暂存', '取消暂存选中的 b.txt'], ['已暂存', '再次暂存选中的 b.txt']]) {
+        await change('b.txt').locator('.ws-main').focus()
+        await page.keyboard.press('Space')
+        await page.locator('.ws-group', { hasText: title }).locator('.ws-change:not([data-ghost])', { hasText: 'b.txt' }).waitFor()
+        await level(what)
+      }
+      await until(() => git('diff', '--cached', '--name-only') === 'b.txt', 'b.txt 再次暂存')
 
       // ---- several in a row: a new move replaces the running one -----------------------------------------------------
       for (const name of ['a.txt', 'c.txt']) {

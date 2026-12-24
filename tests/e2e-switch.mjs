@@ -10,9 +10,9 @@ import { until, withApp } from './app.mjs'
 /**
  * `watchInk(selector, ms)`: on every frame, how much text inside `selector` is on screen at full opacity (`solid`), and
  * whether a loading placeholder shows. Text that is part-way through a fade does not count: a switch that fades one view
- * out while the other fades in has frames without any solid text, which is the flash.
+ * out while the other fades in has frames without any solid text, which is the flash. `least` is the opacity that counts.
  */
-const WATCH = `window.watchInk = (selector, ms) => {
+const WATCH = `window.watchInk = (selector, ms, least = 0.95) => {
   const frames = []
   const start = performance.now()
   const opacity = (el) => {
@@ -32,7 +32,7 @@ const WATCH = `window.watchInk = (selector, ms) => {
           const el = walker.currentNode.parentElement
           const text = walker.currentNode.data.trim()
           if (!text || el.closest('.sr-only')) continue
-          if (!cache.has(el)) cache.set(el, seen(el) && opacity(el) >= 0.95)
+          if (!cache.has(el)) cache.set(el, seen(el) && opacity(el) >= least)
           if (cache.get(el)) solid += text.length
         }
       }
@@ -92,9 +92,9 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
        * `reads`: Git is asked for something not seen yet. On a slow machine that may take longer than the old content
        * stands in for it; a loading placeholder is then right, but a frame with neither is still a failure.
        */
-      const smooth = async (selector, act, { reads = false, ms = 900 } = {}) => {
+      const smooth = async (selector, act, { reads = false, ms = 900, least } = {}) => {
         await settle()
-        const running = page.evaluate(([s, t]) => window.watchInk(s, t), [selector, ms])
+        const running = page.evaluate(([s, t, l]) => window.watchInk(s, t, l), [selector, ms, least])
         await page.waitForTimeout(60)
         await act()
         const frames = await running
@@ -203,7 +203,8 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       // ---- files and commits -----------------------------------------------------------------------------------------
       await page.keyboard.press('Control+1')
       await change('f2.txt').click()
-      await scene('切换文件', () => smooth('.ws-diff-body', () => change('f3.txt').click(), { reads: true }))
+      // The next file fades in from half there (useSettle), and is never fainter than that.
+      await scene('切换文件', () => smooth('.ws-diff-body', () => change('f3.txt').click(), { reads: true, least: 0.49 }))
       await scene('读得慢时仍有加载占位，且显示最后选中的文件', async () => {
         await settle()
         const restore = await slow('diff', { 'f0.txt': 900, 'f1.txt': 500 })

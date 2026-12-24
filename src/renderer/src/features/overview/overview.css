@@ -91,7 +91,6 @@
 }
 .ov-chip[aria-pressed='true'] {
   color: var(--fg);
-  background: var(--selected-idle);
 }
 .ov-count {
   font-size: var(--fs-xs);

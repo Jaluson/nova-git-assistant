@@ -134,6 +134,7 @@
   background: var(--cf-tint, none);
 }
 .cf-block[data-current] {
+  background: var(--selected-idle);
   border-block-color: var(--st-conflict);
 }
 /* What a choice brings into the result fades in, so the eye finds what changed. */

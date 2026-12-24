@@ -13,6 +13,7 @@ import type { Notice } from '@/ui/Toast'
 import { Menu, menuAt, type Option, type Popup } from '@/ui/Menu'
 import { EmptyState } from '@/ui/EmptyState'
 import { Glass } from '@/ui/Glass'
+import { Glide } from '@/ui/Glide'
 import { Ago } from '@/ui/Ago'
 import { tip as hint } from '@/ui/Tooltip'
 import type { Action, Context, HistoryPanel, Layout, Manage, View, Write } from '@/git/context'
@@ -322,8 +323,12 @@ export function Workspace(props: Props) {
   const changesView = () =>
     layout(
       <>
-        <div className="ws-scroll" data-flip-root ref={flipRoot}>
+        <div className="ws-scroll">
           <Onboarding status={status} staged={staged.length} />
+          {/* The guide folds by itself, so it stays out of what is measured. Copies of rows that leave go into the flip
+              root, beside the list: the ground must not take one of them for the chosen row. */}
+          <div data-flip-root ref={flipRoot}>
+          <Glide chosen=".ws-change[data-current='true']">
           {status.changes.length > MANY && (
             <div className="ws-banner" role="status">
               <IconWarn aria-hidden="true" />
@@ -395,6 +400,8 @@ export function Workspace(props: Props) {
           {!!needle && ![...conflicts, ...work, ...staged].some(visible) && (
             <EmptyState icon={<NoResultsArt />} title={<T>没有匹配的文件</T>} />
           )}
+          </Glide>
+          </div>
         </div>
       </>,
       <>

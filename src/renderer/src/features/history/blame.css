@@ -313,16 +313,14 @@
   padding: var(--sp-3) var(--sp-4) var(--sp-3) 12px;
   cursor: pointer;
   border-radius: var(--row-radius);
+  transition: background-color var(--dur-fast) ease-out;
 }
-.hx-blame-node > button:hover {
+.hx-blame-node:not([data-selected]) > button:hover {
   background: var(--hover);
 }
 .hx-blame-node > button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
-}
-.hx-blame-node[data-selected] > button {
-  background: var(--selected);
 }
 .hx-blame-node .avatar {
   position: relative;

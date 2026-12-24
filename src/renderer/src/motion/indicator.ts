@@ -11,16 +11,20 @@ type Box = { x: number; y: number; w: number; h: number }
 class Ground {
   private spring?: Spring<{ x: number; y: number; sx: number }>
   private last?: Box
+  private over?: HTMLElement
   constructor(
     private el: HTMLElement,
     private stretch: boolean,
   ) {}
   hide() {
     this.el.removeAttribute('data-visible')
-    this.last = undefined
+    this.last = this.over = undefined
   }
-  place(to: Box) {
+  /** `resized`: the list became wider or narrower, and its rows with it. */
+  place(over: HTMLElement, to: Box, resized: boolean) {
     const { el, last } = this
+    const same = this.over === over
+    this.over = over
     if (last && last.x === to.x && last.y === to.y && last.w === to.w && last.h === to.h) return
     el.style.width = to.w + 'px'
     el.style.height = to.h + 'px'
@@ -29,9 +33,11 @@ class Ground {
       const pull = this.stretch ? 1 + Math.min(0.06, Math.abs(speed.x ?? 0) / 24000) : 1
       return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scaleX(${(sx * pull).toFixed(4)})` }
     })
-    // A ground that was out of sight is simply there; one that changes width starts at the width it had just then.
+    // A ground that was out of sight is simply there, and one whose row changes size stays on it: the row does not wait.
+    const jump = !last || resized || (same && last.x === to.x && last.y === to.y)
+    // On its way to a row of another width it starts at the width it had just then.
     const from = last && last.w !== to.w ? { sx: (this.spring.now().at.sx * last.w) / to.w } : undefined
-    this.spring.set({ x: to.x, y: to.y, sx: 1 }, { jump: !last, from })
+    this.spring.set({ x: to.x, y: to.y, sx: 1 }, { jump, from })
     this.last = to
   }
 }
@@ -42,6 +48,7 @@ class Ground {
  *
  * The indicator and rows share a positioned ancestor, which may be an animated list inside the container.
  * Place it after every render, when the container resizes, and when any <details> inside it opens or closes.
+ * A list with groups that fold by themselves needs a container as tall as its content, so that folding resizes it.
  */
 export function useSharedIndicator(
   container: RefObject<HTMLElement | null>,
@@ -50,7 +57,7 @@ export function useSharedIndicator(
   stretch = false,
 ) {
   const ground = useRef<Ground>(undefined)
-  const place = useCallback(() => {
+  const put = useCallback((resized: boolean) => {
     const box = container.current
     const mark = indicator.current
     if (!box || !mark) return
@@ -60,8 +67,9 @@ export function useSharedIndicator(
     if (!target || target.closest('details:not([open])') || !target.offsetHeight) return ground.current.hide()
     // Offsets, not client rects: they do not count a slide the row itself is in.
     const { left: x, top: y } = offsetIn(target, mark.offsetParent ?? box)
-    ground.current.place({ x, y, w: target.offsetWidth, h: target.offsetHeight })
+    ground.current.place(target, { x, y, w: target.offsetWidth, h: target.offsetHeight }, resized)
   }, [container, indicator, selector, stretch])
+  const place = useCallback(() => put(false), [put])
 
   // Every render: the selection may have moved. Only writes styles, so it is cheap.
   useLayoutEffect(() => place())
@@ -69,7 +77,12 @@ export function useSharedIndicator(
   useEffect(() => {
     const box = container.current
     if (!box) return
-    const observer = new ResizeObserver(place)
+    let width = box.offsetWidth
+    const observer = new ResizeObserver(() => {
+      const before = width
+      width = box.offsetWidth
+      put(width !== before)
+    })
     observer.observe(box)
     // <details> toggles do not bubble, so listen in the capture phase.
     box.addEventListener('toggle', place, true)
@@ -77,7 +90,7 @@ export function useSharedIndicator(
       observer.disconnect()
       box.removeEventListener('toggle', place, true)
     }
-  }, [container, place])
+  }, [container, place, put])
   /** For a selection that moves without a render, such as the focus. */
   return place
 }

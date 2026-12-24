@@ -35,7 +35,7 @@
   container: list-pane / inline-size;
   max-width: max(240px, 100% - clamp(240px, 56%, 440px) - 1px);
 }
-.ws-root button:where(:not(.primary, .secondary)) {
+.ws-root button:where(:not(.primary, .secondary, .ws-file)) {
   padding: 0 6px;
   gap: 6px;
 }
@@ -70,20 +70,51 @@
   min-height: var(--row-h);
   padding: 0 8px 0 4px;
   gap: 0;
+  transition: background-color var(--dur-fast) ease-out;
 }
-.ws-row:has(.ws-main):not([data-current='true']):hover {
+.ws-row:has(> .ws-main):not([data-current='true']):hover {
   background: var(--hover);
 }
-.ws-root .ws-row > button:not(.ws-main, .primary) {
+.ws-root :is(.ws-row > button:not(.ws-main, .primary), .ws-acts > button) {
   padding: 0 5px;
   min-height: 20px;
   color: var(--muted);
 }
-.ws-change > button:not(.ws-main) {
+/* What can be done with a file takes the place of its line counts while the row is pointed at or has the keyboard's
+   focus. A click focuses the row as well; that alone does not hide the counts. */
+.ws-change {
+  --acts-w: calc(var(--acts) * (var(--icon-md) + 10px));
+}
+.ws-acts {
+  position: absolute;
+  inset-block: 0;
+  /* In line with the buttons of the group's heading. */
+  right: 0;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  /* A tap points at nothing before it lands: what cannot be seen must not take it. */
+  pointer-events: none;
+}
+.ws-acts,
+.ws-change .stat {
+  transition: opacity var(--dur-fast) ease-out;
+}
+.ws-change:is(:hover, :has(:focus-visible)) > .ws-acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ws-change:is(:hover, :has(:focus-visible)) .stat {
   opacity: 0;
 }
-.ws-change:is(:hover, :focus-within, [data-current='true']) > button {
-  opacity: 1;
+/* The name never runs under the buttons: the counts are at least as wide, and a row without them keeps the room free, so
+   that no name moves when it is pointed at. */
+.ws-change .stat {
+  min-width: calc(var(--acts-w) - 14px);
+  text-align: right;
+}
+.ws-change:not([data-counted]) > .ws-main {
+  padding-right: calc(var(--acts-w) - 8px);
 }
 .ws-root button.ws-danger:not(:disabled):hover {
   color: var(--st-del);
@@ -95,10 +126,6 @@
 }
 .ws-root .ws-main:not(:disabled):hover {
   background: transparent;
-}
-.ws-root [data-current='true'],
-.ws-root button[data-current='true']:not(:disabled):hover {
-  background: var(--selected-idle);
 }
 .ws-groupbar {
   color: var(--muted);
@@ -112,6 +139,10 @@
 .ws-groupbar .ws-main svg {
   width: 14px;
   height: 14px;
+  transition: transform var(--dur-base) var(--ease);
+}
+.ws-groupbar .ws-main[aria-expanded='false'] > svg {
+  transform: rotate(-90deg);
 }
 /* The last commit, under "nothing to commit". */
 .ws-empty .ws-last {
@@ -197,6 +228,7 @@
   color: var(--muted);
 }
 .ws-count {
+  transition: color var(--dur-fast) ease-out;
   margin-inline: 2px;
   font-size: var(--fs-sm);
   color: var(--muted);
@@ -317,6 +349,12 @@
   background: none;
 }
 .ws-banner,
+.ws-conflict,
+.ws-identity,
+.ws-form-folded > :not(.g) {
+  animation: rise-in var(--dur-base) var(--ease);
+}
+.ws-banner,
 .ws-conflict {
   display: flex;
   flex-wrap: wrap;
@@ -376,8 +414,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-change[data-marked] {
+.ws-change[data-marked],
+.ws-change[data-marked]:not([data-current='true']):hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+/* Marked rows that follow each other read as one block. */
+.ws-change[data-marked] + .ws-change[data-marked] {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.ws-change[data-marked]:has(+ .ws-change[data-marked]) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
 }
 .ws-group[data-over] {
   outline: 2px dashed var(--accent);

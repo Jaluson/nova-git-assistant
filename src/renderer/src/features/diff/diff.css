@@ -491,7 +491,6 @@
   font-size: var(--fs-xs);
 }
 .ws-preview-modes button[aria-pressed='true'] {
-  background: var(--selected);
   color: var(--fg);
 }
 .ws-preview-modes input {
@@ -522,11 +521,6 @@
 }
 .ws-preview-stack[data-mode='onion'] .front {
   opacity: calc(var(--amount) / 100%);
-}
-@media (forced-colors: active) {
-  .ws-preview-modes button[aria-pressed='true'] {
-    outline: 2px solid Highlight;
-  }
 }
 @media (forced-colors: active) {
   .ws-line[data-change] {

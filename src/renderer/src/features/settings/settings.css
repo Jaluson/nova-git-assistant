@@ -258,13 +258,19 @@ dialog:has(.settings) {
   font-size: var(--fs-2xs);
 }
 /* The open section looks like the chosen segment on the right: one way to say "this one" across the dialog. */
-.settings-nav button[aria-current='true'] {
+.settings-nav > .shared-indicator {
+  /* One section is always open: there is nothing to fade, least of all while the dialog itself comes in. */
+  transition: none;
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent) 16%, var(--raised));
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
     0 4px 10px -5px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .settings-nav button > .ic {
+  transition:
+    color var(--dur-fast) ease-out,
+    background-color var(--dur-fast) ease-out;
   box-sizing: content-box;
   padding: 6px;
   border-radius: var(--radius);
@@ -274,12 +280,6 @@ dialog:has(.settings) {
 .settings-nav button[aria-current='true'] > .ic {
   color: var(--accent-fg);
   background: var(--accent);
-}
-@media (forced-colors: active) {
-  .settings-nav button[aria-current='true']:not(:focus-visible) {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
 }
 .settings-status {
   /* Reserve the line so the layout does not jump when "已保存" appears. */
