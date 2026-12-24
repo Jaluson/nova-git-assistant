@@ -70,7 +70,9 @@
   min-height: var(--row-h);
   padding: 0 8px 0 4px;
   gap: 0;
-  transition: background-color var(--dur-fast) ease-out;
+  transition:
+    background-color var(--dur-fast) ease-out,
+    box-shadow var(--dur-fast) ease-out;
 }
 .ws-row:has(> .ws-main):not([data-current='true']):hover {
   background: var(--hover);

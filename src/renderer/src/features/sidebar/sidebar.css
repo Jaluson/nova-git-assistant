@@ -362,8 +362,8 @@
   background: transparent;
 }
 /* "chosen" (the open repository or worktree) is drawn by the shared indicator below.
-   "picked" is a row clicked for batch actions or Shift-range: a neutral outline only, so it never
-   reads as the current item. */
+   "picked" is a row clicked for batch actions or Shift-range: a flat tint, with no outline, which is the
+   mark of the row a menu is about (Menu.css). */
 /* A selection highlight shared by one list: it glides between rows (indicator.ts places it).
    The rows it marks keep their aria-current / aria-selected state and paint no background of their own.
    The indicator sits inside the scrolling container, so it scrolls with the rows. */
@@ -371,7 +371,6 @@
 /* Moves only after the first placement (data-ready is set one frame later). */
 .tree.picked {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .tree button[aria-current] {
   font-weight: 600;

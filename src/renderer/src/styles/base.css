@@ -202,9 +202,13 @@ button:not(
   .hx-check,
   .hx-branch,
   .hx-blame-ignored summary,
+  .hx-blame-row,
+  .tab,
   .ov-found li
 ) {
-  transition: background-color var(--dur-fast) ease-out;
+  transition:
+    background-color var(--dur-fast) ease-out,
+    box-shadow var(--dur-fast) ease-out;
 }
 button.primary {
   min-height: var(--control-h);

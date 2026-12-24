@@ -19,7 +19,7 @@ dialog:has(.palette) {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   max-height: 50vh;
-  overflow: auto;
+  overflow: hidden auto;
 }
 .palette [role='option'] {
   position: relative;

@@ -116,6 +116,7 @@ src/main/
 | 按钮、图标按钮 | `ui/Button`；由 `Action` 描述的 Git 操作用 `git/ActionButton` |
 | 下拉、分段选择、开关 | `ui/Select`、`ui/Segmented`、`ui/Switch` |
 | 对话框、菜单、提示 | `ui/Dialog`、`ui/Menu`、`ui/Tooltip`、`ui/Toast` |
+| 菜单打开时标出它作用的行 | `menuAt` 自动记下来源；新的行类型加到 `ui/Menu/Menu.css` 的选择器里 |
 | 加载、空、错误与重试 | `ui/Skeleton`、`ui/EmptyState` |
 | 板块、折叠分组、列表“显示全部” | `ui/Panel`、`ui/Group`、`ui/MoreRows` |
 | 相对时间、头像、中间截断的文字 | `ui/Ago`、`ui/Avatar`、`ui/MiddleText` |

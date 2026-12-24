@@ -18,7 +18,8 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    overflow: auto;
+    /* Only down: labels wrap, and the highlight's rounded size may pass the sheet by a fraction of a pixel. */
+    overflow: hidden auto;
     border-radius: 9px;
   }
   .popup button {
@@ -80,6 +81,21 @@
   @media (forced-colors: active) {
     .popup button:focus {
       outline: 1px solid Highlight;
+    }
+  }
+}
+/* The row a menu is about stays marked while the menu is open: the pointer and the focus have left it for the menu.
+   A ring and no tint: a tint says a row is selected or open, and the row keeps whichever it has of those.
+   In the last layer, over whatever the row has of its own. A new kind of row is added here. */
+@layer app {
+  :is(.ws-commit, .ws-file, .hx-unmerged-row, .hx-blame-row, .tab)[data-menu-target],
+  :is(.ws-change, .ws-groupbar, .tree):is([data-menu-target], :has([data-menu-target])) {
+    box-shadow: inset 0 0 0 2px var(--accent);
+    opacity: 1;
+    @media (forced-colors: active) {
+      /* Dashed: selected rows have a solid one there. */
+      outline: 2px dashed Highlight;
+      outline-offset: -2px;
     }
   }
 }

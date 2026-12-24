@@ -199,7 +199,9 @@
   min-height: var(--row-h);
   padding: 0 8px 0 10px;
   border-radius: var(--row-radius);
-  transition: background-color var(--dur-fast) var(--ease);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
   --tap: 1;
 }
 .hx-unmerged-row .ws-clip:first-child {

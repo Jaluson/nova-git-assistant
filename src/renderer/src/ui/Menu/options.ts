@@ -21,12 +21,14 @@ export function submenu(label: Label, items: Options): Options {
 /**
  * `above`: where the menu may end instead, when there is no room for it below `y`.
  * `opener`: the button it hangs from; pressing that again puts it away.
+ * `source`: what was pressed to open it; marked while it is open, so the row it acts on stays in sight (Menu.css).
  */
-export type Popup = { x: number; y: number; above?: number; opener?: Element; items: Options }
+export type Popup = { x: number; y: number; above?: number; opener?: Element; source?: Element; items: Options }
 export function menuAt(e: MouseEvent, items: Options): Popup {
   e.preventDefault()
-  const r = e.currentTarget.getBoundingClientRect()
+  const source = e.currentTarget
+  const r = source.getBoundingClientRect()
   return e.type === 'contextmenu' && e.clientX
-    ? { x: e.clientX, y: e.clientY, items }
-    : { x: r.left, y: r.bottom + 4, above: r.top - 4, opener: e.type === 'click' ? e.currentTarget : undefined, items }
+    ? { x: e.clientX, y: e.clientY, source, items }
+    : { x: r.left, y: r.bottom + 4, above: r.top - 4, opener: e.type === 'click' ? source : undefined, source, items }
 }

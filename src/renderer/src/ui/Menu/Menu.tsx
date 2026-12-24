@@ -152,6 +152,8 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     if (leaving.current) return
     const exit = (leaving.current = {})
     clearTimeout(hovering.current)
+    // The mark goes as the menu does, and before the action runs: a row on its way out leaves without it.
+    popup.source?.removeAttribute('data-menu-target')
     if (subRef.current) void disappear(subRef.current)
     void disappear(ref.current!).then(() => {
       // Used again meanwhile: the menu that opened in its place stays.
@@ -162,6 +164,12 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     leave(close)
     fn()
   }
+  // Set on the element itself: the lists need not know which of their rows has a menu open.
+  useLayoutEffect(() => {
+    const { source } = popup
+    source?.setAttribute('data-menu-target', '')
+    return () => source?.removeAttribute('data-menu-target')
+  }, [popup])
   // Placement is measured from the rendered menu, so large fonts, compact density and long
   // labels cannot push it off screen. It opens away from the nearest edge.
   useLayoutEffect(() => {
