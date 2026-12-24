@@ -154,7 +154,8 @@
 
   /* Shadows are the light's: a contact line and a wide, faint fall. */
   --shadow-panel: 0 0.5px 1px light-dark(#24343c12, #0000002e), 0 3px 7px -2px light-dark(#24343c14, #0000002e), 0 14px 30px -14px light-dark(#24343c33, #00000059);
-  --shadow-pop: 0 1px 2px light-dark(#24343c14, #00000033), 0 6px 14px -4px light-dark(#24343c24, #00000047), 0 26px 54px -18px light-dark(#24343c57, #0000008c);
+  /* What floats also has a hairline around it: its glass is as pale as the panels it lies on. */
+  --shadow-pop: 0 0 0 1px light-dark(#2b3f482e, #00000066), 0 2px 6px light-dark(#24343c24, #00000047), 0 10px 22px -6px light-dark(#24343c38, #0000005c), 0 30px 60px -18px light-dark(#24343c66, #0000008c);
 
   /* Mirrors MOTION in motion/timing.ts; what each is for is written there. */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);

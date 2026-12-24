@@ -48,22 +48,21 @@
   /* One highlight for the menu: it follows the focus, and pointing moves the focus (focusOnHover). */
   .popup .shared-indicator {
     border-radius: 9px;
-    background: var(--lift);
-    box-shadow: var(--lift-edge);
   }
   .popup button:is(:hover, :active) {
     background: none;
   }
   /* The entry stays marked while the focus is inside its submenu. */
   .popup button[aria-expanded='true']:not(:focus) {
-    background: var(--hover);
+    background: var(--selected-idle);
   }
-  /* Groups are set apart by room, not by a line. */
+  /* Groups are set apart by room and a hairline. */
   .popup hr {
     flex: none;
-    height: 8px;
+    height: 9px;
     margin: 0;
     border: 0;
+    background: linear-gradient(var(--line-strong), var(--line-strong)) center / calc(100% - 20px) 1px no-repeat;
   }
   .popup button > .ic {
     color: var(--muted);
