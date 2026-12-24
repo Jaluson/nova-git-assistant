@@ -1,6 +1,6 @@
 // Owner: R4. The selected commit: message, facts, tags, files and the diff of the picked file.
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { IconArrowDown, IconArrowUp, IconBranch, IconCheck, IconChevronDown, IconCommit, IconCopy, IconFolder, IconFolderTree, IconGitCompare, IconList, IconMore, IconTag } from '@/icons'
+import { Glyph, IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCommit, IconFolder, IconFolderTree, IconGitCompare, IconList, IconMore, IconTag } from '@/icons'
 import type { Commit, DetailFile } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, parseRefs, splitPath } from '@/lib/format'
@@ -444,7 +444,7 @@ export function CommitDetail({
                   setCopied(true)
                 }}
               >
-                {copied ? <IconCheck className="ok" /> : <IconCopy />}
+                <Glyph name={copied ? 'check' : 'copy'} className={copied ? 'ok' : undefined} />
               </button>
               <button {...tip(t('在此创建标签…'))} aria-label={t('在此创建标签')} onClick={() => tagPrompt(shared, commit)}>
                 <IconTag />
@@ -484,7 +484,7 @@ export function CommitDetail({
               }}
             >
               <code>{short(commit.hash)}</code>
-              {copied ? <IconCheck className="ok" /> : <IconCopy />}
+              <Glyph name={copied ? 'check' : 'copy'} className={copied ? 'ok' : undefined} />
             </button>
             {!!commit.parents.length && (
               <span>

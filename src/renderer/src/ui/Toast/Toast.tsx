@@ -4,6 +4,7 @@ import type { Vars } from '@shared/i18n'
 import { T, useTx } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
 import { usePresence } from '@/motion/presence'
+import { MOTION } from '@/motion/timing'
 import { FloatGlass } from '@/ui/Glass'
 import { tip } from '@/ui/Tooltip'
 import './Toast.css'
@@ -41,7 +42,7 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
   const closer = useRef(close)
   closer.current = close
   // Plays the exit, then removes the toast. The first dismissal wins (timer, close button or action).
-  const leave = usePresence(root, 'translateY(10px)')
+  const leave = usePresence(root, 'translateY(10px) scale(0.92)', MOTION.base, false)
   const dismiss = useRef(() => {})
   dismiss.current = () => leave(() => closer.current())
   // Pushed out by newer toasts: the same exit as a dismissal.

@@ -1,4 +1,5 @@
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
+import { useMorph } from '@/motion/morph'
 import { type Icon, IconBrush, IconCommit, IconFolderOpen, IconGlobe, IconHelp, IconMinus, IconPlus, IconRefresh, IconSwap } from '@/icons'
 import type { Action, Prefs, State } from '@shared/ipc'
 import { accentColors } from '@shared/accents'
@@ -100,6 +101,7 @@ export function Settings({
   manage: (a: Action) => void
 }) {
   const t = useTx()
+  const morph = useMorph()
   // The navigation stays on the left; only the chosen section is shown on the right, and that pane scrolls on its own.
   const main = useRef<HTMLDivElement>(null)
   const radios = useRef<(HTMLButtonElement | null)[]>([])
@@ -163,7 +165,7 @@ export function Settings({
 
       <div className="settings-body">
         {error && (
-          <div className="settings-error selectable" role="alert">
+          <div ref={morph} className="settings-error selectable" role="alert">
             {error}
           </div>
         )}

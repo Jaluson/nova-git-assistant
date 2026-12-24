@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, useMemo, useRef, useState } from 'react'
 import type { Vars } from '@shared/i18n'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
+import { useFlip } from '@/motion/flip'
 import { useSharedIndicator } from '@/motion/indicator'
 import { Dialog } from '@/ui/Dialog'
 import { match } from '@/git/repoList'
@@ -32,6 +33,7 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
   const t = useTx()
   const tp = useTxPrimary()
   useSharedIndicator(list, mark, '[role=option][aria-selected=true]')
+  useFlip(list, { exits: false })
   const typed = !!query.trim()
   const [used] = useState(() => readStored<string[]>(RECENT, []))
   /** Before anything is typed: what the open view is about, what was used last, where to go, then every command. */

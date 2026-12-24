@@ -1,0 +1,29 @@
+import { EASE_IN } from './timing'
+
+/*
+ * A copy of an element that has left the page, to play its way out: it is seen, but not read, pressed, found or chosen.
+ */
+
+/** What would let a copy be taken for the element itself. */
+const MARKS = ['data-flip', 'data-tip', 'data-tip-keys', 'data-testid', 'data-nav', 'data-current', 'data-open', 'data-hash', 'data-autofocus', 'id', 'role', 'aria-current', 'aria-selected', 'aria-pressed']
+
+export function ghostOf(el: HTMLElement): HTMLElement {
+  const ghost = el.cloneNode(true) as HTMLElement
+  for (const node of [ghost, ...ghost.querySelectorAll('*')]) {
+    for (const name of MARKS) node.removeAttribute(name)
+    // The ground under the chosen row of the sidebar must not go to a copy either.
+    node.classList.remove('chosen')
+  }
+  ghost.dataset.ghost = ''
+  ghost.inert = true
+  ghost.setAttribute('aria-hidden', 'true')
+  return ghost
+}
+
+/** Plays `frames` on a ghost that is on the page, then takes it off. */
+export function playOut(ghost: HTMLElement, frames: Keyframe[], ms: number) {
+  const done = () => ghost.remove()
+  ghost.animate(frames, { duration: ms, easing: EASE_IN, fill: 'forwards' }).onfinish = done
+  // Without a frame (the window hidden) the animation never ends.
+  setTimeout(done, ms * 2)
+}

@@ -1,4 +1,6 @@
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { transformOnto, triggerRect } from './morph'
+import { SPRING_EASE } from './spring'
 import { EASE, MOTION, reducedMotion } from './timing'
 
 /** What is playing on each surface that came in, so that it can leave from wherever that had got to. */
@@ -7,13 +9,24 @@ const playing = new WeakMap<Element, Animation[]>()
 const FADE: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }]
 /**
  * Brings a floating surface in. The surface itself only moves, while its parts fade: an opacity on the whole would
- * switch off the live blur of its glass until the end. `from` is the transform it starts at.
+ * switch off the live blur of its glass until the end. It grows out of `origin` (what was pressed to open it);
+ * without one it starts at the transform `from`.
  */
-export function appear(el: HTMLElement, from: string, ms: number) {
+export function appear(el: HTMLElement, from: string, ms: number, origin?: DOMRect) {
   const calm = reducedMotion()
-  const opt: KeyframeAnimationOptions = { duration: calm ? MOTION.fast : ms, easing: EASE, fill: 'backwards' }
-  const anims: Animation[] = calm ? [] : [el.animate([{ transform: from }, { transform: 'none' }], opt)]
-  for (const kid of el.children) anims.push(kid.animate(FADE, opt))
+  const morph = !calm && !!origin
+  const opt: KeyframeAnimationOptions = {
+    duration: calm ? MOTION.fast : morph ? MOTION.spring : ms,
+    easing: morph ? SPRING_EASE : EASE,
+    fill: 'backwards',
+  }
+  const start = morph ? transformOnto(el, origin) : from
+  const anims: Animation[] = calm ? [] : [el.animate([{ transform: start }, { transform: 'none' }], opt)]
+  for (const kid of el.children) {
+    // The words come once the shape is near its own, or they would be seen squeezed; the glass shows the shape.
+    const late = morph && !kid.classList.contains('fg')
+    anims.push(kid.animate(late ? [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }] : FADE, opt))
+  }
   for (const pseudoElement of ['::before', '::after']) anims.push(el.animate(FADE, { ...opt, pseudoElement }))
   playing.set(el, anims)
   const sheen = el.querySelector<HTMLElement>(':scope > .fg > .fg-sheen > i')
@@ -64,7 +77,7 @@ export function useLinger(ref: RefObject<HTMLElement | null>, open: boolean, fro
     const el = ref.current
     if (!el || !drawn) return
     if (open) {
-      if (!stay(el)) appear(el, from, ms)
+      if (!stay(el)) appear(el, from, ms, triggerRect())
       return
     }
     let live = true
@@ -77,15 +90,16 @@ export function useLinger(ref: RefObject<HTMLElement | null>, open: boolean, fro
 }
 
 /**
- * Entrance and exit of a floating surface. It comes in when it mounts; `leave(then)` plays it out and then runs `then`.
+ * Entrance and exit of a floating surface, which grows out of what opened it unless `morph` is false (a notice
+ * nothing was pressed for). It comes in when it mounts; `leave(then)` plays it out and then runs `then`.
  * The first call wins, so a click that also dismisses the surface cannot close it twice.
  */
-export function usePresence(ref: RefObject<HTMLElement | null>, from: string, ms: number = MOTION.base) {
+export function usePresence(ref: RefObject<HTMLElement | null>, from: string, ms: number = MOTION.base, morph = true) {
   const leaving = useRef(false)
   useLayoutEffect(() => {
     const el = ref.current
-    if (el) appear(el, from, ms)
-  }, [ref, from, ms])
+    if (el) appear(el, from, ms, morph ? triggerRect() : undefined)
+  }, [ref, from, ms, morph])
   return useCallback(
     (then: () => void) => {
       if (leaving.current) return

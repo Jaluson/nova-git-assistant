@@ -1,7 +1,10 @@
 import type { ComponentPropsWithRef } from 'react'
-import type { Icon } from '@/icons'
+import { Glyph, type Icon } from '@/icons'
 import { tip } from '@/ui/Tooltip'
 import './Button.css'
+
+/** By name where it has one: a button that swaps its icon then keeps the element, and the icon morphs. */
+const draw = (Icon: Icon) => (Icon.glyph ? <Glyph name={Icon.glyph} /> : <Icon />)
 
 type Native = Omit<ComponentPropsWithRef<'button'>, 'title'>
 export type ButtonProps = Native & {
@@ -29,7 +32,7 @@ export function Button({ variant = 'secondary', size = 'medium', icon: Icon, bus
       aria-disabled={off || undefined}
       onClick={(e) => (off ? e.preventDefault() : onClick?.(e))}
     >
-      {busy ? <span className="spinner" aria-hidden="true" /> : Icon && <Icon />}
+      {busy ? <span className="spinner" aria-hidden="true" /> : Icon && draw(Icon)}
       {children}
     </button>
   )
@@ -56,7 +59,7 @@ export function IconButton({ icon: Icon, label, shortcut, pressed, size = 'mediu
       className={['ui-icon-button', className].filter(Boolean).join(' ')}
       data-size={size}
     >
-      <Icon />
+      {draw(Icon)}
     </button>
   )
 }

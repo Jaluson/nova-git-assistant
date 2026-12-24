@@ -330,6 +330,42 @@ kbd {
   box-shadow: 0 0 0 0.5px var(--line-strong);
 }
 
+/* ---- what folds: it opens and closes its room instead of cutting to it ---- */
+:root {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  /* Focus rings at the edge stay whole. */
+  overflow-clip-margin: 4px;
+  opacity: 0;
+  transition:
+    block-size var(--dur-open) var(--ease),
+    opacity var(--dur-base) var(--ease),
+    content-visibility var(--dur-open) allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+/* The rule in motion.css does not reach this pseudo-element. */
+@media (prefers-reduced-motion: reduce) {
+  details::details-content {
+    transition-property: opacity;
+  }
+}
+
+/* ---- small marks pop into shape as they are set ---- */
+:is(.badge, .tab-dot, .tab-ahead) {
+  transition: scale var(--dur-spring) var(--ease);
+}
+@starting-style {
+  :is(.badge, .tab-dot, .tab-ahead) {
+    scale: 0;
+  }
+}
+
 /* ---- icons ---- */
 svg {
   flex: none;

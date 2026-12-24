@@ -1,14 +1,32 @@
-import type { ComponentPropsWithRef, FunctionComponent } from 'react'
+import { type ComponentPropsWithRef, type FunctionComponent, useLayoutEffect, useRef } from 'react'
+import { SPRING_EASE } from '@/motion/spring'
+import { MOTION, reducedMotion } from '@/motion/timing'
 import { type IconName, paths } from './paths'
 
 export type { IconName }
-export type IconProps = Omit<ComponentPropsWithRef<'svg'>, 'children' | 'name'> & { size?: number }
-export type Icon = FunctionComponent<IconProps>
+export type IconProps = Omit<ComponentPropsWithRef<'svg'>, 'children' | 'name' | 'ref'> & { size?: number }
+/** `glyph` names the drawing, so that a control which changes its icon can keep one element and morph it. */
+export type Icon = FunctionComponent<IconProps> & { glyph?: IconName }
 
-/** One icon by name. It is decoration unless it is given a label: whatever it stands on carries the words. */
+/**
+ * One icon by name. It is decoration unless it is given a label: whatever it stands on carries the words. An element
+ * given another name turns into the new drawing.
+ */
 export function Glyph({ name, size = 16, className, ...rest }: IconProps & { name: IconName }) {
+  const ref = useRef<SVGSVGElement>(null)
+  const was = useRef(name)
+  useLayoutEffect(() => {
+    if (was.current === name) return
+    was.current = name
+    const calm = reducedMotion()
+    ref.current?.animate?.(
+      [calm ? { opacity: 0 } : { opacity: 0, scale: '0.3', rotate: '-90deg' }, calm ? { opacity: 1 } : { opacity: 1, scale: '1', rotate: '0deg' }],
+      { duration: calm ? MOTION.fast : MOTION.spring, easing: SPRING_EASE },
+    )
+  }, [name])
   return (
     <svg
+      ref={ref}
       viewBox="0 0 16 16"
       width={size}
       height={size}
@@ -24,6 +42,7 @@ export function Glyph({ name, size = 16, className, ...rest }: IconProps & { nam
 const icon = (name: IconName): Icon => {
   const Named: Icon = (props) => <Glyph name={name} {...props} />
   Named.displayName = `Icon(${name})`
+  Named.glyph = name
   return Named
 }
 

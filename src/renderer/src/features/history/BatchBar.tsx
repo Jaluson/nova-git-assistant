@@ -1,5 +1,5 @@
 // Owner: R4. The bar that floats at the bottom of the list while several commits are picked.
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, Ref } from 'react'
 import { IconClose, IconCopy, IconGitCompare, IconLayers, IconPick } from '@/icons'
 import type { Commit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
@@ -10,7 +10,7 @@ import { isPushed } from './commitActions'
 import { presetSquash } from './rebaseModel'
 
 /** `commits` are in list order (newest first). Cherry-picking replays them oldest first. */
-export function BatchBar({ shared, commits, clear }: { shared: Shared; commits: Commit[]; clear: () => void }) {
+export function BatchBar({ shared, commits, clear, ref }: { shared: Shared; commits: Commit[]; clear: () => void; ref?: Ref<HTMLDivElement> }) {
   const t = useTx()
   const { status, copy, write, prompt, open } = shared
   const newest = commits[0]
@@ -75,7 +75,7 @@ export function BatchBar({ shared, commits, clear }: { shared: Shared; commits: 
   }
 
   return (
-    <div className="hx-detail-batchwrap">
+    <div ref={ref} className="hx-detail-batchwrap">
       <div
         className="hx-detail-batch float"
         data-fade

@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from 'react'
-import { IconColumns, IconCopy, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconRows, IconUndo, IconWrap } from '@/icons'
+import { Glyph, IconCopy, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconUndo, IconWrap } from '@/icons'
 import type { Command, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
@@ -242,7 +242,7 @@ export function WorkspaceDiff({
             aria-label={t('并排视图')}
             onClick={() => ui.save({ split: !split })}
           >
-            {split ? <IconColumns /> : <IconRows />}
+            <Glyph name={split ? 'columns' : 'rows'} />
           </button>
           {context !== 3 && (
             <button

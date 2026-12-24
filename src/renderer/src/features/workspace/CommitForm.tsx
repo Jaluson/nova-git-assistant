@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconCheck, IconChevronDown, IconCommit, IconHistory } from '@/icons'
+import { Glyph, IconChevronDown, IconHistory } from '@/icons'
 import { createPortal } from 'react-dom'
 import type { Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -8,6 +8,7 @@ import { readStored, writeStored } from '@/lib/persist'
 import { isStaged } from '@/lib/format'
 import { keyLabel } from '@/lib/shortcuts'
 import { expectAbove } from '@/motion/list'
+import { useMorph } from '@/motion/morph'
 import { duration } from '@/motion/timing'
 import type { Form } from '@/ui/Dialog'
 import { grouped, Menu, menuAt, type Option, type Popup } from '@/ui/Menu'
@@ -45,6 +46,7 @@ export function CommitForm({
   prompt: (f: Form) => void
 }) {
   const t = useTx()
+  const morph = useMorph()
   const tp = useTxPrimary()
   const draftKey = 'draft:' + id
   const [summary, setSummary] = useState(() => readStored(draftKey, { summary: '', body: '' }).summary ?? '')
@@ -322,11 +324,11 @@ export function CommitForm({
         <span className="ws-form-go">
           {why &&
             (lead ? (
-              <button type="button" className="ws-form-why" onClick={() => lead.current?.focus()}>
+              <button ref={morph} type="button" className="ws-form-why" onClick={() => lead.current?.focus()}>
                 <T>{why}</T>
               </button>
             ) : (
-              <small className="ws-form-why">
+              <small ref={morph} className="ws-form-why">
                 <T>{why}</T>
               </small>
             ))}
@@ -338,7 +340,7 @@ export function CommitForm({
               disabled={(disabled || pending) && !done}
               {...tip([amend ? t('修改提交 ({keys})', { keys: keyLabel('commit') }) : t('提交 ({keys})', { keys: keyLabel('commit') }), ...names].join('\n'))}
             >
-              {pending ? <span className="spinner" aria-hidden="true" /> : done ? <IconCheck className="tick" /> : <IconCommit />}
+              {pending ? <span className="spinner" aria-hidden="true" /> : <Glyph name={done ? 'check' : 'commit'} className={done ? 'tick' : undefined} />}
               {done ? (
                 <T>已提交</T>
               ) : amend ? (

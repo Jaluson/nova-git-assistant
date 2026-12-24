@@ -405,3 +405,8 @@ dialog:has(.settings) {
 .backdrops [data-picture='desktop'] {
   --picture: linear-gradient(135deg, light-dark(#dfe8ea, #3a4549) 50%, light-dark(#c3d2d5, #2b3438) 50%);
 }
+
+/* The page that takes the place of another comes up into it (again every time it is shown). */
+.settings-main > section {
+  animation: rise-in var(--dur-base) var(--ease);
+}

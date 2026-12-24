@@ -1,5 +1,5 @@
 import { IconAlert, IconArrowRight, IconBranch, IconCheck, IconClose, IconFetch, IconFolderSearch, IconMinus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { type BatchOp, type Filter, groupNames, passes, planBatch, type Step } from '@shared/batch'
 import type { Action, Repo, ScanResult, State, Summary } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -13,6 +13,8 @@ import { errorText } from '@/git/session'
 import { groupPrompt } from '@/git/prompts/group'
 import { opName } from '@/git/ops'
 import { NoResultsArt, NoRepoArt } from '@/art'
+import { useFlip } from '@/motion/flip'
+import { useMorph } from '@/motion/morph'
 import { useFullTurn } from '@/motion/turn'
 
 const api = window.nova
@@ -67,6 +69,10 @@ type Props = {
  */
 export function Overview(p: Props) {
   const t = useTx()
+  const morph = useMorph()
+  const rows = useRef<HTMLTableSectionElement>(null)
+  // Rows that a filter or a sort adds, drops or moves do so visibly.
+  useFlip(rows)
   const { turning, onAnimationIteration } = useFullTurn(p.loading)
   const tp = useTxPrimary()
   const [filter, setFilter] = useState<Filter>('all')
@@ -201,7 +207,7 @@ export function Overview(p: Props) {
             <T>分组…</T>
           </button>
           {!!runningIds.length && (
-            <button onClick={() => p.cancel(runningIds)}>
+            <button ref={morph} onClick={() => p.cancel(runningIds)}>
               <IconClose />
               <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
             </button>
@@ -245,7 +251,7 @@ export function Overview(p: Props) {
                 <th className="ov-open" aria-label={t('操作')} />
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={rows}>
               {shown.map((r) => (
                 <Row
                   key={r.id}

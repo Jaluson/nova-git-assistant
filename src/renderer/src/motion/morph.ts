@@ -1,0 +1,149 @@
+import { type RefCallback, useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { ghostOf, playOut } from './ghost'
+import { SPRING_EASE } from './spring'
+import { EASE, MOTION, reducedMotion } from './timing'
+
+/*
+ * Shape changes: what a press opens grows out of what was pressed, a block that comes or goes opens or closes the room
+ * it takes, and a pane that changes place keeps its identity on the way.
+ */
+
+/* -------------------------------------------------------------- the trigger --- */
+/** How long after a press what appears still counts as its doing; reading Git may come in between. */
+const ANSWER_MS = 1500
+const CONTROL = 'button, summary, a, input, [role=menuitem], [role=option], [role=tab], [data-nav]'
+let pressed: { rect: DOMRect; at: number } | undefined
+
+const press = (rect: DOMRect | undefined) => (pressed = rect && { rect, at: performance.now() })
+const controlAt = (target: EventTarget | null) => (target instanceof Element ? target.closest(CONTROL) : null)
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'pointerdown',
+    // A context menu belongs to the point, not to the whole row under it.
+    (e) => press(e.button === 2 ? new DOMRect(e.clientX, e.clientY) : controlAt(e.target)?.getBoundingClientRect()),
+    true,
+  )
+  // Enter and Space press what has the focus. Any other key (a shortcut) has no place on screen.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Enter' || e.key === ' ') press(controlAt(e.target)?.getBoundingClientRect())
+      else if (e.key !== 'Shift' && e.key !== 'ContextMenu') press(undefined)
+    },
+    true,
+  )
+}
+/** Where the control that was just pressed is, if one was. */
+export const triggerRect = () => (pressed && performance.now() - pressed.at < ANSWER_MS ? pressed.rect : undefined)
+
+/** A surface never starts smaller than this part of itself, or there would be no shape to follow. */
+const SMALLEST = 0.15
+/** The transform that lays `el` (at rest) over `from`. */
+export function transformOnto(el: Element, from: DOMRect): string {
+  const to = el.getBoundingClientRect()
+  if (!to.width || !to.height) return 'none'
+  const [ox = 0, oy = 0] = getComputedStyle(el).transformOrigin.split(' ').map(parseFloat)
+  const sx = Math.max(SMALLEST, from.width / to.width)
+  const sy = Math.max(SMALLEST, from.height / to.height)
+  // Centre on centre, also where the smallest size is wider than what it comes from.
+  const x = from.left + from.width / 2 - to.left - ox - sx * (to.width / 2 - ox)
+  const y = from.top + from.height / 2 - to.top - oy - sy * (to.height / 2 - oy)
+  return `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`
+}
+
+/** Takes `el`, already in its new shape and place, there from the shape it had (`from`). */
+export function morphFrom(el: Element, from: DOMRect) {
+  if (reducedMotion() || !from.width || !from.height) return
+  const transform = transformOnto(el, from)
+  if (transform !== 'none') el.animate([{ transform }, { transform: 'none' }], { duration: MOTION.spring, easing: SPRING_EASE })
+}
+
+/**
+ * Morphs the elements of `root` that match `selector` when `key` (a layout choice) changes: each goes from the size and
+ * place it had to the new one.
+ */
+export function useMorphLayout(root: RefObject<HTMLElement | null>, selector: string, key: string) {
+  const seen = useRef(key)
+  const before = useRef<[Element, DOMRect][]>([])
+  if (seen.current !== key) {
+    seen.current = key
+    // Still rendering: the page shows the old layout.
+    before.current = [...(root.current?.querySelectorAll(selector) ?? [])].map((el) => [el, el.getBoundingClientRect()])
+  }
+  useLayoutEffect(() => {
+    for (const [el, from] of before.current) if (el.isConnected) morphFrom(el, from)
+    before.current = []
+  }, [key])
+}
+
+/* ------------------------------------------------------- blocks in the flow --- */
+/** A block as it is, and closed up to nothing: along the way its neighbours go to make room. */
+function shapes(el: HTMLElement) {
+  const s = getComputedStyle(el)
+  const parent = el.parentElement && getComputedStyle(el.parentElement)
+  // In a row it takes width; anywhere else, height. One that floats takes none and only scales.
+  if (s.position === 'absolute' || s.position === 'fixed')
+    return { floats: true, open: { opacity: 1, scale: '1' }, shut: { opacity: 0, scale: '0.9' } }
+  const across = !!parent && parent.display.includes('flex') && parent.flexDirection.startsWith('row')
+  const sides = across ? (['Left', 'Right'] as const) : (['Top', 'Bottom'] as const)
+  const size = across ? 'width' : 'height'
+  const open: Keyframe = { [size]: s[size], [across ? 'minWidth' : 'minHeight']: '0px', overflow: 'clip', opacity: 1 }
+  const shut: Keyframe = { ...open, [size]: '0px', opacity: 0 }
+  for (const side of sides)
+    for (const prop of ['margin', 'padding'] as const) {
+      open[prop + side] = s[`${prop}${side}`]
+      shut[prop + side] = '0px'
+    }
+  return { floats: false, open, shut }
+}
+const fadeOnly = (k: Keyframe): Keyframe => ({ opacity: k.opacity })
+
+/** Names the way in of a block. */
+const GROW = 'morph-grow'
+function grow(el: HTMLElement) {
+  // Blocks inside have just started theirs (refs attach from the inside out): the outermost alone opens the room, or it
+  // would measure them closed.
+  for (const inner of el.getAnimations({ subtree: true })) if (inner.id === GROW) inner.cancel()
+  const shape = shapes(el)
+  let { open, shut } = shape
+  // What floats brings its own way in (its glass would lose the blur behind a fading parent).
+  if (shape.floats) return
+  if (reducedMotion()) [open, shut] = [fadeOnly(open), fadeOnly(shut)]
+  el.animate([shut, open], { id: GROW, duration: reducedMotion() ? MOTION.fast : MOTION.open, easing: EASE })
+}
+
+/** Closes up a copy of a block that has just been taken off the page, where it was. */
+function shrink(gone: HTMLElement, parent: ParentNode, next: ChildNode | null) {
+  const ghost = ghostOf(gone)
+  parent.insertBefore(ghost, next?.parentNode === parent ? next : null)
+  const { open, shut } = shapes(ghost)
+  playOut(ghost, [open, shut], MOTION.shut)
+}
+
+/**
+ * Ref for blocks a component shows and hides: `{error && <div ref={morph}>}`. One that appears opens its room, one
+ * that goes closes it. What is there when the component first draws is simply there. Call it in the component that
+ * holds the condition; several blocks may share it.
+ */
+export function useMorph(): RefCallback<HTMLElement> {
+  const ready = useRef(false)
+  useEffect(() => {
+    ready.current = true
+    return () => {
+      ready.current = false
+    }
+  }, [])
+  return useCallback((el: HTMLElement | null) => {
+    if (!el) return
+    if (ready.current && typeof el.animate === 'function') grow(el)
+    return () => {
+      const parent = el.parentNode
+      const next = el.nextSibling
+      if (!ready.current || !parent || typeof el.animate !== 'function' || reducedMotion()) return
+      queueMicrotask(() => {
+        // Still on the page (only out of sight), or gone together with everything around it: nothing to close.
+        if (!el.isConnected && parent.isConnected) shrink(el, parent, next)
+      })
+    }
+  }, [])
+}

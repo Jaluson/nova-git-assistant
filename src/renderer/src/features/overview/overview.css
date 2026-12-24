@@ -114,6 +114,10 @@
   overflow: auto;
 }
 /* Fixed columns: the repository takes what the others leave. Widths follow the font size setting (rem). */
+/* The copy of a row filtered away is placed against it (motion/flip.ts). */
+.ov-table tbody {
+  position: relative;
+}
 .ov-table {
   width: 100%;
   table-layout: fixed;

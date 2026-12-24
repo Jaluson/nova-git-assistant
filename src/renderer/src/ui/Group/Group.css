@@ -58,8 +58,7 @@
   .group > [data-list] {
     position: relative;
   }
-  /* What a group holds rises into place as it opens; its height changes in one step, so nothing is laid out again and
-     again on the way. */
+  /* What a group holds rises into place while the group opens its room (base.css). */
   .group[open] > [data-list] {
     animation: rise-in var(--dur-base) var(--ease);
   }

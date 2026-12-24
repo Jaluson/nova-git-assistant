@@ -167,3 +167,9 @@
 .cmp-diff > .ov-empty {
   flex: 1;
 }
+
+/* The list of the other tab comes up into its place. */
+.cmp-files,
+.cmp-lists {
+  animation: rise-in var(--dur-base) var(--ease);
+}

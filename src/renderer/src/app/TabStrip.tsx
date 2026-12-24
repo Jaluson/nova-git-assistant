@@ -4,6 +4,7 @@ import { IconChevronDown, IconClose, IconWarn } from '@/icons'
 import type { Repo } from '@shared/ipc'
 import { useTx } from '@/lib/i18n'
 import { keyLabel } from '@/lib/shortcuts'
+import { forgetPlaces, useFlip } from '@/motion/flip'
 import { useSharedIndicator } from '@/motion/indicator'
 import { slideFrom } from '@/motion/spring'
 import { IconButton } from '@/ui/Button'
@@ -39,7 +40,9 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
   const shown = dropped?.of === tabs ? dropped.ids.flatMap((id) => tabs.find((r) => r.id === id) ?? []) : tabs
   const twice = duplicateNames([...tabs])
   useSharedIndicator(strip, pill, '.tab[data-open]', true)
-  const buttons = () => [...strip.current!.querySelectorAll<HTMLElement>('.tab')]
+  // A tab that opens grows in, one that closes shrinks away, and the rest close up.
+  useFlip(strip)
+  const buttons = () => [...strip.current!.querySelectorAll<HTMLElement>('.tab:not([data-ghost])')]
 
   useEffect(() => {
     const el = strip.current!
@@ -98,6 +101,8 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
     if (keep && d.to !== d.from) {
       const ids = shown.map((r) => r.id).filter((id) => id !== d.id)
       ids.splice(d.to, 0, d.id)
+      // Brought into place by the slide below, not by the list.
+      forgetPlaces(strip.current!)
       flushSync(() => setDropped({ of: tabs, ids }))
       move(d.id, d.to)
     }

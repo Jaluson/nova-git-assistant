@@ -231,7 +231,7 @@
   }
   @keyframes float-rise {
     from {
-      transform: translateY(4px);
+      transform: translateY(6px) scale(0.9);
     }
   }
   /* One the browser opens and closes (popover="auto"). */
@@ -253,8 +253,12 @@
     transition-duration: var(--dur-base);
     transition-timing-function: var(--ease);
   }
+  /* It folds back towards the corner it came from (--from, set by its owner). */
+  .float[data-pop] {
+    transform-origin: var(--from, 50% 0);
+  }
   .float[data-pop]:not(:popover-open) {
-    transform: translateY(6px);
+    transform: translateY(6px) scale(0.6);
   }
   .float[data-pop]:not(:popover-open) > *,
   .float[data-pop]:not(:popover-open)::before,
@@ -263,7 +267,7 @@
   }
   @starting-style {
     .float[data-pop]:popover-open {
-      transform: translateY(6px);
+      transform: translateY(6px) scale(0.6);
     }
     .float[data-pop]:popover-open > *,
     .float[data-pop]:popover-open::before,

@@ -1,4 +1,5 @@
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMorph } from '@/motion/morph'
 import { IconCheck, IconChevronDown, IconChevronUp, IconClose, IconFileDiff, IconMore, IconPencil, IconSort, IconTrash, IconTurnBack, IconWarn } from '@/icons'
 import type { Command, Conflict, Status } from '@shared/ipc'
 import { sideName } from '@shared/sides'
@@ -234,6 +235,7 @@ function Blocks({
   /** The segments as text, which tell one merge of this file from another. */
   contents: string
 }) {
+  const morph = useMorph()
   const t = useTx()
   const { segments, eol } = conflict
   const slot = id + '\0' + path
@@ -355,7 +357,7 @@ function Blocks({
         </button>
       </div>
       {ask && (
-        <div className="cf-ask" role="alert">
+        <div ref={morph} className="cf-ask" role="alert">
           <IconWarn aria-hidden="true" />
           <span>
             <T>这个文件已经在别处改过。</T>
@@ -436,7 +438,7 @@ function Blocks({
             <div>
               <T>结果</T>
               {draft.whole !== undefined && hasMarkers(draft.whole) && (
-                <small className="cf-warn" role="status">
+                <small ref={morph} className="cf-warn" role="status">
                   <T>内容里还有冲突标记</T>
                 </small>
               )}

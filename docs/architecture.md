@@ -64,20 +64,27 @@ src/renderer/src/
 
 ### 动效
 
+凡是引起页面变化的动作，都要有进和出的成套动画，优先用形变（从哪里来、变成什么形状、到哪里去），不直接切换。
+
 时长和曲线只在 `motion/timing.ts`，`tokens.css` 中的 `--dur-*` 与它一致，由测试检查。组件不自己写时长和计时器：
 
 | 需要 | 使用 |
 |---|---|
-| 浮层进出场，可中途反向 | `usePresence`、`useLinger` |
+| 浮层进出场，可中途反向；默认从刚按下的控件长出、收回 | `usePresence`、`useLinger`；自己调 `appear` 时传 `triggerRect()` |
+| 条件显示的区块开合所占空间 | `useMorph`：`{error && <div ref={morph}>}` |
+| 折叠内容 | 用 `<details>`，`base.css` 已处理开合 |
+| 窗格换位置或大小 | `useMorphLayout`、`morphFrom` |
+| 列表增删、重排 | `useFlip`（直接子元素）、`useFlipAcross`（跨列表） |
+| 控件切换图标 | 保留元素，换 `Glyph` 的 `name` |
 | 选中底色滑动 | 列表包一层 `ui/Glide`；容器已有别的职责时直接用 `useSharedIndicator` |
 | 同一位置换内容 | `useSettle` 淡入，快速连切时不播放 |
-| 列表增删时其余行补位 | `useFlipList` |
+| 历史列表按键值补位 | `useFlipList` |
 | 占同一位置的页面切换 | `Stage` |
 | 转满一圈再停的图标 | `useFullTurn` |
 
 用了滑动底色的行自己不再画选中背景，并且要有定位（`position: relative`），否则会被底色盖住。
 
-只动 `transform` 和 `opacity`。减少动态效果时去掉位移和缩放，保留淡入淡出。
+优先只动 `transform` 和 `opacity`。区块和折叠内容的开合要让周围内容跟着移动，允许对这类小范围的元素动宽高和内外边距。减少动态效果时去掉位移、缩放和尺寸变化，保留淡入淡出。
 
 ## 主进程
 

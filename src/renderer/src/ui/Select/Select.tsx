@@ -65,7 +65,7 @@ export function Select<T extends string | number>({
     }
     const onToggle = (e: Event) => {
       if ((e as ToggleEvent).newState === 'open') {
-        appear(el, 'scale(0.96)', MOTION.base)
+        appear(el, 'scale(0.96)', MOTION.base, trigger.current!.getBoundingClientRect())
         el.querySelector<HTMLElement>('[aria-selected=true]')?.focus()
         return
       }

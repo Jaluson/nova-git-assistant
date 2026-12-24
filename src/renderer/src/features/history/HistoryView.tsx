@@ -1,9 +1,11 @@
 import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { IconMaximize, IconMinimize } from '@/icons'
+import { flushSync } from 'react-dom'
+import { Glyph } from '@/icons'
 import type { Commit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { writeStored } from '@/lib/persist'
 import { useHeld } from '@/motion/held'
+import { morphFrom, useMorph } from '@/motion/morph'
 import { tip } from '@/ui/Tooltip'
 import { type HistoryPanel, type Layout } from '@/git/context'
 import { Ui } from '@/git/services'
@@ -66,6 +68,7 @@ export function HistoryView({
 }) {
   const { id, status } = shared
   const t = useTx()
+  const morph = useMorph()
   const ui = useContext(Ui)!
   const [saved] = useState(() => savedFilters(id))
   const [display, setDisplay] = useDisplayPrefs(id)
@@ -369,7 +372,7 @@ export function HistoryView({
         extra={<UndoLog shared={shown} />}
       />
       {jumpError && (
-        <div className="ws-note ws-error selectable" role="alert">
+        <div ref={morph} className="ws-note ws-error selectable" role="alert">
           <span>{jumpError}</span>
         </div>
       )}
@@ -424,7 +427,7 @@ export function HistoryView({
             </div>
           ))}
       </div>
-      {pickedCommits.length > 1 && <BatchBar shared={shown} commits={pickedCommits} clear={selection.clear} />}
+      {pickedCommits.length > 1 && <BatchBar ref={morph} shared={shown} commits={pickedCommits} clear={selection.clear} />}
       <RewriteHost shared={shown} />
     </div>,
     <>
@@ -435,9 +438,14 @@ export function HistoryView({
           {...tip(full ? t('还原面板大小') : t('放大到整个视图'))}
           aria-label={full ? t('还原面板大小') : t('放大到整个视图')}
           aria-pressed={full}
-          onClick={() => setFull(!full)}
+          onClick={(e) => {
+            const pane = e.currentTarget.closest<HTMLElement>('.ws-detail')!
+            const from = pane.getBoundingClientRect()
+            flushSync(() => setFull(!full))
+            morphFrom(pane, from)
+          }}
         >
-          {full ? <IconMinimize /> : <IconMaximize />}
+          <Glyph name={full ? 'minimize' : 'maximize'} />
         </button>
       )}
     </>,

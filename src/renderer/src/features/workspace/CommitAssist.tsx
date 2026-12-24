@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { isStaged } from '@/lib/format'
+import { useMorph } from '@/motion/morph'
 import { tip } from '@/ui/Tooltip'
 import { type LintCode, lintMessage } from '@/git/commitMessage'
 
@@ -45,16 +46,17 @@ export function CommitAssist({
   const t = useTx()
   const staged = useMemo(() => status.changes.filter(isStaged), [status.changes])
   const hints = lint ? lintMessage(message) : []
+  const morph = useMorph()
   if (!hints.length && !amend) return null
   return (
-    <div className="hx-assist" data-testid="commit-assist">
+    <div ref={morph} className="hx-assist" data-testid="commit-assist">
       {hints.map((h) => (
-        <div key={h.code} className="hx-assist-hint" data-level={h.level === 'info' ? undefined : h.level} role="status">
+        <div ref={morph} key={h.code} className="hx-assist-hint" data-level={h.level === 'info' ? undefined : h.level} role="status">
           <Hint code={h.code} />
         </div>
       ))}
       {amend && (
-        <div data-testid="amend-preview">
+        <div ref={morph} data-testid="amend-preview">
           <div className="hx-assist-hint">
             {staged.length ? (
               <T vars={{ n: staged.length }}>{'修改上次提交会并入 {n} 个已暂存的文件'}</T>

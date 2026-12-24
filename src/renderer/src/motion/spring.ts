@@ -22,7 +22,7 @@ export function springAt(x0: number, v0: number, t: number) {
   return { x: decay * (x0 * c + b * s), v: decay * (v0 * c - (ZETA * W0 * b + WD * x0) * s) }
 }
 /** The curve of a move that starts at rest, the same for every distance: a list of rows then needs two keyframes each. */
-const FROM_REST = `linear(${Array.from({ length: STEPS + 1 }, (_, i) =>
+export const SPRING_EASE = `linear(${Array.from({ length: STEPS + 1 }, (_, i) =>
   i === STEPS ? 1 : +(1 - springAt(1, 0, ((i / STEPS) * MOTION.spring) / 1000).x).toFixed(5),
 ).join()})`
 
@@ -108,7 +108,7 @@ export function slideAll(moves: Slide[]) {
     if (still || (!dx && !dy)) continue
     const move = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], {
       duration: MOTION.spring,
-      easing: FROM_REST,
+      easing: SPRING_EASE,
     })
     sliding.set(el, move)
     move.onfinish = () => {

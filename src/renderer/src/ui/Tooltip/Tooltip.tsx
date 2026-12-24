@@ -20,6 +20,8 @@ export function TooltipHost() {
   const box = useRef<HTMLDivElement>(null)
   const now = useRef<Tip>(undefined)
   now.current = shown
+  /** Where the hint last lay: one shown right after takes its shape from there. */
+  const lay = useRef<{ rect: DOMRect; at: number }>(undefined)
   useEffect(() => {
     let timer = 0
     let left = 0
@@ -91,7 +93,13 @@ export function TooltipHost() {
     const above = r.bottom + 7 + el.offsetHeight > innerHeight - 4
     el.style.left = Math.round(Math.max(6, Math.min(innerWidth - el.offsetWidth - 6, r.left + r.width / 2 - el.offsetWidth / 2))) + 'px'
     el.style.top = Math.round(above ? r.top - el.offsetHeight - 7 : r.bottom + 7) + 'px'
-    appear(el, `translateY(${above ? 3 : -3}px)`, MOTION.fast)
+    const was = lay.current
+    const near = was && performance.now() - was.at < WARM ? was.rect : undefined
+    appear(el, `translateY(${above ? 3 : -3}px)`, MOTION.fast, near)
+    lay.current = { rect: el.getBoundingClientRect(), at: performance.now() }
+    return () => {
+      if (lay.current) lay.current.at = performance.now()
+    }
   }, [shown])
   // Gone with whatever it explains.
   useEffect(() => {

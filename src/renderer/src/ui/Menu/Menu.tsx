@@ -2,6 +2,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef,
 import { IconChevronRight, IconTrash } from '@/icons'
 import { useTx } from '@/lib/i18n'
 import { useSharedIndicator } from '@/motion/indicator'
+import { triggerRect } from '@/motion/morph'
 import { appear, disappear, stay } from '@/motion/presence'
 import { MOTION } from '@/motion/timing'
 import { useOnHide } from '@/motion/Stage'
@@ -110,7 +111,9 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   const t = useTx()
   const ref = useRef<HTMLDivElement>(null)
   const subRef = useRef<HTMLDivElement>(null)
-  const leaving = useRef(false)
+  /** The exit under way. Only its own end may close the menu: one that was turned around, or gone, closes nothing. */
+  const leaving = useRef<object>(undefined)
+  useEffect(() => () => void (leaving.current = undefined), [])
   const hovering = useRef<ReturnType<typeof setTimeout>>(undefined)
   const keys = useMenuKeys()
   const subKeys = useMenuKeys()
@@ -147,12 +150,12 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   // dismisses the menu cannot close it twice.
   const leave = (then: () => void) => {
     if (leaving.current) return
-    leaving.current = true
+    const exit = (leaving.current = {})
     clearTimeout(hovering.current)
     if (subRef.current) void disappear(subRef.current)
     void disappear(ref.current!).then(() => {
       // Used again meanwhile: the menu that opened in its place stays.
-      if (leaving.current) then()
+      if (leaving.current === exit) then()
     })
   }
   const run = (fn: () => void) => {
@@ -167,7 +170,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     // pending close would dismiss the new menu and the leftover state would keep it unclickable. The focus
     // effect below only reruns when the position changes, so take the focus here for Escape and the arrows.
     if (leaving.current) {
-      leaving.current = false
+      leaving.current = undefined
       stay(el)
       el.focus()
     }
@@ -183,7 +186,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     el.style.visibility = ''
   }, [popup])
   // Labels may fill in after opening: only a menu in another place comes in anew.
-  useLayoutEffect(() => appear(ref.current!, FROM, MOTION.base), [popup.x, popup.y])
+  useLayoutEffect(() => appear(ref.current!, FROM, MOTION.base, triggerRect()), [popup.x, popup.y])
   // A submenu opens beside its entry: to the right, or to the left when there is no room.
   useLayoutEffect(() => {
     const el = subRef.current
@@ -195,7 +198,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     el.style.top = Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, row.top - 4)) + 'px'
     el.style.transformOrigin = flip ? 'right top' : 'left top'
     el.style.visibility = ''
-    appear(el, FROM, MOTION.base)
+    appear(el, FROM, MOTION.base, row)
     if (open.focus) el.querySelector('button')?.focus()
   }, [open])
   useEffect(() => {

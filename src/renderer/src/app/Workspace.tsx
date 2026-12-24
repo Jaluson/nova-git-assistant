@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { IconCheck, IconClose, IconCommit, IconCopy, IconListTree, IconRows, IconSearch, IconWarn } from '@/icons'
+import { IconCheck, IconClose, IconCommit, IconCopy, Glyph, IconSearch, IconWarn } from '@/icons'
 import { createPortal } from 'react-dom'
 import type { Change, LineCount, Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -7,6 +7,7 @@ import { isStaged } from '@/lib/format'
 import { usePersisted, writeStored } from '@/lib/persist'
 import { keyLabel } from '@/lib/shortcuts'
 import { flipRoot } from '@/motion/flip'
+import { useMorph, useMorphLayout } from '@/motion/morph'
 import { Stage } from '@/motion/Stage'
 import type { Form } from '@/ui/Dialog'
 import type { Notice } from '@/ui/Toast'
@@ -87,6 +88,9 @@ export function Workspace(props: Props) {
   const paneDragOrigin = useRef(0)
   const [drag, setDrag] = useState<number>()
   const width = drag ?? middle
+  const morph = useMorph()
+  // Panes moved by a preference (the history's detail under or beside, the list folded away) go there.
+  useMorphLayout(root, '.ws-pane, .ws-detail', `${stacked} ${!middle}`)
   const close = useCallback(() => show(undefined), [])
   const context: Context = (e, actions) => {
     const items = actions.flatMap((a): Option[] =>
@@ -330,7 +334,7 @@ export function Workspace(props: Props) {
           <div data-flip-root ref={flipRoot}>
           <Glide chosen=".ws-change[data-current='true']">
           {status.changes.length > MANY && (
-            <div className="ws-banner" role="status">
+            <div ref={morph} className="ws-banner" role="status">
               <IconWarn aria-hidden="true" />
               <span>
                 <T vars={{ count: status.changes.length }}>
@@ -340,7 +344,7 @@ export function Workspace(props: Props) {
             </div>
           )}
           {(operation || !!conflicts.length) && (
-            <div className="ws-conflict" role="alert">
+            <div ref={morph} className="ws-conflict" role="alert">
               <IconWarn aria-hidden="true" />
               <div>
                 <strong>{operation ? <T vars={{ op: operation }}>{'正在{op}'}</T> : <T>存在冲突</T>}</strong>
@@ -369,7 +373,7 @@ export function Workspace(props: Props) {
             </div>
           )}
           {filterable && (
-            <div className="ws-filterbar">
+            <div ref={morph} className="ws-filterbar">
               <IconSearch aria-hidden="true" />
               <input
                 type="search"
@@ -385,7 +389,7 @@ export function Workspace(props: Props) {
                 aria-label={tree ? t('切换为平铺列表') : t('按文件夹分组')}
                 onClick={() => setTree(!tree)}
               >
-                {tree ? <IconRows /> : <IconListTree />}
+                <Glyph name={tree ? 'rows' : 'listTree'} />
               </button>
             </div>
           )}

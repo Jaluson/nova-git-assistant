@@ -2,6 +2,7 @@ import { type ComponentType, type KeyboardEvent, type MouseEvent, useEffect, use
 import { IconAlert, IconBranch, IconCheck, IconMore, IconRepo, IconSearch, IconStar, IconWarn } from '@/icons'
 import type { Repo, Status, Summary } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
+import { useFlip } from '@/motion/flip'
 import { usePresence } from '@/motion/presence'
 import { MiddleText } from '@/ui/MiddleText'
 import { FloatGlass } from '@/ui/Glass'
@@ -185,6 +186,7 @@ export function RepoSwitcher(p: Props) {
         : (infos[r.id] ?? known(r.id))
 
   const leave = usePresence(root, 'translateY(-6px) scale(0.985)')
+  useFlip(list, { exits: false })
   function dismiss() {
     leave(() => props.current.close())
   }

@@ -1,6 +1,7 @@
 // Owner: R6. The interactive rebase panel (F22): every commit from `from` to HEAD with an action, live preview of
 // the new history and its conflicts, and a before/after view once it has run.
 import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMorph } from '@/motion/morph'
 import { IconChevronDown, IconChevronUp, IconClose, IconGrip, IconPlay, IconWarn } from '@/icons'
 import type { Commit, RewriteAction, RewritePreview } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -83,6 +84,7 @@ export function RebasePanel({
   list?: Commit[]
   close: () => void
 }) {
+  const morph = useMorph()
   const t = useTx()
   const primary = useTxPrimary()
   const reduced = useReducedMotion()
@@ -303,7 +305,7 @@ export function RebasePanel({
       ) : (
         <>
           {blocked && (
-            <p className="hx-rb-blocked" role="alert">
+            <p ref={morph} className="hx-rb-blocked" role="alert">
               <IconWarn aria-hidden="true" />
               <T>{blocked}</T>
             </p>
@@ -409,7 +411,7 @@ export function RebasePanel({
                     />
                   )}
                   {own && (
-                    <small className="hx-rb-error" role="alert">
+                    <small ref={morph} className="hx-rb-error" role="alert">
                       <T>{own.reason}</T>
                     </small>
                   )}

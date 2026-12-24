@@ -1,15 +1,17 @@
 import { IconAlert, IconClose } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
 import { tip } from '@/ui/Tooltip'
+import { useMorph } from '@/motion/morph'
 import type { RepoSessions } from './hooks/useRepoSessions'
 
 /** The last failure in the open repository, with the ways out of it. */
 export function ErrorBar({ sessions, show }: { sessions: RepoSessions; show: (dialog: string) => void }) {
   const { state, id, status, error, fail, manage } = sessions
   const t = useTx()
+  const morph = useMorph()
   if (!error && !state?.warning) return null
   return (
-    <div className="alert" role="alert">
+    <div ref={morph} className="alert" role="alert">
       <IconAlert />
       <span className="selectable">
         <T>{error || state?.warning || ''}</T>

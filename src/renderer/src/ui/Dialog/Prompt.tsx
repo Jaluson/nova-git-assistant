@@ -1,4 +1,5 @@
 import { useContext, useState } from 'react'
+import { useMorph } from '@/motion/morph'
 import type { Vars } from '@shared/i18n'
 import { T } from '@/lib/i18n'
 import { Dialog, Leave } from './Dialog'
@@ -28,6 +29,7 @@ export type Form = {
   alternative?: { label: string; submit: (values: string[]) => void }
 }
 export function Prompt({ form, close }: { form: Form; close: () => void }) {
+  const morph = useMorph()
   const fields = form.fields.map((f) => (typeof f === 'string' ? { label: f } : f))
   const [values, setValues] = useState(() => fields.map((_, i) => form.initial?.[i] ?? ''))
   const [touched, touch] = useState(false)
@@ -95,7 +97,7 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
               </span>
               {f.multiline ? <textarea rows={3} {...props} /> : <input {...props} />}
               {errors[i] ? (
-                <small id={'err-' + i} className="field-error" role="alert">
+                <small ref={morph} id={'err-' + i} className="field-error" role="alert">
                   <T>{errors[i]}</T>
                 </small>
               ) : (

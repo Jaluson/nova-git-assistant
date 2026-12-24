@@ -1,6 +1,6 @@
 // Owner: R3. The history's search box, filter panel, jump and display menus, and the active filter chips.
 import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { IconBranch, IconClose, IconEye, IconEyeOff, IconLetterCase, IconLocate, IconRegex, IconSearch, IconSliders, IconStar } from '@/icons'
+import { IconBranch, Glyph, IconClose, IconEye, IconLetterCase, IconLocate, IconRegex, IconSearch, IconSliders, IconStar } from '@/icons'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { useOnHide } from '@/motion/Stage'
 import { Select } from '@/ui/Select'
@@ -620,7 +620,7 @@ function DisplayMenu({ display, setDisplay, branches }: { display: DisplayPrefs;
                 {...tip(hidden ? t('取消隐藏') : t('隐藏：历史中不再显示只属于它的提交'))}
                 onClick={() => setDisplay({ hidden: flip(display.hidden, name) })}
               >
-                {hidden ? <IconEyeOff /> : <IconEye />}
+                <Glyph name={hidden ? 'eyeOff' : 'eye'} />
               </button>
             </div>
           )

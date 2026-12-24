@@ -1,47 +1,10 @@
 import { type RefObject, useLayoutEffect } from 'react'
-import { type Slide, slideAll } from './spring'
-import { duration, EASE, EASE_IN, MOTION } from './timing'
-
-/** Last layout position of each child, keyed by the element itself so removed rows drop out on their own. */
-const last = new WeakMap<Element, { top: number; left: number }>()
-
-/**
- * FLIP for the direct children of `box`: after a render that moves them (an item added, removed
- * or reordered), each child slides from where it was to where it is now. Runs in the layout phase,
- * before paint, so nothing visibly jumps. Lists longer than `limit` skip the motion but keep the
- * positions current, so a later short list still animates from the right place.
- *
- * Positions come from offsetTop/offsetLeft, which ignore transforms: an animation already in
- * flight does not corrupt the measurement. The list box must be the offset parent of its children
- * (positioned, or the children's common ancestor), which is the case for the users of this hook.
- */
-export function useFlip(box: RefObject<HTMLElement | null>, limit = 200) {
-  useLayoutEffect(() => {
-    const root = box.current
-    // Hidden (display: none, or a closed popover) reports every offset as 0: skip it, or the rows
-    // would slide in from the wrong place when the list opens.
-    if (!root || !root.getClientRects().length) return
-    const items = [...root.children] as HTMLElement[]
-    const ms = duration(MOTION.base)
-    const animate = ms > 0 && items.length <= limit
-    const moves: Slide[] = []
-    for (const el of items) {
-      const top = el.offsetTop
-      const left = el.offsetLeft
-      const prev = last.get(el)
-      last.set(el, { top, left })
-      if (!animate || !prev) continue
-      const dx = prev.left - left
-      const dy = prev.top - top
-      if (!dx && !dy) continue
-      moves.push([el, dx, dy])
-    }
-    slideAll(moves)
-  })
-}
+import { ghostOf, playOut } from './ghost'
+import { SPRING_EASE, type Slide, slideAll } from './spring'
+import { duration, MOTION } from './timing'
 
 /* ------------------------------------------------------------------ across lists --- */
-type Place = { key: string; el: HTMLElement; top: number; left: number; width: number; height: number }
+type Place = { key: unknown; el: HTMLElement; top: number; left: number; width: number; height: number; cells?: number[] }
 /** Where the marked elements of a root were at the last look. */
 const places = new WeakMap<HTMLElement, Place[]>()
 /** More copies of leaving rows than this are too many to follow. */
@@ -59,33 +22,44 @@ export function offsetIn(el: HTMLElement, root?: Element) {
 }
 
 /**
- * One step of a FLIP over several lists: the elements of `root` marked `data-flip` slide from where they were, and an
- * element that left one list and appeared in another under the same key (a staged file) slides from its old place.
- * What appeared fades in, what is gone fades out where it was.
+ * One step of a FLIP: `items` of `root` slide from where they were, and one that left a place and appeared at another
+ * under the same key (a staged file) slides from its old one. What appeared grows in, what is gone shrinks away where it
+ * was.
  */
-export function flipAcross(root: HTMLElement, limit = 200) {
-  const marked = root.querySelectorAll<HTMLElement>('[data-flip]')
+function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElement) => unknown, limit: number, exits = true) {
   const ms = duration(MOTION.base)
   // Hidden, too long or without motion: nothing is measured, and what is remembered would be out of date next time.
-  if (!ms || marked.length > limit || !root.getClientRects().length) {
+  if (!ms || items.length > limit || !root.getClientRects().length) {
     places.delete(root)
     return
   }
   const before = places.get(root)
-  const all = [...marked].map(
-    (el): Place => ({ key: el.dataset.flip!, el, ...offsetIn(el, root), width: el.offsetWidth, height: el.offsetHeight }),
+  const all = items.map(
+    (el): Place => ({
+      key: keyOf(el),
+      el,
+      ...offsetIn(el, root),
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+      // A table row taken out of its table loses its columns, so its copy is given them.
+      cells: el instanceof HTMLTableRowElement ? [...el.cells].map((c) => c.offsetWidth) : undefined,
+    }),
   )
   places.set(root, all)
   if (!before) return
   const known = new Map(before.map((p) => [p.el, p]))
   const gone = new Map(before.filter((p) => !p.el.isConnected).map((p) => [p.key, p]))
+  // Something comes in: a copy still leaving must not be seen beside it (a search typed on past a row and back).
+  if (all.some((p) => !known.has(p.el))) for (const old of root.querySelectorAll(':scope > [data-ghost]')) old.remove()
   const moves: Slide[] = []
   for (const p of all) {
     const own = known.get(p.el)
     const from = own ?? gone.get(p.key)
     if (!own) gone.delete(p.key)
     if (!from) {
-      p.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: EASE })
+      // One that brings itself in (a notice) is left to it.
+      if (!p.el.getAnimations().length)
+        p.el.animate([{ opacity: 0, scale: '0.9' }, { opacity: 1, scale: '1' }], { duration: MOTION.spring, easing: SPRING_EASE })
       continue
     }
     // Still on its way to the same place: that animation simply goes on.
@@ -93,18 +67,42 @@ export function flipAcross(root: HTMLElement, limit = 200) {
     moves.push([p.el, from.left - p.left, from.top - p.top])
   }
   slideAll(moves)
-  for (const p of [...gone.values()].slice(0, LEAVING_LIMIT)) {
-    const ghost = p.el.cloneNode(true) as HTMLElement
-    delete ghost.dataset.flip
-    ghost.dataset.ghost = ''
-    ghost.inert = true
-    ghost.setAttribute('aria-hidden', 'true')
-    Object.assign(ghost.style, { position: 'absolute', top: p.top + 'px', left: p.left + 'px', width: p.width + 'px', height: p.height + 'px' })
+  // A copy is placed against the list, so only a positioned one can hold it.
+  if (!exits || !gone.size || getComputedStyle(root).position === 'static') return
+  // One that has already played itself out needs no second exit.
+  for (const p of [...gone.values()].filter((g) => !('leaving' in g.el.dataset)).slice(0, LEAVING_LIMIT)) {
+    const ghost = ghostOf(p.el)
+    Object.assign(ghost.style, { position: 'absolute', top: p.top + 'px', left: p.left + 'px', width: p.width + 'px', height: p.height + 'px', margin: '0', pointerEvents: 'none' })
+    if (p.cells) {
+      ghost.style.display = 'flex'
+      p.cells.forEach((width, i) => Object.assign((ghost.children[i] as HTMLElement).style, { flex: 'none', width: width + 'px' }))
+    }
     root.append(ghost)
-    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: duration(MOTION.exit), easing: EASE_IN, fill: 'forwards' }).onfinish = () =>
-      ghost.remove()
+    playOut(ghost, [{ opacity: 1, scale: '1' }, { opacity: 0, scale: '0.9' }], duration(MOTION.exit))
   }
 }
+
+/** The elements of `root` marked `data-flip`, which may move between the lists in it. */
+export function flipAcross(root: HTMLElement, limit = 200) {
+  flipItems(root, [...root.querySelectorAll<HTMLElement>('[data-flip]')], (el) => el.dataset.flip, limit)
+}
+
+/**
+ * The direct children of `box`: after every render, one added grows in, one removed shrinks away and the others slide
+ * to their new places. Grounds and copies (hidden from readers) are not rows. A list narrowed by typing turns `exits`
+ * off: what it drops would lie over the results taking its place.
+ */
+export function useFlip(box: RefObject<HTMLElement | null>, { exits = true, limit = 200 } = {}) {
+  useLayoutEffect(() => {
+    const root = box.current
+    if (!root) return
+    const rows = [...root.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.ariaHidden)
+    flipItems(root, rows, (el) => el, limit, exits)
+  })
+}
+
+/** Forgets where the rows were: the next look only measures (rows already brought into place by hand). */
+export const forgetPlaces = (root: HTMLElement) => void places.delete(root)
 
 /**
  * Ref of a `[data-flip-root]`. A root taken out of sight forgets where its rows were: what changes meanwhile is

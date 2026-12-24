@@ -436,6 +436,7 @@ summary.hx-rd-line::-webkit-details-marker {
   height: var(--icon-md);
 }
 .hx-ul {
+  --from: 100% 0;
   position: fixed;
   inset: auto;
   margin: 0;

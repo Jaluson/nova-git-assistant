@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { useMorph } from '@/motion/morph'
 import { IconAlert, IconCloud, IconDone, IconTerminal } from '@/icons'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
@@ -88,6 +89,7 @@ export function StatusBar({
   progressKey?: string
 }) {
   const t = useTx()
+  const morph = useMorph()
   const count = status?.changes.length ?? 0
   return (
     <footer className="statusbar">
@@ -143,7 +145,7 @@ export function StatusBar({
       {tasks}
       <Outcome busy={busy} loading={loading} error={error} id={progressKey} />
       {busy && (
-        <button onClick={cancel}>
+        <button ref={morph} onClick={cancel}>
           <T>取消任务</T>
         </button>
       )}

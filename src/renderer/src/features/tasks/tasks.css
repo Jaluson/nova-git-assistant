@@ -94,6 +94,7 @@
 }
 
 .task-list {
+  --from: 100% 100%;
   position: fixed;
   overflow: visible;
 }
