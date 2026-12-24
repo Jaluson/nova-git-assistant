@@ -69,10 +69,13 @@ src/renderer/src/
 | 需要 | 使用 |
 |---|---|
 | 浮层进出场，可中途反向 | `usePresence`、`useLinger` |
-| 选中底色滑动 | `useSharedIndicator` |
+| 选中底色滑动 | 列表包一层 `ui/Glide`；容器已有别的职责时直接用 `useSharedIndicator` |
+| 同一位置换内容 | `useSettle` 淡入，快速连切时不播放 |
 | 列表增删时其余行补位 | `useFlipList` |
 | 占同一位置的页面切换 | `Stage` |
 | 转满一圈再停的图标 | `useFullTurn` |
+
+用了滑动底色的行自己不再画选中背景，并且要有定位（`position: relative`），否则会被底色盖住。
 
 只动 `transform` 和 `opacity`。减少动态效果时去掉位移和缩放，保留淡入淡出。
 
@@ -95,6 +98,41 @@ src/main/
 ```
 
 `context.ts` 里的变量只在启动时通过 `setWindow`、`setStore`、`setLogger` 赋值，其他地方只读。
+
+## 复用与提取
+
+先找现有的。下表是最容易被重写的部分，完整清单看各文件夹和展示页（`npm run gallery`）。
+
+| 需要 | 使用 |
+|---|---|
+| 按钮、图标按钮 | `ui/Button`；由 `Action` 描述的 Git 操作用 `git/ActionButton` |
+| 下拉、分段选择、开关 | `ui/Select`、`ui/Segmented`、`ui/Switch` |
+| 对话框、菜单、提示 | `ui/Dialog`、`ui/Menu`、`ui/Tooltip`、`ui/Toast` |
+| 加载、空、错误与重试 | `ui/Skeleton`、`ui/EmptyState` |
+| 板块、折叠分组、列表“显示全部” | `ui/Panel`、`ui/Group`、`ui/MoreRows` |
+| 相对时间、头像、中间截断的文字 | `ui/Ago`、`ui/Avatar`、`ui/MiddleText` |
+| 文件列表、路径、增删行数、引用标签 | `git/FileRows`、`git/PathLabel`、`git/Stat`、`git/RefChips` |
+| 读取 Git 数据，旧结果不覆盖新选择 | `git/useRead` |
+| 记住界面状态、快捷键、格式化 | `lib/persist`、`lib/shortcuts`、`lib/format` |
+| 主进程解析 Git 输出、校验路径、安全替换文件 | `main/git/shared.ts`、`main/git/files.ts` |
+| 测试用的临时仓库、启动应用、操作菜单 | `tests/repo.ts`、`tests/app.mjs`、`tests/menu.mjs` |
+
+**什么时候提取**：第二次用到，含义相同，并且以后会一起改。只用一次的留在原处；只是外观相近、变化原因不同的，各写各的。
+
+**提取到哪里**：放在所有使用方都能引用的最低一层。
+
+| 谁在用 | 放在 |
+|---|---|
+| 同一个功能内 | 该功能文件夹，不从 `index.ts` 导出 |
+| 多个功能，与 Git 有关 | `git/` |
+| 多处界面，与 Git 无关 | `ui/` |
+| 不含界面的纯函数或 hook | `lib/`；动效放 `motion/` |
+| 主进程与渲染层都用 | `src/shared/` |
+
+**怎么提取**
+- 原来的使用方一起改用，删掉旧写法和旧样式，不留两套。
+- 差异用含义明确的参数或 `children` 表达。为迁就某一处不断加开关时，说明它们不是同一个东西，应当拆开。
+- 样式随组件走，使用方不改写组件内部的样式。
 
 ## 怎么新增
 

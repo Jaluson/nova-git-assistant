@@ -64,6 +64,8 @@ npm run dev
 
 ## 检查和打包
 
+以下 `lint`、`test`、`test:e2e` 检查整个项目，需要完整回归时才运行。日常改动只做增量检查，做法见 `CLAUDE.md`「验证入口」。
+
 ```powershell
 npm run typecheck
 ```
