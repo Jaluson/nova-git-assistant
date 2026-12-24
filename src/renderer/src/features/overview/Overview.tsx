@@ -1,5 +1,6 @@
 import { IconAlert, IconArrowRight, IconBranch, IconCheck, IconClose, IconFetch, IconFolderSearch, IconMinus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { DECLINED } from '@shared/ask'
 import { type BatchOp, type Filter, groupNames, passes, planBatch, type Step } from '@shared/batch'
 import type { Action, Repo, ScanResult, State, Summary } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -53,6 +54,8 @@ type Props = {
   reload: () => void
   results: Record<string, BatchResult>
   running: Record<string, string>
+  /** Of those, the ones under way; a repository whose command still checks or asks is not shown as busy. */
+  active: Record<string, string>
   runBatch: (op: BatchOp, steps: Step[]) => void
   onError: (message: string) => void
   cancel: (ids: string[]) => void
@@ -117,7 +120,7 @@ export function Overview(p: Props) {
       approved = await api.approvePush(go.map((s) => ({ id: s.repo.id, remote: (s.command as { remote: string }).remote })))
     } catch (e) {
       const message = errorText(e)
-      if (message !== '操作已取消') p.onError(message)
+      if (message !== DECLINED) p.onError(message)
       return
     }
     p.runBatch(
@@ -261,7 +264,7 @@ export function Overview(p: Props) {
                   error={p.errors[r.id]}
                   missing={missing.includes(r.id)}
                   result={p.results[r.id]}
-                  running={p.running[r.id]}
+                  running={p.active[r.id]}
                   picked={picked.has(r.id)}
                   toggle={() =>
                     pick((prev) => {

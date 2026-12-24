@@ -60,30 +60,43 @@ dialog:has(.ask) {
 .ask {
   gap: 12px;
 }
+/* The badge is centred on the question in both languages, however many lines the two take. */
 .ask .ask-head {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
+  gap: 12px;
+  align-items: center;
   color: var(--fg);
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
   font-weight: 600;
   line-height: 1.45;
 }
-.ask .ask-head svg {
+.ask-icon {
+  display: grid;
   flex: none;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   color: var(--st-mod);
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
-.ask .ask-head.danger svg {
+.ask-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.ask .ask-head.danger .ask-icon {
   color: var(--st-del);
 }
-.ask-detail {
+/* What the question is about (paths, branches, consequences), set into the sheet. */
+.ask .ask-detail {
   max-height: 40vh;
   overflow: auto;
-  white-space: pre-line;
+  padding: 10px 12px;
+  color: var(--muted);
   font-size: var(--fs-sm);
+  background: var(--well);
+  box-shadow: var(--well-edge);
+  border-radius: var(--radius);
 }
 .ask footer button.danger {
   min-height: 28px;

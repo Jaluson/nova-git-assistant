@@ -19,8 +19,10 @@ import { ProgressLine, SyncPercent } from './StatusBar'
 type Props = {
   id: string
   status?: Status
-  /** Label of what is running, or ''. */
+  /** Label of what holds the repository, or '': its commands are disabled. */
   busy: string
+  /** Label of what is under way and may animate, or ''. */
+  working: string
   /** Whose progress the line shows: the open repository, or '' while cloning. */
   progressKey: string
   loading: boolean
@@ -41,7 +43,7 @@ type Props = {
 
 /** What is done with the open repository: its branch, its views, syncing it, and the window-wide tools. */
 export function Toolbar(props: Props) {
-  const { id, status, busy, loading, view, setView, prefs, save, branchMenu, pullHint, write, prompt, menu, show } = props
+  const { id, status, busy, working, loading, view, setView, prefs, save, branchMenu, pullHint, write, prompt, menu, show } = props
   const t = useTx()
   const ready = !!status && !busy
   const remotes = status?.remotes ?? []
@@ -120,7 +122,7 @@ export function Toolbar(props: Props) {
         status && (
           <div className="sync-group" role="group" aria-label={t('远程同步')}>
             {remoteOps.map(({ op, label, icon: Icon, count, hint }) => {
-              const running = busy === label
+              const running = working === label
               return (
                 <button
                   key={op}
@@ -168,7 +170,7 @@ export function Toolbar(props: Props) {
       <IconButton icon={IconSearch} label={t('命令面板')} shortcut={keyLabel('palette')} onClick={props.openPalette} />
       <IconButton icon={IconKeyboard} label={t('快捷键')} shortcut={keyLabel('help')} onClick={() => show('快捷键')} />
       <IconButton icon={IconSettings} label={t('设置')} shortcut={keyLabel('settings')} onClick={() => show('设置')} />
-      <ProgressLine busy={!!busy} id={props.progressKey} />
+      <ProgressLine busy={!!working} id={props.progressKey} />
     </div>
   )
 }

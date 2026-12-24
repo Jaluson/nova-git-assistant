@@ -433,7 +433,7 @@ export function RebasePanel({
               onClick={() => void run()}
             >
               <IconPlay aria-hidden="true" />
-              <T>{running ? '正在整理…' : '执行整理'}</T>
+              <T>执行整理</T>
             </button>
           </footer>
         </>

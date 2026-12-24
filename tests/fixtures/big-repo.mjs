@@ -381,14 +381,38 @@ export async function openHistory(page) {
   await rows.first().waitFor({ timeout: 15000 })
 }
 
+/**
+ * Waits until no Git task is left, ones still checking or asking included. The status bar shows none of those,
+ * so it cannot tell whether closing now would ask about a running write.
+ */
+export async function idle(page, ms = 20000) {
+  let timer
+  const late = new Promise((_, fail) => {
+    timer = setTimeout(() => fail(Error(`Git tasks still running after ${ms} ms`)), ms)
+  })
+  const done = page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const stop = window.nova.onTasks((tasks) => {
+          if (tasks.length) return
+          setTimeout(() => stop())
+          resolve()
+        })
+      }),
+  )
+  await Promise.race([done, late]).finally(() => clearTimeout(timer))
+}
+
 /** Closes the app within a limit, ending its process tree if it hangs; the run fails in that case. */
 export async function closeApp(app) {
   if (!app) return
   // A write still running (a step ends on Git's result, the app then records the operation log) makes the window ask
   // before closing: let it finish first.
   const page = app.windows()[0]
-  if (page && !page.isClosed())
+  if (page && !page.isClosed()) {
+    await idle(page).catch(() => {})
     await page.locator('.statusbar .outcome.busy').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  }
   let timer
   const limit = new Promise((r) => {
     timer = setTimeout(() => r(false), 15000)

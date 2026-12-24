@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DECLINED } from '@shared/ask'
 import type { Action, ScanResult, State, Status } from '@shared/ipc'
 import { HOLD_MS } from '@/motion/held'
 import type { Notice } from '@/ui/Toast'
@@ -81,6 +82,7 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
   const nameOf = (rid: string) => stateRef.current?.repos.find((r) => r.id === rid)?.name ?? rid
   const problem = useCallback((e: unknown) => {
     const msg = errorText(e)
+    if (msg === DECLINED) return
     fail(msg)
     addLog(msg, 'error')
   }, [])

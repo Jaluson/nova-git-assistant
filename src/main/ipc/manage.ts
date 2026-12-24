@@ -132,6 +132,10 @@ async function manage(a: Action): Promise<State> {
       // The path came from a drop, not from the native chooser, so the user confirms it.
       await confirm(win, '把此目录添加为仓库？Git 可能执行其中的钩子和过滤器，请只添加可信的仓库。', chosen)
     }
+    if (chosen && a.op === 'init') {
+      if ((await readdir(chosen)).includes('.git')) throw Error('该目录已包含 .git，请直接添加')
+      await confirm(win, '在此目录初始化 Git 仓库？', chosen)
+    }
     if (chosen)
       await tasks.run(
         '',
@@ -149,11 +153,7 @@ async function manage(a: Action): Promise<State> {
             }
             await git.clone(a.url, path)
           }
-          if (a.op === 'init') {
-            if ((await readdir(path)).includes('.git')) throw Error('该目录已包含 .git，请直接添加')
-            await confirm(win, '在此目录初始化 Git 仓库？', path)
-            await git.init(path)
-          }
+          if (a.op === 'init') await git.init(path)
           const root = await realpath(await git.root(path))
           if (!samePath(root, path)) throw Error(`请选择仓库根目录：${root}`)
           const now = Date.now()

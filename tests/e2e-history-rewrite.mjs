@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { existsSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  createSandbox, buildScenario, advanceRemote, launchApp, closeApp, failureShot, until, repoRoot,
+  createSandbox, buildScenario, advanceRemote, launchApp, closeApp, failureShot, idle, until, repoRoot,
   rowByHash, menuInfo, contextClick, closeMenu, submitPrompt, confirmMain, isConfirm,
 } from './fixtures/big-repo.mjs'
 
@@ -401,8 +401,8 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
   await page.keyboard.press('F5')
   await contextClick(page, rowOf(page, 'local b'), /推送到此为止|推送到此|推送至此/)
   await proceed(page, { fill: [] }).catch(() => {})
-  // The push was confirmed, so the app is busy with it: done once the status bar is no longer busy.
-  await page.locator('.statusbar .outcome.busy').waitFor({ state: 'detached', timeout: 20000 })
+  // The push was confirmed: done once no task is left.
+  await idle(page)
   assert.equal(git('--git-dir', hub, 'rev-parse', 'main'), other, '远程已前进时推送被拒绝，不覆盖别人的提交')
   assert.ok(git('--git-dir', hub, 'rev-list', 'main').split('\n').includes(other))
   await soft('F25 被拒绝的推送在界面上有说明', async () => {

@@ -23,15 +23,23 @@ function AskBody({ ask, answer }: { ask: AskRequest; answer: Answer }) {
   return (
     <div className="pad ask">
       <p className={'ask-head' + (ask.danger ? ' danger' : '')}>
-        <IconAlert aria-hidden="true" />
+        <i className="ask-icon" aria-hidden="true">
+          <IconAlert />
+        </i>
         <span>
           <T>{ask.message}</T>
         </span>
       </p>
       {ask.detail && (
-        <p className="ask-detail">
-          <T>{ask.detail}</T>
-        </p>
+        // Line by line, so each sentence has its translation right under it and a path is not said twice.
+        <div className="ask-detail">
+          {ask.detail
+            .trimEnd()
+            .split('\n')
+            .map((line, i) => (
+              <div key={i}>{line ? <T>{line}</T> : <br />}</div>
+            ))}
+        </div>
       )}
       {ask.remember && (
         <label className="ask-remember">

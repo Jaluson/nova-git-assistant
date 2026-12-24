@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { pickEntry } from './menu.mjs'
-import { still } from './fixtures/big-repo.mjs'
+import { idle, still } from './fixtures/big-repo.mjs'
 
 const base = mkdtempSync(join(tmpdir(), 'nova-merge-ui-')),
   profile = join(base, 'profile'),
@@ -220,7 +220,7 @@ try {
     return top.includes('drop b') && top.includes(other)
   }, 'both picked commits')
   // The write ends after Git does (it also records the operation log); closing earlier would ask about a running write.
-  await page.locator('.statusbar .outcome.busy').waitFor({ state: 'detached' })
+  await idle(page)
   assert.deepEqual(errors, [])
   console.log('Merge with a choice of commits UI OK')
 } catch (e) {

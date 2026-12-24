@@ -105,7 +105,6 @@ export const rewriteUi: Record<string, string> = {
   '会冲突的文件：{files}': 'Files that would conflict: {files}',
   '冲突 {count}': '{count} conflicts',
   '执行整理': 'Run',
-  '正在整理…': 'Rewriting…',
   '整理停在了冲突处': 'The rewrite stopped at a conflict',
   '请在工作区解决冲突后继续，或中止这次整理。': 'Resolve the conflict in the working tree and continue, or abort the rewrite.',
   '无法读取要整理的提交': 'Cannot read the commits to rewrite',

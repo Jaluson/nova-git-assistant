@@ -107,3 +107,23 @@ test('worktrees of one repository share a write lock: the second write waits its
   expect(order).toEqual(['main', 'linked'])
   expect(tasks.list()).toEqual([])
 })
+
+test('a task that may ask first is preparing until it says it is working', async () => {
+  const tasks = new Tasks()
+  const seen: string[] = []
+  tasks.subscribe((list) => seen.push(list.map((t) => t.state).join()))
+  await tasks.run(
+    'a',
+    true,
+    async (_, working) => {
+      expect(tasks.list()[0].state).toBe('preparing')
+      working(true)
+      working(true)
+      working(false)
+      working(true)
+    },
+    { op: 'push', network: true, asks: true },
+  )
+  // With a network slot free it is never reported queued: checking, the work, a second question, the work, gone.
+  expect(seen).toEqual(['preparing', 'running', 'preparing', 'running', ''])
+})

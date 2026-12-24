@@ -97,12 +97,20 @@ export function registerRun() {
     const c = parsed.data
     const { path } = repository(id)
     const write = !reads.has(c.op)
-    const started = Date.now()
+    /** When the work itself began, after any question; 0 while there is nothing to report yet. */
+    let started = 0
     const lock = write ? await lockKey(id, path) : id
-    if (write && !win.isDestroyed()) win.setProgressBar(2, { mode: 'indeterminate' })
     return tasks
-      .run(id, write, async (signal) => {
+      .run(id, write, async (signal, working) => {
       const git = service(id, signal)
+      /** Says the work itself is under way (progress, and a report when it ends), or that it is back to asking. */
+      const underWay = (on: boolean) => {
+        working(on)
+        started = on ? Date.now() : 0
+        if (!write || win.isDestroyed()) return
+        if (on) win.setProgressBar(2, { mode: 'indeterminate' })
+        else win.setProgressBar(-1)
+      }
       await checkRoot(git, path)
       let run = c
       // `npm run dev` serves the window straight from its source folder; rewriting that folder
@@ -308,7 +316,10 @@ export function registerRun() {
           true,
         )
       if (c.op === 'tagDeleteRemote') {
+        // Asking the remote can take a while: it shows as work, with its cancel button, until the question.
+        underWay(true)
         const found = await git.execute(path, { op: 'remoteTags', remote: c.remote, names: [c.name] })
+        underWay(false)
         if (!Array.isArray(found) || !found.length) throw Error('远程没有这个标签')
         await confirm(
           win,
@@ -340,6 +351,8 @@ export function registerRun() {
             '推送当前分支？',
             [path, before.branch + ' → ' + target, before.upstream ? '' : '首次推送将设置上游。'].join('\n'),
           )
+        // Answered: the second look at the branch and the push itself show as work from here.
+        underWay(true)
         const now = await readStatus(git, path)
         if (
           now.head !== before.head ||
@@ -355,6 +368,8 @@ export function registerRun() {
         if (repository(id).path !== path) throw Error('仓库已切换')
         await checkRoot(git, path)
       }
+      // Every question has been answered: only now do the page and the taskbar show progress.
+      underWay(true)
       const result = await git.execute(path, run)
       if (
         c.op === 'diff' &&
@@ -363,19 +378,20 @@ export function registerRun() {
       )
         throw Error('差异超过 2 百万字符或 10000 行，请在本地编辑器查看')
       return result
-    }, write || networkOps.has(c.op) ? { op: c.op, network: networkOps.has(c.op) } : undefined, lock)
+    }, write || networkOps.has(c.op) ? { op: c.op, network: networkOps.has(c.op), asks: true } : undefined, lock)
       .then(
         (result) => {
           if (write) {
             invalidateRefs()
-            finished(id, c.op, started, undefined)
+            if (started) finished(id, c.op, started, undefined)
           }
           return result
         },
         (error) => {
           if (write) {
             invalidateRefs()
-            finished(id, c.op, started, error)
+            // Cancelling the question is not a failure to flash the taskbar for.
+            if (started) finished(id, c.op, started, error)
           }
           throw error
         },

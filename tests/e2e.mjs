@@ -316,12 +316,11 @@ try {
   await ask.getByText('丢弃以下文件的未暂存修改？').waitFor()
   await ask.getByRole('button', { name: '取消' }).click()
   await ask.waitFor({ state: 'detached' })
-  await page
-    .locator('.alert')
-    .getByText(/操作已取消/)
-    .waitFor()
+  // Cancelling ends quietly: once the command has let go of the repository, there is no error to close.
+  await page.waitForFunction(() => !document.querySelector('.bar .refresh').disabled)
+  assert.equal(await page.locator('.alert').count(), 0)
+  assert.equal(await page.locator('.statusbar .outcome.failed').count(), 0)
   assert.match(git('diff'), /ready = true/)
-  await page.getByRole('button', { name: '关闭错误' }).click()
   await button('全部暂存').first().click()
   await button('全部取消暂存').waitFor()
   await button('全部取消暂存').click()

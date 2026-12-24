@@ -46,6 +46,7 @@ import { useMergeRun } from './hooks/useMergeRun'
 import { useNotices } from './hooks/useNotices'
 import { usePrefs } from './hooks/usePrefs'
 import { useRepoSessions } from './hooks/useRepoSessions'
+import { useWorking } from './hooks/useWorking'
 import { useZoom } from './hooks/useZoom'
 import { paletteCommands } from './paletteCommands'
 import { LogPanel, ShortcutList } from './Panels'
@@ -97,6 +98,7 @@ export function App() {
   const recent = useRef<string[]>([])
   if (id && recent.current[0] !== id) recent.current = [id, ...recent.current.filter((r) => r !== id)].filter((r, i) => i < KEPT || hasUnsaved(r))
   const tasks = useTasks()
+  const { working, active } = useWorking(sessions, tasks)
   const tagRemotes = useTagRemotes(id, status)
   /** The window's language choice, and the translator for attributes and plain strings made in this component. */
   const lang = useMemo<LangPrefs>(
@@ -215,7 +217,7 @@ export function App() {
     void api.setBadge(pendingWork).catch(() => {})
   }, [pendingWork])
   const marks: Record<string, TabMark> = Object.fromEntries(
-    tabs.map((r) => [r.id, { ...work[r.id], busy: running[r.id], missing: state?.missing.includes(r.id) }]),
+    tabs.map((r) => [r.id, { ...work[r.id], busy: active[r.id], missing: state?.missing.includes(r.id) }]),
   )
   /** Tabs closed in this session, the last one first, with the place they had. */
   const closed = useRef<{ id: string; at: number }[]>([])
@@ -377,7 +379,7 @@ export function App() {
           onError={fail}
         />
         <Toolbar
-          {...{ id, status, busy, loading, prefs, save, branchMenu, pullHint, write, prompt, menu, show }}
+          {...{ id, status, busy, working, loading, prefs, save, branchMenu, pullHint, write, prompt, menu, show }}
           progressKey={managing ? '' : id}
           view={open.startsWith('workspace') ? view : undefined}
           setView={switchView}
@@ -436,6 +438,7 @@ export function App() {
                     reload={() => void sums.reload()}
                     results={results}
                     running={running}
+                    active={active}
                     runBatch={(op, steps) => void runBatch(op, steps)}
                     onError={(message) => notify({ message, tone: 'error' })}
                     cancel={(ids) => ids.forEach((rid) => api.cancel(rid).catch(problem))}
@@ -492,7 +495,7 @@ export function App() {
                   <Welcome
                     state={state}
                     failed={!!id && !!error}
-                    loading={!state || ((loading || !!busy) && !!id)}
+                    loading={!state || ((loading || !!working) && !!id)}
                     busy={!!busy}
                     add={add}
                     manage={manage}
@@ -505,7 +508,8 @@ export function App() {
           />
         </div>
         <StatusBar
-          {...{ status, id, busy, loading, error }}
+          {...{ status, id, loading, error }}
+          busy={working}
           fetched={fetched}
           openChanges={() => switchView('changes')}
           cancel={() => api.cancel(manageLock.current === 'clone' ? '' : id).catch(problem)}

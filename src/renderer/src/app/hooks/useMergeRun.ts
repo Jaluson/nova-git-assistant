@@ -31,7 +31,8 @@ export function useMergeRun({ id, current, write, notify }: { id: string; curren
     const m = merging
     if (!m) return
     setMerging(undefined)
-    if ((await write(c, m.id)) === null) return endMerge(m, 'failed')
+    let declined = false
+    if ((await write(c, m.id, () => (declined = true))) === null) return endMerge(m, declined ? 'cancelled' : 'failed')
     const next = { ...m, branches: m.branches.slice(1), done: m.done + 1 }
     if (!next.branches.length) return endMerge({ ...m, done: m.done + 1 })
     if (current.current === m.id) return setMerging((now) => now ?? next)

@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { DECLINED } from '@shared/ask'
 import type { Vars } from '@shared/i18n'
 import type { Command } from '@shared/ipc'
 import type { Notice } from '@/ui/Toast'
@@ -55,6 +56,11 @@ export function useGitWrite(
       return { output }
     } catch (e) {
       const error = errorText(e)
+      // Cancel on the question before the command: nothing happened and nothing failed, so nothing is announced.
+      if (error === DECLINED) {
+        log('{repo} · {label} 已取消', 'info', { repo, label })
+        return { error }
+      }
       if (quiet) addLog('{repo} · {label} 失败\n{error}', 'error', { repo, label, error })
       else if (rid === current.current) problem(e)
       else {
@@ -98,10 +104,14 @@ export function useGitWrite(
     if (c.op === 'pull' && !c.mode) return { ...c, mode: prefsRef.current?.pullMode ?? 'ff' }
     return c
   }
-  /** Runs a Git command; resolves to Git's output, or null when it failed or could not start. */
-  async function write(c: Command, rid = id): Promise<string | null> {
+  /**
+   * Runs a Git command; resolves to Git's output, or null when it did not run through. `onDeclined` tells a
+   * caller that counts failures that this one was cancelled at its question instead.
+   */
+  async function write(c: Command, rid = id, onDeclined?: () => void): Promise<string | null> {
     const started = Date.now()
     const r = await exec(withPrefs(c), rid)
+    if (r.error === DECLINED) onDeclined?.()
     if (r.error === undefined && undoOffered.has(c.op)) void offerUndo(c.op, rid, started)
     if (r.error === undefined && restoreOffered.has(c.op) && !(c.op === 'patch' && c.mode !== 'discard')) void offerRestore(c.op, rid, started)
     return r.error === undefined ? (r.output ?? '') : null

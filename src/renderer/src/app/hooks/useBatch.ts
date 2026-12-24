@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DECLINED } from '@shared/ask'
 import type { BatchOp, Step } from '@shared/batch'
 import type { Notice } from '@/ui/Toast'
 import { opName } from '@/git/ops'
@@ -39,19 +40,24 @@ export function useBatch({ exec, withPrefs }: GitWrite, { notify, showOverview }
         const c = s.command!
         // Batch Pull always stays fast-forward only; the Fetch prune preference still applies.
         const r = await exec(c.op === 'fetch' ? withPrefs(c) : c, s.repo.id, true)
-        setResults((prev) => ({
-          ...prev,
-          [s.repo.id]: r.error === undefined ? { op, state: 'ok' } : { op, state: 'failed', message: r.error },
-        }))
-        return r.error === undefined
+        const result: BatchResult = r.error === DECLINED
+          ? { op, state: 'skipped', message: '操作已取消' }
+          : r.error === undefined
+            ? { op, state: 'ok' }
+            : { op, state: 'failed', message: r.error }
+        setResults((prev) => ({ ...prev, [s.repo.id]: result }))
+        return result.state
       }),
     )
-    const bad = outcomes.filter((ok) => !ok).length
-    const skipped = steps.length - go.length
+    const bad = outcomes.filter((state) => state === 'failed').length
+    const ok = outcomes.filter((state) => state === 'ok').length
+    // Every one that ran was cancelled at its question: there is nothing to report.
+    if (!ok && !bad) return
+    const skipped = steps.length - ok - bad
     if (!auto || bad)
       notify({
         message: batchText(auto, bad, skipped && !auto ? skipped : 0),
-        vars: { op: opName(op), ok: go.length - bad, bad, skipped },
+        vars: { op: opName(op), ok, bad, skipped },
         tone: bad ? 'error' : undefined,
         action: bad ? ['查看总览', showOverview] : undefined,
       })

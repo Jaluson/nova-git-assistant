@@ -12,7 +12,7 @@ export type SideTools = {
   state: State
   manage: (a: Action) => Promise<State | undefined> | void
   /** Runs a Git command in the open repository, or in the repository `rid` when given. */
-  write: (c: Command, rid?: string) => Promise<string | null> | void
+  write: (c: Command, rid?: string, onDeclined?: () => void) => Promise<string | null> | void
   popup: (p: Popup) => void
   prompt: (f: Form) => void
   copy: (text: string) => void

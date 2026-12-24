@@ -811,7 +811,8 @@ export type TaskInfo = {
   /** Repository id; '' for clone and other tasks not tied to a registered repository. */
   repo: string
   op: string
-  state: 'queued' | 'running'
+  /** 'preparing': checking, and asking the user where it has to; the page shows no progress for it yet. */
+  state: 'queued' | 'preparing' | 'running'
   /** ms since epoch when the task was created. */
   started: number
 }

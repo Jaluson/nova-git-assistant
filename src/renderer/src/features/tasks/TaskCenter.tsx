@@ -11,10 +11,21 @@ import { NoTasksArt } from '@/art'
 
 const api = window.nova
 
-/** Write and network tasks across all repositories, as the main process reports them. */
+/**
+ * Write and network tasks across all repositories that have something to show: one still being
+ * checked, or waiting for the user's answer, is left out until it is really under way.
+ */
 export function useTasks() {
   const [tasks, setTasks] = useState<TaskInfo[]>([])
-  useEffect(() => api.onTasks(setTasks), [])
+  useEffect(
+    () =>
+      api.onTasks((all) => {
+        const next = all.filter((t) => t.state !== 'preparing')
+        // The same list again (only something left out has changed) keeps its identity: the whole window reads it.
+        setTasks((prev) => (prev.length === next.length && prev.every((t, i) => t.id === next[i].id && t.state === next[i].state) ? prev : next))
+      }),
+    [],
+  )
   return tasks
 }
 

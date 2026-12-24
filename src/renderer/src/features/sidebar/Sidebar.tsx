@@ -290,13 +290,17 @@ export function Sidebar({
       fields: [],
       confirm: '推送',
       submit: async () => {
-        let unfinished = 0
-        for (const p of plan) if ((await write({ op: 'pushBranch', name: p.name, remote: p.remote })) === null) unfinished++
-        notify({
-          message: unfinished ? '推送：完成 {ok} 个，未完成 {bad} 个' : '推送：完成 {ok} 个',
-          vars: { ok: plan.length - unfinished, bad: unfinished },
-          tone: unfinished ? 'error' : undefined,
-        })
+        let ok = 0,
+          declined = 0
+        for (const p of plan) if ((await write({ op: 'pushBranch', name: p.name, remote: p.remote }, undefined, () => declined++)) !== null) ok++
+        const bad = plan.length - ok - declined
+        // Cancelled at every question: there is nothing to report.
+        if (ok || bad)
+          notify({
+            message: bad ? '推送：完成 {ok} 个，未完成 {bad} 个' : '推送：完成 {ok} 个',
+            vars: { ok, bad },
+            tone: bad ? 'error' : undefined,
+          })
       },
     })
   }

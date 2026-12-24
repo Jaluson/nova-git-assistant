@@ -1,6 +1,6 @@
 import { seedProfile } from './profile.mjs'
 import { menuEntries, pickEntry } from './menu.mjs'
-import { still } from './fixtures/big-repo.mjs'
+import { idle, still } from './fixtures/big-repo.mjs'
 // End-to-end check of the context menus of branches, remotes, worktrees, tags and commits: each one offers the
 // full set of actions, and a few of them (rebase, lock/unlock, rename remote, checkout, reset) run through the real UI.
 import { _electron as electron } from 'playwright'
@@ -260,7 +260,7 @@ try {
   await until(() => git('branch', '--show-current') === '', 'the detached checkout')
   assert.equal(git('log', '--format=%s', '-1'), 'feat work')
   // The write ends after Git does (it also records the operation log); closing earlier would ask about a running write.
-  await page.locator('.statusbar .outcome.busy').waitFor({ state: 'detached' })
+  await idle(page)
   assert.deepEqual(errors, [])
   console.log('Context menus UI OK')
 } catch (e) {

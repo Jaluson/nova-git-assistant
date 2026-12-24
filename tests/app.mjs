@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import assert from 'node:assert/strict'
-import { closeApp, createSandbox, failureShot, launchApp, still, until } from './fixtures/big-repo.mjs'
+import { closeApp, createSandbox, failureShot, idle, launchApp, still, until } from './fixtures/big-repo.mjs'
 
 export { until }
 
@@ -48,16 +48,7 @@ export async function withApp(name, prepare, scenario) {
     }
     await scenario({ ...tools, app, page, shot, confirm })
     // The app asks before closing while Git runs, so its last command has to end first.
-    await page.evaluate(
-      () =>
-        new Promise((done) => {
-          const stop = window.nova.onTasks((tasks) => {
-            if (tasks.length) return
-            setTimeout(() => stop())
-            done()
-          })
-        }),
-    )
+    await idle(page)
     assert.deepEqual(errors, [])
     console.log(`${name} UI OK`)
   } catch (e) {

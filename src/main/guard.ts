@@ -5,7 +5,14 @@ export function verifySource(main: boolean, actual: string, expected: string) {
 }
 
 /** What a task is, for the task list. Reads pass nothing and stay out of the list. */
-export type TaskMeta = { op: string; network?: boolean }
+export type TaskMeta = {
+  op: string
+  network?: boolean
+  /** The task may ask the user before it does anything: it is 'preparing' until it says it is working. */
+  asks?: boolean
+}
+/** Says whether a task is doing its work (true) or checking and asking first (false). */
+export type Working = (on: boolean) => void
 
 type Job = { controller: AbortController; info?: TaskInfo }
 
@@ -58,8 +65,13 @@ export class Tasks {
     const list = this.list()
     for (const fn of this.listeners) fn(list)
   }
+  private enter(info: TaskInfo | undefined, state: TaskInfo['state']) {
+    if (!info || info.state === state) return
+    info.state = state
+    this.changed()
+  }
   /** Waits for a free network slot; rejects if the signal aborts first. */
-  private slot(signal: AbortSignal) {
+  private slot(signal: AbortSignal, onWait: () => void) {
     signal.throwIfAborted()
     if (this.network < this.networkLimit) {
       this.network++
@@ -77,6 +89,7 @@ export class Tasks {
       }
       this.waiting.push(start)
       signal.addEventListener('abort', stop, { once: true })
+      onWait()
     })
   }
   /** Waits until no other write holds `lock`; rejects if the signal aborts first. */
@@ -118,17 +131,19 @@ export class Tasks {
    * its whole run; another write of the same repository fails at once, while a write of another
    * repository sharing the lock waits its turn.
    */
-  async run<T>(id: string, write: boolean, fn: (signal: AbortSignal) => Promise<T>, meta?: TaskMeta, lock = id) {
+  async run<T>(id: string, write: boolean, fn: (signal: AbortSignal, working: Working) => Promise<T>, meta?: TaskMeta, lock = id) {
     if (write && this.writes.has(id)) throw Error('仓库已有写操作，请稍后重试')
     if (write) this.writes.add(id)
     const controller = new AbortController()
     const job: Job = { controller }
+    /** Where the task goes once nothing makes it wait. */
+    const ready = meta?.asks ? 'preparing' : 'running'
     if (meta)
       job.info = {
         id: ++this.serial,
         repo: id,
         op: meta.op,
-        state: meta.network || (write && this.held.has(lock)) ? 'queued' : 'running',
+        state: write && this.held.has(lock) ? 'queued' : ready,
         started: Date.now(),
       }
     const jobs = this.jobs.get(id) ?? new Set()
@@ -141,20 +156,15 @@ export class Tasks {
       if (write) {
         await this.acquire(lock, controller.signal)
         locked = true
-        if (job.info && !meta?.network && job.info.state === 'queued') {
-          job.info.state = 'running'
-          this.changed()
-        }
+        if (!meta?.network) this.enter(job.info, ready)
       }
       if (meta?.network) {
-        await this.slot(controller.signal)
+        // 'queued' only when it really waits: the page would otherwise start showing it, then take that back.
+        await this.slot(controller.signal, () => this.enter(job.info, 'queued'))
         slot = true
-        if (job.info) {
-          job.info.state = 'running'
-          this.changed()
-        }
+        this.enter(job.info, ready)
       }
-      return await fn(controller.signal)
+      return await fn(controller.signal, (on) => this.enter(job.info, on ? 'running' : 'preparing'))
     } finally {
       if (slot) this.release()
       if (locked) this.unlock(lock)

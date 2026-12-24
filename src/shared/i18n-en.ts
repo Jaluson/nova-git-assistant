@@ -562,6 +562,8 @@ export const en: Record<string, string> = {
   '仅快进拉取；有已跟踪改动或冲突的仓库会跳过': 'Fast-forward only; repositories with tracked changes or conflicts are skipped',
   '只推送已有上游且领先的分支，执行前在系统对话框中逐个列出确认': 'Only pushes branches that have an upstream and are ahead. Each one is listed in a system dialog to confirm before running.',
   '操作已取消': 'Cancelled',
+  '已取消确认': 'Cancelled',
+  '{repo} · {label} 已取消': '{repo} · {label} cancelled',
   '状态已变化，未推送': 'State changed, not pushed',
   '搜索仓库、路径或分组': 'Search repositories, paths or groups',
   '重新读取所有仓库的状态': 'Re-read the status of all repositories',

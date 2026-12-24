@@ -74,13 +74,25 @@
     resize: none;
     field-sizing: content;
   }
+  /* The actions sit on a band of their own, so what is asked and what to do about it read as two layers. */
   .pad footer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding-top: 4px;
+    margin: 4px calc(-1 * var(--pad)) calc(-1 * var(--pad));
+    padding: 12px var(--pad);
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 var(--overlay-radius) var(--overlay-radius);
+    background: var(--well);
+  }
+  .pad footer button {
+    min-width: 88px;
+  }
+  /* Two languages of different sizes share a baseline: as flex items they would be centred box by box. */
+  .pad footer button:has(> .bi-sub):not(:has(> svg, > .spinner)) {
+    display: inline-block;
   }
   .field-error {
     color: var(--red);

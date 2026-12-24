@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ask, pageGone, reply } from '../src/main/platform'
+import { confirm, ask, pageGone, reply } from '../src/main/platform'
+import { DECLINED } from '../src/shared/ask'
 
 const { showMessageBox } = vi.hoisted(() => ({ showMessageBox: vi.fn() }))
 vi.mock('electron', () => ({ dialog: { showMessageBox }, shell: {} }))
@@ -46,6 +47,13 @@ test('the page answers the question on screen', async () => {
   expect(reply(win, onPage(sent)[0].id, true)).toBe(true)
   await expect(answer).resolves.toBe(true)
   expect(showMessageBox).not.toHaveBeenCalled()
+})
+
+test('a confirmation answered with Cancel fails in the way the page keeps quiet about', async () => {
+  const { win, sent } = windowOf()
+  const a = confirm(win, 'a', '')
+  reply(win, onPage(sent)[0].id, false)
+  await expect(a).rejects.toThrow(DECLINED)
 })
 
 test('questions of one window go to the page one at a time, in order', async () => {

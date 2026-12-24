@@ -1,6 +1,7 @@
 import { dialog, shell, type BrowserWindow } from 'electron'
 import { realpath } from 'node:fs/promises'
 import { basename, isAbsolute, relative } from 'node:path'
+import { DECLINED } from '../../shared/ask'
 import { mt } from '../lang'
 export function samePath(a: string, b: string) {
   return relative(a, b) === ''
@@ -154,5 +155,5 @@ export function pageGone(win: BrowserWindow) {
   }
 }
 export async function confirm(win: BrowserWindow, message: string, detail: string, danger = false) {
-  if (!(await ask(win, { message, detail, danger }))) throw Error('操作已取消')
+  if (!(await ask(win, { message, detail, danger }))) throw Error(DECLINED)
 }
