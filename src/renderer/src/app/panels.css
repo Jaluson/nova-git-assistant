@@ -170,13 +170,11 @@ dialog:has(.logs) {
   align-items: start;
   gap: 0 10px;
   white-space: pre-wrap;
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: var(--row-radius);
-  border-left: 2px solid transparent;
 }
 .log-entry[data-level='error'] {
   color: var(--st-del);
-  border-left-color: var(--st-del);
   background: color-mix(in srgb, var(--st-del) 8%, transparent);
 }
 .keys-foot {

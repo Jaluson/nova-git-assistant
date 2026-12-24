@@ -235,7 +235,6 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
         data-odd={gi % 2 === 1 || undefined}
         data-hover={hover?.gi === gi || undefined}
         data-selected={selected || undefined}
-        data-uncommitted={commit?.uncommitted || undefined}
         onMouseEnter={() => {
           if (dragging.current) setRange(lineRange(anchor.current ?? line, line, total))
           if (commit) showHover(gi, i * ROW_H, hover ? 60 : 320)

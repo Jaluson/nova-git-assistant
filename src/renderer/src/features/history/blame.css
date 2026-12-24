@@ -162,8 +162,6 @@
   display: flex;
   align-items: stretch;
   line-height: 20px;
-  --bar: color-mix(in srgb, var(--accent) var(--mix, 50%), var(--line));
-  box-shadow: inset 3px 0 0 var(--bar);
 }
 .hx-blame-row[data-odd] {
   background: color-mix(in srgb, var(--fg) 3%, transparent);
@@ -174,16 +172,12 @@
 .hx-blame-row[data-selected] {
   background: var(--selected);
 }
-.hx-blame-row[data-uncommitted] {
-  --bar: var(--st-mod);
-}
 .hx-blame-info {
   flex: none;
   width: clamp(170px, 34%, 300px);
   position: sticky;
   left: 0;
   z-index: 1;
-  padding-left: 3px;
   background: inherit;
   overflow: hidden;
 }
@@ -219,9 +213,10 @@
   text-overflow: ellipsis;
   color: var(--fg);
 }
+/* The newer the commit, the more of the accent its time takes (--mix, set on the row). */
 .hx-blame-ago {
   flex: none;
-  color: var(--faint);
+  color: color-mix(in srgb, var(--accent) var(--mix, 50%), var(--faint));
 }
 .hx-blame-summary {
   min-width: 0;

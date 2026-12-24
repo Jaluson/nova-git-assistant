@@ -55,7 +55,7 @@ export function ageRatios(commits: Record<string, BlameCommit>): Map<string, num
   return out
 }
 
-/** Share (percent, 18–90) of the accent colour in a block's side bar: older is darker (less accent). */
+/** Share (percent, 18–90) of the accent colour in a block's commit time: the older, the less of it. */
 export const ageMix = (ratio: number) => Math.round(18 + 72 * Math.min(1, Math.max(0, ratio)))
 
 /** A selected run of lines, 1-based and inclusive; `from <= to`. */
