@@ -49,6 +49,7 @@ test('a preference update carries only the fields sent; old configs gain the new
     mica: false,
     backdrop: 'mountains',
     edgeLight: true,
+    ambient: true,
     closeAction: 'ask',
   })
 })

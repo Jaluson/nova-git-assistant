@@ -24,6 +24,8 @@ export function usePrefs({ state, prefs, set, problem }: Pick<RepoSessions, 'sta
       // The desktop shows through only where Windows draws it; elsewhere the default picture stands in.
       root.dataset.backdrop = prefs.backdrop === 'desktop' && !seeThrough ? 'mountains' : prefs.backdrop
       root.toggleAttribute('data-solid', prefs.backdrop === 'plain' || opaque)
+      // Read by styles/ambient.css and motion/ambient.ts.
+      root.toggleAttribute('data-calm', !prefs.ambient)
       root.style.fontSize = prefs.font + 'px'
       applyAccent(root, prefs.accent, prefs.accentColor)
     }

@@ -59,6 +59,7 @@ const resettable = [
   'notify',
   'backdrop',
   'edgeLight',
+  'ambient',
   'closeAction',
   'undoKeep',
   'undoDays',
@@ -372,6 +373,17 @@ export function Settings({
                   </small>
                 </div>
                 <Switch label={t('边缘高光')} checked={prefs.edgeLight} describedBy="edge-hint" onChange={(edgeLight) => save({ edgeLight })} />
+              </div>
+              <div className="settings-row">
+                <div className="settings-text">
+                  <strong>
+                    <T>常驻动效</T>
+                  </strong>
+                  <small id="ambient-hint">
+                    <T>没有操作时的装饰动画：雾气、按钮里的水位、分支心跳线、热力图和历史图谱</T>
+                  </small>
+                </div>
+                <Switch label={t('常驻动效')} checked={prefs.ambient} describedBy="ambient-hint" onChange={(ambient) => save({ ambient })} />
               </div>
             </Group>
             <Group title="窗口行为">

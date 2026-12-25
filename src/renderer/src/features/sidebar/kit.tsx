@@ -89,9 +89,9 @@ export const menuByKey = (items: Options, popup: SideTools['popup']) => (e: Mous
 /** A remote with its branches (`children`) under it. */
 export function RemoteRow({ name, url, count, items, popup, children }: { name: string; url: string; count: number; items: Options; popup: SideTools['popup']; children: ReactNode }) {
   return (
-    <div className="remote-block">
+    <div className="remote-block" data-node>
       <div className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
-        <button {...tip(url)} onClick={menuByKey(items, popup)}>
+        <button data-head {...tip(url)} onClick={menuByKey(items, popup)}>
           <IconGlobe />
           <span>{name}</span>
           <small>{count || ''}</small>

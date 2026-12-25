@@ -7,7 +7,8 @@
    - What the pointer or the keyboard is on picks up speed, never at once (motion/hasten.ts).
    - No icon turns or flips on itself.
    - Colours that carry a meaning are never changed.
-   - Nothing moves with less motion, or while frames are being lost (motion/budget.ts).
+   - Nothing moves with less motion, while frames are being lost (motion/budget.ts), or with idle motion turned off
+     in settings (data-calm).
    --------------------------------------------------------------------------- */
 .bar .sync .tide,
 .ws-split .aurora,
@@ -15,7 +16,7 @@
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-lite]) {
+  :root:not([data-lite], [data-calm]) {
     /* The whole window: mist drifts over the scenery, seen in the gaps between the panels. */
     &:not([data-solid], [data-backdrop='desktop']) .scene::before,
     &:not([data-solid], [data-backdrop='desktop']) .scene::after {

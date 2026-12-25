@@ -225,6 +225,8 @@ svg.ws-graph {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  /* Going from a long list or commit to a short one must not shift what is read. */
+  scrollbar-gutter: stable;
 }
 .ws-subject-row {
   display: flex;

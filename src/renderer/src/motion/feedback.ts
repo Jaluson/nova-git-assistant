@@ -40,24 +40,6 @@ function spread(glow: HTMLElement, x: number, y: number, { width, height }: DOMR
   wave.animate([{ scale: '0.15' }, { scale: '1' }], { duration: MOTION.open, easing: EASE, fill: 'forwards' })
 }
 
-/** Tells what is lit by the pointer (`data-spot`) or drawn in layers (`data-parallax`) where the pointer is over it. */
-function follow(e: PointerEvent) {
-  if (!(e.target instanceof Element)) return
-  const spot = e.target.closest<HTMLElement>('[data-spot]')
-  const deep = e.target.closest<HTMLElement>('[data-parallax]')
-  if ((!spot && !deep) || still()) return
-  if (spot) {
-    const r = spot.getBoundingClientRect()
-    spot.style.setProperty('--spot-x', e.clientX - r.left + 'px')
-    spot.style.setProperty('--spot-y', e.clientY - r.top + 'px')
-  }
-  if (deep) {
-    const r = deep.getBoundingClientRect()
-    deep.style.setProperty('--tilt-x', (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3))
-    deep.style.setProperty('--tilt-y', (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3))
-  }
-}
-
 /**
  * Says on <html> that something of the app is being dragged (`data-drag`), so that tools with no part in it step back.
  * No pointer events arrive during a drag, so the next one ends it even when the dragged row has left the page and
@@ -87,15 +69,96 @@ function dragMarks() {
   }
 }
 
-/** Installs what is described above; returns how to take it away. */
-export function installFeedback() {
+/**
+ * What follows the pointer: the light of `data-spot`, the layers of `data-parallax` and the lean of `data-magnet`.
+ * However many moves arrive, only the last one of a frame is drawn, and each box is read once for it. The layers and the
+ * lean go back when the pointer leaves them or the window.
+ */
+function followPointer() {
   let leaning: HTMLElement | undefined
   /** Where the leaning control stood before it leaned: read once, not on every move. */
   let stood: DOMRect | undefined
-  const rest = () => {
+  let tilted: HTMLElement | undefined
+  let latest: PointerEvent | undefined
+  let frame = 0
+  const drop = () => {
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
+  const upright = () => {
     if (leaning) leaning.style.translate = ''
     leaning = undefined
   }
+  const level = () => {
+    tilted?.style.removeProperty('--tilt-x')
+    tilted?.style.removeProperty('--tilt-y')
+    tilted = undefined
+  }
+  const rest = () => {
+    drop()
+    upright()
+    level()
+  }
+  const lean = (target: Element, e: PointerEvent) => {
+    const el = target.closest<HTMLElement>('[data-magnet]')
+    if (el !== leaning) upright()
+    // Off itself, or a group whose main button is off: it stays put.
+    if (!el || reducedMotion() || el.matches(':disabled, :has(> :disabled:first-child)')) return
+    if (el !== leaning) stood = el.getBoundingClientRect()
+    const r = stood!
+    // From the middle of the control, -1 to 1 at its edges.
+    const at = (p: number, from: number, size: number) => Math.max(-1, Math.min(1, ((p - from) / size) * 2 - 1))
+    leaning = el
+    el.style.translate = `${(at(e.clientX, r.left, r.width) * LEAN).toFixed(1)}px ${(at(e.clientY, r.top, r.height) * LEAN).toFixed(1)}px`
+  }
+  const shine = (target: Element, e: PointerEvent) => {
+    const spot = target.closest<HTMLElement>('[data-spot]')
+    if (!spot) return
+    const r = spot.getBoundingClientRect()
+    spot.style.setProperty('--spot-x', e.clientX - r.left + 'px')
+    spot.style.setProperty('--spot-y', e.clientY - r.top + 'px')
+  }
+  const tilt = (target: Element, e: PointerEvent) => {
+    const deep = target.closest<HTMLElement>('[data-parallax]')
+    if (deep !== tilted) level()
+    if (!deep) return
+    const r = deep.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    tilted = deep
+    deep.style.setProperty('--tilt-x', (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3))
+    deep.style.setProperty('--tilt-y', (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3))
+  }
+  const draw = () => {
+    frame = 0
+    const e = latest!
+    if (!(e.target instanceof Element)) return
+    lean(e.target, e)
+    if (still()) return level()
+    shine(e.target, e)
+    tilt(e.target, e)
+  }
+  const move = (e: PointerEvent) => {
+    // A finger has no place to lean towards, and a held button is busy with something else.
+    if (e.pointerType === 'touch' || e.buttons) return
+    latest = e
+    frame ||= requestAnimationFrame(draw)
+  }
+  document.addEventListener('pointermove', move, { passive: true })
+  // A move still waiting must not shift what is being pressed.
+  document.addEventListener('pointerdown', drop, true)
+  document.documentElement.addEventListener('pointerleave', rest)
+  addEventListener('blur', rest)
+  return () => {
+    rest()
+    document.removeEventListener('pointermove', move)
+    document.removeEventListener('pointerdown', drop, true)
+    document.documentElement.removeEventListener('pointerleave', rest)
+    removeEventListener('blur', rest)
+  }
+}
+
+/** Installs what is described above; returns how to take it away. */
+export function installFeedback() {
   const press = (e: PointerEvent) => {
     const el = e.button === 0 && e.target instanceof Element ? e.target.closest(PRESSABLE) : null
     if (el) light(el, e.clientX, e.clientY)
@@ -108,31 +171,14 @@ export function installFeedback() {
     const r = el.getBoundingClientRect()
     light(el, r.left + r.width / 2, r.top + r.height / 2)
   }
-  const move = (e: PointerEvent) => {
-    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-magnet]') : null
-    if (el !== leaning) rest()
-    // Off itself, or a group whose main button is off: it stays put.
-    if (!el || reducedMotion() || el.matches(':disabled, :has(> :disabled:first-child)')) return
-    if (el !== leaning) stood = el.getBoundingClientRect()
-    const r = stood!
-    // From the middle of the control, -1 to 1 at its edges.
-    const at = (p: number, from: number, size: number) => Math.max(-1, Math.min(1, ((p - from) / size) * 2 - 1))
-    leaning = el
-    el.style.translate = `${(at(e.clientX, r.left, r.width) * LEAN).toFixed(1)}px ${(at(e.clientY, r.top, r.height) * LEAN).toFixed(1)}px`
-  }
   document.addEventListener('pointerdown', press, true)
   document.addEventListener('keydown', key, true)
-  document.addEventListener('pointermove', move, { passive: true })
-  document.addEventListener('pointermove', follow, { passive: true })
-  document.documentElement.addEventListener('pointerleave', rest)
+  const unfollow = followPointer()
   const unmark = dragMarks()
   return () => {
     unmark()
-    document.removeEventListener('pointermove', follow)
-    rest()
+    unfollow()
     document.removeEventListener('pointerdown', press, true)
     document.removeEventListener('keydown', key, true)
-    document.removeEventListener('pointermove', move)
-    document.documentElement.removeEventListener('pointerleave', rest)
   }
 }

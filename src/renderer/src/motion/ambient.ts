@@ -5,15 +5,15 @@ import { still, watchFrames } from './budget'
 
 /**
  * Runs `draw` frame after frame, at most once every `gap()` ms, with the seconds since the last one. With less motion,
- * or while frames are being lost, `rest` takes the effect away, and it is looked at again a second later. Returns the
- * way to stop, which rests it too.
+ * while frames are being lost, or with idle motion turned off in settings (`data-calm`), `rest` takes the effect away,
+ * and it is looked at again a second later. Returns the way to stop, which rests it too.
  */
 export function ambientLoop(draw: (passed: number, now: number) => void, rest: () => void, gap: () => number) {
   let frame = 0
   let later: ReturnType<typeof setTimeout> | undefined
   let drawn = 0
   const tick = (now: number) => {
-    if (still()) {
+    if (still() || document.documentElement.hasAttribute('data-calm')) {
       rest()
       later = setTimeout(() => (frame = requestAnimationFrame(tick)), 1000)
       return

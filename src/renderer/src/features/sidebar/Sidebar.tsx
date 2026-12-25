@@ -13,6 +13,7 @@ import { lbl } from '@/ui/label'
 import { MiddleText } from '@/ui/MiddleText'
 import { Group } from '@/ui/Group'
 import { tip } from '@/ui/Tooltip'
+import { ClearButton } from '@/ui/EmptyState'
 import { type TagRemotes } from '@/git/useTagRemotes'
 import type { Stash } from '@/git/context'
 import { groupPrompt } from '@/git/prompts/group'
@@ -554,10 +555,12 @@ export function Sidebar({
     const open = isOpen(r.id)
     const gone = state.missing.includes(r.id)
     return (
-      <div key={r.id} className="repo-node" data-live={r.id === liveId || undefined}>
+      <div key={r.id} className="repo-node" data-node data-live={r.id === liveId || undefined}>
         <div className={'repo-row' + (nested ? ' in-folder' : '')} data-open={open || undefined}>
           <button
             className="repo-toggle"
+            // A search holds the open repository open: the left arrow then steps out instead of folding it.
+            data-fold={r.id === liveId && needle ? undefined : true}
             aria-expanded={open}
             {...tip(t(open ? '折叠 {name}' : '展开 {name}', { name: r.name }))}
             aria-label={t(open ? '折叠 {name}' : '展开 {name}', { name: r.name })}
@@ -570,6 +573,7 @@ export function Sidebar({
             onContextMenu={(e) => popup(menuAt(e, repoItems(r)))}
           >
             <button
+              data-head
               aria-current={current === r.id || undefined}
               {...tip([
                 r.path,
@@ -607,6 +611,7 @@ export function Sidebar({
     )
   }
   const boxRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const markRef = useRef<HTMLSpanElement>(null)
   useSharedIndicator(boxRef, markRef, '.tree.chosen')
   useEffect(() => scrollEdges(boxRef.current), [])
@@ -622,6 +627,7 @@ export function Sidebar({
       <div className="search">
         <IconSearch />
         <input
+          ref={searchRef}
           type="search"
           aria-label={t('搜索仓库和分支')}
           placeholder={tp('搜索仓库和分支')}
@@ -665,7 +671,7 @@ export function Sidebar({
           </button>
         </div>
       )}
-      <div className="side-scroll" ref={boxRef} data-edges>
+      <div className="side-scroll" ref={boxRef} data-edges data-tree>
       <Group
         name="仓库"
         count={roots.length}
@@ -714,6 +720,7 @@ export function Sidebar({
         {!repos.length && (
           <div className="hint">
             <T>{query ? '未匹配到仓库' : '暂无仓库'}</T>
+            {!!query && <ClearButton field={searchRef} clear={() => search('')} />}
           </div>
         )}
       </Group>

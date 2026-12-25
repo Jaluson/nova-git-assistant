@@ -288,6 +288,7 @@ export function ChangeGroup({
   return (
     <div
       className="ws-group"
+      data-node
       data-tip-side="right"
       ref={group}
       data-over={over || undefined}
@@ -317,6 +318,8 @@ export function ChangeGroup({
       <div className="ws-row ws-groupbar" data-flip={title + '\n'}>
         <button
           className="ws-main"
+          data-head
+          data-fold
           aria-expanded={!fold}
           onClick={() => setFold(!fold)}
           onContextMenu={(e) => context(e, [...actions(items, true), ...(index || conflict ? [] : (['-', ['找回丢弃的更改…', recover]] as Option[]))])}

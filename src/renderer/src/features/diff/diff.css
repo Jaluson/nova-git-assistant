@@ -510,6 +510,13 @@
   max-width: 260px;
   accent-color: var(--accent);
 }
+/* Room for “100%”, so the slider does not move as the number changes. */
+.ws-preview-modes output {
+  min-width: 4ch;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
 .ws-preview-stack {
   position: relative;
   display: grid;

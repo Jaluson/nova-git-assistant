@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { tx } from '@shared/i18n'
 import { CopyButton } from '@/ui/CopyButton'
+import { ClearButton } from '@/ui/EmptyState'
 import { T, useLangPrefs, useTx, useTxPrimary } from '@/lib/i18n'
 import { type ShortcutGroup, shortcutGroups, type ShortcutId, shortcuts } from '@/lib/shortcuts'
 import { useFlip } from '@/motion/flip'
@@ -54,6 +55,7 @@ export function ShortcutList({ replay }: { replay: () => void }) {
   const tp = useTxPrimary()
   const [query, setQuery] = useState('')
   const columns = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
   // The dialog opens after its content has first been laid out: one more render, so the rows' places are known by the
   // time typing moves them.
   const [, setOpened] = useState(false)
@@ -64,7 +66,7 @@ export function ShortcutList({ replay }: { replay: () => void }) {
   return (
     <>
       <div className="pad keys-search">
-        <input type="search" autoFocus aria-label={t('搜索快捷键')} placeholder={tp('按名称或按键搜索')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input ref={search} type="search" autoFocus aria-label={t('搜索快捷键')} placeholder={tp('按名称或按键搜索')} value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       <div className="pad keys">
         <div className="keys-columns" ref={columns}>
@@ -75,6 +77,7 @@ export function ShortcutList({ replay }: { replay: () => void }) {
           {!shown.length && (
             <div className="hint">
               <T>没有匹配的快捷键</T>
+              <ClearButton field={search} clear={() => setQuery('')} />
             </div>
           )}
         </div>
@@ -96,6 +99,7 @@ export function LogPanel({ copy }: { copy: (text: string) => Promise<boolean> })
   const logs = useLogs()
   const [query, setQuery] = useState('')
   const [errorsOnly, setErrorsOnly] = useState(false)
+  const search = useRef<HTMLInputElement>(null)
   // Logs keep their Chinese source with variables; each one is rendered in the current languages.
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -109,6 +113,7 @@ export function LogPanel({ copy }: { copy: (text: string) => Promise<boolean> })
     <div className="pad logpanel">
       <div className="log-tools">
         <input
+          ref={search}
           type="search"
           aria-label={t('筛选日志')}
           placeholder={tp('筛选日志')}
@@ -135,7 +140,19 @@ export function LogPanel({ copy }: { copy: (text: string) => Promise<boolean> })
             </div>
           ))
         ) : (
-          <div className="hint">{logs.length ? <T>没有匹配的日志</T> : <T>本次会话暂无操作</T>}</div>
+          <div className="hint">
+            {logs.length ? <T>没有匹配的日志</T> : <T>本次会话暂无操作</T>}
+            {!!logs.length && (
+              <ClearButton
+                label="清除搜索和筛选"
+                field={search}
+                clear={() => {
+                  setQuery('')
+                  setErrorsOnly(false)
+                }}
+              />
+            )}
+          </div>
         )}
       </div>
     </div>

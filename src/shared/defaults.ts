@@ -24,6 +24,7 @@ export const defaultPrefs: Prefs = {
   mica: false,
   backdrop: 'mountains',
   edgeLight: true,
+  ambient: true,
   closeAction: 'ask',
   primaryLang: 'zh',
   secondaryLang: 'en',

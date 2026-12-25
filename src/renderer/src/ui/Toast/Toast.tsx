@@ -23,8 +23,8 @@ export type Toasted = Notice & { key: number }
 /** A notice swiped, or flicked, further than this (px) from its place is thrown away. */
 const AWAY = 90
 /** At most this many toasts show; the oldest ones fade out when a newer one arrives. */
-const MAX_TOASTS = 4
-/** Up to four notices stacked; each pauses its timer while hovered or focused. */
+const MAX_TOASTS = 3
+/** Up to three notices stacked; each pauses its timer while hovered or focused. */
 export function Toasts({ items, close }: { items: Toasted[]; close: (key: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const t = useTx()
@@ -40,7 +40,10 @@ export function Toasts({ items, close }: { items: Toasted[]; close: (key: number
   )
 }
 function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean; close: () => void }) {
-  const [paused, pause] = useState(false)
+  // Held apart: the pointer moving away must not restart the timer of a toast the keyboard is in.
+  const [hovered, hover] = useState(false)
+  const [focused, focus] = useState(false)
+  const paused = hovered || focused
   const root = useRef<HTMLDivElement>(null)
   const t = useTx()
   const closer = useRef(close)
@@ -83,10 +86,10 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
       className="toast float"
       role={notice.tone ? 'alert' : 'status'}
       data-tone={notice.tone}
-      onPointerEnter={() => pause(true)}
-      onPointerLeave={() => pause(false)}
-      onFocus={() => pause(true)}
-      onBlur={() => pause(false)}
+      onPointerEnter={() => hover(true)}
+      onPointerLeave={() => hover(false)}
+      onFocus={() => focus(true)}
+      onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || focus(false)}
       // Swiped aside to dismiss; its buttons are left to their clicks.
       onPointerDown={(e) => {
         if (e.button !== 0 || (e.target as Element).closest('button')) return

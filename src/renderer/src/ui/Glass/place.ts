@@ -154,6 +154,8 @@ function ring(radius: number, width: number) {
 const maps = recentCache<string>(24)
 /** Sizes are rounded up to this and the map stretched to fit, so hints of nearly the same width share one. */
 const STEP = 8
+/** The furthest the rim moves what is under it (px); any further and the lines there are seen twice. */
+const MAX_BEND = 4
 function bend(w: number, h: number, r: number, depth: number) {
   const key = [w, h, r, depth].join()
   const had = maps.get(key)
@@ -243,7 +245,7 @@ export function lens(glass: HTMLElement | null) {
     })
     next.append(
       attrs(document.createElementNS(SVG, 'feImage'), { href: bend(Math.ceil(w / STEP) * STEP, Math.ceil(h / STEP) * STEP, r, depth), x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'none', result: 'm' }),
-      attrs(document.createElementNS(SVG, 'feDisplacementMap'), { in: 'SourceGraphic', in2: 'm', scale: depth * 2, xChannelSelector: 'R', yChannelSelector: 'G' }),
+      attrs(document.createElementNS(SVG, 'feDisplacementMap'), { in: 'SourceGraphic', in2: 'm', scale: MAX_BEND * 2, xChannelSelector: 'R', yChannelSelector: 'G' }),
     )
     shelf().append(next)
     el.style.setProperty('--lens', `url(#${next.id})`)

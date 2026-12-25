@@ -7,6 +7,7 @@ import { T, useTx } from '@/lib/i18n'
 import { writeStored } from '@/lib/persist'
 import { useHeld } from '@/motion/held'
 import { morphFrom, useMorph } from '@/motion/morph'
+import { ClearButton } from '@/ui/EmptyState'
 import { tip } from '@/ui/Tooltip'
 import { type HistoryPanel, type Layout } from '@/git/context'
 import { Ui } from '@/git/services'
@@ -427,9 +428,7 @@ export function HistoryView({
                 )}
               </span>
               {filtered && (
-                <button className="secondary" onClick={() => apply(blank)}>
-                  <T>清除搜索和筛选</T>
-                </button>
+                <ClearButton label="清除搜索和筛选" clear={() => apply(blank)} />
               )}
             </div>
           ) : listed.data?.length === 50 ? (

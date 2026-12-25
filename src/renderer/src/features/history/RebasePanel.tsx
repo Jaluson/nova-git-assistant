@@ -216,7 +216,7 @@ export function RebasePanel({
     }
   }
   const onRootKey = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key === 'Enter' && e.ctrlKey) {
+    if (e.key === 'Enter' && e.ctrlKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       void run()
     } else if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, .select-list')) {

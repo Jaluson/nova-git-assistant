@@ -58,6 +58,35 @@ window.addEventListener('keydown', (e) => {
   window.getSelection()?.removeAllRanges()
   window.getSelection()?.addRange(range)
 })
+// Trees (`data-tree`): the right arrow opens a branch, then steps into it; the left one closes it, then steps out. A branch
+// is a <details> or a `data-node`; its head is the <summary> or `data-head`, its switch the <summary> or `data-fold`.
+window.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+  const rows = 'summary, .tree > button:first-child, .ws-main'
+  const at = (e.target as Element).closest<HTMLElement>(rows + ', [data-fold]')
+  if (!at?.closest('[data-tree]')) return
+  const branch = (el: Element | null | undefined) => el?.closest('details, [data-node]')
+  const part = (node: Element, name: 'head' | 'fold') =>
+    node.querySelector<HTMLElement>(node.matches('details') ? ':scope > summary' : `[data-${name}]`)
+  let node = branch(at)
+  if (!node) return
+  e.preventDefault()
+  const head = part(node, 'head'),
+    fold = part(node, 'fold')
+  const onHead = at === head || at === fold
+  const open = node.matches('details') ? (node as HTMLDetailsElement).open : fold?.getAttribute('aria-expanded') === 'true'
+  if (e.key === 'ArrowRight') {
+    if (!onHead) return
+    if (fold && !open) return fold.click()
+    const inside = Array.from(node.querySelectorAll<HTMLElement>(rows)).find((row) => row !== head && row.offsetWidth)
+    return inside?.focus()
+  }
+  if (onHead) {
+    if (fold && open) return fold.click()
+    node = branch(node.parentElement)
+  }
+  if (node) part(node, 'head')?.focus()
+})
 window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
   const list = (e.target as Element).closest('[data-list]')

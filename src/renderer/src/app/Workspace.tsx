@@ -15,7 +15,7 @@ import { Stage } from '@/motion/Stage'
 import type { Form } from '@/ui/Dialog'
 import type { Notice } from '@/ui/Toast'
 import { Menu, menuAt, type Option, type Popup } from '@/ui/Menu'
-import { EmptyState } from '@/ui/EmptyState'
+import { ClearButton, EmptyState } from '@/ui/EmptyState'
 import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
 import { Ago } from '@/ui/Ago'
@@ -249,6 +249,7 @@ export function Workspace(props: Props) {
   }
   const [filter, setFilter] = useState('')
   const [tree, setTree] = usePersisted('ws-tree', false)
+  const filterField = useRef<HTMLInputElement>(null)
   const [marks, setMarks] = useState<Marks>({ group: '', paths: [] })
   /** A panel the history opens when it is shown next (each new object asks again). */
   const [historyPanel, setHistoryPanel] = useState<{ panel: HistoryPanel }>()
@@ -342,7 +343,7 @@ export function Workspace(props: Props) {
   const changesView = () =>
     layout(
       <>
-        <div className="ws-scroll" ref={scrollEdges} data-edges>
+        <div className="ws-scroll" ref={scrollEdges} data-edges data-tree>
           <Onboarding status={status} staged={staged.length} />
           {/* The guide folds by itself, so it stays out of what is measured. Copies of rows that leave go into the flip
               root, beside the list: the ground must not take one of them for the chosen row. */}
@@ -391,6 +392,7 @@ export function Workspace(props: Props) {
             <div ref={morph} className="field-box ws-filterbar">
               <IconSearch aria-hidden="true" />
               <input
+                ref={filterField}
                 type="search"
                 aria-label={t('筛选改动文件')}
                 placeholder={tp('筛选改动文件')}
@@ -417,7 +419,7 @@ export function Workspace(props: Props) {
             </p>
           )}
           {!!needle && ![...conflicts, ...work, ...staged].some(visible) && (
-            <EmptyState icon={<NoResultsArt />} title={<T>没有匹配的文件</T>} />
+            <EmptyState icon={<NoResultsArt />} title={<T>没有匹配的文件</T>} action={<ClearButton field={filterField} clear={() => setFilter('')} />} />
           )}
           </Glide>
           </div>

@@ -121,12 +121,16 @@
   .fg-tint {
     inset: 0;
     --t: var(--thin);
-    background: linear-gradient(
+    background: var(--grain, none), linear-gradient(
       158deg,
       rgb(from var(--tint-hi) r g b / calc(var(--t) + 0.1)),
       rgb(from var(--tint) r g b / var(--t)) 46%,
       rgb(from var(--tint) r g b / calc(var(--t) + 0.05))
     );
+  }
+  /* What floats is acrylic: a fixed grain, about 2%, keeps its tint from banding. One tile, drawn once. */
+  .fg-tint {
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)' opacity='.04'/%3E%3C/svg%3E");
   }
   [data-glass='thick'] > .g > .g-tint {
     --t: var(--thick);
@@ -334,6 +338,7 @@
     --tint-hi: var(--surface);
   }
   :root[data-solid] .fg-tint {
+    --grain: none;
     --tint: var(--raised);
     --tint-hi: var(--raised);
   }

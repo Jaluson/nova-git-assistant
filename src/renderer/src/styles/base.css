@@ -390,6 +390,11 @@ textarea[aria-invalid='true']:not(:focus),
     }
   }
 }
+/* A way out offered under the words of an empty list sits on a line of its own (ui/EmptyState). */
+.hint > .clear-button {
+  display: flex;
+  margin: 8px auto 0;
+}
 /* A box with a tick that is drawn, or a dash when only some are chosen. */
 input[type='checkbox'] {
   appearance: none;

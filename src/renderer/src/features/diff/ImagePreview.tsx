@@ -56,14 +56,18 @@ export function ImagePreview(props: { id: string; status: Status; path: string; 
             </button>
           ))}
           {mode !== 'side' && (
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={amount}
-              aria-label={mode === 'swipe' ? t('滑动位置') : t('叠加透明度')}
-              onChange={(e) => setAmount(Number(e.target.value))}
-            />
+            <>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={amount}
+                aria-label={mode === 'swipe' ? t('滑动位置') : t('叠加透明度')}
+                aria-valuetext={amount + '%'}
+                onChange={(e) => setAmount(Number(e.target.value))}
+              />
+              <output aria-hidden="true">{amount}%</output>
+            </>
           )}
         </Glide>
       )}

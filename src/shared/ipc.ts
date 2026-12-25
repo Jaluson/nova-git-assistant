@@ -674,6 +674,8 @@ const preferenceFields = {
   backdrop: z.enum(['mountains', 'lake', 'leaves', 'desktop', 'plain']),
   /** A soft light on the edges of the glass that trails the pointer. */
   edgeLight: z.boolean(),
+  /** Movement that runs while nothing is being done: mist, water in the buttons, the heatmap, the history graph. */
+  ambient: z.boolean(),
   /** What closing the window does; 'ask' until the user has chosen. */
   closeAction: z.enum(['ask', 'tray', 'quit']),
   /** Interface language shown as the main text. */
@@ -704,6 +706,7 @@ export const preferences = z.strictObject({
   mica: preferenceFields.mica.default(false),
   backdrop: preferenceFields.backdrop.default('mountains'),
   edgeLight: preferenceFields.edgeLight.default(true),
+  ambient: preferenceFields.ambient.default(true),
   closeAction: preferenceFields.closeAction.default('ask'),
   primaryLang: preferenceFields.primaryLang.default('zh'),
   secondaryLang: preferenceFields.secondaryLang.default('en'),

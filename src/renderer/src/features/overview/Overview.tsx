@@ -11,6 +11,7 @@ import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
+import { ClearButton } from '@/ui/EmptyState'
 import { errorText } from '@/git/session'
 import { groupPrompt } from '@/git/prompts/group'
 import { opName } from '@/git/ops'
@@ -87,6 +88,7 @@ export function Overview(p: Props) {
   const [filter, setFilter] = useState<Filter>('all')
   const [group, setGroup] = useState('')
   const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
   const [picked, pick] = useState<Set<string>>(new Set())
   const [asking, ask] = useState<{ op: BatchOp; steps: Step[] }>()
   const missing = p.state.missing
@@ -145,6 +147,7 @@ export function Overview(p: Props) {
         <div className="ov-search">
           <IconSearch aria-hidden="true" />
           <input
+            ref={search}
             type="search"
             aria-label={t('搜索仓库、路径或分组')}
             placeholder={tp('搜索仓库、路径或分组')}
@@ -303,6 +306,20 @@ export function Overview(p: Props) {
                 <strong>
                   <T>没有符合筛选条件的仓库</T>
                 </strong>
+                {/* One way out for each, so that dropping the filter keeps what was typed. */}
+                <div className="ov-ways">
+                  {!!query && <ClearButton field={search} clear={() => setQuery('')} />}
+                  {(filter !== 'all' || !!group) && (
+                    <ClearButton
+                      label="清除筛选"
+                      field={search}
+                      clear={() => {
+                        setFilter('all')
+                        setGroup('')
+                      }}
+                    />
+                  )}
+                </div>
               </>
             ) : (
               <>
