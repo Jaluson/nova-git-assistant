@@ -15,12 +15,14 @@
       @layer splash {
         html { color-scheme: light dark; }
         body { margin: 0; background: light-dark(#e3eaea, #262d31); }
-        .splash { display: grid; place-items: center; height: 100vh; }
-        .splash-logo { border-radius: 13px; animation: splash-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+        /* Over the whole window, so that it can fade while the app is drawn beneath it (app/main.tsx). */
+        .splash { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; pointer-events: none; background: light-dark(#e3eaea, #262d31); }
+        /* Not before 200 ms: a quick start goes straight to the window, with no logo flashing by. */
+        .splash-logo { border-radius: 13px; animation: splash-rise 200ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
         /* The branch grows out of the trunk, then its ring closes. */
-        .s-branch { stroke-dasharray: 1; animation: splash-draw 520ms 160ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-        .s-ring { transform-box: fill-box; transform-origin: center; animation: splash-pop 300ms 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-        @keyframes splash-rise { from { opacity: 0; transform: translateY(6px); } }
+        .s-branch { stroke-dasharray: 1; animation: splash-draw 520ms 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .s-ring { transform-box: fill-box; transform-origin: center; animation: splash-pop 300ms 620ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+        @keyframes splash-rise { from { opacity: 0; transform: scale(0.96); } }
         @keyframes splash-draw { from { stroke-dashoffset: 1; } }
         @keyframes splash-pop { from { opacity: 0; transform: scale(0.7); } }
         @media (prefers-reduced-motion: reduce) {
@@ -33,7 +35,7 @@
   </head>
   <body>
     <div id="root">
-      <!-- Shown until React mounts and replaces it. -->
+      <!-- Shown until React has drawn the app, then faded out. -->
       <div class="splash" aria-hidden="true">
         <svg class="splash-logo" viewBox="0 0 512 512" width="56" height="56" fill="none">
           <rect width="512" height="512" fill="#1D1F23" />

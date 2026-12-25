@@ -32,7 +32,7 @@ export function tagPrompt({ prompt, write, status }: Shared, c: Commit) {
     title: '为 {hash} 创建标签',
     vars: { hash: short(c.hash) },
     fields: [
-      { label: '标签名称', validate: (v) => newTagError(v, existing) },
+      { label: '标签名称', naming: true, validate: (v) => newTagError(v, existing) },
       { label: '标签说明', optional: true, multiline: true, hint: '填写说明会创建附注标签。' },
     ],
     confirm: '创建标签',
@@ -49,6 +49,7 @@ export function newBranchAt({ prompt, write, status }: Shared, hash: string) {
     fields: [
       {
         label: '分支名称',
+        naming: true,
         validate: (v) =>
           newBranchError(v, status.branches),
       },

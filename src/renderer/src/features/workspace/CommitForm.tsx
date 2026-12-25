@@ -335,6 +335,7 @@ export function CommitForm({
           <span className="ws-split" data-magnet data-mark="commit">
             <button
               className="primary"
+              data-spot
               data-done={done || undefined}
               aria-busy={pending || undefined}
               disabled={(disabled || pending) && !done}

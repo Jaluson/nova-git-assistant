@@ -86,6 +86,7 @@ export function TagsSection({
                 fields: [
                   {
                     label: '分支名称',
+                    naming: true,
                     validate: (v) => newBranchError(v, status.branches),
                   },
                 ],

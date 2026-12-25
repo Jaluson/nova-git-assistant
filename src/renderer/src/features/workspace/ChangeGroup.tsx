@@ -6,6 +6,7 @@ import { ignoreRule } from '@shared/ignoreRule'
 import { T, useTx } from '@/lib/i18n'
 import { usePersisted } from '@/lib/persist'
 import { splitPath } from '@/lib/format'
+import { dragCard } from '@/motion/dragCard'
 import { arriveFrom, useFlipAcross } from '@/motion/flip'
 import { lbl } from '@/ui/label'
 import type { Option } from '@/ui/Menu'
@@ -219,6 +220,7 @@ export function ChangeGroup({
     const files = targets(c).map((t) => t.path)
     e.dataTransfer.setData(dragType(index ? 'index' : 'work'), JSON.stringify(files))
     e.dataTransfer.effectAllowed = 'move'
+    dragCard(e.dataTransfer, splitPath(files[0]!)[1], files.length > 1 ? t('{count} 个文件', { count: files.length }) : undefined)
     // Not in this event: a change of the page at once would end the drag in Chromium.
     setTimeout(() => dragging(true))
   }

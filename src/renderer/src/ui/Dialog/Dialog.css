@@ -23,7 +23,17 @@
   /* The page goes out of focus, so the question in front is the one thing to read. */
   dialog::backdrop {
     background: light-dark(linear-gradient(#e8efee59, #d9e4e578), linear-gradient(#0a0f1259, #0a0f128c));
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(var(--backdrop-blur, 6px));
+  }
+  /* The viewer: only what is looked at and the way out are left to read. */
+  dialog[data-viewer] {
+    --backdrop-blur: 18px;
+    width: 92vw;
+    height: 88vh;
+    max-height: 88vh;
+  }
+  dialog[data-viewer]::backdrop {
+    background: light-dark(#0a0f124d, #0a0f1266);
   }
   dialog[open]::backdrop {
     animation: fade-in var(--dur-modal) var(--ease);
@@ -105,8 +115,22 @@
   .pad footer button:has(> .bi-sub):not(:has(> svg, > .spinner)) {
     display: inline-block;
   }
-  .field-error {
+  /* Named with their place in a form, or the quiet colour of a hint under a field wins over theirs. */
+  .field-error,
+  .pad label small.field-error,
+  .field-ok {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     color: var(--red);
     font-size: var(--fs-xs);
+  }
+  .pad label small.field-ok {
+    color: var(--st-add);
+  }
+  :is(.field-error, .field-ok) > .ic {
+    flex: none;
+    width: 13px;
+    height: 13px;
   }
 }

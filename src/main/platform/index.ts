@@ -118,8 +118,22 @@ function move(win: BrowserWindow, pending: Pending) {
   void system(win, pending.q).then(pending.done, () => pending.done(no))
   next(win)
 }
+/**
+ * Asked while the page hangs, so in the system's own box. Waiting is the default; `signal` puts the box away once the
+ * page answers again. Resolves true to load the page again.
+ */
+export async function askReload(win: BrowserWindow, signal: AbortSignal): Promise<boolean> {
+  const q: Asked = {
+    message: '界面暂时没有响应',
+    detail: '可以继续等待，或重新加载界面。重新加载会丢失还没保存的输入，正在进行的 Git 操作不受影响。',
+    ok: '重新加载界面',
+    cancel: '继续等待',
+    danger: false,
+  }
+  return (await system(win, q, signal)).ok
+}
 /** The system's own question box, for when the app's dialog cannot be used. */
-async function system(win: BrowserWindow, q: Asked): Promise<Answer> {
+async function system(win: BrowserWindow, q: Asked, signal?: AbortSignal): Promise<Answer> {
   if (win.isDestroyed()) return no
   const { response, checkboxChecked } = await dialog.showMessageBox(win, {
     type: 'warning',
@@ -129,6 +143,7 @@ async function system(win: BrowserWindow, q: Asked): Promise<Answer> {
     cancelId: 0,
     message: mt(q.message),
     detail: mt(q.detail),
+    signal,
   })
   return { ok: response > 0, other: response === 2, remember: checkboxChecked }
 }

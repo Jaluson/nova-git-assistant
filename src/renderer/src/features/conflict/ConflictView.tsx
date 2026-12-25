@@ -7,7 +7,7 @@ import { T, useTx } from '@/lib/i18n'
 import { splitPath } from '@/lib/format'
 import { usePersisted } from '@/lib/persist'
 import { keyLabel } from '@/lib/shortcuts'
-import { reducedMotion } from '@/motion/timing'
+import { scrollBehavior } from '@/motion/timing'
 import type { Option } from '@/ui/Menu'
 import { lbl } from '@/ui/label'
 import { tip } from '@/ui/Tooltip'
@@ -259,7 +259,7 @@ function Blocks({
   const open = remaining(draft)
   const text = useMemo(() => resolved(segments, draft, eol), [segments, draft, eol])
   /** Shows a conflict in both halves. */
-  const go = (n: number, behavior: ScrollBehavior = reducedMotion() ? 'auto' : 'smooth') => {
+  const go = (n: number, behavior: ScrollBehavior = scrollBehavior()) => {
     setAt(n)
     for (const half of [top, bottom]) half.current?.querySelector(`[data-block="${n}"]`)?.scrollIntoView({ block: 'nearest', behavior })
   }

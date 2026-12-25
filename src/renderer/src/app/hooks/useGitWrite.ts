@@ -4,6 +4,7 @@ import type { Vars } from '@shared/i18n'
 import type { Command } from '@shared/ipc'
 import { isUnlogged } from '@shared/results'
 import { celebrate, type Mark, stopEffects } from '@/motion/celebrate'
+import { expectRemoval } from '@/motion/flip'
 import type { Notice } from '@/ui/Toast'
 import { opName } from '@/git/ops'
 import { addLog, clearProgress, errorText } from '@/git/session'
@@ -16,6 +17,8 @@ const undoOffered = new Set(['rewrite', 'splitCommit', 'resetTo', 'cherryPick', 
 const restoreOffered = new Set(['discard', 'patch', 'resolveOurs', 'resolveTheirs', 'resolveText', 'abort', 'trashRestore'])
 /** Writes whose result says more than that they ran (stopped at a conflict, branches not moved): it is shown. */
 const resultShown = new Set(['rewrite', 'splitCommit'])
+/** Writes that remove or clear something away: the rows that go with them crumble. */
+const removes = new Set<Command['op']>(['discard', 'delete', 'deleteBranches', 'pruneMerged', 'deleteRemoteBranch', 'tagDelete', 'stashDrop', 'removeRemote', 'worktreeRemove'])
 /**
  * The rare, weighty writes whose success is marked, and the control it is marked on. All of them fail when they stop part
  * way (a conflict, a refused push), so none is marked unless it went through.
@@ -135,6 +138,7 @@ export function useGitWrite(
     const r = await exec(withPrefs(c), rid)
     if (r.error === DECLINED) onDeclined?.()
     if (r.error === undefined) {
+      if (removes.has(c.op) && rid === current.current) expectRemoval()
       const mark = marked[c.op]
       // Only for what is on screen: a repository in the background says so with its notice.
       if (mark && rid === current.current) celebrate(mark)

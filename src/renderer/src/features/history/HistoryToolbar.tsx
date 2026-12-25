@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { IconBranch, Glyph, IconClose, IconEye, IconLetterCase, IconLocate, IconRegex, IconSearch, IconSliders, IconStar } from '@/icons'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
+import { sparkle } from '@/motion/celebrate'
 import { useOnHide } from '@/motion/Stage'
 import { Select } from '@/ui/Select'
 import { Lbl, plainLabel } from '@/ui/label'
@@ -608,7 +609,10 @@ function DisplayMenu({ display, setDisplay, branches }: { display: DisplayPrefs;
                 aria-pressed={favorite}
                 aria-label={t('收藏 {name}', { name })}
                 {...tip(favorite ? t('取消收藏') : t('收藏：排在分支筛选最前，并占用最先的分支线'))}
-                onClick={() => setDisplay({ favorite: flip(display.favorite, name) })}
+                onClick={(e) => {
+                  if (!favorite) sparkle(e.currentTarget)
+                  setDisplay({ favorite: flip(display.favorite, name) })
+                }}
               >
                 <IconStar />
               </button>

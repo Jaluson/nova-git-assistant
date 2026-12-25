@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { IconCopy } from '@/icons'
 import { tx } from '@shared/i18n'
+import { CopyButton } from '@/ui/CopyButton'
 import { T, useLangPrefs, useTx, useTxPrimary } from '@/lib/i18n'
 import { shortcuts } from '@/lib/shortcuts'
 import { tip } from '@/ui/Tooltip'
@@ -46,7 +46,7 @@ export function ShortcutList({ replay }: { replay: () => void }) {
 }
 
 /** The session log: newest first, filterable, one entry copyable at a time. */
-export function LogPanel({ copy }: { copy: (text: string) => void }) {
+export function LogPanel({ copy }: { copy: (text: string) => Promise<boolean> }) {
   const t = useTx()
   const tp = useTxPrimary()
   const prefs = useLangPrefs()
@@ -76,10 +76,9 @@ export function LogPanel({ copy }: { copy: (text: string) => void }) {
           <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
           <T>只看错误</T>
         </label>
-        <button className="secondary" disabled={!shown.length} onClick={() => copy(shown.map(line).join('\n\n'))}>
-          <IconCopy />
+        <CopyButton className="secondary" disabled={!shown.length} copy={() => copy(shown.map(line).join('\n\n'))}>
           <T>复制全部</T>
-        </button>
+        </CopyButton>
       </div>
       <div className="logs selectable" tabIndex={0} aria-label={t('日志内容')}>
         {shown.length ? (
@@ -89,9 +88,7 @@ export function LogPanel({ copy }: { copy: (text: string) => void }) {
               <pre>
                 <T vars={l.vars}>{l.text}</T>
               </pre>
-              <button {...tip(t('复制此条'))} aria-label={t('复制此条日志')} onClick={() => copy(plain(l))}>
-                <IconCopy />
-              </button>
+              <CopyButton {...tip(t('复制此条'))} aria-label={t('复制此条日志')} copy={() => copy(plain(l))} />
             </div>
           ))
         ) : (

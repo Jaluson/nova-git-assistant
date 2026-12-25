@@ -5,9 +5,9 @@
 export const MOTION = {
   /** A control giving way under the pointer, and its tint while held down. */
   press: 100,
-  /** Small changes of state, such as focus. */
+  /** Small changes of state, such as focus; hints. */
   fast: 140,
-  /** Menus, lists, hints and other popovers; tints and row tools coming up under the pointer. */
+  /** Menus, lists and other popovers; tints and row tools coming up under the pointer. */
   base: 200,
   /** The time a spring (motion/spring.ts) takes to come to rest: tabs, the selected ground, rows changing places. */
   spring: 340,
@@ -30,6 +30,8 @@ export const EASE_IN = 'cubic-bezier(0.4, 0, 1, 1)'
 /** Whether the user asked the system for less motion. Script animation must check this before playing. */
 export const reducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/** How a script scrolls: smoothly, unless motion is reduced. */
+export const scrollBehavior = (): ScrollBehavior => (reducedMotion() ? 'auto' : 'smooth')
 /** A duration that collapses to 0 when motion is reduced, for setTimeout-style sequencing. */
 export const duration = (ms: number) => (reducedMotion() ? 0 : ms)
 /** How long an element plays its exit before it is removed; 0 when motion is reduced. */

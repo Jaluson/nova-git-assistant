@@ -14,6 +14,7 @@ export function EmptyState({
   action,
   error,
   retry,
+  autoFocus,
 }: {
   icon?: ReactNode
   title?: ReactNode
@@ -21,6 +22,8 @@ export function EmptyState({
   action?: ReactNode
   error?: boolean
   retry?: () => void
+  /** The retry button takes the focus: for a failure that leaves nothing else to do. */
+  autoFocus?: boolean
 }) {
   return (
     <div className="ws-empty hx-state" data-error={error ? 'true' : undefined} role={error ? 'alert' : 'status'}>
@@ -30,7 +33,7 @@ export function EmptyState({
       {(retry || action) && (
         <div className="hx-state-actions">
           {retry && (
-            <button type="button" className="secondary" onClick={retry}>
+            <button type="button" className="secondary" autoFocus={autoFocus} onClick={retry}>
               <T>重试</T>
             </button>
           )}

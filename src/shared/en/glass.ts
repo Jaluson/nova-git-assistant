@@ -8,6 +8,11 @@ export const glass: Record<string, string> = {
     'In the tray, automatic fetches and running tasks carry on. Click the tray icon to bring the window back.',
   收到托盘: 'Keep in tray',
   退出应用: 'Quit',
+  启动失败: 'Could not start',
+  回到顶部: 'Back to top',
+  界面暂时没有响应: 'The window is not responding',
+  '可以继续等待，或重新加载界面。重新加载会丢失还没保存的输入，正在进行的 Git 操作不受影响。':
+    'You can keep waiting, or reload the interface. Reloading loses input that has not been saved; Git operations under way are not affected.',
   '记住选择，以后可在设置里更改': 'Remember this; it can be changed in Settings',
   关闭标签: 'Close tab',
   '关闭标签 {name}': 'Close tab {name}',
@@ -66,4 +71,6 @@ export const glass: Record<string, string> = {
   '{name} 储藏操作': '{name} stash actions',
   '全部暂存并提交 {count} 个文件': 'Stage all and commit {count} files',
   '全部暂存并提交 1 个文件': 'Stage all and commit 1 file',
+  '放大查看：{path}': 'View larger: {path}',
+  名称可用: 'Name is available',
 }

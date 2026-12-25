@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from 'react'
-import { Glyph, IconCopy, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconUndo, IconWrap } from '@/icons'
+import { Glyph, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconUndo, IconWrap } from '@/icons'
 import type { Command, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
@@ -16,6 +16,7 @@ import { PathLabel } from '@/git/PathLabel'
 import { Stat } from '@/git/Stat'
 import { DiffBody, type Patcher, type Selection } from './DiffBody'
 import { BIG_DIFF, countLines } from './decorate'
+import { CopyButton } from '@/ui/CopyButton'
 import { ImagePreview } from './ImagePreview'
 
 const FULL = 100000
@@ -206,14 +207,13 @@ export function WorkspaceDiff({
           </span>
         )}
         {picked && (
-          <button
+          <CopyButton
             className="ws-tool ws-copy-lines"
             {...tip(t('复制选中的行（Esc 取消选择）'))}
-            onClick={() => ui.copy(picked.map((l) => l.text).join('\n'))}
+            copy={() => ui.copy(picked.map((l) => l.text).join('\n'))}
           >
-            <IconCopy aria-hidden="true" />
             <T vars={{ count: picked.length }}>{'复制 {count} 行'}</T>
-          </button>
+          </CopyButton>
         )}
         <span className="ws-diff-tools">
           <button

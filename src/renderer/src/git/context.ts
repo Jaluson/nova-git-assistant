@@ -11,7 +11,9 @@ export type Action = {
   danger?: boolean
 }
 export type Context = (event: MouseEvent<HTMLElement>, actions: (Action | Option)[]) => void
-export type Copy = (text: string, label: string) => Action
+/** An action that copies; running it resolves to false when the text did not reach the clipboard. */
+export type CopyingAction = Omit<Action, 'run'> & { run: () => Promise<boolean> }
+export type Copy = (text: string, label: string) => CopyingAction
 
 /** A view shown in the history's detail column instead of the selected commit's detail. */
 export type HistoryPanel =

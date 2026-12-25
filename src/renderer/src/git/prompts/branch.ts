@@ -8,6 +8,7 @@ export function branchPrompt(prompt: (f: Form) => void, write: (c: Command) => v
     fields: [
       {
         label: '分支名称',
+        naming: true,
         hint: '从当前提交创建，并立即切换过去。',
         validate: (v) => nameError(v) || (existing.includes(v) ? '已有同名分支' : ''),
       },

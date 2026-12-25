@@ -1,8 +1,8 @@
 /* ---------------------------------------------------------------------------
    Reduced motion (prefers-reduced-motion: reduce).
    Colour and opacity still change. Nothing moves.
-   Busy indicators (spinner, progress line, skeleton shimmer) keep running, because they say that
-   work is still in progress.
+   Busy indicators (spinner, progress line, breathing placeholders) keep running, because they say
+   that work is still in progress. The sweep of light across placeholders is decoration and stops.
    --------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   *,

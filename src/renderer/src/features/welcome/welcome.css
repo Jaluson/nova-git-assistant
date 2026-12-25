@@ -152,6 +152,10 @@ body[data-dropping] .start {
 .start > .loading {
   border-radius: 18px;
 }
+.start > .welcome-failed {
+  padding-block: 24px;
+  animation: fade-in var(--dur-base) var(--ease) backwards;
+}
 .start > .loading {
   display: flex;
   align-items: center;

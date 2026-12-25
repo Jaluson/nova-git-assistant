@@ -6,6 +6,7 @@ import { T, useTx } from '@/lib/i18n'
 import type { PlainOption } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
+import { EmptyState } from '@/ui/EmptyState'
 import { WelcomeArt } from '@/art'
 import appIcon from '@/assets/app-icon.png'
 
@@ -26,6 +27,7 @@ const cards = [
 export function Welcome({
   state,
   failed,
+  startFailed,
   loading,
   busy,
   add,
@@ -35,6 +37,8 @@ export function Welcome({
 }: {
   state?: State
   failed: boolean
+  /** The first read of the app failed; the reason is in the error bar. */
+  startFailed: boolean
   loading: boolean
   busy: boolean
   add: PlainOption[]
@@ -44,6 +48,16 @@ export function Welcome({
 }) {
   const t = useTx()
   const active = state?.repos.find((r) => r.id === state.active)
+  if (startFailed)
+    return (
+      <div className="start">
+        {/* Its own element, so it fades in where the spinner was. */}
+        <div key="failed" className="welcome welcome-failed" data-glass="thick">
+          <Glass />
+          <EmptyState error autoFocus title={<T>启动失败</T>} retry={() => manage({ op: 'load' })} />
+        </div>
+      </div>
+    )
   if (loading && !failed)
     return (
       <div className="start">
@@ -60,7 +74,7 @@ export function Welcome({
     <div className="start">
       <div className="welcome" data-glass="thick">
         <Glass />
-        <div className="welcome-head">
+        <div className="welcome-head" data-parallax>
           <WelcomeArt />
           <h1>
             <T>打开一个仓库开始</T>
@@ -96,7 +110,7 @@ export function Welcome({
         )}
         <div className="welcome-cards">
           {cards.map(({ icon: Icon, title, text, key }, i) => (
-            <button key={title} data-magnet onClick={add[i][1]} disabled={noGit || busy}>
+            <button key={title} data-magnet data-spot onClick={add[i][1]} disabled={noGit || busy}>
               <Icon aria-hidden="true" />
               <strong>
                 <T>{title}</T>

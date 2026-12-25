@@ -1,3 +1,4 @@
+import { scrollEdges } from '@/motion/edges'
 import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Glyph } from '@/icons'
@@ -32,6 +33,7 @@ import { UndoLog } from './UndoLog'
 import { HistoryList } from './HistoryList'
 import { BatchBar } from './BatchBar'
 import { UnmergedSection } from './UnmergedSection'
+import { ToTop } from './ToTop'
 import { RewriteHost } from './SplitDialog'
 
 /** Runs `run` once for each new `ask` object, also for one that came while the view was out of sight; `done` is one already met. */
@@ -86,6 +88,7 @@ export function HistoryView({
   }, [panel.kind])
   const root = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => scrollEdges(scroller.current), [])
   const [input, setInput] = useState(saved)
   const refs = refsKey(status)
   const [page, update] = useState<{ filters: Filters; refs: string; previous: Commit[] }>({
@@ -390,7 +393,7 @@ export function HistoryView({
         </div>
       )}
       <UnmergedSection shared={shown} hidden={display.hidden} selected={commit?.hash} choose={pickInList} />
-      <div className="ws-scroll hx-list-scroll" ref={scroller} data-late={late || undefined}>
+      <div className="ws-scroll hx-list-scroll" ref={scroller} tabIndex={-1} data-late={late || undefined} data-divider>
         <HistoryList
           list={list}
           selected={commit?.hash}
@@ -440,6 +443,7 @@ export function HistoryView({
               </span>
             </div>
           ))}
+        <ToTop scroller={scroller} />
       </div>
       {pickedCommits.length > 1 && <BatchBar ref={morph} shared={shown} commits={pickedCommits} clear={selection.clear} />}
       <RewriteHost shared={shown} />

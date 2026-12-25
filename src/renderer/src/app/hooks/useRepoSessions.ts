@@ -35,6 +35,8 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
     /** Label of the Git task running in each repository, by repository id. */
     [running, setRunning] = useState<Record<string, string>>({}),
     [loading, load] = useState(false),
+    // The last read of the app's state failed; it matters while there is none yet.
+    [startFailed, setStartFailed] = useState(false),
     [scanned, setScanned] = useState<ScanResult>()
   const active = state?.repos.find((r) => r.id === state.active),
     id = active?.id ?? '',
@@ -232,6 +234,7 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
       else setManaging(a.op === 'clone' ? '克隆中' : '处理中')
       clearProgress('')
       fail('')
+      if (a.op === 'load') setStartFailed(false)
     }
     try {
       // Which repository a visit opens is known beforehand, so its status is read meanwhile.
@@ -266,6 +269,7 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
     } catch (e) {
       stopEffects()
       problem(e)
+      if (a.op === 'load') setStartFailed(true)
     } finally {
       clearTimeout(announce)
       if (!quiet) {
@@ -303,7 +307,7 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
   return {
     state, set, id, prefs, status, busy, sums, work,
     fetched: snap?.fetched,
-    error, fail, problem, managing, running, setRunning, loading, load, scanned, setScanned,
+    error, fail, problem, managing, running, setRunning, loading, load, startFailed, scanned, setScanned,
     refresh, manage, nameOf, current, heading, stateRef, summaryIds, cancelRead, locks, manageLock, slowRef,
   }
 }

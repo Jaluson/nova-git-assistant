@@ -16,6 +16,7 @@ export function Dialog({
   close,
   children,
   backdropClose,
+  viewer,
 }: {
   title: string
   vars?: Vars
@@ -23,6 +24,8 @@ export function Dialog({
   children: ReactNode
   /** Closes on a click on the backdrop. Only for dialogs without unsaved input. */
   backdropClose?: boolean
+  /** Fills most of the window, with the page stepped well back: for looking at something large. */
+  viewer?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const t = useTx()
@@ -43,6 +46,7 @@ export function Dialog({
         aria-label={t(title, vars)}
         ref={ref}
         className="float"
+        data-viewer={viewer || undefined}
         onCancel={(e) => {
           e.preventDefault()
           leave(close)

@@ -1,8 +1,9 @@
 // Owner: R4. The bar that floats at the bottom of the list while several commits are picked.
 import type { KeyboardEvent, Ref } from 'react'
-import { IconClose, IconCopy, IconGitCompare, IconLayers, IconPick } from '@/icons'
+import { IconClose, IconGitCompare, IconLayers, IconPick } from '@/icons'
 import type { Commit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
+import { CopyButton } from '@/ui/CopyButton'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass } from '@/ui/Glass'
 import { type Shared, short } from './types'
@@ -100,10 +101,9 @@ export function BatchBar({ shared, commits, clear, ref }: { shared: Shared; comm
           <IconLayers aria-hidden="true" />
           <T>合并为一个</T>
         </button>
-        <button {...tip(t('复制所选提交的哈希'))} onClick={() => copy(commits.map((c) => c.hash).join('\n'), '复制提交哈希').run()}>
-          <IconCopy aria-hidden="true" />
+        <CopyButton {...tip(t('复制所选提交的哈希'))} copy={() => copy(commits.map((c) => c.hash).join('\n'), '复制提交哈希').run()}>
           <T>复制哈希</T>
-        </button>
+        </CopyButton>
         <span className="hx-detail-sep" aria-hidden="true" />
         <button {...tip(t('清空选择（Esc）'))} aria-label={t('清空选择')} onClick={clear}>
           <IconClose aria-hidden="true" />

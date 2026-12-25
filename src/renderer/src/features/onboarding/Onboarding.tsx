@@ -37,7 +37,15 @@ export function Onboarding({ status, staged }: { status: Status; staged: number 
   const next = steps.findIndex((s) => !s.done)
   const expanded = open ?? !committed
   return (
-    <section className="onboard" aria-label={t('新手引导')}>
+    <section
+      className="onboard"
+      aria-label={t('新手引导')}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+        e.stopPropagation()
+        show(false)
+      }}
+    >
       <header ref={header}>
         <button aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
           <IconChevronRight />{/* Turns to point down when open: see .onboard header button[aria-expanded]. */}

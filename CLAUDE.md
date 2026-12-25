@@ -27,7 +27,7 @@
 - 认证交给系统 Git 的凭据管理器或 SSH agent。应用不提供交互式密码输入，也不把凭据放进 URL。
 - 渲染进程只通过 preload 的最小 contextBridge 接口和 `src/shared/ipc.ts` 中的 Zod 协议访问主进程。新增通道要同时补校验和授权（`src/main/guard.ts`）。
 - Git 通过 `src/main/git/runner.ts` 以参数数组启动，`shell: false`。不要改成拼接 shell 字符串。
-- 不提供强推、硬重置或自动清理。撤销提交只限 README 写明的情况，已推送的提交不可改。
+- 不提供硬重置或自动清理。强推只有分支菜单的“强制推送”（分叉时出现，带 `--force-with-lease`，两次确认），其他推送不带强推。撤销提交只限 README 写明的情况，已推送的提交不可改。
 - 凡是引起页面变化的动作都要有进、出成套动画，优先形变；新增界面时按 `docs/architecture.md`「动效」接入现有机制。
 - 配置写入使用临时文件替换并保留 `.bak`，损坏配置保留为 `.invalid-…`。不要改成直接覆盖。
 

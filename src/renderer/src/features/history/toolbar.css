@@ -320,6 +320,10 @@
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
+/* A favourite is told by its filled star, not by colour alone. */
+.hx-mini[aria-pressed='true'] > [data-icon='star'] {
+  fill: currentColor;
+}
 .hx-mini[aria-pressed='true'] {
   color: var(--accent);
 }

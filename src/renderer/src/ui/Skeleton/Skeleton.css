@@ -3,7 +3,7 @@
   .skeleton,
   .hx-skeleton,
   .loading {
-    animation: fade-in var(--dur-fast) 300ms ease-out backwards;
+    animation: fade-in var(--dur-fast) 200ms ease-out backwards;
   }
   /* What came before it already stood in for a while (useHeld). */
   [data-late] > :is(.skeleton, .hx-skeleton) {
@@ -39,6 +39,18 @@
   .hx-skeleton-row::before {
     width: 62%;
   }
+  /* A narrow band of light crosses the placeholders while they wait. With less motion, or on a machine that cannot keep
+     up, they only breathe. */
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-lite]) .skeleton i,
+    :root:not([data-lite]) .hx-skeleton-row::before {
+      background:
+        linear-gradient(100deg, transparent 30%, light-dark(#ffffffe6, #ffffff38) 50%, transparent 70%) no-repeat,
+        color-mix(in srgb, var(--accent) 17%, transparent);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s linear infinite;
+    }
+  }
   :is(.skeleton i, .hx-skeleton-row:nth-child(3n + 1)::before):nth-child(3n + 1) {
     width: 72%;
   }
@@ -64,6 +76,14 @@
     border-top-color: currentColor;
     border-radius: 50%;
     animation: spin 800ms linear infinite;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
   }
   @keyframes breathe {
     50% {

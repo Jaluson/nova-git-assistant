@@ -1,4 +1,6 @@
 import { type RefObject, useLayoutEffect } from 'react'
+import { lite } from './budget'
+import { crumble } from './celebrate'
 import { ghostOf, playOut } from './ghost'
 import { SPRING_EASE, type Slide, slideAll } from './spring'
 import { duration, MOTION } from './timing'
@@ -21,6 +23,18 @@ export function offsetIn(el: HTMLElement, root?: Element) {
   return { top, left }
 }
 
+/** How long the list may take to show that something was removed. */
+const REMOVAL_MS = 4000
+/** Rows that break up at once; a longer removal fades. */
+const CRUMBLING_LIMIT = 8
+/** Until when rows that leave a list do so because they were removed for good. */
+let removing = 0
+/**
+ * Says that something is being removed or cleared away: the rows that leave next crumble as they go. Only lists of
+ * what Git holds take it up (`crumbles`, and lists that rows move between), not notices or tabs that leave just then.
+ */
+export const expectRemoval = () => void (removing = performance.now() + REMOVAL_MS)
+
 /** Where something was just let go, for what the next change brings in from another list. */
 let dropped: { x: number; y: number; keys: ReadonlySet<unknown>; at: number } | undefined
 /** How long the write that moves what was dropped may take. */
@@ -38,7 +52,7 @@ export const arriveFrom = (drop?: { x: number; y: number; keys: readonly unknown
  * under the same key (a staged file) slides from its old one. What appeared grows in, what is gone shrinks away where it
  * was.
  */
-function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElement) => unknown, limit: number, exits = true) {
+function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElement) => unknown, { limit = 200, exits = true, crumbles = false }) {
   const ms = duration(MOTION.base)
   // Hidden, too long or without motion: nothing is measured, and what is remembered would be out of date next time.
   if (!ms || items.length > limit || !root.getClientRects().length) {
@@ -66,13 +80,17 @@ function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElem
   const moves: Slide[] = []
   const hand = dropped && performance.now() - dropped.at < ANSWER_MS ? dropped : undefined
   let box: DOMRect | undefined
+  /** How many have set out from the hand: each after the first follows a little behind. */
+  let followers = 0
   for (const p of all) {
+    let delay: number | undefined
     const own = known.get(p.el)
     let from: Pick<Place, 'top' | 'left'> | undefined = own ?? gone.get(p.key)
     // Under the pointer that let it go, a little in from its start, as it was held.
     if (!own && from && hand?.keys.has(p.key)) {
       box ??= root.getBoundingClientRect()
       from = { left: hand.x - box.left - 24, top: hand.y - box.top - p.height / 2 }
+      delay = Math.min(followers++, 5) * 40
       dropped = undefined
     }
     if (!own) gone.delete(p.key)
@@ -84,13 +102,24 @@ function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElem
     }
     // Still on its way to the same place: that animation simply goes on.
     if (from.left === p.left && from.top === p.top) continue
-    moves.push([p.el, from.left - p.left, from.top - p.top])
+    moves.push([p.el, from.left - p.left, from.top - p.top, delay])
   }
   slideAll(moves)
   // A copy is placed against the list, so only a positioned one can hold it.
   if (!exits || !gone.size || getComputedStyle(root).position === 'static') return
   // One that has already played itself out needs no second exit.
-  for (const p of [...gone.values()].filter((g) => !('leaving' in g.el.dataset)).slice(0, LEAVING_LIMIT)) {
+  const removed = crumbles && performance.now() < removing
+  // Once: the lists of this same change all see it, later ones do not.
+  if (removed) queueMicrotask(() => (removing = 0))
+  // What leaves goes a little out of focus, unless that would cost frames.
+  const soft = lite() ? {} : { filter: 'blur(3px)' }
+  const leaving = [...gone.values()].filter((g) => !('leaving' in g.el.dataset)).slice(0, LEAVING_LIMIT)
+  // A folder that leaves was dissolved, not removed: what it held is still there, out of it.
+  const crumbling = removed ? leaving.filter((p) => p.el.tagName !== 'DETAILS').slice(0, CRUMBLING_LIMIT) : []
+  // Worked out from where the list stands, read once, not from each copy as it is put in.
+  const at = crumbling.length ? root.getBoundingClientRect() : undefined
+  if (at) crumble(crumbling.map((p) => ({ left: at.left + p.left - root.scrollLeft, top: at.top + p.top - root.scrollTop, width: p.width, height: p.height })))
+  for (const p of leaving) {
     const ghost = ghostOf(p.el)
     Object.assign(ghost.style, { position: 'absolute', top: p.top + 'px', left: p.left + 'px', width: p.width + 'px', height: p.height + 'px', margin: '0', pointerEvents: 'none' })
     if (p.cells) {
@@ -98,13 +127,13 @@ function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElem
       p.cells.forEach((width, i) => Object.assign((ghost.children[i] as HTMLElement).style, { flex: 'none', width: width + 'px' }))
     }
     root.append(ghost)
-    playOut(ghost, [{ opacity: 1, scale: '1' }, { opacity: 0, scale: '0.9' }], duration(MOTION.exit))
+    playOut(ghost, [{ opacity: 1, scale: '1' }, { opacity: 0, scale: '0.9', ...(crumbling.includes(p) ? undefined : soft) }], duration(MOTION.exit))
   }
 }
 
 /** The elements of `root` marked `data-flip`, which may move between the lists in it. */
 export function flipAcross(root: HTMLElement, limit = 200) {
-  flipItems(root, [...root.querySelectorAll<HTMLElement>('[data-flip]')], (el) => el.dataset.flip, limit)
+  flipItems(root, [...root.querySelectorAll<HTMLElement>('[data-flip]')], (el) => el.dataset.flip, { limit, crumbles: true })
 }
 
 /**
@@ -112,12 +141,12 @@ export function flipAcross(root: HTMLElement, limit = 200) {
  * to their new places. Grounds and copies (hidden from readers) are not rows. A list narrowed by typing turns `exits`
  * off: what it drops would lie over the results taking its place.
  */
-export function useFlip(box: RefObject<HTMLElement | null>, { exits = true, limit = 200 } = {}) {
+export function useFlip(box: RefObject<HTMLElement | null>, options: { exits?: boolean; limit?: number; crumbles?: boolean } = {}) {
   useLayoutEffect(() => {
     const root = box.current
     if (!root) return
     const rows = [...root.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.ariaHidden)
-    flipItems(root, rows, (el) => el, limit, exits)
+    flipItems(root, rows, (el) => el, options)
   })
 }
 

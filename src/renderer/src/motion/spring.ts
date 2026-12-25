@@ -54,8 +54,11 @@ export class Spring<V extends Values> {
     }
     return { at, speed: speed as Partial<V> }
   }
-  /** Sets a new target. `jump` goes there at once; `from` starts these values somewhere else than where they are. */
-  set(values: Partial<V>, { jump = false, from }: { jump?: boolean; from?: Partial<V> } = {}) {
+  /**
+   * Sets a new target. `jump` goes there at once; `from` starts these values somewhere else than where they are; `rate`
+   * plays the way there that many times faster.
+   */
+  set(values: Partial<V>, { jump = false, from, rate = 1 }: { jump?: boolean; from?: Partial<V>; rate?: number } = {}) {
     const same = Object.keys(values).every((k) => Math.abs(values[k]! - this.to[k]!) < 0.25)
     if (same && !jump && !from) return
     const { at, speed } = this.now()
@@ -83,6 +86,7 @@ export class Spring<V extends Values> {
       return this.draw(v as V, sp as Partial<V>)
     })
     const anim = this.el.animate(frames, { duration: MOTION.spring, easing: 'linear' })
+    if (rate !== 1) anim.playbackRate = rate
     this.anim = anim
     anim.onfinish = () => {
       if (this.anim === anim) this.anim = this.start = undefined
@@ -103,23 +107,25 @@ function repaint(el: HTMLElement) {
 
 /** The slide now playing on each element. */
 const sliding = new WeakMap<Element, Animation>()
-/** An element and how far it is from its place. */
-export type Slide = [el: HTMLElement, dx: number, dy: number]
+/** An element, how far it is from its place, and how long (ms) it waits before setting out. */
+export type Slide = [el: HTMLElement, dx: number, dy: number, delay?: number]
 /** Slides elements from an offset to rest. One already on its way goes on from where it is. */
 export function slideAll(moves: Slide[]) {
   // All of them are read before any is moved, so the styles are worked out once.
-  const from = moves.map(([el, dx, dy]): Slide => {
-    if (sliding.get(el)?.playState !== 'running') return [el, dx, dy]
+  const from = moves.map(([el, dx, dy, delay]): Slide => {
+    if (sliding.get(el)?.playState !== 'running') return [el, dx, dy, delay]
     const m = new DOMMatrixReadOnly(getComputedStyle(el).transform)
-    return [el, dx + m.m41, dy + m.m42]
+    return [el, dx + m.m41, dy + m.m42, delay]
   })
   const still = reducedMotion()
-  for (const [el, dx, dy] of from) {
+  for (const [el, dx, dy, delay] of from) {
     sliding.get(el)?.cancel()
     if (still || (!dx && !dy)) continue
     const move = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], {
       duration: MOTION.spring,
       easing: SPRING_EASE,
+      delay,
+      fill: delay ? 'backwards' : 'none',
     })
     sliding.set(el, move)
     move.onfinish = () => {

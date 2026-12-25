@@ -60,7 +60,9 @@ export function branchTip(t: ReturnType<typeof useTx>, b: Branch, ...more: strin
 export function folderRows<B extends Branch>(list: B[], prefix: string, row: (b: B, nested: boolean) => ReactNode): ReactNode[] {
   if (list[0]?.remote && !prefix) return list.map((b) => row(b, false))
   const groups = branchFolders(list.map((branch) => ({ name: branch.name.slice(prefix.length), branch })))
-  return groups.map(({ folder, items }): ReactNode =>
+  // Flat, so that a row is known by its own key: a nested list is known by its place, and a row that goes would have
+  // every one after it built anew.
+  return groups.flatMap(({ folder, items }): ReactNode =>
     folder ? (
       <details key={'f' + folder} className="folder" open>
         <summary>

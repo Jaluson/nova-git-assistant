@@ -6,16 +6,63 @@
   z-index: 1100;
   pointer-events: none;
 }
-/* A soft pool of light where the control was pressed. */
+/* The light of a press: a ripple from where it was, cut to the control's outline; standing still with less motion. */
 .fx-press {
-  background: radial-gradient(
-    90px circle at var(--x) var(--y),
-    color-mix(in srgb, var(--accent) 24%, transparent),
-    transparent 70%
-  );
+  --light: color-mix(in srgb, var(--accent) 24%, transparent);
+  overflow: hidden;
+  background: radial-gradient(90px circle at var(--x) var(--y), var(--light), transparent 70%);
 }
 .fx-press[data-on='accent'] {
-  background: radial-gradient(90px circle at var(--x) var(--y), #ffffff61, transparent 70%);
+  --light: #ffffff61;
+}
+.fx-press:has(> i) {
+  background: none;
+}
+.fx-press > i {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--light) 55%, transparent);
+}
+/* Cards and the main action are lit where the pointer is, and let the light go as it leaves. */
+/* What the light is laid against: not every button is positioned (rows such as .ws-main are left out in base.css). */
+[data-spot] {
+  position: relative;
+}
+[data-spot]::after {
+  --light: color-mix(in srgb, var(--accent) 16%, transparent);
+  --reach: 150px;
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(var(--reach) circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--light), transparent 70%);
+  opacity: 0;
+  transition: opacity var(--dur-open) var(--ease);
+}
+[data-spot].primary::after {
+  --light: #ffffff47;
+  --reach: 120px;
+}
+[data-spot]:hover:not(:disabled)::after {
+  opacity: 1;
+}
+/* The layers of a drawing shift with the pointer, the far ones less than the near; the words beside it stay put. */
+[data-parallax] :is(.art-back, .art-faint, .art-front) {
+  translate: calc(var(--tilt-x, 0) * var(--depth)) calc(var(--tilt-y, 0) * var(--depth));
+  transition: translate var(--dur-spring) var(--ease);
+}
+[data-parallax] .art-back {
+  --depth: -2px;
+}
+[data-parallax] .art-faint {
+  --depth: 1px;
+}
+[data-parallax] .art-front {
+  --depth: 4px;
+}
+:root[data-lite] [data-spot]::after {
+  display: none;
 }
 .fx-layer {
   inset: 0;
@@ -46,6 +93,13 @@
   border-radius: 50%;
   background: var(--accent);
 }
+.fx-crumb {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--accent) 70%, var(--muted));
+}
 .fx-spark:nth-of-type(3n) {
   background: var(--st-add);
 }
@@ -60,9 +114,92 @@
 [data-magnet]:not(button) {
   transition: translate var(--dur-spring) var(--ease);
 }
+/* What is dragged under the pointer (dragCard.ts). Drawn out of sight: only its picture is carried. */
+.fx-drag {
+  position: fixed;
+  top: -200px;
+  left: 0;
+  padding: 2px 12px 12px 14px;
+  pointer-events: none;
+}
+.fx-drag > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--raised);
+  color: var(--fg);
+  box-shadow: var(--lift-high);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.fx-drag > div[data-stack] {
+  box-shadow:
+    4px 4px 0 -1px var(--raised),
+    4px 4px 0 0 var(--line-strong),
+    var(--lift-high);
+}
+.fx-drag span {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-drag b {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+/* A list fades at an edge only while there is more of it past that edge (edges.ts); its scroll bar stays solid. */
+@property --edge-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --edge-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+[data-edges] {
+  /* A row reached by the keyboard comes clear of the fade, with its focus ring. */
+  scroll-padding-block: 20px;
+  transition:
+    --edge-top var(--dur-fast),
+    --edge-bottom var(--dur-fast);
+}
+[data-edges][data-more-above] {
+  --edge-top: 20px;
+}
+[data-edges][data-more-below] {
+  --edge-bottom: 20px;
+}
+[data-edges]:is([data-more-above], [data-more-below]) {
+  mask:
+    linear-gradient(transparent, #000 var(--edge-top), #000 calc(100% - var(--edge-bottom)), transparent) left /
+      calc(100% - var(--scrollbar-size)) 100% no-repeat,
+    linear-gradient(#000 0 0) right / var(--scrollbar-size) 100% no-repeat;
+}
+/* A list with rows that stick to its top cannot fade there: a line shows that it has gone under the bar instead. */
+[data-divider] {
+  border-top: 1px solid transparent;
+  transition: border-color var(--dur-fast);
+}
+[data-divider][data-more-above] {
+  border-top-color: var(--line);
+}
+:root[data-lite] [data-edges] {
+  mask: none;
+}
 @media (forced-colors: active) {
+  [data-edges] {
+    mask: none !important;
+  }
   .fx-press,
-  .fx-layer {
+  .fx-layer,
+  [data-spot]::after {
     display: none;
   }
 }

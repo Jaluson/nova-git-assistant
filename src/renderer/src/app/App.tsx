@@ -37,6 +37,7 @@ import { hasUnsaved } from '@/git/unsaved'
 import { planBatch } from '@shared/batch'
 import { Ask } from './Ask'
 import { api } from './bridge'
+import { copyText } from './copyText'
 import { ErrorBar } from './ErrorBar'
 import { useAsk } from './hooks/useAsk'
 import { useAutoFetch } from './hooks/useAutoFetch'
@@ -143,14 +144,7 @@ export function App() {
     }, 60000)
     return () => clearInterval(timer)
   }, [overview, state?.version, state?.repos.length, reloadAll])
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text)
-      notify({ message: '已复制到剪贴板' })
-    } catch (e) {
-      notify({ message: '复制失败 {error}', vars: { error: String(e) }, tone: 'error' })
-    }
-  }
+  const copy = (text: string) => copyText(text, notify)
   function doRefresh() {
     fail('')
     if (id && state?.version) void refresh()
@@ -237,6 +231,7 @@ export function App() {
         hint: '里面有一个还没执行的变基计划，关闭标签后会丢失。提交草稿会保留。',
         fields: [],
         confirm: '关闭标签',
+        danger: true,
         submit: () => closeTab(rid, true),
       })
     closed.current = [{ id: rid, at }, ...closed.current.filter((c) => c.id !== rid)]
@@ -353,7 +348,7 @@ export function App() {
     () => ({
       prefs: prefs!,
       save: (next: Partial<Prefs>) => uiNow.current.save(next),
-      copy: (text: string) => void uiNow.current.copy(text),
+      copy: (text: string) => uiNow.current.copy(text),
       reveal: (path: string) => void uiNow.current.manage({ op: 'revealFile', id: uiNow.current.id, path }),
       edit: (path: string) => void uiNow.current.manage({ op: 'openEditor', id: uiNow.current.id, path }),
     }),
@@ -503,6 +498,7 @@ export function App() {
                   <Welcome
                     state={state}
                     failed={!!id && !!error}
+                    startFailed={!state && sessions.startFailed}
                     loading={!state || ((loading || !!working) && !!id)}
                     busy={!!busy}
                     add={add}
@@ -587,7 +583,7 @@ export function App() {
         {modal && (
           <Dialog title={modal} close={() => show('')} backdropClose={modal === '设置'}>
             {modal === '操作日志' ? (
-              <LogPanel copy={(t) => void copy(t)} />
+              <LogPanel copy={copy} />
             ) : modal === '快捷键' ? (
               <ShortcutList
                 replay={() => {

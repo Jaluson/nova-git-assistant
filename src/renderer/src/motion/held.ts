@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 /**
- * How long what is on screen may stand in for what is being read. Reads shorter than this show no loading state. Starting
+ * How long what is on screen may stand in for what is being read; a read shorter than this then shows no loading state.
+ * With nothing to stand in, the placeholder waits its own delay (ui/Skeleton/Skeleton.css). Starting
  * Git on Windows takes 40 to 80 ms and a view may need two reads in a row, so most of them are.
  */
 export const HOLD_MS = 300

@@ -46,6 +46,7 @@ export function branchMenu(
             fields: [
               {
                 label: '本地分支名',
+                naming: true,
                 validate: (v) =>
                   newBranchError(v, status.branches),
               },
@@ -99,6 +100,7 @@ export function branchMenu(
         fields: [
           {
             label: '分支名称',
+            naming: true,
             validate: (v) => newBranchError(v, status.branches),
           },
         ],
@@ -131,6 +133,7 @@ export function branchMenu(
               '{name} 与 {upstream} 已经分叉（领先 {ahead}，落后 {behind}）。强制推送会用本地的 {name} 覆盖远程，远程那 {behind} 个提交会从分支上消失。如果有人在你上次 Fetch 之后又推送过，Git 会拒绝，不会丢失他们的提交。',
             fields: [],
             confirm: '强制推送',
+            danger: true,
             submit: () => write({ op: 'pushBranch', name, remote: tracked, force: true }),
           }),
         'danger',
@@ -143,6 +146,7 @@ export function branchMenu(
           fields: [
             {
               label: '新名称',
+              naming: true,
               validate: (v) => newBranchError(v, status.branches, name),
             },
           ],

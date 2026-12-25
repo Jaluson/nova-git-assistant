@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
+import { Dialog } from '@/ui/Dialog'
 import { Glide } from '@/ui/Glide'
+import { Segmented } from '@/ui/Segmented'
 import { type Side, useRead } from '@/git/useRead'
 
 const mimes: Record<string, string> = {
@@ -25,6 +27,8 @@ export function ImagePreview(props: { id: string; status: Status; path: string; 
   const [sizes, setSizes] = useState<Record<string, string>>({})
   const [mode, setMode] = useState<'side' | 'swipe' | 'onion'>('side')
   const [amount, setAmount] = useState(50)
+  /** The picture opened large, if one is. */
+  const [zoom, setZoom] = useState<'before' | 'after'>()
   if (message || !data || !mime) return message
   const src = (base64: string) => `data:${mime};base64,${base64}`
   const both = !!data.before && !!data.after
@@ -77,7 +81,9 @@ export function ImagePreview(props: { id: string; status: Status; path: string; 
                 {sizes[key] && <small>{sizes[key]}</small>}
               </figcaption>
               {base64 ? (
-                <img alt={t('{label}：{path}', { label, path })} src={src(base64)} onLoad={size(key)} />
+                <button type="button" className="ws-preview-open" aria-label={t('放大查看：{path}', { path })} onClick={() => setZoom(key)}>
+                  <img alt={t('{label}：{path}', { label, path })} src={src(base64)} onLoad={size(key)} />
+                </button>
               ) : (
                 <span className="ws-preview-none">
                   {key === 'before' ? <T>新文件</T> : <T>已删除或过大</T>}
@@ -86,6 +92,28 @@ export function ImagePreview(props: { id: string; status: Status; path: string; 
             </figure>
           ))}
         </div>
+      )}
+      {zoom && data[zoom] && (
+        <Dialog title={path} close={() => setZoom(undefined)} backdropClose viewer>
+          <div
+            className="ws-lightbox"
+            tabIndex={0}
+            data-autofocus
+            onKeyDown={(e) => {
+              const to = { ArrowLeft: 'before', ArrowRight: 'after' } as const
+              const next = both && to[e.key as keyof typeof to]
+              if (!next) return
+              e.preventDefault()
+              e.stopPropagation()
+              setZoom(next)
+            }}
+          >
+            {both && (
+              <Segmented label="对比方式" value={zoom} options={panes.map(([key, label]) => [key, label] as const)} onChange={setZoom} />
+            )}
+            <img key={zoom} alt={t('{label}：{path}', { label: zoom === 'before' ? '之前' : '之后', path })} src={src(data[zoom]!)} />
+          </div>
+        </Dialog>
       )}
     </div>
   )

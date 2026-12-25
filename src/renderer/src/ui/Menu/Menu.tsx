@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconChevronRight, IconTrash } from '@/icons'
 import { useTx } from '@/lib/i18n'
 import { GAP } from '@/lib/place'
@@ -78,7 +78,7 @@ function MenuEntries({
     const [label, act, tone] = item
     const nested = Array.isArray(act)
     return (
-      <div key={i} role="none">
+      <div key={i} role="none" style={{ '--i': i } as CSSProperties}>
         {i === firstDanger && i > 0 && items[i - 1] !== '-' && <hr />}
         <button
           role="menuitem"

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import type { PatchMode } from '@shared/patch'
 import { changeMarks, type DiffLine, type Mark, type ParsedDiff, splitRows } from '@/lib/diffParse'
 import { T, useTx } from '@/lib/i18n'
-import { reducedMotion } from '@/motion/timing'
+import { scrollBehavior } from '@/motion/timing'
 import { EmptyState } from '@/ui/EmptyState'
 import { tip } from '@/ui/Tooltip'
 import { BIG_DIFF, countLines, decorate, type Decorated } from './decorate'
@@ -124,7 +124,7 @@ export function DiffBody({
       const positions = heads.map((h) => h.getBoundingClientRect().top - top)
       const target =
         step > 0 ? heads[positions.findIndex((p) => p > 4)] : heads[positions.findLastIndex((p) => p < -4)]
-      target?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
+      target?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
       target?.focus({ preventScroll: true })
     }
     addEventListener('nova:nav', onNav)

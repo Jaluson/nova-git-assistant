@@ -159,6 +159,10 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   width: 12px;
   height: 12px;
 }
+.tabs[data-dragging],
+.tabs[data-dragging] * {
+  cursor: grabbing;
+}
 /* While one is dragged the others make room, and it carries its own ground. */
 .tabs[data-dragging] .tab-pill {
   visibility: hidden;
@@ -543,6 +547,27 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   height: 5px;
   border-radius: 50%;
   background: var(--lane-2);
+}
+.statusbar .outcome,
+.sync-percent {
+  font-variant-numeric: tabular-nums;
+}
+/* Room for "100%", so the button does not change width as it counts. */
+.sync-percent {
+  min-width: 4.5ch;
+}
+/* What is at work glows softly; its words say what it is. */
+.statusbar .outcome.busy .spinner,
+.tab .spinner {
+  filter: drop-shadow(0 0 3px var(--accent));
+}
+/* While something is dragged, the tools that play no part in it step back. */
+.statusbar,
+.bar {
+  transition: opacity var(--dur-base) var(--ease);
+}
+:root[data-drag] :is(.statusbar, .bar) {
+  opacity: 0.55;
 }
 .statusbar .outcome:empty {
   display: none;

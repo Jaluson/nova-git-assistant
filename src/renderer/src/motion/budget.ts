@@ -1,3 +1,5 @@
+import { reducedMotion } from './timing'
+
 /*
  * Keeps what costs frames (live blur, particles, the trailing light) off while the machine cannot keep up, leaving the
  * static form of every state. Frames are only watched while something is moving: an idle window draws none.
@@ -24,6 +26,8 @@ export function struggling(intervals: readonly number[]) {
 
 /** Whether the costly effects are off. */
 export const lite = () => typeof document !== 'undefined' && document.documentElement.hasAttribute('data-lite')
+/** Whether movement that only decorates is left out: less motion was asked for, or the machine cannot keep up. */
+export const still = () => reducedMotion() || lite()
 
 let watching = false
 /** Looks in a row that went badly: one alone may be a read of Git or a garbage collection. */

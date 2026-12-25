@@ -51,6 +51,7 @@ export function RemotesSection({
                   fields: [
                     {
                       label: '新名称',
+                      naming: true,
                       validate: (v) =>
                         nameError(v) || (v !== name && remotes.some((x) => x.name === v) ? '已有同名远程' : ''),
                     },

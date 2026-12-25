@@ -1,8 +1,12 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { offsetIn } from './flip'
 import { Spring } from './spring'
+import { MOTION } from './timing'
 
 type Box = { x: number; y: number; w: number; h: number }
+/** A change of row this soon (ms) after the last one is one of a quick series, and goes there in less time. */
+const RAPID_MS = 200
+const QUICK_MS = 120
 /**
  * Moves one ground (the sliding pill of tabs, the highlight of a list) over whatever is current, by spring. The size is
  * set at once and the way there is a transform, so nothing is laid out while it moves. `stretch` lengthens it a little
@@ -12,6 +16,7 @@ class Ground {
   private spring?: Spring<{ x: number; y: number; sx: number }>
   private last?: Box
   private over?: HTMLElement
+  private movedAt = -Infinity
   constructor(
     private el: HTMLElement,
     private stretch: boolean,
@@ -37,7 +42,10 @@ class Ground {
     const jump = !last || resized || (same && last.x === to.x && last.y === to.y)
     // On its way to a row of another width it starts at the width it had just then.
     const from = last && last.w !== to.w ? { sx: (this.spring.now().at.sx * last.w) / to.w } : undefined
-    this.spring.set({ x: to.x, y: to.y, sx: 1 }, { jump, from })
+    const now = performance.now()
+    const quick = !same && now - this.movedAt < RAPID_MS
+    if (!same) this.movedAt = now
+    this.spring.set({ x: to.x, y: to.y, sx: 1 }, { jump, from, rate: quick ? MOTION.spring / QUICK_MS : 1 })
     this.last = to
   }
 }

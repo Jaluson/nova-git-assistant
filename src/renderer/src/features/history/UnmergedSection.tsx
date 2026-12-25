@@ -32,7 +32,7 @@ function Rows({
 }) {
   const ignored = useIgnored(shared.id)
   const list = useRef<HTMLUListElement>(null)
-  useFlip(list)
+  useFlip(list, { crumbles: true })
   return (
     <Glide chosen="[aria-pressed='true']">
       <ul ref={list}>

@@ -32,6 +32,9 @@ export function boxOf(el: Element) {
   }
 }
 
+/** Where something drawn over `el` goes so that it is not hidden: the dialog or popover `el` is in, else the page. */
+export const topLayerOf = (el: Element) => el.closest('dialog[open], [popover]:popover-open') ?? document.body
+
 /** Plays `frames` on a ghost that is on the page, then takes it off. */
 export function playOut(ghost: HTMLElement, frames: Keyframe[], ms: number) {
   const done = () => ghost.remove()

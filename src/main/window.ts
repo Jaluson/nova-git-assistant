@@ -2,7 +2,7 @@ import { release } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen } from 'electron'
 import { appIcon, logger, page, setWindow, store, tasks, win } from './context'
-import { ask, askMore, pageGone } from './platform'
+import { ask, askMore, askReload, pageGone } from './platform'
 import { request, showWindow } from './show'
 import { inTray } from './tray'
 import { stopWatching, tellUnseen } from './watchers'
@@ -73,15 +73,38 @@ export function create() {
       },
     }),
   )
+  /** The box asking about a page that hangs, while it is open. */
+  let hung: AbortController | undefined
+  const dropHung = () => {
+    hung?.abort()
+    hung = undefined
+  }
   // A crashed renderer leaves a blank window; reload it, but stop after three crashes a minute.
   let crashes: number[] = []
   win.webContents.on('render-process-gone', (_e, details) => {
     void logger.write('main', `renderer gone: ${details.reason} (exit code ${details.exitCode})`)
+    // The page it asked about is gone; an answer must not end the one loaded next.
+    dropHung()
     if (details.reason === 'clean-exit' || win.isDestroyed()) return
     const now = Date.now()
     crashes = [...crashes.filter((t) => now - t < 60000), now]
     if (crashes.length <= 3) win.webContents.reload()
   })
+  win.on('unresponsive', () => {
+    if (hung) return
+    const box = (hung = new AbortController())
+    void logger.write('main', 'renderer unresponsive')
+    void askReload(win, box.signal)
+      .then((reload) => {
+        // A hung page cannot reload itself: it is ended, and loaded again as after a crash.
+        if (reload && !box.signal.aborted && !win.isDestroyed()) win.webContents.forcefullyCrashRenderer()
+      })
+      .catch((e) => logger.write('main', 'could not ask about the hung page: ' + String(e)))
+      .finally(() => {
+        if (hung === box) hung = undefined
+      })
+  })
+  win.on('responsive', dropHung)
   // No window menu of Windows, neither on a right click in a drag region (the title bar, with its logo)
   // nor on Alt+Space: the title bar has its own window buttons.
   win.on('system-context-menu', (e) => e.preventDefault())

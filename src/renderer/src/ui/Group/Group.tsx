@@ -31,7 +31,7 @@ export function Group({
   const [open, setOpen] = usePersisted('fold:' + (id ?? name), true)
   const list = useRef<HTMLDivElement>(null)
   // Branches, tags and stashes that appear, disappear or reorder slide into place.
-  useFlip(list)
+  useFlip(list, { crumbles: true })
   if (empty && nested) return null
   return (
     <div className={nested ? 'group-wrap sub' : 'group-wrap'} data-scroll={scroll || undefined}>

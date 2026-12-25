@@ -1,10 +1,12 @@
 // Owner: R4. The selected commit: message, facts, tags, files and the diff of the picked file.
+import { scrollEdges } from '@/motion/edges'
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Glyph, IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCommit, IconFolder, IconFolderTree, IconGitCompare, IconList, IconMore, IconTag } from '@/icons'
+import { IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCommit, IconFolder, IconFolderTree, IconGitCompare, IconList, IconMore, IconTag } from '@/icons'
 import type { Commit, DetailFile } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, parseRefs, splitPath } from '@/lib/format'
 import { Avatar } from '@/ui/Avatar'
+import { CopyButton } from '@/ui/CopyButton'
 import type { Option } from '@/ui/Menu'
 import { Ago } from '@/ui/Ago'
 import { tip } from '@/ui/Tooltip'
@@ -352,10 +354,10 @@ export function CommitDetail({
   // Under the list there is room for the files and the diff side by side; beside it they follow each other.
   const split = useContext(Ui)!.prefs.historyLayout === 'bottom'
   const [picked, select] = useState('')
-  const [copied, setCopied] = useState(false)
   const [filesOpen, setFilesOpen] = useState(true)
   const [tree, setTree] = useState(false)
   const flow = useRef<HTMLDivElement>(null)
+  useEffect(() => scrollEdges(flow.current), [])
   const [subject, ...rest] = (data?.message ?? commit.subject).split('\n')
   const body = rest.join('\n').trim()
   const files = data?.files ?? []
@@ -376,11 +378,6 @@ export function CommitDetail({
     addEventListener('nova:nav', onNav)
     return () => removeEventListener('nova:nav', onNav)
   })
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(timer)
-  }, [copied])
   const fileMenu = shared.open
     ? (f: DetailFile): Option[] => {
         const open = shared.open!
@@ -402,7 +399,7 @@ export function CommitDetail({
   const recommitted = Math.abs(Date.parse(commit.committerDate) - Date.parse(commit.date)) > 60_000
   return (
     <>
-      <div className={(split ? 'hx-under' : 'ws-flow') + ' hx-detail-fade'} ref={flow} inert={passing || undefined}>
+      <div className={(split ? 'hx-under' : 'ws-flow') + ' hx-detail-fade'} ref={flow} inert={passing || undefined} data-divider={!split || undefined}>
         <Sheet on={split}>
         <div className="ws-info" aria-label={t('提交详情')}>
           <div className="ws-subject-row">
@@ -439,16 +436,12 @@ export function CommitDetail({
                   <IconGitCompare />
                 </button>
               )}
-              <button
-                {...tip(copied ? t('已复制') : t('复制提交哈希 {hash}', { hash: commit.hash }))}
+              <CopyButton
+                {...tip(t('复制提交哈希 {hash}', { hash: commit.hash }))}
+                doneTip={t('已复制')}
                 aria-label={t('复制提交哈希')}
-                onClick={() => {
-                  copy(commit.hash, '复制提交哈希').run()
-                  setCopied(true)
-                }}
-              >
-                <Glyph name={copied ? 'check' : 'copy'} className={copied ? 'ok' : undefined} />
-              </button>
+                copy={() => copy(commit.hash, '复制提交哈希').run()}
+              />
               <button {...tip(t('在此创建标签…'))} aria-label={t('在此创建标签')} onClick={() => tagPrompt(shared, commit)}>
                 <IconTag />
               </button>
@@ -479,17 +472,14 @@ export function CommitDetail({
               <strong>{commit.author}</strong>
             </button>
             <span className="selectable">{fullTime(commit.date)}</span>
-            <button
+            <CopyButton
               className="ws-hash"
               {...tip(t('复制 {hash}', { hash: commit.hash }))}
-              onClick={() => {
-                copy(commit.hash, '复制提交哈希').run()
-                setCopied(true)
-              }}
+              iconLast
+              copy={() => copy(commit.hash, '复制提交哈希').run()}
             >
               <code>{short(commit.hash)}</code>
-              <Glyph name={copied ? 'check' : 'copy'} className={copied ? 'ok' : undefined} />
-            </button>
+            </CopyButton>
             {!!commit.parents.length && (
               <span>
                 <T>父提交</T>

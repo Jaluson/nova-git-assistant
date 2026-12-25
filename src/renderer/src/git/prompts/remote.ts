@@ -7,7 +7,7 @@ export function remotePrompt(prompt: (f: Form) => void, write: (c: Command) => v
   prompt({
     title: '添加远程仓库',
     hint: urlHint,
-    fields: [{ label: '名称', validate: (v) => nameError(v) || (existing.includes(v) ? '已有同名远程' : '') }, '地址'],
+    fields: [{ label: '名称', naming: true, validate: (v) => nameError(v) || (existing.includes(v) ? '已有同名远程' : '') }, '地址'],
     // The first remote is usually origin; with origin taken, upstream is the usual second.
     initial: [['origin', 'upstream'].find((n) => !existing.includes(n)) ?? ''],
     confirm: '添加',

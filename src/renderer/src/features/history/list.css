@@ -248,7 +248,47 @@
   flex: none;
 }
 
+/* Back to the newest commit (ToTop.tsx): held at the foot of the scrolling list, taking no room in it. */
+.hx-to-top {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  height: 0;
+  pointer-events: none;
+}
+.hx-to-top > button {
+  margin-right: 6px;
+  background: var(--raised);
+  box-shadow: var(--lift-high);
+  pointer-events: auto;
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 8px;
+  transition:
+    opacity var(--dur-exit) var(--ease-in),
+    translate var(--dur-exit) var(--ease-in),
+    visibility var(--dur-exit);
+}
+.hx-to-top > button:hover:not(:disabled) {
+  background: linear-gradient(var(--hover) 0 0), var(--raised);
+}
+.hx-to-top[data-shown] > button {
+  visibility: visible;
+  opacity: 1;
+  translate: none;
+  transition:
+    opacity var(--dur-base) var(--ease),
+    translate var(--dur-base) var(--ease),
+    visibility var(--dur-base);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .hx-to-top > button {
+    translate: none;
+  }
   /* The rows appear in place; the indicator and the check mark are handled by motion.css and history-motion.css. */
   .ws-root .ws-history .ws-commit[data-opened] {
     animation: none;

@@ -78,6 +78,13 @@ src/renderer/src/
 | 窗格换位置或大小 | `useMorphLayout`、`morphFrom` |
 | 窗格收起、展开 | `useFoldPanes`：收起的窗格保持零尺寸并隐藏，不用 `display: none` |
 | 列表增删、重排 | `useFlip`（直接子元素）、`useFlipAcross`（跨列表） |
+| 删除、清理成功后让移走的行碎散 | 在 `useGitWrite` 的 `removes` 里登记命令；其他来源调 `expectRemoval()` |
+| 滚动列表的边缘渐隐、吸顶栏下分隔线 | `motion/edges.ts` 的 `scrollEdges`，配 `data-edges` 或 `data-divider`。行有吸顶或列表内有浮层时只用分隔线 |
+| 卡片和主按钮的指针高光 | 加 `data-spot` |
+| 插画分层随指针错位 | 外层加 `data-parallax` |
+| 拖动时跟着指针的文件卡片 | `dragCard(dataTransfer, 名称, 数量)` |
+| 复制按钮成功后变勾号 | `ui/CopyButton` |
+| 放大查看图片等大幅内容 | `Dialog` 的 `viewer`：占大部分窗口，背景退远 |
 | 控件切换图标 | 保留元素，换 `Glyph` 的 `name` |
 | 选中底色滑动 | 列表包一层 `ui/Glide`；容器已有别的职责时直接用 `useSharedIndicator` |
 | 悬停底色、悬停才出现的行内工具 | 过渡时长用 `--dur-hover`、`--dur-tool`（`styles/base.css`）：出现快、消失慢；工具的显示状态设 `--tucked: 0` |
@@ -93,7 +100,7 @@ src/renderer/src/
 
 用了滑动底色的行自己不再画选中背景，并且要有定位（`position: relative`），否则会被底色盖住。
 
-高频操作（选行、翻列表、按按钮）只给即时的轻反馈；粒子、流光和涟漪只用于提交、推送、合并、变基、克隆和批量操作成功。这些效果盖在页面上但不接收指针。
+高频操作（选行、翻列表、按按钮）只给即时的轻反馈；按压涟漪限制在控件轮廓内；粒子和扫过控件的流光只用于提交、推送、合并、变基、克隆和批量操作成功。例外有两处小效果：收藏时几点火花、删除成功时的碎散。占位条上的流光表示正在加载，减少动态效果或掉帧时只保留呼吸。这些效果盖在页面上但不接收指针。
 
 优先只动 `transform` 和 `opacity`。区块和折叠内容的开合要让周围内容跟着移动，允许对这类小范围的元素动宽高和内外边距。减少动态效果时去掉位移、缩放和尺寸变化，保留淡入淡出。
 

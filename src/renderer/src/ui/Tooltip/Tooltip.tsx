@@ -118,7 +118,7 @@ export function TooltipHost() {
     // Measured before it starts to move.
     lay.current = { rect: el.getBoundingClientRect(), at: performance.now() }
     // Asked for again while leaving, it is the same element: its way out turns around.
-    if (!stay(el)) appear(el, FROM[place.side], MOTION.base, near)
+    if (!stay(el)) appear(el, FROM[place.side], MOTION.fast, near)
     return () => {
       if (lay.current) lay.current.at = performance.now()
     }

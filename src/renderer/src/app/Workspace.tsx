@@ -7,6 +7,7 @@ import { isStaged } from '@/lib/format'
 import { usePersisted, writeStored } from '@/lib/persist'
 import { keyLabel } from '@/lib/shortcuts'
 import { useLastOpen } from '@/lib/useLastOpen'
+import { scrollEdges } from '@/motion/edges'
 import { flipRoot } from '@/motion/flip'
 import { elastic, magnet, springBack, thrownShut, tracker } from '@/motion/gesture'
 import { useFoldPanes, useMorph, useMorphLayout } from '@/motion/morph'
@@ -19,7 +20,7 @@ import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
 import { Ago } from '@/ui/Ago'
 import { tip as hint } from '@/ui/Tooltip'
-import type { Action, Context, HistoryPanel, Layout, Manage, View, Write } from '@/git/context'
+import type { Context, CopyingAction, HistoryPanel, Layout, Manage, View, Write } from '@/git/context'
 import type { TagRemotes } from '@/git/useTagRemotes'
 import { Ui } from '@/git/services'
 import { useRead } from '@/git/useRead'
@@ -29,6 +30,7 @@ import { worktreePrompt } from '@/git/prompts/worktree'
 import { ChangeGroup, CommitForm, MANY, type Marks } from '@/features/workspace'
 import { Insights, type InsightTarget } from '@/features/insights'
 import { askRecovery, HistoryView } from '@/features/history'
+import { copyText } from './copyText'
 import { Onboarding } from '@/features/onboarding'
 import { ConflictView } from '@/features/conflict'
 import { WorkspaceDiff } from '@/features/diff'
@@ -111,18 +113,11 @@ export function Workspace(props: Props) {
       show({ ...popup, status, busy })
     }
   }
-  function copy(text: string, label: string): Action {
+  function copy(text: string, label: string): CopyingAction {
     return {
       label,
       icon: <IconCopy />,
-      run: async () => {
-        try {
-          await navigator.clipboard.writeText(text)
-          notify({ message: '已复制到剪贴板' })
-        } catch (error) {
-          notify({ message: '复制失败 {error}', vars: { error: String(error) }, tone: 'error' })
-        }
-      },
+      run: () => copyText(text, notify),
     }
   }
   function committed(hash: string | undefined, subject: string, amended: boolean) {
@@ -347,7 +342,7 @@ export function Workspace(props: Props) {
   const changesView = () =>
     layout(
       <>
-        <div className="ws-scroll">
+        <div className="ws-scroll" ref={scrollEdges} data-edges>
           <Onboarding status={status} staged={staged.length} />
           {/* The guide folds by itself, so it stays out of what is measured. Copies of rows that leave go into the flip
               root, beside the list: the ground must not take one of them for the chosen row. */}

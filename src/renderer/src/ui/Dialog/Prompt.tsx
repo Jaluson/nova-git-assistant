@@ -1,4 +1,5 @@
 import { useContext, useState } from 'react'
+import { IconAlert, IconDone } from '@/icons'
 import { useMorph } from '@/motion/morph'
 import type { Vars } from '@shared/i18n'
 import { T } from '@/lib/i18n'
@@ -13,6 +14,8 @@ export type Field =
       hint?: string
       /** Returns an explanation while the value is not acceptable, or '' when it is. */
       validate?: (value: string) => string
+      /** The value is a new name: one that `validate` accepts is said to be free. */
+      naming?: boolean
     }
 export type Form = {
   title: string
@@ -23,6 +26,8 @@ export type Form = {
   submit: (values: string[]) => void
   hint?: string
   confirm?: string
+  /** Going ahead loses something: the focus starts on Cancel, so Enter does not go ahead by accident. */
+  danger?: boolean
   /** Fills field `to` from field `from` as it is typed, until `to` is edited by hand. */
   follow?: { from: number; to: number; value: (source: string) => string }
   /** A second way to go ahead, shown between Cancel and the confirm button; it checks the fields too. */
@@ -97,8 +102,14 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
               </span>
               {f.multiline ? <textarea rows={3} {...props} /> : <input {...props} />}
               {errors[i] ? (
-                <small ref={morph} id={'err-' + i} className="field-error" role="alert">
+                <small key="error" ref={morph} id={'err-' + i} className="field-error" role="alert">
+                  <IconAlert aria-hidden="true" />
                   <T>{errors[i]}</T>
+                </small>
+              ) : f.naming && values[i].trim() && values[i].trim() !== (form.initial?.[i] ?? '').trim() ? (
+                <small key="ok" ref={morph} className="field-ok">
+                  <IconDone aria-hidden="true" className="check" />
+                  <T>名称可用</T>
                 </small>
               ) : (
                 f.hint && (
@@ -111,7 +122,7 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
           )
         })}
         <footer>
-          <button type="button" className="secondary" onClick={() => leave(close)}>
+          <button type="button" className="secondary" data-autofocus={form.danger || undefined} onClick={() => leave(close)}>
             <T>取消</T>
           </button>
           {form.alternative && (
@@ -119,7 +130,7 @@ export function Prompt({ form, close }: { form: Form; close: () => void }) {
               <T vars={form.vars}>{form.alternative.label}</T>
             </button>
           )}
-          <button className="primary" disabled={touched && bad}>
+          <button className={form.danger ? 'danger' : 'primary'} disabled={touched && bad}>
             <T vars={form.vars}>{form.confirm ?? '确认'}</T>
           </button>
         </footer>

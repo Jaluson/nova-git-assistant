@@ -1,17 +1,22 @@
-import { lite, watchFrames } from './budget'
-import { boxOf } from './ghost'
-import { EASE, EASE_SWEEP, reducedMotion } from './timing'
+import { still, watchFrames } from './budget'
+import { boxOf, topLayerOf } from './ghost'
+import { EASE, EASE_SWEEP } from './timing'
 
 /*
  * The mark of a rare, weighty task that has succeeded: a ripple from where it was asked for, a band of light across that
  * control and a short burst of particles. It lies over the page without taking the pointer, and is taken away at once
  * when something fails or is cancelled. With less motion, or on a machine that cannot keep up, the control is only
- * ringed for a moment.
+ * ringed for a moment. Two smaller ones: a few sparks for something made a favourite, and a row that was removed
+ * crumbling where it was; neither plays with less motion or on such a machine.
  */
 
 const RIPPLE_MS = 620
 const BURST_MS = 760
 const SPARKS = 14
+const SPARKLE_MS = 420
+const CRUMBLE_MS = 420
+/** Pieces, in two lines, that removed rows break into: up to 28 a row, about twice that in all. */
+const CRUMBS = 28
 /** Downward pull on a particle, px/s². */
 const GRAVITY = 520
 
@@ -25,12 +30,72 @@ export function stopEffects() {
   layer = undefined
 }
 
-function piece(className: string, box: Partial<CSSStyleDeclaration>) {
+function sheet(over: Element = document.body) {
+  const el = document.createElement('div')
+  el.className = 'fx-layer'
+  el.setAttribute('aria-hidden', 'true')
+  over.append(el)
+  return el
+}
+
+function piece(on: Element, className: string, box: Partial<CSSStyleDeclaration>) {
   const el = document.createElement('i')
   el.className = className
   Object.assign(el.style, box)
-  layer!.append(el)
+  on.append(el)
   return el
+}
+
+/** A spark at the middle of `r`. */
+const spark = (on: Element, r: DOMRect) =>
+  piece(on, 'fx-spark', { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px' })
+
+/** A few sparks around `anchor`, for a thing just made a favourite. */
+export function sparkle(anchor: Element) {
+  if (still() || typeof anchor.animate !== 'function') return
+  const r = anchor.getBoundingClientRect()
+  const on = sheet(topLayerOf(anchor))
+  for (let i = 0; i < 8; i++) {
+    const angle = (Math.PI * 2 * i) / 8
+    const reach = 14 + (i % 2) * 5
+    spark(on, r).animate(
+      [
+        { translate: '0px 0px', opacity: 1, scale: '1' },
+        { opacity: 1, offset: 0.6 },
+        { translate: `${(Math.cos(angle) * reach).toFixed(1)}px ${(Math.sin(angle) * reach).toFixed(1)}px`, opacity: 0, scale: '0.4' },
+      ],
+      { duration: SPARKLE_MS, easing: 'ease-out', fill: 'forwards' },
+    )
+  }
+  setTimeout(() => on.remove(), SPARKLE_MS + 40)
+}
+
+/** Breaks what stood in each of `boxes` into pieces that drift off and fade; more rows share the pieces. */
+export function crumble(boxes: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>[]) {
+  if (still() || !boxes.length) return
+  const on = sheet()
+  const across = Math.max(3, Math.min(CRUMBS / 2, Math.floor(CRUMBS / boxes.length)))
+  for (const box of boxes)
+    for (let i = 0; i < across * 2; i++) {
+      const column = i % across
+      const line = Math.floor(i / across)
+      // Each goes its own way without chance, so every removal reads the same.
+      const x = ((i * 37) % 29) - 14
+      const y = ((i * 53) % 23) - 6
+      piece(on, 'fx-crumb', {
+        left: box.left + ((column + 0.5) * box.width) / across + 'px',
+        top: box.top + ((line + 0.5) * box.height) / 2 + 'px',
+      }).animate(
+        [
+          { translate: '0px 0px', opacity: 0.9, scale: '1', rotate: '0deg' },
+          { opacity: 0.8, offset: 0.55 },
+          { translate: `${x}px ${y}px`, opacity: 0, scale: '0.3', rotate: `${x * 8}deg` },
+        ],
+        { duration: CRUMBLE_MS, delay: column * 6, easing: 'ease-out', fill: 'both' },
+      )
+    }
+  setTimeout(() => on.remove(), CRUMBLE_MS + across * 6 + 40)
+  watchFrames()
 }
 
 /** The way of particle `i`: thrown upwards and out, then falling. */
@@ -60,17 +125,13 @@ export function celebrate(mark: Mark) {
   if (!anchor || typeof anchor.animate !== 'function') return
   const r = anchor.getBoundingClientRect()
   stopEffects()
-  layer = document.createElement('div')
-  layer.className = 'fx-layer'
-  layer.setAttribute('aria-hidden', 'true')
-  document.body.append(layer)
+  const on = (layer = sheet())
   const box = boxOf(anchor)
-  const still = reducedMotion() || lite()
-  const ring = piece('fx-ring', box)
-  if (still) ring.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: BURST_MS, fill: 'forwards' })
+  const ring = piece(on, 'fx-ring', box)
+  if (still()) ring.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: BURST_MS, fill: 'forwards' })
   else {
     ring.animate([{ opacity: 1, scale: '1' }, { opacity: 0, scale: '1.6 2.2' }], { duration: RIPPLE_MS, easing: EASE, fill: 'forwards' })
-    const sweep = piece('fx-sweep', box)
+    const sweep = piece(on, 'fx-sweep', box)
     sweep.append(document.createElement('i'))
     sweep.firstElementChild!.animate([{ translate: '-120% 0' }, { translate: '320% 0' }], {
       duration: RIPPLE_MS,
@@ -78,7 +139,7 @@ export function celebrate(mark: Mark) {
       fill: 'both',
     })
     for (let i = 0; i < SPARKS; i++)
-      piece('fx-spark', { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px' }).animate(flight(i), {
+      spark(on, r).animate(flight(i), {
         duration: BURST_MS,
         easing: 'linear',
         fill: 'forwards',

@@ -22,6 +22,13 @@
     overflow: hidden auto;
     border-radius: 9px;
   }
+  /* The entries follow each other in; the first is there at once, and all can be pressed from the start. */
+  @media (prefers-reduced-motion: no-preference) {
+    .popup-items > [role='none'] {
+      animation: rise-in var(--dur-base) var(--ease) backwards;
+      animation-delay: calc(min(var(--i), 8) * 18ms);
+    }
+  }
   .popup button {
     width: 100%;
     min-height: 30px;

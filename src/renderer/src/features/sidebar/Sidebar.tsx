@@ -5,6 +5,7 @@ import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { readStored, writeStored } from '@/lib/persist'
 import { groupRemoteBranches } from '@/lib/format'
 import { keyLabel } from '@/lib/shortcuts'
+import { scrollEdges } from '@/motion/edges'
 import { useSharedIndicator } from '@/motion/indicator'
 import { grouped as groupedMenu, menuAt, type Options, submenu } from '@/ui/Menu'
 import type { Notice } from '@/ui/Toast'
@@ -476,6 +477,7 @@ export function Sidebar({
                         hint: '以下分支已合并到 {branch}，将用安全的 -d 删除（未合并的不会被删）：\n{names}',
                         fields: [],
                         confirm: '删除 {count} 个分支',
+                        danger: true,
                         submit: () => write({ op: 'pruneMerged', names: mergedNames }),
                       })
                     }}
@@ -606,6 +608,7 @@ export function Sidebar({
   const boxRef = useRef<HTMLDivElement>(null)
   const markRef = useRef<HTMLSpanElement>(null)
   useSharedIndicator(boxRef, markRef, '.tree.chosen')
+  useEffect(() => scrollEdges(boxRef.current), [])
   return (
     <aside
       className="sidebar"
@@ -661,7 +664,7 @@ export function Sidebar({
           </button>
         </div>
       )}
-      <div className="side-scroll" ref={boxRef}>
+      <div className="side-scroll" ref={boxRef} data-edges>
       <Group
         name="仓库"
         count={roots.length}
