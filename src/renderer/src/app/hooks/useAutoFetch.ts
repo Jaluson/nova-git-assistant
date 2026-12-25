@@ -21,7 +21,7 @@ export function useAutoFetch(
     if (!autoFetch || (!fetchAll && !autoRemote)) return
     const timer = setInterval(async () => {
       if (!fetchAll) {
-        if (!locks.current[id] && current.current === id) void write({ op: 'fetch', remote: autoRemote! })
+        if (!manageLock.current && !locks.current[id] && current.current === id) void write({ op: 'fetch', remote: autoRemote! })
         return
       }
       const s = stateRef.current

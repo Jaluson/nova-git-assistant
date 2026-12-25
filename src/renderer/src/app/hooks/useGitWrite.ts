@@ -7,7 +7,7 @@ import type { Notice } from '@/ui/Toast'
 import { opName } from '@/git/ops'
 import { addLog, clearProgress, errorText } from '@/git/session'
 import { api } from '../bridge'
-import type { RepoSessions } from './useRepoSessions'
+import { type RepoSessions, switches } from './useRepoSessions'
 
 /** Writes whose success notice offers to undo them from the operation log. */
 const undoOffered = new Set(['rewrite', 'splitCommit', 'resetTo', 'cherryPick', 'revert', 'rebase', 'merge', 'checkout', 'undo'])
@@ -36,7 +36,13 @@ export function useGitWrite(
    * reports failure only in its result and the log, since the overview shows it in the row.
    */
   async function exec(c: Command, rid: string, quiet = false): Promise<{ output?: string; error?: string }> {
-    if (!rid || manageLock.current) return { error: '正在处理仓库列表，请稍后再试' }
+    // Switching tabs changes no list, and a write names its repository: a step begun before the switch (the commit
+    // after its staging) goes on. The other list actions hold writes back, and say so.
+    if (!rid || (manageLock.current && !switches(manageLock.current))) {
+      const error = '正在处理仓库列表，请稍后再试'
+      if (rid && !quiet) notify({ message: error })
+      return { error }
+    }
     const repo = nameOf(rid),
       label = opName(c.op)
     if (locks.current[rid]) {

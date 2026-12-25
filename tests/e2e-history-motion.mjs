@@ -216,6 +216,11 @@ async function resetUi(page) {
 const scenes = (ctx) => {
   const { page, repo, git, h } = ctx
   const panel = () => page.getByTestId('rebase-panel')
+  /** Reads the repository again and waits for the `topic` label to have gone or come. */
+  const reread = async (state) => {
+    await page.keyboard.press('F5')
+    await rowOf(page, 'topic work 2').getByText('topic', { exact: true }).waitFor({ state })
+  }
   return [
     {
       name: 'select-indicator', kind: 'spring', roots: ['LIST'], ms: 1000, // 选中提交：选中条弹簧滑动 / 直接跳到
@@ -236,8 +241,18 @@ const scenes = (ctx) => {
     },
     {
       name: 'display-control', kind: 'flip', roots: ['LIST'], ms: 1200, // 显示控制变化：行 FLIP + 分支线路径过渡 / 直接切换
+      // While `topic` points at the merged commits they stay listed, and the control would change no row.
+      prepare: async () => {
+        git('branch', '-q', '-d', 'topic')
+        await reread('detached')
+      },
       trigger: async () => toggleDisplay(page, /第一父|first.?parent/i),
-      after: async () => toggleDisplay(page, /第一父|first.?parent/i),
+      after: async () => {
+        await rowOf(page, 'topic work 1').waitFor({ state: 'detached' })
+        await toggleDisplay(page, /第一父|first.?parent/i)
+        git('branch', '-q', 'topic', h.topic2)
+        await reread('visible')
+      },
     },
     {
       name: 'multi-select-pop', kind: 'pop', roots: ['LIST', '[data-testid="batch-bar"]'], ms: 1000, // 多选：勾选弹入 + 批量操作条从底部弹出
