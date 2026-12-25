@@ -25,7 +25,9 @@ export function FloatGlass() {
   return (
     <span className="fg" ref={lens} aria-hidden="true">
       <i className="fg-tint" />
-      <i className="g-edge" />
+      <i className="g-edge">
+        <i />
+      </i>
       <i className="fg-sheen">
         <i />
       </i>

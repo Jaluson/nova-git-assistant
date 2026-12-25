@@ -15,18 +15,40 @@ const CONTROL = 'button, summary, a, input, [role=menuitem], [role=option], [rol
 let pressed: { rect: DOMRect; at: number } | undefined
 
 const press = (rect: DOMRect | undefined) => (pressed = rect && { rect, at: performance.now() })
+/** The rows of lists: only stepping among these says which way one is going. */
+const ROW = '[data-nav], [data-flip]'
+/** Whether the last step through things went down (1) or up (-1): what takes another's place comes from that side. */
+let heading: 1 | -1 = 1
+let pressedAt = 0
+export const stepDirection = () => heading
+function head(next: 1 | -1) {
+  if (next === heading) return
+  heading = next
+  // Sheets that animate by themselves read it from here.
+  document.documentElement.toggleAttribute('data-heading-up', next < 0)
+}
 const controlAt = (target: EventTarget | null) => (target instanceof Element ? target.closest(CONTROL) : null)
 if (typeof document !== 'undefined') {
   document.addEventListener(
     'pointerdown',
-    // A context menu belongs to the point, not to the whole row under it.
-    (e) => press(e.button === 2 ? new DOMRect(e.clientX, e.clientY) : controlAt(e.target)?.getBoundingClientRect()),
+    (e) => {
+      // A context menu belongs to the point, not to the whole row under it.
+      press(e.button === 2 ? new DOMRect(e.clientX, e.clientY) : controlAt(e.target)?.getBoundingClientRect())
+      // Read before this writes: head() touches the root.
+      if (!(e.target instanceof Element) || !e.target.closest(ROW)) return
+      head(e.clientY < pressedAt ? -1 : 1)
+      pressedAt = e.clientY
+    },
     true,
   )
   // Enter and Space press what has the focus. Any other key (a shortcut) has no place on screen.
   document.addEventListener(
     'keydown',
     (e) => {
+      // Arrows and the keys for the next and previous file, not those typed into a field.
+      const typing = e.target instanceof Element && e.target.closest('input, textarea')
+      if (!typing && (e.key === 'ArrowDown' || e.key === ']')) head(1)
+      else if (!typing && (e.key === 'ArrowUp' || e.key === '[')) head(-1)
       if (e.key === 'Enter' || e.key === ' ') press(controlAt(e.target)?.getBoundingClientRect())
       else if (e.key !== 'Shift' && e.key !== 'ContextMenu') press(undefined)
     },

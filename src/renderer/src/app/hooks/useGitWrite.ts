@@ -3,6 +3,7 @@ import { DECLINED } from '@shared/ask'
 import type { Vars } from '@shared/i18n'
 import type { Command } from '@shared/ipc'
 import { isUnlogged } from '@shared/results'
+import { celebrate, type Mark, stopEffects } from '@/motion/celebrate'
 import type { Notice } from '@/ui/Toast'
 import { opName } from '@/git/ops'
 import { addLog, clearProgress, errorText } from '@/git/session'
@@ -15,6 +16,17 @@ const undoOffered = new Set(['rewrite', 'splitCommit', 'resetTo', 'cherryPick', 
 const restoreOffered = new Set(['discard', 'patch', 'resolveOurs', 'resolveTheirs', 'resolveText', 'abort', 'trashRestore'])
 /** Writes whose result says more than that they ran (stopped at a conflict, branches not moved): it is shown. */
 const resultShown = new Set(['rewrite', 'splitCommit'])
+/**
+ * The rare, weighty writes whose success is marked, and the control it is marked on. All of them fail when they stop part
+ * way (a conflict, a refused push), so none is marked unless it went through.
+ */
+const marked: Partial<Record<Command['op'], Mark>> = {
+  commit: 'commit',
+  push: 'push',
+  merge: 'branch',
+  rebase: 'branch',
+  continue: 'branch',
+}
 export const pullHints = {
   ff: '快进拉取上游提交',
   merge: '拉取上游提交，分叉时合并',
@@ -64,6 +76,7 @@ export function useGitWrite(
       log('{repo} · {label} 完成 {output}', 'info', { repo, label, output })
       return { output }
     } catch (e) {
+      stopEffects()
       const error = errorText(e)
       // Cancel on the question before the command: nothing happened and nothing failed, so nothing is announced.
       if (error === DECLINED) {
@@ -122,6 +135,9 @@ export function useGitWrite(
     const r = await exec(withPrefs(c), rid)
     if (r.error === DECLINED) onDeclined?.()
     if (r.error === undefined) {
+      const mark = marked[c.op]
+      // Only for what is on screen: a repository in the background says so with its notice.
+      if (mark && rid === current.current) celebrate(mark)
       // Any other write still says when it could not be written to the operation log.
       const said = resultShown.has(c.op) ? r.output : r.output?.split('\n').find(isUnlogged)
       if (undoOffered.has(c.op)) void offerUndo(c.op, rid, started, said)

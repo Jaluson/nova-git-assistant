@@ -96,7 +96,7 @@ export function Welcome({
         )}
         <div className="welcome-cards">
           {cards.map(({ icon: Icon, title, text, key }, i) => (
-            <button key={title} onClick={add[i][1]} disabled={noGit || busy}>
+            <button key={title} data-magnet onClick={add[i][1]} disabled={noGit || busy}>
               <Icon aria-hidden="true" />
               <strong>
                 <T>{title}</T>

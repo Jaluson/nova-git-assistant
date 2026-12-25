@@ -182,7 +182,7 @@ export function Overview(p: Props) {
             />
           )}
         </Glide>
-        <div className="ov-actions" role="toolbar" aria-label={t('批量操作')}>
+        <div className="ov-actions" data-mark="batch" role="toolbar" aria-label={t('批量操作')}>
           <span className="ov-scope">
             {selected.length ? (
               <T vars={{ count: selected.length }}>{'已选 {count} 个'}</T>
@@ -432,7 +432,7 @@ function Row({
       <td className="ov-repo">
         <div>
           {repo.star && <IconStar className="star" fill="currentColor" aria-label={t('已收藏')} />}
-          <strong>{repo.name}</strong>
+          <strong data-name-of={repo.id}>{repo.name}</strong>
           {current && (
             <span className="badge">
               <T>当前</T>

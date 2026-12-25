@@ -5,8 +5,9 @@ import type { Repo } from '@shared/ipc'
 import { useTx } from '@/lib/i18n'
 import { keyLabel } from '@/lib/shortcuts'
 import { forgetPlaces, useFlip } from '@/motion/flip'
+import { elastic, tracker } from '@/motion/gesture'
 import { useSharedIndicator } from '@/motion/indicator'
-import { slideFrom } from '@/motion/spring'
+import { catchSettling, settleFrom, type Slide, slideAll } from '@/motion/spring'
 import { IconButton } from '@/ui/Button'
 import { tip } from '@/ui/Tooltip'
 import { duplicateNames, parentFolder } from '@/git/repoList'
@@ -27,6 +28,13 @@ type Props = {
 }
 /** Further than this the pointer drags a tab instead of pressing it. */
 const SLOP = 5
+/** A tab let go faster than this (px/s) was flicked: it goes a little further than the hand did. */
+const FLICK = 600
+/** Where a tab whose middle is at `middle` belongs among these boxes. */
+function slotOf(boxes: Drag['boxes'], middle: number) {
+  const at = boxes.findIndex((b) => middle < b.left + b.width)
+  return at < 0 ? boxes.length - 1 : at
+}
 type Drag = { id: string; from: number; to: number; x: number; dx: number; boxes: { left: number; width: number }[]; moving: boolean }
 
 /** The open repositories. Tabs are pressed, closed (also with the middle button) and dragged into another order. */
@@ -58,12 +66,14 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
 
   const drag = useRef<Drag>(undefined)
   const wasDragged = useRef(false)
+  const [pointer] = useState(tracker)
   function press(e: PointerEvent<HTMLElement>, id: string, from: number) {
     wasDragged.current = false
     // Keeps the middle button from starting to scroll.
     if (e.button === 1) e.preventDefault()
     if (e.button !== 0 || (e.target as Element).closest('.tab-close')) return
     const boxes = buttons().map((el) => ({ left: el.offsetLeft, width: el.offsetWidth }))
+    pointer.start(e)
     drag.current = { id, from, to: from, x: e.clientX, dx: 0, boxes, moving: false }
   }
   function pull(e: PointerEvent<HTMLElement>) {
@@ -71,8 +81,11 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
     if (!d) return
     // Let go outside the tab, before it had the pointer to itself.
     if (!(e.buttons & 1)) return drop(e.currentTarget, false)
+    pointer.add(e)
     if (!d.moving) {
       if (Math.abs(e.clientX - d.x) < SLOP || d.boxes.length < 2) return
+      // Taken again on its way home, it goes on from where it had got to.
+      d.x -= catchSettling(e.currentTarget)
       d.moving = true
       e.currentTarget.setPointerCapture(e.pointerId)
       strip.current!.dataset.dragging = ''
@@ -80,33 +93,40 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
     }
     const own = d.boxes[d.from]!
     const end = d.boxes.at(-1)!
-    d.dx = Math.max(d.boxes[0]!.left - own.left, Math.min(end.left + end.width - own.width - own.left, e.clientX - d.x))
-    const middle = own.left + d.dx + own.width / 2
-    const at = d.boxes.findIndex((b) => middle < b.left + b.width)
-    d.to = at < 0 ? d.boxes.length - 1 : at
+    // Past the first and the last it gives way only a little.
+    d.dx = elastic(e.clientX - d.x, d.boxes[0]!.left - own.left, end.left + end.width - own.width - own.left)
+    d.to = slotOf(d.boxes, own.left + d.dx + own.width / 2)
     buttons().forEach((el, i) => {
       const past = i > d.from && i <= d.to ? -own.width : i < d.from && i >= d.to ? own.width : 0
       el.style.transform = `translateX(${i === d.from ? d.dx : past}px)`
     })
   }
-  function drop(el: HTMLElement, keep: boolean) {
+  function drop(el: HTMLElement, keep: boolean, at?: number) {
     const d = drag.current
     drag.current = undefined
     if (!d?.moving) return
     wasDragged.current = true
+    const speed = keep && at !== undefined ? pointer.velocity(at) : 0
+    const own = d.boxes[d.from]!
+    const flick = Math.abs(speed) > FLICK ? Math.sign(speed) * own.width * 0.25 : 0
+    const to = flick ? slotOf(d.boxes, own.left + d.dx + own.width / 2 + flick) : d.to
+    // Where each is seen now, to carry it from there to its place.
+    const seen = new Map(buttons().map((b) => [b, b.getBoundingClientRect().left]))
     delete strip.current!.dataset.dragging
     delete el.dataset.held
     for (const b of buttons()) b.style.transform = ''
-    const left = d.boxes[d.from]!.left + d.dx
-    if (keep && d.to !== d.from) {
+    if (keep && to !== d.from) {
       const ids = shown.map((r) => r.id).filter((id) => id !== d.id)
-      ids.splice(d.to, 0, d.id)
-      // Brought into place by the slide below, not by the list.
+      ids.splice(to, 0, d.id)
+      // Brought into place by the slides below, not by the list.
       forgetPlaces(strip.current!)
       flushSync(() => setDropped({ of: tabs, ids }))
-      move(d.id, d.to)
+      move(d.id, to)
     }
-    slideFrom(el, left - el.offsetLeft, 0)
+    // All of them are read before any is moved.
+    const off = [...seen].map(([b, left]): Slide => [b, left - b.getBoundingClientRect().left, 0])
+    slideAll(off.filter(([b, dx]) => b !== el && Math.abs(dx) > 0.5))
+    settleFrom(el, off.find(([b]) => b === el)?.[1] ?? 0, speed)
   }
   function onKeyDown(e: React.KeyboardEvent<HTMLElement>, id: string, i: number) {
     const focus = (n: number) => buttons()[n]?.querySelector<HTMLElement>('.tab-name')?.focus()
@@ -146,9 +166,10 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
               className="tab"
               role="presentation"
               data-open={open || undefined}
+              data-mark={open ? 'tab' : undefined}
               onPointerDown={(e) => press(e, r.id, i)}
               onPointerMove={pull}
-              onPointerUp={(e) => drop(e.currentTarget, true)}
+              onPointerUp={(e) => drop(e.currentTarget, true, e.timeStamp)}
               onPointerCancel={(e) => drop(e.currentTarget, false)}
               onAuxClick={(e) => e.button === 1 && close(r.id)}
               onContextMenu={(e) => context(e, r)}
@@ -165,7 +186,7 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
                 onClick={(e) => !(e.detail && wasDragged.current) && !open && select(r.id)}
                 onKeyDown={(e) => onKeyDown(e, r.id, i)}
               >
-                <strong data-text={r.name}>{r.name}</strong>
+                <strong data-text={r.name} data-name-of={r.id}>{r.name}</strong>
                 {twice.has(r.name) && <small>{parentFolder(r.path)}</small>}
                 {mark.missing ? (
                   <IconWarn className="tab-warn" />

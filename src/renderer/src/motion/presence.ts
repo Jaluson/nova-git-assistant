@@ -1,8 +1,9 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { watchFrames } from './budget'
 import { transformOnto, triggerRect } from './morph'
 import { SPRING_EASE } from './spring'
 import { useOnHide } from './Stage'
-import { EASE, MOTION, reducedMotion } from './timing'
+import { EASE, EASE_SWEEP, MOTION, reducedMotion } from './timing'
 
 /** What is playing on each surface that came in, so that it can leave from wherever that had got to. */
 const playing = new WeakMap<Element, Animation[]>()
@@ -35,6 +36,7 @@ function letThrough(el: HTMLElement, growing: Animation, origin: DOMRect) {
 export function appear(el: HTMLElement, from: string, ms: number, origin?: DOMRect) {
   const calm = reducedMotion()
   const morph = !calm && !!origin
+  watchFrames()
   const opt: KeyframeAnimationOptions = {
     duration: calm ? MOTION.fast : morph ? MOTION.spring : ms,
     easing: morph ? SPRING_EASE : EASE,
@@ -55,7 +57,7 @@ export function appear(el: HTMLElement, from: string, ms: number, origin?: DOMRe
     sheen.animate([{ transform: 'translateX(-140%) rotate(14deg)' }, { transform: 'translateX(320%) rotate(14deg)' }], {
       duration: 620,
       delay: 60,
-      easing: 'cubic-bezier(0.3, 0, 0.3, 1)',
+      easing: EASE_SWEEP,
     })
 }
 /** Plays the way in backwards, faster, from where it is. Resolves once the surface is out of sight. */

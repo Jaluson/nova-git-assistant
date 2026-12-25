@@ -4,12 +4,15 @@
  * with the window, so large panels cost no live blur. Only what floats (menus, dialogs) blurs what is under it.
  */
 
+import { lite } from '@/motion/budget'
 import { offsetIn } from '@/motion/flip'
 import { recentCache } from '@/motion/held'
 import { reducedMotion } from '@/motion/timing'
 
 /** Every panel's glass now on the page. */
 const panes = new Set<HTMLElement>()
+/** The glass of what floats now on the page: its edge takes the light as well. */
+const floats = new Set<HTMLElement>()
 
 /** Lines the pictures up with the window. Reads all of the layout first, then only writes. */
 export function align() {
@@ -82,14 +85,15 @@ function step() {
   if (Math.abs(to.x - at.x) + Math.abs(to.y - at.y) > 0.5) frame = requestAnimationFrame(step)
 }
 function follow(e: PointerEvent) {
-  // Trailing the pointer is movement for its own sake: with less motion asked for, the edges stay as they are.
-  if (reducedMotion()) return dim()
+  // Trailing the pointer is movement for its own sake: with less motion asked for, or frames being lost, the edges stay
+  // as they are.
+  if (reducedMotion() || lite()) return dim()
   if (at.x === far) at = { x: e.clientX, y: e.clientY }
   to = { x: e.clientX, y: e.clientY }
   // Where the panels are, looked up now and then rather than on every move.
   if (e.timeStamp - measured > 400) {
     measured = e.timeStamp
-    lit = [...panes].flatMap((glass) => {
+    lit = [...panes, ...floats].flatMap((glass) => {
       const box = glass.getBoundingClientRect()
       const spot = glass.querySelector<HTMLElement>('.g-edge > i')
       return box.width && spot ? [{ box, spot, on: !!spot.style.transform }] : []
@@ -217,6 +221,7 @@ const attrs = (el: Element, values: Record<string, string | number>) => {
 export function lens(glass: HTMLElement | null) {
   const el = glass?.parentElement
   if (!el) return
+  floats.add(glass)
   let filter: Element | undefined
   let was = ''
   const fit = () => {
@@ -249,6 +254,7 @@ export function lens(glass: HTMLElement | null) {
   const observer = new ResizeObserver(fit)
   observer.observe(el)
   return () => {
+    floats.delete(glass)
     observer.disconnect()
     filter?.remove()
   }

@@ -32,7 +32,7 @@
     animation: fade-out var(--dur-exit) var(--ease-in) forwards;
   }
   /* Where nothing shows through (see ui/Glass), nothing is blurred either. */
-  :root[data-solid] dialog::backdrop {
+  :root:is([data-solid], [data-lite]) dialog::backdrop {
     backdrop-filter: none;
   }
   @media (forced-colors: active) {

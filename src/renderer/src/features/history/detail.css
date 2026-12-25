@@ -4,8 +4,11 @@
    detail, and a fade would blank the column in between. Nothing moves with reduced motion. */
 @keyframes hx-detail-in {
   from {
-    transform: translateY(4px);
+    transform: translateY(calc(var(--heading, 1) * 4px));
   }
+}
+:root[data-heading-up] .hx-detail-fade {
+  --heading: -1;
 }
 .hx-detail-fade {
   animation: hx-detail-in var(--dur-base) var(--ease);

@@ -1,6 +1,6 @@
 import { Activity, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HOLD_MS } from './held'
-import { enterView } from './enter'
+import { enterView, type Side } from './enter'
 
 export type Layer = {
   name: string
@@ -25,9 +25,20 @@ const PLACEHOLDER = '.skeleton, .hx-skeleton, .loading'
  * Lay out the requested view out of sight until it has content (HOLD_MS at most). Swap the two in one
  * paint, since even a fully opaque layer has transparent glass panels. If another request interrupts
  * the wait, keep the last view actually shown on screen. The view that takes the place then slides in (enter.ts):
- * sideways with `sideways`, for views that stand next to each other in the order given, otherwise from below.
+ * sideways with `sideways`, for views that stand next to each other in the order given; from where `side` says, when
+ * it knows where the two lie; otherwise from below.
  */
-export function Stage({ show, layers, sideways }: { show: string; layers: readonly Layer[]; sideways?: boolean }) {
+export function Stage({
+  show,
+  layers,
+  sideways,
+  side,
+}: {
+  show: string
+  layers: readonly Layer[]
+  sideways?: boolean
+  side?: (from: string, to: string) => Side
+}) {
   const root = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(show)
   const holding = visible !== show && layers.some((l) => l.name === visible)
@@ -63,7 +74,8 @@ export function Stage({ show, layers, sideways }: { show: string; layers: readon
     const page = root.current?.querySelector<HTMLElement>(':scope > .stage-layer[data-open]')
     if (!last || last === visible || !page) return
     const at = (name: string) => layers.findIndex((l) => l.name === name)
-    enterView(root.current!, page, !sideways ? 0 : at(visible) > at(last) ? 1 : -1)
+    const beside: Side = [at(visible) > at(last) ? 1 : -1, 0]
+    enterView(root.current!, page, sideways ? beside : (side?.(last, visible) ?? [0, 1]))
   })
 
   return (

@@ -3,8 +3,10 @@ import { IconAlert, IconClose, IconDone } from '@/icons'
 import type { Vars } from '@shared/i18n'
 import { T, useTx } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
+import { tracker } from '@/motion/gesture'
 import { usePresence } from '@/motion/presence'
-import { MOTION } from '@/motion/timing'
+import { catchSettling, settleFrom } from '@/motion/spring'
+import { EASE_IN, MOTION, reducedMotion } from '@/motion/timing'
 import { FloatGlass } from '@/ui/Glass'
 import { tip } from '@/ui/Tooltip'
 import './Toast.css'
@@ -18,6 +20,8 @@ export type Notice = {
   tone?: 'error'
 }
 export type Toasted = Notice & { key: number }
+/** A notice swiped, or flicked, further than this (px) from its place is thrown away. */
+const AWAY = 90
 /** At most this many toasts show; the oldest ones fade out when a newer one arrives. */
 const MAX_TOASTS = 4
 /** Up to four notices stacked; each pauses its timer while hovered or focused. */
@@ -54,6 +58,25 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
     const timer = setTimeout(() => dismiss.current(), notice.tone ? 9000 : notice.action ? 8000 : 3200)
     return () => clearTimeout(timer)
   }, [notice, paused])
+  const swipe = useRef<{ x: number; dx: number }>(undefined)
+  const [pointer] = useState(tracker)
+  function release(at: number, keep: boolean) {
+    const s = swipe.current
+    swipe.current = undefined
+    const el = root.current!
+    if (!s || !s.dx) return
+    const speed = keep ? pointer.velocity(at) : 0
+    // Where it would coast to: a flick throws it from nearer by.
+    const reach = s.dx + speed * 0.12
+    if (keep && Math.abs(reach) > AWAY) {
+      const gone = s.dx + Math.sign(reach) * 200
+      el.style.translate = `${gone}px 0`
+      if (!reducedMotion()) el.animate([{ translate: `${s.dx}px 0` }, { translate: `${gone}px 0` }], { duration: MOTION.exit, easing: EASE_IN })
+      return dismiss.current()
+    }
+    el.style.translate = ''
+    settleFrom(el, s.dx, speed)
+  }
   return (
     <div
       ref={root}
@@ -64,6 +87,26 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
       onPointerLeave={() => pause(false)}
       onFocus={() => pause(true)}
       onBlur={() => pause(false)}
+      // Swiped aside to dismiss; its buttons are left to their clicks.
+      onPointerDown={(e) => {
+        if (e.button !== 0 || (e.target as Element).closest('button')) return
+        const x = catchSettling(e.currentTarget)
+        if (x) e.currentTarget.style.translate = `${x}px 0`
+        swipe.current = { x: e.clientX - x, dx: x }
+        pointer.start(e)
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const s = swipe.current
+        if (!s) return
+        pointer.add(e)
+        const dx = e.clientX - s.x
+        if (!s.dx && Math.abs(dx) < 5) return
+        s.dx = dx
+        e.currentTarget.style.translate = `${dx}px 0`
+      }}
+      onPointerUp={(e) => release(e.timeStamp, true)}
+      onPointerCancel={(e) => release(e.timeStamp, false)}
     >
       <FloatGlass />
       {notice.tone ? <IconAlert aria-hidden="true" /> : <IconDone aria-hidden="true" className="check" />}

@@ -23,6 +23,8 @@ export const MOTION = {
 } as const
 /** The one easing for things that arrive or move (--ease in tokens.css): quick start, long settle, no overshoot. */
 export const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+/** For a band of light crossing a surface. */
+export const EASE_SWEEP = 'cubic-bezier(0.3, 0, 0.3, 1)'
 /** For things that leave (--ease-in in tokens.css). */
 export const EASE_IN = 'cubic-bezier(0.4, 0, 1, 1)'
 /** Whether the user asked the system for less motion. Script animation must check this before playing. */

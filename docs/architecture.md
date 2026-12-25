@@ -83,10 +83,17 @@ src/renderer/src/
 | 悬停底色、悬停才出现的行内工具 | 过渡时长用 `--dur-hover`、`--dur-tool`（`styles/base.css`）：出现快、消失慢；工具的显示状态设 `--tucked: 0` |
 | 同一位置换内容 | `useSettle` 淡入，快速连切时不播放 |
 | 历史列表按键值补位 | `useFlipList` |
-| 占同一位置的页面切换 | `Stage` |
+| 占同一位置的页面切换 | `Stage`；两页有左右、上下关系时用 `side` 给出来向 |
+| 手动拖动：松手速度、越界阻尼、磁吸、回弹 | `motion/gesture.ts`；松手后回位用 `settleFrom`，接住正在回位的元素用 `catchSettling` |
+| 按下时的落点高光、主要按钮的磁吸 | 已由 `motion/feedback.ts` 全窗口接管；磁吸只需加 `data-magnet` |
+| 低频重要任务成功 | 给控件加 `data-mark`，调 `celebrate(mark)`；失败和取消时 `stopEffects()` |
+| 选中的名称跨页面移到新位置 | 两处名称都加 `data-name-of={id}`，调 `flyTo(id, 起点容器)` |
+| 掉帧时关掉费帧的效果 | 移动开始时 `watchFrames()`，脚本里查 `lite()`，样式用 `:root[data-lite]` |
 | 转满一圈再停的图标 | `useFullTurn` |
 
 用了滑动底色的行自己不再画选中背景，并且要有定位（`position: relative`），否则会被底色盖住。
+
+高频操作（选行、翻列表、按按钮）只给即时的轻反馈；粒子、流光和涟漪只用于提交、推送、合并、变基、克隆和批量操作成功。这些效果盖在页面上但不接收指针。
 
 优先只动 `transform` 和 `opacity`。区块和折叠内容的开合要让周围内容跟着移动，允许对这类小范围的元素动宽高和内外边距。减少动态效果时去掉位移、缩放和尺寸变化，保留淡入淡出。
 

@@ -130,3 +130,29 @@ export function slideAll(moves: Slide[]) {
   }
 }
 export const slideFrom = (...move: Slide) => slideAll([move])
+
+/** The most speed (px/s) carried into the way home: more would swing a thing over its neighbour, out from under a press. */
+const FASTEST = 600
+/** The way home now playing on each element let go by hand. It moves by `translate`, beside any `transform`. */
+const settling = new WeakMap<Element, Animation>()
+
+/** Stops an element on its way home and says how far from its place it had got, for a hand that takes it again. */
+export function catchSettling(el: HTMLElement) {
+  const running = settling.get(el)
+  if (running?.playState !== 'running') return 0
+  const x = parseFloat(getComputedStyle(el).translate) || 0
+  running.cancel()
+  return x
+}
+
+/** Brings `el`, let go `dx` to the side of its place while moving at `vx` (px/s), to rest there: the speed carries on. */
+export function settleFrom(el: HTMLElement, dx: number, vx = 0) {
+  settling.get(el)?.cancel()
+  if (reducedMotion() || typeof el.animate !== 'function' || !dx) return
+  const speed = Math.max(-FASTEST, Math.min(FASTEST, vx))
+  const frames = Array.from({ length: STEPS + 1 }, (_, i) => {
+    const x = i === STEPS ? 0 : springAt(dx, speed, ((i / STEPS) * MOTION.spring) / 1000).x
+    return { translate: `${x.toFixed(2)}px 0px` }
+  })
+  settling.set(el, el.animate(frames, { duration: MOTION.spring, easing: 'linear' }))
+}

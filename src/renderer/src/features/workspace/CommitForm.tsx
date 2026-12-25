@@ -332,7 +332,7 @@ export function CommitForm({
                 <T>{why}</T>
               </small>
             ))}
-          <span className="ws-split">
+          <span className="ws-split" data-magnet data-mark="commit">
             <button
               className="primary"
               data-done={done || undefined}

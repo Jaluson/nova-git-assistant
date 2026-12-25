@@ -8,6 +8,7 @@ import { usePersisted, writeStored } from '@/lib/persist'
 import { keyLabel } from '@/lib/shortcuts'
 import { useLastOpen } from '@/lib/useLastOpen'
 import { flipRoot } from '@/motion/flip'
+import { elastic, magnet, springBack, thrownShut, tracker } from '@/motion/gesture'
 import { useFoldPanes, useMorph, useMorphLayout } from '@/motion/morph'
 import { Stage } from '@/motion/Stage'
 import type { Form } from '@/ui/Dialog'
@@ -87,6 +88,9 @@ export function Workspace(props: Props) {
   const latest = useRef(status)
   latest.current = status
   const paneDragOrigin = useRef(0)
+  /** Where the hand is along the drag, whatever size that gives, and how fast it moves. */
+  const paneHand = useRef(0)
+  const [panePointer] = useState(tracker)
   const [drag, setDrag] = useState<number>()
   const width = drag ?? middle
   const morph = useMorph()
@@ -199,6 +203,8 @@ export function Workspace(props: Props) {
             if (e.button !== 0) return
             const pane = e.currentTarget.previousElementSibling!.getBoundingClientRect()
             paneDragOrigin.current = vertical ? e.clientY - pane.height : e.clientX - pane.width
+            paneHand.current = vertical ? pane.height : pane.width
+            panePointer.start(e)
             e.currentTarget.setPointerCapture(e.pointerId)
           }}
           onPointerMove={(e) => {
@@ -208,10 +214,19 @@ export function Workspace(props: Props) {
               return setSplit(clampPart(((e.clientY - paneDragOrigin.current) / whole) * 100))
             }
             const next = e.clientX - paneDragOrigin.current
-            setDrag(next < 100 ? 0 : clamp(next))
+            panePointer.add(e)
+            paneHand.current = next
+            // The usual width draws it in; past the widest and the narrowest it gives way only a little.
+            setDrag(next < 100 ? 0 : Math.round(elastic(magnet(next, [360]), 240, clamp(Infinity))))
           }}
-          onPointerUp={() => {
-            if (drag !== undefined) resize(drag)
+          onPointerUp={(e) => {
+            if (drag !== undefined) {
+              // Thrown leftwards while already narrow, the list folds away.
+              const thrown = thrownShut(panePointer.velocity(e.timeStamp), paneHand.current, 300)
+              const rest = thrown || !drag ? 0 : clamp(drag)
+              if (rest) springBack(e.currentTarget.previousElementSibling!, drag, rest)
+              resize(rest)
+            }
             if (split !== undefined) ui.save({ historySplit: split })
             setDrag(undefined)
             setSplit(undefined)

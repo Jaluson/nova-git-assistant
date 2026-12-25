@@ -26,9 +26,26 @@
     border-radius: 50%;
     background: linear-gradient(#fff, #f1f5f5);
     box-shadow: 0 0 0 0.5px #2b3f4826, 0 1px 3px #24343c47;
-    transition: transform var(--dur-base) var(--ease);
+    transition:
+      transform var(--dur-spring) var(--ease),
+      width var(--dur-base) var(--ease);
   }
   .switch[aria-checked='true'] .switch-thumb {
     transform: translateX(15px);
+  }
+  /* Held, the thumb stretches towards where it would go. */
+  .switch:active:not(:disabled) .switch-thumb {
+    width: 20px;
+  }
+  .switch[aria-checked='true']:active:not(:disabled) .switch-thumb {
+    transform: translateX(11px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .switch:active:not(:disabled) .switch-thumb {
+      width: 16px;
+    }
+    .switch[aria-checked='true']:active:not(:disabled) .switch-thumb {
+      transform: translateX(15px);
+    }
   }
 }

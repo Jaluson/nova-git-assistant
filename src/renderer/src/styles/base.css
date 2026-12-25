@@ -166,7 +166,8 @@ button {
     background-color var(--dur-hover) ease-out,
     color var(--dur-hover) ease-out,
     box-shadow var(--dur-hover) ease-out,
-    scale var(--dur-press) var(--ease);
+    scale var(--dur-press) var(--ease),
+    translate var(--dur-spring) var(--ease);
 }
 button:hover:not(:disabled) {
   background-color: var(--hover);
@@ -345,7 +346,14 @@ input[type='checkbox'] {
   cursor: default;
   background-repeat: no-repeat;
   background-position: center;
-  transition-duration: var(--dur-hover);
+  transition:
+    background-color var(--dur-hover) ease-out,
+    box-shadow var(--dur-hover) ease-out,
+    scale var(--dur-spring) var(--ease);
+}
+input[type='checkbox']:active:not(:disabled) {
+  scale: 0.86;
+  transition-duration: var(--dur-press);
 }
 input[type='checkbox']:hover:not(:disabled) {
   background-color: var(--well-focus);
@@ -390,6 +398,10 @@ input[type='range']::-webkit-slider-thumb {
   box-shadow:
     0 0 0 0.5px var(--line-strong),
     0 1px 3px #24343c40;
+  transition: scale var(--dur-spring) var(--ease);
+}
+input[type='range']::-webkit-slider-thumb:active {
+  scale: 1.2;
 }
 kbd {
   display: inline-flex;
@@ -481,6 +493,14 @@ svg {
     transform: translateY(calc(var(--move, 1) * 6px));
   }
 }
+/* A drop target closing in on what is held over it. With less motion there is no such movement to name. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes drop-in {
+    from {
+      outline-offset: 4px;
+    }
+  }
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -500,7 +520,9 @@ svg {
   animation: draw var(--dur-open) var(--ease) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  button:active:not(:disabled) {
+  button:active:not(:disabled),
+  input[type='checkbox']:active:not(:disabled),
+  input[type='range']::-webkit-slider-thumb:active {
     scale: none;
   }
   .ic.ok .dr,

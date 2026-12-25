@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DECLINED } from '@shared/ask'
 import type { Action, ScanResult, State, Status } from '@shared/ipc'
+import { celebrate, stopEffects } from '@/motion/celebrate'
 import { HOLD_MS } from '@/motion/held'
 import type { Notice } from '@/ui/Toast'
 import { opName } from '@/git/ops'
@@ -244,6 +245,8 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
       set(list)
       if (first) keepSnap(first.id, first)
       if (scan) setScanned(scan)
+      // A repository that was made and opened; one given up at the folder dialog opens nothing. Marked once it is drawn.
+      if ((a.op === 'clone' || a.op === 'init') && opens) requestAnimationFrame(() => celebrate('tab'))
       if (added) {
         const bad = added.filter((x) => x.error)
         for (const x of bad) addLog('添加 {path} 失败\n{error}', 'error', { path: x.path, error: x.error ?? '' })
@@ -261,6 +264,7 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
       }
       return result
     } catch (e) {
+      stopEffects()
       problem(e)
     } finally {
       clearTimeout(announce)

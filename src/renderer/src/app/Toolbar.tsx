@@ -67,6 +67,7 @@ export function Toolbar(props: Props) {
           <Button
             variant="ghost"
             className="branch"
+            data-mark="branch"
             icon={IconBranch}
             aria-label={t('当前分支 {name}，切换分支', { name: branch })}
             aria-haspopup="menu"
@@ -128,6 +129,7 @@ export function Toolbar(props: Props) {
                   key={op}
                   className="sync"
                   data-op={op}
+                  data-mark={op === 'push' ? 'push' : undefined}
                   data-running={running || undefined}
                   disabled={!!busy}
                   aria-label={count ? t('{label}，{count} 个提交', { label, count }) : label}

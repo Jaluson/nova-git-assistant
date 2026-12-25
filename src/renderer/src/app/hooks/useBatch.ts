@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { DECLINED } from '@shared/ask'
 import type { BatchOp, Step } from '@shared/batch'
+import { celebrate } from '@/motion/celebrate'
 import type { Notice } from '@/ui/Toast'
 import { opName } from '@/git/ops'
 import type { BatchResult } from '@/features/overview'
@@ -54,6 +55,8 @@ export function useBatch({ exec, withPrefs }: GitWrite, { notify, showOverview }
     // Every one that ran was cancelled at its question: there is nothing to report.
     if (!ok && !bad) return
     const skipped = steps.length - ok - bad
+    // Asked for by hand and every one went through. Nothing shows when the overview has been left.
+    if (!auto && !bad) celebrate('batch')
     if (!auto || bad)
       notify({
         message: batchText(auto, bad, skipped && !auto ? skipped : 0),

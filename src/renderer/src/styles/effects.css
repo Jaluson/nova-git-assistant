@@ -1,0 +1,68 @@
+/* What motion/ draws over the page (feedback.ts, celebrate.ts, fly.ts). None of it takes the pointer. */
+.fx-press,
+.fx-layer,
+.fx-fly {
+  position: fixed;
+  z-index: 1100;
+  pointer-events: none;
+}
+/* A soft pool of light where the control was pressed. */
+.fx-press {
+  background: radial-gradient(
+    90px circle at var(--x) var(--y),
+    color-mix(in srgb, var(--accent) 24%, transparent),
+    transparent 70%
+  );
+}
+.fx-press[data-on='accent'] {
+  background: radial-gradient(90px circle at var(--x) var(--y), #ffffff61, transparent 70%);
+}
+.fx-layer {
+  inset: 0;
+  overflow: hidden;
+}
+.fx-layer > i {
+  position: absolute;
+  display: block;
+}
+.fx-ring {
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 80%, transparent),
+    0 0 14px 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.fx-sweep {
+  overflow: hidden;
+}
+.fx-sweep > i {
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(100deg, transparent, #ffffffa6, transparent);
+}
+.fx-spark {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.fx-spark:nth-of-type(3n) {
+  background: var(--st-add);
+}
+.fx-spark:nth-of-type(3n + 1) {
+  background: var(--lane-2);
+}
+.fx-fly {
+  white-space: nowrap;
+  transform-origin: 0 0;
+}
+/* A magnetic group (feedback.ts) springs home; a button does so by its own transitions (base.css). */
+[data-magnet]:not(button) {
+  transition: translate var(--dur-spring) var(--ease);
+}
+@media (forced-colors: active) {
+  .fx-press,
+  .fx-layer {
+    display: none;
+  }
+}

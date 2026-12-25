@@ -166,10 +166,18 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .tabs[data-dragging] .tab:not([data-held]) {
   transition: transform var(--dur-base) var(--ease);
 }
+/* Picked up, it comes a little towards the eye. */
 .tab[data-held] {
+  scale: 1.03;
   z-index: 1;
   background: var(--lift);
   box-shadow: var(--lift-high);
+  transition: scale var(--dur-press) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab[data-held] {
+    scale: none;
+  }
 }
 .window-controls {
   display: flex;

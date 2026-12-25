@@ -330,7 +330,7 @@ export function RepoSwitcher(p: Props) {
                     </span>
                     <span className="sw-text">
                       <span className="sw-name">
-                        <MiddleText text={r.name} />
+                        <MiddleText text={r.name} of={r.id} />
                         {dup.has(r.name) && <small>{parentFolder(r.path)}</small>}
                       </span>
                       <Meta info={info} current={isCurrent} />

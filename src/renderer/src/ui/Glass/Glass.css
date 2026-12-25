@@ -192,7 +192,7 @@
   .float {
     --faint: var(--muted);
   }
-  .float > :not(.fg, .shared-indicator) {
+  .float > :not(.fg, .shared-indicator, .fx-press) {
     position: relative;
   }
   .fg {
@@ -335,8 +335,15 @@
     --tint: var(--raised);
     --tint-hi: var(--raised);
   }
-  :root[data-solid] .float::before {
+  :root:is([data-solid], [data-lite]) .float::before {
     backdrop-filter: none;
+  }
+  /* Frames are being lost (motion/budget.ts): nothing is blurred live, and the sheet is firm enough to read. */
+  :root[data-lite] .float {
+    --floaty: 0.97;
+  }
+  :root[data-lite] .fg-sheen {
+    display: none;
   }
   @media (forced-colors: active) {
     .g,

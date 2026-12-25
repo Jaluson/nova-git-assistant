@@ -6,7 +6,7 @@ import { ignoreRule } from '@shared/ignoreRule'
 import { T, useTx } from '@/lib/i18n'
 import { usePersisted } from '@/lib/persist'
 import { splitPath } from '@/lib/format'
-import { useFlipAcross } from '@/motion/flip'
+import { arriveFrom, useFlipAcross } from '@/motion/flip'
 import { lbl } from '@/ui/label'
 import type { Option } from '@/ui/Menu'
 import { MiddleText } from '@/ui/MiddleText'
@@ -303,8 +303,10 @@ export function ChangeGroup({
         e.preventDefault()
         try {
           const files = JSON.parse(e.dataTransfer.getData(dragType(dropFrom))) as string[]
-          if (Array.isArray(files) && files.every((f) => typeof f === 'string') && files.length)
-            void write({ op: index ? 'stage' : 'unstage', files })
+          if (Array.isArray(files) && files.every((f) => typeof f === 'string') && files.length) {
+            arriveFrom({ x: e.clientX, y: e.clientY, keys: files })
+            void write({ op: index ? 'stage' : 'unstage', files }).then((out) => out === null && arriveFrom())
+          }
         } catch {
           // Not something this app dragged.
         }

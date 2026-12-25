@@ -5,7 +5,7 @@ import { EASE_IN } from './timing'
  */
 
 /** What would let a copy be taken for the element itself. */
-const MARKS = ['data-flip', 'data-tip', 'data-tip-keys', 'data-testid', 'data-nav', 'data-current', 'data-open', 'data-hash', 'data-autofocus', 'id', 'role', 'aria-current', 'aria-selected', 'aria-pressed']
+const MARKS = ['data-flip', 'data-tip', 'data-tip-keys', 'data-testid', 'data-nav', 'data-current', 'data-open', 'data-hash', 'data-autofocus', 'data-mark', 'data-name-of', 'id', 'role', 'aria-current', 'aria-selected', 'aria-pressed']
 
 export function ghostOf(el: HTMLElement): HTMLElement {
   const ghost = el.cloneNode(true) as HTMLElement
@@ -18,6 +18,18 @@ export function ghostOf(el: HTMLElement): HTMLElement {
   ghost.inert = true
   ghost.setAttribute('aria-hidden', 'true')
   return ghost
+}
+
+/** Where `el` is in the window and how its corners are cut, to lay something over it. */
+export function boxOf(el: Element) {
+  const r = el.getBoundingClientRect()
+  return {
+    left: r.left + 'px',
+    top: r.top + 'px',
+    width: r.width + 'px',
+    height: r.height + 'px',
+    borderRadius: getComputedStyle(el).borderRadius,
+  }
 }
 
 /** Plays `frames` on a ghost that is on the page, then takes it off. */

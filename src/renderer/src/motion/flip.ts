@@ -21,6 +21,18 @@ export function offsetIn(el: HTMLElement, root?: Element) {
   return { top, left }
 }
 
+/** Where something was just let go, for what the next change brings in from another list. */
+let dropped: { x: number; y: number; keys: ReadonlySet<unknown>; at: number } | undefined
+/** How long the write that moves what was dropped may take. */
+const ANSWER_MS = 4000
+/**
+ * Says where a drag was let go (client coordinates): when the items with these keys move to another list because of it,
+ * they set out from there, not from their old rows. Without a drop, forgotten: the move did not happen.
+ */
+export const arriveFrom = (drop?: { x: number; y: number; keys: readonly unknown[] }) => {
+  dropped = drop && { ...drop, keys: new Set(drop.keys), at: performance.now() }
+}
+
 /**
  * One step of a FLIP: `items` of `root` slide from where they were, and one that left a place and appeared at another
  * under the same key (a staged file) slides from its old one. What appeared grows in, what is gone shrinks away where it
@@ -52,9 +64,17 @@ function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElem
   // Something comes in: a copy still leaving must not be seen beside it (a search typed on past a row and back).
   if (all.some((p) => !known.has(p.el))) for (const old of root.querySelectorAll(':scope > [data-ghost]')) old.remove()
   const moves: Slide[] = []
+  const hand = dropped && performance.now() - dropped.at < ANSWER_MS ? dropped : undefined
+  let box: DOMRect | undefined
   for (const p of all) {
     const own = known.get(p.el)
-    const from = own ?? gone.get(p.key)
+    let from: Pick<Place, 'top' | 'left'> | undefined = own ?? gone.get(p.key)
+    // Under the pointer that let it go, a little in from its start, as it was held.
+    if (!own && from && hand?.keys.has(p.key)) {
+      box ??= root.getBoundingClientRect()
+      from = { left: hand.x - box.left - 24, top: hand.y - box.top - p.height / 2 }
+      dropped = undefined
+    }
     if (!own) gone.delete(p.key)
     if (!from) {
       // One that brings itself in (a notice) is left to it.

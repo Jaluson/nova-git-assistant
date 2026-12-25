@@ -1,5 +1,6 @@
 import { type RefObject, useLayoutEffect, useRef } from 'react'
 import { HOLD_MS } from './held'
+import { stepDirection } from './morph'
 import { duration, EASE, MOTION } from './timing'
 
 /**
@@ -16,7 +17,7 @@ export function useSettle(box: RefObject<HTMLElement | null>, key: string, withi
     last.current = { key, within, at: now }
     const ms = duration(MOTION.fast)
     if (!ms || before.within !== within || now - before.at < HOLD_MS) return
-    // Coming up the last few pixels, so the change reads as one thing replacing another.
-    box.current?.animate([{ opacity: 0.5, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: ms, easing: EASE })
+    // The last few pixels, from the side that was stepped to, so the change reads as one thing replacing another.
+    box.current?.animate([{ opacity: 0.5, translate: `0 ${stepDirection() * 6}px` }, { opacity: 1, translate: '0 0' }], { duration: ms, easing: EASE })
   }, [box, key, within])
 }

@@ -8,6 +8,7 @@ import { setDateLocale } from '@/lib/format'
 import { LangProvider } from '@/lib/i18n'
 import { writeStored } from '@/lib/persist'
 import { keyLabel, useShortcuts } from '@/lib/shortcuts'
+import { flyTo } from '@/motion/fly'
 import { Stage } from '@/motion/Stage'
 import { Dialog, type Form, Prompt } from '@/ui/Dialog'
 import { grouped, Menu, menuAt, type Option, type Options, type PlainOption, type Popup } from '@/ui/Menu'
@@ -127,6 +128,7 @@ export function App() {
     go({ comparing: { base: base ?? current, heads: heads?.length ? heads : [other] } })
   }
   async function openRepo(rid: string) {
+    flyTo(rid, '.overview')
     // The overview closes onto the repository asked for, not onto the one open before it.
     if (rid !== id) await manage({ op: 'visit', id: rid })
     setOverview(false)
@@ -425,6 +427,12 @@ export function App() {
           )}
           <Stage
             show={open}
+            // Tabs lie side by side in their order; the overview and a comparison are reached from the bars above.
+            side={(from, to) => {
+              if (to === 'overview' || to.startsWith('compare:')) return [0, -1]
+              const [a, b] = [from, to].map((name) => tabs.findIndex((r) => name === 'workspace:' + r.id))
+              return a! >= 0 && b! >= 0 ? [b! > a! ? 1 : -1, 0] : [0, 1]
+            }}
             layers={[
               {
                 name: 'overview',
@@ -528,7 +536,10 @@ export function App() {
             actions={addActions}
             load={(rid) => api.run(rid, { op: 'summary' })}
             close={() => openSwitcher(undefined)}
-            onSwitch={(r) => visit(r.id)}
+            onSwitch={(r) => {
+              flyTo(r.id, '.sw-list')
+              visit(r.id)
+            }}
             onStar={(r) => manage({ op: 'star', id: r.id })}
             onLocate={(r) => manage({ op: 'locate', id: r.id })}
             onForget={(r) => manage({ op: 'forget', id: r.id })}
