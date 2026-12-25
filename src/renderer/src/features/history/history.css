@@ -532,7 +532,7 @@ button.ws-chip-btn {
   min-width: 0;
   white-space: nowrap;
 }
-.ws-files-toggle .bi-sub {
+.ws-files-toggle > .bi {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -564,18 +564,18 @@ button.ws-chip-btn {
 }
 
 /* history graph: hovering a lane dims the others */
-.ws-graph path {
+.ws-graph path:where(:not(.gl-life *)) {
   transition: opacity var(--dur-fast) var(--ease);
 }
-.ws-history[data-hl] .ws-graph path:not([data-lc]) {
+.ws-history[data-hl] .ws-graph path:where(:not(.gl-life *)):not([data-lc]) {
   opacity: 0.35;
 }
-.ws-history[data-hl='0'] .ws-graph path:not([data-lc='0']),
-.ws-history[data-hl='1'] .ws-graph path:not([data-lc='1']),
-.ws-history[data-hl='2'] .ws-graph path:not([data-lc='2']),
-.ws-history[data-hl='3'] .ws-graph path:not([data-lc='3']),
-.ws-history[data-hl='4'] .ws-graph path:not([data-lc='4']),
-.ws-history[data-hl='5'] .ws-graph path:not([data-lc='5']) {
+.ws-history[data-hl='0'] .ws-graph path:where(:not(.gl-life *)):not([data-lc='0']),
+.ws-history[data-hl='1'] .ws-graph path:where(:not(.gl-life *)):not([data-lc='1']),
+.ws-history[data-hl='2'] .ws-graph path:where(:not(.gl-life *)):not([data-lc='2']),
+.ws-history[data-hl='3'] .ws-graph path:where(:not(.gl-life *)):not([data-lc='3']),
+.ws-history[data-hl='4'] .ws-graph path:where(:not(.gl-life *)):not([data-lc='4']),
+.ws-history[data-hl='5'] .ws-graph path:where(:not(.gl-life *)):not([data-lc='5']) {
   opacity: 0.25;
 }
 .ws-history[data-hl='0'] .ws-commit:not([data-lc='0']),

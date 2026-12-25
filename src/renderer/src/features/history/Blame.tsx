@@ -229,7 +229,6 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
     const start = !!group && (isGroupStart(groups, map, line) || i === first)
     const selected = !!range && line >= range.from && line <= range.to
     const style = {
-      top: i * ROW_H,
       '--mix': `${ageMix(commit?.uncommitted ? 1 : (ratios.get(group?.hash ?? '') ?? 0))}%`,
     } as CSSProperties
     rows.push(
@@ -375,9 +374,14 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
             ref={scroller}
             role="region"
             aria-label={t('逐行追溯')}
-            onScroll={(e) => setScroll((s) => ({ ...s, top: e.currentTarget.scrollTop }))}
+            onScroll={(e) => {
+              const { scrollTop, scrollLeft } = e.currentTarget
+              e.currentTarget.toggleAttribute('data-left', scrollLeft > 1)
+              // Moving sideways draws no other rows.
+              setScroll((s) => (s.top === scrollTop ? s : { ...s, top: scrollTop }))
+            }}
           >
-            <div className="hx-blame-rows" style={{ height: total * ROW_H }}>
+            <div className="hx-blame-rows" style={{ height: total * ROW_H, paddingTop: first * ROW_H }}>
               {rows}
             </div>
           </div>

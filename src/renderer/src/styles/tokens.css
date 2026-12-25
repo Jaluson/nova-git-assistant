@@ -80,6 +80,8 @@
   --raised: light-dark(#ffffff, #39434a);
   /* Under what stays put while a list scrolls beneath it. */
   --cover: light-dark(#f4f8f7f2, #2f383df2);
+  /* The same, letting nothing through: for a column the code moves under. */
+  --cover-solid: rgb(from var(--cover) r g b);
   --line: light-dark(#2b3f4829, #dbe9ee1f);
   --line-strong: light-dark(#2b3f484d, #dbe9ee38);
   /* Text on --desk, --surface and --panel: --fg 9:1 or more, --muted 5.5:1, --faint 4.5:1 (tests/contrast.test.ts). */
@@ -96,7 +98,7 @@
   --well: light-dark(#ffffffd9, #1a212559);
   --well-focus: light-dark(#ffffff, #1a21258c);
   --well-edge: inset 0 0 0 1px light-dark(#2b3f4840, #dbe9ee33), inset 0 1px 2px light-dark(#24343c14, #0000002e);
-  /* Raised controls: secondary buttons, the sliding pill. */
+  /* Raised controls: secondary buttons, the pill of the open tab. */
   --lift: light-dark(linear-gradient(#ffffff, #ffffffe6), linear-gradient(#ffffff24, #ffffff17));
   --lift-edge: inset 0 0.5px 0 light-dark(#ffffff, #ffffff2e), 0 0 0 1px light-dark(#2b3f4838, #0000003d), 0 1px 3px light-dark(#24343c29, #00000033);
   /* One row or tab raised off the others: the held tab, and the row a menu is about. */

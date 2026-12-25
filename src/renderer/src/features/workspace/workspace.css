@@ -473,7 +473,7 @@
 .ws-split {
   display: inline-flex;
 }
-.ws-split > .primary:first-child:not(:last-child) {
+.ws-split > .primary:has(+ .ws-split-more) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }

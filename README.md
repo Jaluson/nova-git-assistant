@@ -95,6 +95,14 @@ npm run dist:win
 npm run test:e2e -- release/win-unpacked/NovaGit.exe
 ```
 
+便携版是单个免安装的 exe，生成在 `release/`：
+
+```powershell
+npm run dist:portable
+```
+
+它每次启动先解压到临时目录，所以比安装版启动慢。设置、日志和缓存放在 exe 旁的 `NovaGit-data` 文件夹，随文件一起移动；所在目录不可写时改用安装版的位置。首次使用便携版不会带入安装版的设置。仍然需要本机安装 Git。
+
 动画帧率单独测量，运行时不要同时进行其他工作：
 
 ```powershell
@@ -113,7 +121,7 @@ npm run test:motion
 | `src/shared/ipc.ts`、`src/preload/` | Zod 运行时协议、严格类型、最小化 contextBridge 接口 |
 | `src/renderer/src/` | React 工作台，按 `app`、`features`、`git`、`ui`、`icons`、`art`、`motion`、`lib` 分层；`styles/tokens.css` 管理主题 |
 | `tests/` | Vitest 单元及集成测试、Playwright Electron 用户流程 |
-| `electron.vite.config.ts`、`electron-builder.yml` | 三端构建与 Windows x64 NSIS 打包 |
+| `electron.vite.config.ts`、`electron-builder.yml` | 三端构建与 Windows x64 安装版、便携版打包 |
 
 分层规则和新增组件、功能、设置项、通道的步骤见 [docs/architecture.md](docs/architecture.md)。
 

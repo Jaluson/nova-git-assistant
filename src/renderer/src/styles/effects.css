@@ -190,6 +190,14 @@
 [data-divider][data-more-above] {
   border-top-color: var(--line);
 }
+/* With both, only the bottom fades: the rows stuck to the top stay whole, under their line. */
+[data-edges][data-divider] {
+  --edge-top: 0px;
+  scroll-padding-block-start: 0;
+  transition:
+    border-color var(--dur-fast),
+    --edge-bottom var(--dur-fast);
+}
 :root[data-lite] [data-edges] {
   mask: none;
 }

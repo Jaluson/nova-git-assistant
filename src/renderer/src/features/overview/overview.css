@@ -293,7 +293,7 @@ button.link svg {
   height: 15px;
 }
 .ov-table tr:hover .ov-open button,
-.ov-table tr:focus-within .ov-open button,
+.ov-table tr:has(:focus-visible) .ov-open button,
 .ov-table tr[data-current] .ov-open button {
   --tucked: 0;
   opacity: 1;

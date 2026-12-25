@@ -5,6 +5,8 @@ import { Tasks } from './guard'
 import type { createLogger } from './logging'
 import type { Store } from './store'
 
+/** The identity Windows groups the window, its pin and its notifications by; electron-builder.yml has the same. */
+export const appId = 'dev.novagit.assistant'
 export const tasks = new Tasks()
 /** Set once each, while the app starts (the window again when it is reopened). Everyone else only reads them. */
 export let win: BrowserWindow

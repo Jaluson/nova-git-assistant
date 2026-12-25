@@ -229,12 +229,14 @@
   .float[data-fade]::after {
     animation: fade-in var(--dur-fast) var(--ease) backwards;
   }
+  /* In and out by `translate` and `scale`, which leave alone a `transform` that places it. */
   @keyframes float-rise {
     from {
-      transform: translateY(6px) scale(0.9);
+      translate: 0 6px;
+      scale: 0.9;
     }
   }
-  /* Its way out (useFadeAway, motion). `translate` and `scale` leave alone a `transform` that places it. */
+  /* Its way out (useFadeAway, motion). */
   .float[data-fade][data-leaving] {
     animation: float-sink var(--dur-exit) var(--ease-in) forwards;
   }

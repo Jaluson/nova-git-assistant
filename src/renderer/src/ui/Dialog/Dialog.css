@@ -111,10 +111,6 @@
   .pad footer button {
     min-width: 88px;
   }
-  /* Two languages of different sizes share a baseline: as flex items they would be centred box by box. */
-  .pad footer button:has(> .bi-sub):not(:has(> svg, > .spinner)) {
-    display: inline-block;
-  }
   /* Named with their place in a form, or the quiet colour of a hint under a field wins over theirs. */
   .field-error,
   .pad label small.field-error,

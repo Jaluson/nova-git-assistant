@@ -2,7 +2,9 @@ import { reducedMotion } from './timing'
 
 /*
  * Keeps what costs frames (live blur, particles, the trailing light) off while the machine cannot keep up, leaving the
- * static form of every state. Frames are only watched while something is moving: an idle window draws none.
+ * static form of every state. Frames are only watched while something is moving: an idle window draws none, except
+ * where an ambient effect runs (the heatmap, the history graph, the loops in styles/ambient.css),
+ * which asks for a look when it starts and when it is pointed at.
  * While it is off, <html> carries `data-lite`, which the sheets of the floating glass read.
  */
 

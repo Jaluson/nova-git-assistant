@@ -148,38 +148,44 @@
   overflow: auto;
   font-family: var(--mono);
   font-size: var(--fs-xs);
+  /* 100cqi is the width in view: the column that stays put is measured by it, not by the long lines. */
+  container-type: inline-size;
 }
+/* Every row as wide as the longest one drawn, so its tint and its fixed column last as far as the code goes. */
 .hx-blame-rows {
-  position: relative;
-  min-width: max-content;
+  display: grid;
+  grid-template-columns: minmax(100%, max-content);
+  align-content: start;
 }
 .hx-blame-row {
-  position: absolute;
-  left: 0;
-  right: 0;
+  position: relative;
   height: 20px;
-  min-width: max-content;
   display: flex;
   align-items: stretch;
   line-height: 20px;
+  background: var(--row-tint, transparent);
 }
 .hx-blame-row[data-odd] {
-  background: color-mix(in srgb, var(--fg) 3%, transparent);
+  --row-tint: color-mix(in srgb, var(--fg) 3%, transparent);
 }
 .hx-blame-row[data-hover] {
-  background: var(--hover);
+  --row-tint: var(--hover);
 }
 .hx-blame-row[data-selected] {
-  background: var(--selected);
+  --row-tint: var(--selected);
 }
 .hx-blame-info {
   flex: none;
-  width: clamp(170px, 34%, 300px);
+  width: clamp(170px, 34cqi, 300px);
   position: sticky;
   left: 0;
   z-index: 1;
   background: inherit;
   overflow: hidden;
+}
+/* The code passes under it only once it moves sideways; then it needs a solid ground. */
+.hx-blame-scroll[data-left] .hx-blame-info {
+  background: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent)) var(--cover-solid);
 }
 .hx-blame-info-btn {
   all: unset;

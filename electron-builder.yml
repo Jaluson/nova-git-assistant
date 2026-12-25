@@ -11,6 +11,12 @@ win:
   icon: build/icon.ico
   executableName: NovaGit
   target: nsis
+# One file that runs without being installed (npm run dist:portable).
+portable:
+  artifactName: Nova-Git-Assistant-${version}-${arch}-Portable.${ext}
+  # A folder of its own for each start: with the shared one, starting the file again (a jump list entry) would
+  # clear the folder the running app is using.
+  unpackDirName: true
 nsis:
   oneClick: false
   perMachine: false

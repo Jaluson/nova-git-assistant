@@ -28,10 +28,12 @@
   --in-3: color-mix(in srgb, var(--accent) 72%, transparent);
   --in-4: var(--accent);
   --in-months: calc(1.5em + 2px);
-  --in-cell: clamp(11px, calc((100cqi - 60px) / 53 - 2px), 16px);
+  /* A day's height. Its width is a 53rd of all there is; neither is less than --in-min. */
+  --in-min: 11px;
+  --in-cell: clamp(var(--in-min), calc((100cqi - 60px) / 53 - 2px), 18px);
   position: relative;
   display: grid;
-  grid-template-columns: minmax(18px, max-content) minmax(0, max-content);
+  grid-template-columns: minmax(18px, max-content) minmax(0, 1fr);
   gap: 4px 6px;
   color: var(--faint);
   font-size: var(--fs-sm);
@@ -47,11 +49,14 @@
 .in-months,
 .in-days {
   display: grid;
-  grid-template-columns: repeat(53, var(--in-cell));
+  grid-template-columns: repeat(53, minmax(0, 1fr));
   gap: 2px;
-  /* As wide as its weeks, so what does not fit is on the side that scrolls. */
-  width: max-content;
   direction: ltr;
+}
+/* Never narrower than its smallest weeks, so what does not fit is on the side that scrolls. */
+.in-months,
+.in-field {
+  min-width: calc(53 * (var(--in-min) + 2px) - 2px);
 }
 .in-months {
   height: var(--in-months);
@@ -74,15 +79,37 @@
   line-height: var(--in-cell);
 }
 .in-root .in-days button {
+  position: relative;
   min-height: 0;
   min-width: 0;
   padding: 0;
   border-radius: 3px;
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  transition:
+    scale var(--dur-hover) var(--ease),
+    outline-color var(--dur-hover) ease-out;
 }
+/* Pointed at, a cell comes up out of the grid. */
 .in-root .in-days button:hover,
 .in-root .in-days button:focus-visible {
-  outline: 1px solid var(--fg);
-  outline-offset: 0;
+  z-index: 1;
+  outline-color: var(--fg);
+  scale: calc(1 + var(--move, 1) * 0.1);
+}
+/* The living wave (wave.ts) is drawn under the buttons, which then only take the hand: the canvas draws the ring too,
+   on the raised face. */
+.in-field {
+  position: relative;
+  direction: ltr;
+}
+.in-field canvas {
+  position: absolute;
+  pointer-events: none;
+}
+.in-root .in-days[data-live] button {
+  background: transparent;
+  outline-color: transparent;
 }
 .in-root .in-activity [data-level='0'] {
   background: var(--in-0);
@@ -114,7 +141,6 @@
 .in-tip {
   position: absolute;
   z-index: 2;
-  transform: translate(-50%, calc(-100% - 6px));
   padding: 3px 8px;
   border-radius: 9px;
   white-space: nowrap;

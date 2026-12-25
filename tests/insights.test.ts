@@ -44,6 +44,7 @@ describe('insights of a repository', () => {
   }
   test('an empty repository has nothing', async () => {
     expect(await t.run({ op: 'insights' })).toEqual({ days: [], authors: [], files: [], total: 0, more: false })
+    expect(await t.run({ op: 'beats' })).toEqual([])
   })
   test('counts days, people and files within their windows', async () => {
     at(400, 'Old', 'too old', { 'old.txt': '1' })
@@ -59,6 +60,17 @@ describe('insights of a repository', () => {
       { date: three.date, count: 1, hash: three.hash },
     ])
     expect(got.authors.map((a) => [a.name, a.count])).toEqual([['Ann', 3], ['Bo', 1]])
+    // Lately leaves out last summer.
+    expect(got.authors.map((a) => a.recent)).toEqual([2, 1])
+    // Every branch counts what it reaches, a remote one too.
+    t.cli('branch', 'old', 'HEAD~3')
+    t.cli('update-ref', 'refs/remotes/origin/main', 'HEAD~1')
+    const beats = await t.run({ op: 'beats' })
+    expect(beats.map((b) => [b.name, b.remote, b.recent]).sort()).toEqual([
+      ['main', false, 3],
+      ['old', false, 0],
+      ['origin/main', true, 2],
+    ])
     // Deleted files and older changes are left out.
     expect(got.files).toEqual([{ path: 'dir/ü a.txt', count: 2 }])
     // A new commit is a new answer.

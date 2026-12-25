@@ -1,19 +1,23 @@
-import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
-import { dateText, fullTime } from '@/lib/format'
+import { branchKey, dateText, fullTime } from '@/lib/format'
 import { EmptyState } from '@/ui/EmptyState'
 import { MoreRows } from '@/ui/MoreRows'
 import { Ago } from '@/ui/Ago'
+import { Avatar } from '@/ui/Avatar'
+import { Pulse } from '@/ui/Pulse'
+import { useBeats } from '@/git/useBeats'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass, Glass } from '@/ui/Glass'
-import { useFadeAway } from '@/motion/presence'
+import { sinkReplaced, useFadeAway } from '@/motion/presence'
 import { NoCommitsArt } from '@/art'
 import { blank, type Filters } from '@/git/filters'
 import { useRead } from '@/git/useRead'
 import { FileIcon } from '@/git/FileIcon'
 import { PathLabel } from '@/git/PathLabel'
 import { type Day, monthMarks, weeksOf } from './activity'
+import { useLivingWave } from './wave'
 
 /** Where a click leads: the history with these filters, limited to a branch, or at a commit. */
 export type InsightTarget = { filters?: Filters; branch?: string; hash?: string }
@@ -28,7 +32,22 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
   const [at, setAt] = useState<[number, number]>(() => [weeks.length - 1, weeks.at(-1)!.length - 1])
   const [tip, setTip] = useState<{ day: Day; x: number; y: number }>()
   const grid = useRef<HTMLDivElement>(null)
+  const sea = useRef<HTMLCanvasElement>(null)
+  useLivingWave(sea, grid, weeks)
   const drawnTip = useFadeAway(tip)
+  const card = useRef<HTMLDivElement>(null)
+  const hold = useCallback((el: HTMLDivElement | null) => {
+    card.current = el
+    return sinkReplaced(el)
+  }, [])
+  // Above its cell and, by its own width, whole inside the panel: a card over the edge would make the page scroll sideways.
+  useLayoutEffect(() => {
+    const el = card.current
+    if (!el || !drawnTip.shown) return
+    const { x, y } = drawnTip.shown
+    el.style.left = Math.max(0, Math.min(el.parentElement!.clientWidth - el.offsetWidth, x - el.offsetWidth / 2)) + 'px'
+    el.style.top = y - el.offsetHeight - 6 + 'px'
+  })
   const text = (d: Day) => {
     const date = dateText(day(d.date), { dateStyle: 'medium' })
     return d.count ? t('{date}：{count} 次提交', { date, count: d.count }) : t('{date}：没有提交', { date })
@@ -36,7 +55,7 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
   const show = (cell: HTMLElement, d: Day) => {
     const box = cell.closest('.in-activity')!.getBoundingClientRect()
     const r = cell.getBoundingClientRect()
-    setTip({ day: d, x: Math.max(80, Math.min(box.width - 80, r.left - box.left + r.width / 2)), y: r.top - box.top })
+    setTip({ day: d, x: r.left - box.left + r.width / 2, y: r.top - box.top })
   }
   const move = (e: KeyboardEvent) => {
     const [dw, dd] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] ?? []
@@ -65,34 +84,37 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
             </span>
           ))}
         </div>
-        <div
-          className="in-days"
-          ref={grid}
-          role="group"
-          aria-label={t('近一年每天的提交数')}
-          onKeyDown={move}
-          onMouseLeave={() => setTip(undefined)}
-          onBlur={() => setTip(undefined)}
-        >
-          {weeks.map((week, w) =>
-            week.map((d, i) => (
-              <button
-                key={d.date}
-                data-at={`${w}-${i}`}
-                data-level={d.level}
-                style={{ gridColumn: w + 1, gridRow: i + 1 }}
-                tabIndex={w === at[0] && i === at[1] ? 0 : -1}
-                aria-label={text(d)}
-                aria-disabled={!d.count}
-                onMouseEnter={(e) => show(e.currentTarget, d)}
-                onFocus={(e) => {
-                  setAt([w, i])
-                  show(e.currentTarget, d)
-                }}
-                onClick={() => d.count && open(d)}
-              />
-            )),
-          )}
+        <div className="in-field">
+          <canvas ref={sea} aria-hidden="true" />
+          <div
+            className="in-days"
+            ref={grid}
+            role="group"
+            aria-label={t('近一年每天的提交数')}
+            onKeyDown={move}
+            onMouseLeave={() => setTip(undefined)}
+            onBlur={() => setTip(undefined)}
+          >
+            {weeks.map((week, w) =>
+              week.map((d, i) => (
+                <button
+                  key={d.date}
+                  data-at={`${w}-${i}`}
+                  data-level={d.level}
+                  style={{ gridColumn: w + 1, gridRow: i + 1 }}
+                  tabIndex={w === at[0] && i === at[1] ? 0 : -1}
+                  aria-label={text(d)}
+                  aria-disabled={!d.count}
+                  onMouseEnter={(e) => show(e.currentTarget, d)}
+                  onFocus={(e) => {
+                    setAt([w, i])
+                    show(e.currentTarget, d)
+                  }}
+                  onClick={() => d.count && open(d)}
+                />
+              )),
+            )}
+          </div>
         </div>
       </div>
       <div className="in-scale" aria-hidden="true">
@@ -104,11 +126,12 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
       </div>
       {drawnTip.shown && (
         <div
+          key={drawnTip.shown.day.date}
+          ref={hold}
           className="in-tip float"
           data-fade
           data-leaving={drawnTip.leaving || undefined}
           role="presentation"
-          style={{ left: drawnTip.shown.x, top: drawnTip.shown.y }}
         >
           <FloatGlass />
           <span>{text(drawnTip.shown.day)}</span>
@@ -154,6 +177,8 @@ function Table<R>({ title, note, rows, empty, row }: { title: string; note: stri
 export function Insights({ id, status, open }: { id: string; status: Status; open: (to: InsightTarget) => void }) {
   const t = useTx()
   const { data, message } = useRead(id, status, { op: 'insights' }, 'rows')
+  const beats = useBeats(id, status)
+  const latelyOn = (name: string) => beats.get(branchKey({ name, remote: false }))
   const branches = useMemo(
     () => status.branches.filter((b) => !b.remote).sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.name < b.name ? -1 : 1)),
     [status.branches],
@@ -176,6 +201,8 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
         />
       </div>
     )
+  // The most changed file, which the others are shown against (styles/ambient.css).
+  const hottest = Math.max(1, ...data.files.map((f) => f.count))
   return (
     <div className="in-root" data-testid="insights">
       <p className="in-summary">
@@ -196,7 +223,11 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           rows={data.files}
           empty="近 90 天没有改动。"
           row={(f) => (
-            <button {...tip(t('查看 {name} 的提交', { name: f.path }))} onClick={() => open({ filters: { ...blank, path: f.path, current: true } })}>
+            <button
+              {...tip(t('查看 {name} 的提交', { name: f.path }))}
+              style={{ '--heat': f.count / hottest } as CSSProperties}
+              onClick={() => open({ filters: { ...blank, path: f.path, current: true } })}
+            >
               <FileIcon path={f.path} />
               <PathLabel path={f.path} />
               <b>{f.count}</b>
@@ -210,9 +241,10 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           empty="近一年没有提交。"
           row={(a) => (
             <button
-              {...tip([t('查看 {name} 的提交', { name: a.name }), fullTime(a.last)].join('\n'))}
+              {...tip([t('查看 {name} 的提交', { name: a.name }), t('近 30 天 {count} 次提交', { count: a.recent }), fullTime(a.last)].join('\n'))}
               onClick={() => open({ filters: { ...blank, author: a.name, days: 365, current: true } })}
             >
+              <Avatar name={a.name} small />
               <span className="in-name">{a.name}</span>
               <small>
                 <Ago date={a.last} />
@@ -227,11 +259,15 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           rows={branches}
           empty="没有本地分支。"
           row={(b) => (
-            <button {...tip(t('查看 {name} 的提交', { name: b.name }))} onClick={() => open({ branch: b.name })}>
+            <button
+              {...tip([t('查看 {name} 的提交', { name: b.name }), t('近 30 天 {count} 次提交', { count: latelyOn(b.name) ?? 0 })].join('\n'))}
+              onClick={() => open({ branch: b.name })}
+            >
               <span className="in-name">{b.name}</span>
               <small>
                 <Ago date={b.date} />
               </small>
+              <Pulse commits={latelyOn(b.name)} />
             </button>
           )}
         />

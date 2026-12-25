@@ -162,8 +162,7 @@
   opacity: 0;
   transition: opacity var(--dur-tool) ease-out;
 }
-.hx-rb-row:hover .hx-rb-nudge,
-.hx-rb-row:focus-within .hx-rb-nudge {
+.hx-rb-row:is(:hover, :focus-visible, :has(:focus-visible)) .hx-rb-nudge {
   --tucked: 0;
   opacity: 1;
 }

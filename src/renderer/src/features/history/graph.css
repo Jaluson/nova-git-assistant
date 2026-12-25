@@ -35,3 +35,10 @@
     transition: none;
   }
 }
+
+/* The ambient light (graphLife.ts) is decoration only; forced colours would stroke it as if it were a line. */
+@media (forced-colors: active) {
+  .hx-graph .gl-life {
+    display: none;
+  }
+}

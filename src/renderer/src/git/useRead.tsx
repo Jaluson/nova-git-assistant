@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IconTurnOn, IconWarn } from '@/icons'
-import type { Command, Commit, Output, Result, Status } from '@shared/ipc'
+import type { Command, Commit, Output, Refs, Result, Status } from '@shared/ipc'
 import { T } from '@/lib/i18n'
 import { HOLD_MS, recentCache } from '@/motion/held'
 import { Skeleton } from '@/ui/Skeleton'
 
 type ReadCommand = Extract<Command, { op: keyof Output }>
 
+/** A status, or what is read of a repository that is not open. */
+type RepoRefs = Refs & Partial<Pick<Status, 'head' | 'upstream' | 'tags'>>
+
 /** What can change how the history looks: HEAD, refs and remotes. A rewritten status object with the same values is not a change. */
-export function refsKey(status: Status) {
+export function refsKey(status: RepoRefs) {
   // A branch's tip date changes with each new commit on it, even one without an upstream.
   return JSON.stringify([
     status.head,
@@ -51,6 +54,8 @@ function readFixed(id: string, command: string): Promise<unknown> {
  * in between, or a search is undone) it starts from the last answer, marked stale, while a new one is read.
  */
 const recent = recentCache<{ dep: unknown; data: unknown }>(12)
+/** The same for branch heartbeats: one for every unfolded repository, which would crowd the views out. */
+const recentBeats = recentCache<{ dep: unknown; data: unknown }>(32)
 
 /** The JSON of the commands the commit detail reads first; reading ahead must ask for exactly the same. */
 const detailOf = (hash: string) => JSON.stringify({ op: 'detail', hash })
@@ -120,7 +125,7 @@ function useDiskTick(id: string, on: boolean) {
  */
 export function useRead<C extends ReadCommand>(
   id: string,
-  status: Status,
+  status: RepoRefs,
   command: C,
   skeleton: 'text' | 'rows' | 'code' = 'text',
 ) {
@@ -128,11 +133,12 @@ export function useRead<C extends ReadCommand>(
   const fixed = immutable(command)
   // History, the overview, merge candidates, unmerged commits and a commit's tags depend only on refs and HEAD, not on
   // the rest of the status (changes, stashes...).
-  const byRefs = ['history', 'mergeCandidates', 'unmergedCommits', 'tagInfo', 'insights'].includes(command.op)
+  const byRefs = ['history', 'mergeCandidates', 'unmergedCommits', 'tagInfo', 'insights', 'beats'].includes(command.op)
   const refs = useMemo(() => (byRefs ? refsKey(status) : ''), [byRefs, status])
   const dep: unknown = fixed ? '' : byRefs ? refs : status
   /** Reads a view starts from when it opens again; see `recent`. */
-  const opens = (command.op === 'history' && !command.skip) || command.op === 'insights'
+  const opens = (command.op === 'history' && !command.skip) || command.op === 'insights' || command.op === 'beats'
+  const answers = command.op === 'beats' ? recentBeats : recent
   const memoryKey = memoryKeyOf(id, key)
   const [attempt, retry] = useState(0)
   const disk = readsDisk(command)
@@ -153,7 +159,7 @@ export function useRead<C extends ReadCommand>(
     const read = fixed ? (readFixed(id, key) as Promise<Result<C>>) : window.nova.run(id, JSON.parse(key) as C)
     read.then(
       (data) => {
-        if (opens && active) recent.set(memoryKey, { dep, data })
+        if (opens && active) answers.set(memoryKey, { dep, data })
         if (!active) return
         // A file read again is mostly unchanged: keeping the old object spares the view working it out once more.
         set((last) => {
@@ -171,7 +177,7 @@ export function useRead<C extends ReadCommand>(
   }, [id, key, dep, attempt, onDisk])
   /** An answer from before this view asked: always right for a commit, maybe out of date for a view that opens. */
   const kept =
-    attempt !== 0 ? undefined : fixed ? (memory.has(memoryKey) ? { dep, data: memory.get(memoryKey) } : undefined) : opens ? recent.get(memoryKey) : undefined
+    attempt !== 0 ? undefined : fixed ? (memory.has(memoryKey) ? { dep, data: memory.get(memoryKey) } : undefined) : opens ? answers.get(memoryKey) : undefined
   // The old answer stays up while a newer read for the same request is under way.
   const current =
     result?.key === memoryKey && result.attempt === attempt

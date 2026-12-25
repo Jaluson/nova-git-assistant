@@ -1,4 +1,6 @@
-import { yearStart } from '@shared/year'
+import { isoDay, yearStart } from '@shared/year'
+
+export { isoDay }
 
 // The year of commits as weeks of days, for the activity chart. Pure functions.
 export type Day = {
@@ -10,9 +12,6 @@ export type Day = {
   /** The day's last commit; '' without one. */
   hash: string
 }
-
-const pad = (n: number) => String(n).padStart(2, '0')
-export const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 /** Upper bounds of levels 1 to 3: the quartiles of the days with commits, so one huge day does not flatten the rest. */
 export function bounds(counts: number[]): [number, number, number] {

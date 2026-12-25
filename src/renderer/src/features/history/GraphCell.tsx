@@ -69,9 +69,9 @@ export function GraphCell({
       ))}
       {row.external && <path d={`M${cx} ${mid}v${mid - 4}`} strokeDasharray="3 3" stroke={own} />}
       {merge ? (
-        <circle className="ws-node hx-graph-merge" cx={cx} cy={mid} r={3.5} fill="var(--surface)" stroke={own} strokeWidth={1.5} />
+        <circle className="ws-node hx-graph-merge" data-head={head || undefined} cx={cx} cy={mid} r={3.5} fill="var(--surface)" stroke={own} strokeWidth={1.5} />
       ) : (
-        <circle className="ws-node" cx={cx} cy={mid} r={head ? 5 : 3.5} fill={own} stroke="none" />
+        <circle className="ws-node" data-head={head || undefined} cx={cx} cy={mid} r={head ? 5 : 3.5} fill={own} stroke="none" />
       )}
     </svg>
   )

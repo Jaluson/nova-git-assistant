@@ -12,6 +12,53 @@
   white-space: normal;
 }
 
+/* In a row laid out with flex both languages go in as one run of text, so they share a baseline: as two items each would
+   be centred by itself and the smaller one would ride higher. Elsewhere the wrapper (`bdi`, which no `span` rule
+   reaches) takes no part in the layout, so columns and grids still stack the two. A new flex row joins the list. */
+.bi {
+  display: contents;
+}
+:where(
+    button,
+    summary,
+    label,
+    .badge,
+    .chip,
+    .field-error,
+    .field-ok,
+    .hx-card-meta,
+    .hx-detail-end,
+    .hx-detail-summary,
+    .hx-panel-head,
+    .hx-pd[data-state='loading'],
+    .hx-pd-head,
+    .hx-pop-title,
+    .hx-rb-blocked,
+    .hx-rb-conflict,
+    .hx-rb-hint,
+    .hx-ul-ends,
+    .in-scale,
+    .in-summary,
+    .in-table h3,
+    .onboard li small,
+    .ov-state,
+    .start > .loading,
+    .sw-conflict,
+    .sw-title,
+    .sync-state,
+    .track,
+    .ws-file-keys,
+    .ws-key,
+    .ws-tag-remote
+  )
+  > .bi {
+  display: inline;
+}
+/* The room the row's own gap used to leave between the two. */
+:where(button, summary, label, .chip) > .bi > .bi-sub {
+  margin-inline-start: 0.3em;
+}
+
 /* Descriptive text (hints, empty states, notes): the secondary language drops to its own smaller line instead of running on, so a sentence never wraps into two ragged columns. */
 :is(.sidebar .hint:not(:has(kbd)), .ws-empty, .ov-empty, .ws-note, .settings-text small, .onboard li small, dialog p, dialog label > small, .ask-detail) .bi-sub {
   display: block;

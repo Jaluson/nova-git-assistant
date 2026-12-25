@@ -148,9 +148,10 @@
    and go. A long branch name keeps the "…" in its middle. */
 .tree > button:first-child > span:not(.mid),
 .tree .mid > span:only-child {
+  --name-fade: 10px;
   flex: 1;
   text-overflow: clip;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--name-fade)), transparent);
 }
 /* Fetch, Pull and Push sit side by side as plain toolbar buttons. */
 /* Caption glyphs come from the system icon font, as in native Windows 11 windows. */
@@ -264,14 +265,15 @@
   align-items: center;
   transition: opacity var(--dur-tool) ease-out;
 }
-/* Actions of a section inside a repository appear on hover and focus, like VS Code's view toolbars. They stay up
-   while a filter is on or a check is running.
+/* Actions of a section inside a repository appear while its title line is pointed at or the keyboard is on the line or
+   on them; its rows do not call them up, nor does the focus a click leaves behind. They stay up while a filter is on or
+   a check is running.
    The top-level list keeps its add button in view. */
 .group-wrap.sub > .group-extra {
   height: calc(var(--row-h) - 4px);
   opacity: 0;
 }
-.group-wrap.sub:is(:hover, :focus-within, :has(> .group-extra :is([data-on], [aria-busy='true']))) > .group-extra {
+.group-wrap.sub:has(> .group > summary:is(:hover, :focus-visible), > .group-extra:hover, > .group-extra :is(:focus-visible, [data-on], [aria-busy='true'])) > .group-extra {
   --tucked: 0;
   opacity: 1;
 }
@@ -284,7 +286,7 @@
   --actions: 2;
 }
 .group-wrap:not(.sub) > .group > summary,
-.group-wrap.sub:is(:hover, :focus-within, :has(> .group-extra :is([data-on], [aria-busy='true']))) > .group > summary {
+.group-wrap.sub:has(> .group > summary:is(:hover, :focus-visible), > .group-extra:hover, > .group-extra :is(:focus-visible, [data-on], [aria-busy='true'])) > .group > summary {
   --tucked: 0;
   padding-right: calc(var(--actions) * var(--tool-size) + var(--sp-2) + var(--sp-2));
 }
@@ -356,15 +358,15 @@
   opacity: 0;
   pointer-events: none;
 }
-.tree:is(:hover, :focus-within) {
+.tree:is(:hover, :has(:focus-visible)) {
   --tucked: 0;
   background: var(--hover);
 }
-.tree:is(:hover, :focus-within) button + button {
+.tree:is(:hover, :has(:focus-visible)) button + button {
   opacity: 1;
   pointer-events: auto;
 }
-.tree:is(:hover, :focus-within) > button:first-child:not(:only-child) {
+.tree:is(:hover, :has(:focus-visible)) > button:first-child:not(:only-child) {
   padding-right: calc(var(--tool-size) + var(--tool-inset) + var(--sp-1));
 }
 /* The row has its own ground; the menu button takes the one of a tool (base.css). */
@@ -504,9 +506,6 @@
     --indent: 12px;
   }
 }
-/* Sliding variant: the pressed state is drawn by one thumb that moves between options. */
-/* Keep the bold width out of the layout so the thumb never has to chase a resizing label. */
-/* Leaving. */
 /* Between the narrowest sidebar and the default width: keep names readable, drop the second label. */
 @container sidebar (width < 300px) {
   .tree button:first-child {

@@ -76,7 +76,8 @@ function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElem
   const known = new Map(before.map((p) => [p.el, p]))
   const gone = new Map(before.filter((p) => !p.el.isConnected).map((p) => [p.key, p]))
   // Something comes in: a copy still leaving must not be seen beside it (a search typed on past a row and back).
-  if (all.some((p) => !known.has(p.el))) for (const old of root.querySelectorAll(':scope > [data-ghost]')) old.remove()
+  // Only the copies of its own rows: others in the box (a ground sinking) play out.
+  if (all.some((p) => !known.has(p.el))) for (const old of root.querySelectorAll(':scope > [data-flip-copy]')) old.remove()
   const moves: Slide[] = []
   const hand = dropped && performance.now() - dropped.at < ANSWER_MS ? dropped : undefined
   let box: DOMRect | undefined
@@ -121,6 +122,7 @@ function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElem
   if (at) crumble(crumbling.map((p) => ({ left: at.left + p.left - root.scrollLeft, top: at.top + p.top - root.scrollTop, width: p.width, height: p.height })))
   for (const p of leaving) {
     const ghost = ghostOf(p.el)
+    ghost.dataset.flipCopy = ''
     Object.assign(ghost.style, { position: 'absolute', top: p.top + 'px', left: p.left + 'px', width: p.width + 'px', height: p.height + 'px', margin: '0', pointerEvents: 'none' })
     if (p.cells) {
       ghost.style.display = 'flex'

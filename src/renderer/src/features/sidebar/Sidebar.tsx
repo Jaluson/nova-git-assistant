@@ -3,7 +3,7 @@ import { IconBranch, IconBrush, IconCheck, IconChevronDown, IconClose, IconFolde
 import type { Repo, Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { readStored, writeStored } from '@/lib/persist'
-import { groupRemoteBranches } from '@/lib/format'
+import { branchKey, groupRemoteBranches } from '@/lib/format'
 import { keyLabel } from '@/lib/shortcuts'
 import { scrollEdges } from '@/motion/edges'
 import { useSharedIndicator } from '@/motion/indicator'
@@ -22,6 +22,7 @@ import { worktreePrompt } from '@/git/prompts/worktree'
 import { remotePrompt } from '@/git/prompts/remote'
 import { SkeletonRows } from '@/ui/Skeleton'
 import { branchMenu } from './branchMenu'
+import { BranchBeats, BranchPulse } from './BranchPulse'
 import { ClosedRepo } from './ClosedRepo'
 import { BRANCH_LIMIT, branchTip, folderRows, RowMenu, samePath, type SideTools, Track } from './kit'
 import { RemotesSection } from './RemotesSection'
@@ -218,9 +219,8 @@ export function Sidebar({
   }
   // Every branch row drawn during this render, top to bottom: the range a Shift-click covers.
   const rows: string[] = []
-  const keyOf = (b: Status['branches'][number]) => (b.remote ? 'r' : 'l') + b.name
   // Selected branches that still exist; a branch deleted or renamed by a refresh drops out.
-  const liveKeys = status ? selection.filter((k) => status.branches.some((b) => keyOf(b) === k)) : []
+  const liveKeys = status ? selection.filter((k) => status.branches.some((b) => branchKey(b) === k)) : []
   /** The selected branches in list order. Called from handlers, so `rows` is complete by then. */
   const chosenBranches = (): Status['branches'] => {
     if (!status) return []
@@ -228,7 +228,7 @@ export function Sidebar({
     return liveKeys
       .slice()
       .sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1))
-      .map((k) => status.branches.find((b) => keyOf(b) === k)!)
+      .map((k) => status.branches.find((b) => branchKey(b) === k)!)
   }
   function selectRow(key: string, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
     if (e.shiftKey && anchor && rows.includes(anchor) && rows.includes(key)) {
@@ -376,7 +376,7 @@ export function Sidebar({
       if (!status) return null
       const { name, remote, ahead, behind, merged, gone } = b
       const active = !remote && !status.detached && status.branch === name
-      const key = (remote ? 'r' : 'l') + name
+      const key = branchKey(b)
       rows.push(key)
       const selected = liveKeys.includes(key)
       // Right-clicking a row inside a multi-selection acts on the whole selection.
@@ -431,6 +431,7 @@ export function Sidebar({
             {active ? <IconCheck /> : elsewhere ? <IconFolderTree aria-label={t('在其他工作树中检出')} /> : <IconBranch />}
             <MiddleText text={shown} />
             <Track ahead={ahead} behind={behind} gone={gone} />
+            <BranchPulse name={name} remote={remote} />
           </button>
           <RowMenu title="分支操作" label="{name} 分支操作" name={name} items={shownItems ?? items} popup={popup} />
         </div>
@@ -458,7 +459,7 @@ export function Sidebar({
   /** The open repository's sections: full status, every action of the former flat sidebar. */
   const liveSections = (rid: string) =>
     status ? (
-        <>
+        <BranchBeats id={current!} refs={status}>
           <Group
             nested id={'local:' + rid} name="本地分支"
             count={allLocal.length}
@@ -538,7 +539,7 @@ export function Sidebar({
           />
           <TagsSection side={side} rid={rid} status={status} tagRemotes={tagRemotes} revealCommit={revealCommit} />
           <StashSection side={side} rid={rid} stashes={status.stashes} view={viewStash} />
-        </>
+        </BranchBeats>
     ) : (
       <SkeletonRows rows={5} height={24} />
     )

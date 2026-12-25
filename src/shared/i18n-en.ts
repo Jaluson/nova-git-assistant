@@ -343,6 +343,7 @@ export const en: Record<string, string> = {
   '分离 HEAD': 'Detached HEAD',
   '上游 {upstream}': 'Upstream {upstream}',
   '当前分支没有上游': 'The current branch has no upstream',
+  '近 30 天 {count} 次提交': '{count} commits in the last 30 days',
   '无上游': 'No upstream',
   '查看工作区更改': 'View working tree changes',
   '{count} 个文件有改动，单击查看': '{count} files changed, click to view',

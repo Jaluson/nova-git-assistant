@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { watchFrames } from './budget'
+import { ghostOf } from './ghost'
 import { transformOnto, triggerRect } from './morph'
 import { SPRING_EASE } from './spring'
 import { useOnHide } from './Stage'
@@ -13,7 +14,7 @@ const FADE: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }]
 const REST = 4
 /**
  * A surface growing out of what was pressed lies over it on the way, and would take the pointer from it: the hover lost
- * and found again, so tools tuck away and slide back and the hint shows anew. So it lets the pointer through
+ * and found again, so tools tuck away and surface again and the hint shows anew. So it lets the pointer through
  * (`data-entering`, ui/Glass) until it is in, or until the pointer sets off from there, which is on the way to it.
  */
 function letThrough(el: HTMLElement, growing: Animation, origin: DOMRect) {
@@ -129,6 +130,27 @@ export function useFadeAway<T>(value: T | undefined): { shown: T | undefined; le
   }, [leaving])
   useOnHide(() => setHeld(undefined))
   return { shown: value ?? held, leaving }
+}
+
+/**
+ * Ref of a `.float[data-fade]` card keyed by what it shows: when the next one takes its place, a copy of it sinks where
+ * it was while that one surfaces.
+ */
+export function sinkReplaced(el: HTMLElement | null) {
+  if (!el) return
+  return () => {
+    const parent = el.parentElement
+    // One that has faded away has had its way out.
+    if (!parent || el.dataset.leaving) return
+    queueMicrotask(() => {
+      // Still on the page: only out of sight. Gone with all that is around it: nothing to show.
+      if (el.isConnected || !parent.isConnected) return
+      const ghost = ghostOf(el)
+      ghost.dataset.leaving = 'true'
+      parent.append(ghost)
+      setTimeout(() => ghost.remove(), MOTION.exit)
+    })
+  }
 }
 
 /**

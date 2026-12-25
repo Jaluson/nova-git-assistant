@@ -2,6 +2,8 @@
   .segmented {
     position: relative;
     display: inline-flex;
+    /* The pressed one's ring and a neighbour under the pointer stay apart. */
+    gap: 4px;
     isolation: isolate;
     border-radius: 9px;
     background: var(--well);
@@ -17,7 +19,7 @@
     color: var(--fg);
     background: none;
   }
-  /* The ground of tabs and segments: one piece that slides to the pressed one (motion/indicator.ts). It carries the
+  /* The ground of tabs and segments: one piece that goes to the pressed one (motion/indicator.ts). It carries the
      accent, so the choice is told from the others at a glance in either theme. */
   .segmented-thumb {
     position: absolute;

@@ -250,9 +250,9 @@
 
 /* Back to the newest commit (ToTop.tsx): held at the foot of the scrolling list, taking no room in it. */
 .hx-to-top {
-  position: sticky;
+  position: relative;
   z-index: 2;
-  bottom: 0;
+  flex: none;
   display: flex;
   justify-content: flex-end;
   align-items: flex-end;
@@ -260,7 +260,7 @@
   pointer-events: none;
 }
 .hx-to-top > button {
-  margin-right: 6px;
+  margin-right: calc(var(--scrollbar-size) + 6px);
   background: var(--raised);
   box-shadow: var(--lift-high);
   pointer-events: auto;

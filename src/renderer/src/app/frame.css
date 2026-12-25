@@ -151,7 +151,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   color: var(--faint);
   opacity: 0;
 }
-.tab:is(:hover, [data-open], :focus-within) .tab-close {
+.tab:is(:hover, [data-open], :has(:focus-visible)) .tab-close {
   --tucked: 0;
   opacity: 1;
 }
@@ -264,8 +264,9 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   gap: 2px;
 }
 .sync {
+  --sync-pad: 10px;
   gap: 7px;
-  padding-inline: 10px;
+  padding-inline: var(--sync-pad);
 }
 .sync > svg {
   color: var(--muted);
@@ -288,7 +289,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
     display: none;
   }
   .sync {
-    padding-inline: 8px;
+    --sync-pad: 8px;
   }
   .bar .segmented button {
     min-width: 0;

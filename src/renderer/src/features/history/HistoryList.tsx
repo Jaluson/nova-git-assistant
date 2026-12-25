@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import type { Commit } from '@shared/ipc'
 import { dayGroup, fullTime, parseRefs, type Phrase, splitMatches } from '@/lib/format'
 import { T, useTx } from '@/lib/i18n'
@@ -35,6 +36,7 @@ import { useGraphLayout } from './graphLayout'
 import { useCommitDrag } from './drag'
 import { visibleRange, WINDOW_MIN } from './historyWindow'
 import { GraphCell, GraphFoldCell, GraphGap, rowColor } from './GraphCell'
+import { useGraphLife } from './graphLife'
 import { commitActions, selectionActions } from './commitActions'
 import { HoverCard } from './HoverCard'
 
@@ -203,6 +205,7 @@ export function HistoryList({
   }, [hashes])
   const indicator = useRef<HTMLDivElement>(null)
   useSharedIndicator(root, indicator, '.ws-commit[aria-pressed="true"]')
+  useGraphLife(root)
 
   // --- moving to a row (keyboard, scrollTo) ---
   const pending = useRef<string>(undefined)
@@ -282,7 +285,7 @@ export function HistoryList({
   })
 
   // --- pointer: lane highlight, hover card ---
-  const [card, setCard] = useState<{ commit: Commit; anchor: DOMRect }>()
+  const [card, setCard] = useState<{ commit: Commit; anchor: DOMRect; host: Element }>()
   const drawnCard = useFadeAway(card)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const resting = useRef<string>(undefined)
@@ -295,7 +298,8 @@ export function HistoryList({
     if (!row || !hash) return
     timer.current = setTimeout(() => {
       const commit = byHash.get(hash)
-      if (commit && row.isConnected) setCard({ commit, anchor: row.getBoundingClientRect() })
+      // The card is drawn outside the list: the fade at the list's edge would cut it off.
+      if (commit && row.isConnected) setCard({ commit, anchor: row.getBoundingClientRect(), host: row.closest('.ws-root') ?? document.body })
     }, HOVER_MS)
   }
   useOnHide(() => {
@@ -504,15 +508,17 @@ export function HistoryList({
         )
       })}
       {windowed && <div aria-hidden="true" style={{ height: starts[items.length] - starts[end] }} />}
-      {drawnCard.shown && (
-        <HoverCard
-          key={drawnCard.shown.commit.hash}
-          commit={drawnCard.shown.commit}
-          anchor={drawnCard.shown.anchor}
-          shared={shared}
-          leaving={drawnCard.leaving}
-        />
-      )}
+      {drawnCard.shown &&
+        createPortal(
+          <HoverCard
+            key={drawnCard.shown.commit.hash}
+            commit={drawnCard.shown.commit}
+            anchor={drawnCard.shown.anchor}
+            shared={shared}
+            leaving={drawnCard.leaving}
+          />,
+          drawnCard.shown.host,
+        )}
     </div>
   )
 }

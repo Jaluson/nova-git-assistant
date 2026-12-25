@@ -33,12 +33,12 @@ export function T({ children, vars }: { children: string; vars?: Vars }) {
   const { primary, secondary } = localize(children, prefs, vars)
   if (!secondary) return primary
   return (
-    <>
+    <bdi className="bi">
       {primary}
       <span className="bi-sub" lang={prefs.secondaryLang === 'zh' ? 'zh-CN' : 'en'}>
         {' '}
         {secondary}
       </span>
-    </>
+    </bdi>
   )
 }

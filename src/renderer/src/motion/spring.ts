@@ -27,7 +27,7 @@ export const SPRING_EASE = `linear(${Array.from({ length: STEPS + 1 }, (_, i) =>
 ).join()})`
 
 type Values = Record<string, number>
-/** Numbers that travel together. `draw` turns them, and their speed, into the styles of the element. */
+/** Numbers that travel together. `draw` turns them into the styles of the element. */
 export class Spring<V extends Values> {
   private to: V
   private start?: { distance: Values; speed: Values }
@@ -35,10 +35,10 @@ export class Spring<V extends Values> {
   constructor(
     private el: HTMLElement,
     values: V,
-    private draw: (values: V, speed: Partial<V>) => Record<string, string>,
+    private draw: (values: V) => Record<string, string>,
   ) {
     this.to = { ...values }
-    Object.assign(el.style, draw(values, {}))
+    Object.assign(el.style, draw(values))
   }
   /** Where the values are at this moment, and how fast they are going. */
   now(): { at: V; speed: Partial<V> } {
@@ -66,7 +66,7 @@ export class Spring<V extends Values> {
     this.to = { ...this.to, ...values }
     this.anim?.cancel()
     this.anim = this.start = undefined
-    Object.assign(this.el.style, this.draw(this.to, {}))
+    Object.assign(this.el.style, this.draw(this.to))
     if (jump || reducedMotion()) return
     const distance: Values = {}
     const start: Values = {}
@@ -77,13 +77,11 @@ export class Spring<V extends Values> {
     this.start = { distance, speed: start }
     const frames = Array.from({ length: STEPS + 1 }, (_, i) => {
       const v: Values = {}
-      const sp: Values = {}
       for (const k in this.to) {
-        const s = i === STEPS ? { x: 0, v: 0 } : springAt(distance[k]!, start[k]!, ((i / STEPS) * MOTION.spring) / 1000)
+        const s = i === STEPS ? { x: 0 } : springAt(distance[k]!, start[k]!, ((i / STEPS) * MOTION.spring) / 1000)
         v[k] = this.to[k]! + s.x
-        sp[k] = s.v
       }
-      return this.draw(v as V, sp as Partial<V>)
+      return this.draw(v as V)
     })
     const anim = this.el.animate(frames, { duration: MOTION.spring, easing: 'linear' })
     if (rate !== 1) anim.playbackRate = rate

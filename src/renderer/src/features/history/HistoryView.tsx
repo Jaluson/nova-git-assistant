@@ -393,7 +393,7 @@ export function HistoryView({
         </div>
       )}
       <UnmergedSection shared={shown} hidden={display.hidden} selected={commit?.hash} choose={pickInList} />
-      <div className="ws-scroll hx-list-scroll" ref={scroller} tabIndex={-1} data-late={late || undefined} data-divider>
+      <div className="ws-scroll hx-list-scroll" ref={scroller} tabIndex={-1} data-late={late || undefined} data-edges data-divider>
         <HistoryList
           list={list}
           selected={commit?.hash}
@@ -443,8 +443,9 @@ export function HistoryView({
               </span>
             </div>
           ))}
-        <ToTop scroller={scroller} />
       </div>
+      {/* Beside the list, not in it: the fade at the list's edge would take the button with it. */}
+      <ToTop scroller={scroller} />
       {pickedCommits.length > 1 && <BatchBar ref={morph} shared={shown} commits={pickedCommits} clear={selection.clear} />}
       <RewriteHost shared={shown} />
     </div>,

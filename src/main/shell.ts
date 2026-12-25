@@ -4,6 +4,7 @@ import type { Prefs } from '../shared/ipc'
 import { byRecent } from '../shared/repos'
 import { store, win } from './context'
 import { mt } from './lang'
+import { launchPath } from './platform/portable'
 import { watchOpen } from './watchers'
 
 /** Things that follow the repository list: the file watcher and the taskbar jump list. */
@@ -18,9 +19,9 @@ export function syncShell() {
             type: 'task' as const,
             title: r.name,
             description: r.path,
-            program: process.execPath,
+            program: launchPath,
             args: `--visit=${r.id}`,
-            iconPath: process.execPath,
+            iconPath: launchPath,
             iconIndex: 0,
           })),
         },

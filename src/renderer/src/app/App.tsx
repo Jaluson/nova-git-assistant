@@ -9,6 +9,7 @@ import { LangProvider } from '@/lib/i18n'
 import { writeStored } from '@/lib/persist'
 import { keyLabel, useShortcuts } from '@/lib/shortcuts'
 import { flyTo } from '@/motion/fly'
+import { hastenAmbient } from '@/motion/hasten'
 import { Stage } from '@/motion/Stage'
 import { Dialog, type Form, Prompt } from '@/ui/Dialog'
 import { grouped, Menu, menuAt, type Option, type Options, type PlainOption, type Popup } from '@/ui/Menu'
@@ -134,6 +135,7 @@ export function App() {
     if (rid !== id) await manage({ op: 'visit', id: rid })
     setOverview(false)
   }
+  useEffect(() => hastenAmbient(), [])
   // The overview reads every repository when it opens, then again each minute while the window has focus.
   const reloadAll = sums.reload
   useEffect(() => {

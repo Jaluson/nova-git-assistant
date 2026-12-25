@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Refs, Repo } from '@shared/ipc'
 import { IconBranch, IconCheck, IconFolderTree } from '@/icons'
-import { groupRemoteBranches } from '@/lib/format'
+import { branchKey, groupRemoteBranches } from '@/lib/format'
 import { T, useTx } from '@/lib/i18n'
 import { Group } from '@/ui/Group'
 import { lbl } from '@/ui/label'
@@ -12,6 +12,7 @@ import { tip } from '@/ui/Tooltip'
 import { leaf } from '@/git/prompts/worktree'
 import { BRANCH_LIMIT, branchTip, folderRows, RemoteRow, RowMenu, type SideTools, Track } from './kit'
 import type { RefsState } from './repoRefs'
+import { BranchBeats, BranchPulse } from './BranchPulse'
 import { worktreeMenu } from './worktreeMenu'
 import { WorktreeRow } from './WorktreeRow'
 
@@ -71,7 +72,7 @@ export function ClosedRepo({
       const shownName = nested ? label.slice(label.indexOf('/') + 1) : label
       return (
         <div
-          key={(remote ? 'r' : 'l') + name}
+          key={branchKey(b)}
           className={'tree' + (nested ? ' in-folder' : '')}
           onContextMenu={(e) => popup(menuAt(e, items))}
         >
@@ -98,6 +99,7 @@ export function ClosedRepo({
             {active ? <IconCheck /> : elsewhere ? <IconFolderTree aria-label={t('在其他工作树中检出')} /> : <IconBranch />}
             <MiddleText text={shownName} />
             <Track ahead={ahead} behind={behind} gone={gone} />
+            <BranchPulse name={name} remote={remote} />
           </button>
           <RowMenu title="分支操作" label="{name} 分支操作" name={name} items={items} popup={popup} />
         </div>
@@ -117,7 +119,7 @@ export function ClosedRepo({
     refs.branches.filter((b) => b.remote && match(b)),
   )
   return (
-    <>
+    <BranchBeats id={r.id} refs={refs}>
       <Group nested id={'local:' + r.id} name="本地分支" count={locals.length} empty={!localsShown.length}>
         {rowsOf(localsShown)}
       </Group>
@@ -143,6 +145,6 @@ export function ClosedRepo({
         })}
         {rowsOf(unmatched)}
       </Group>
-    </>
+    </BranchBeats>
   )
 }

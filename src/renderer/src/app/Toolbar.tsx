@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
 import { IconBranch, IconChevronDown, IconFetch, IconGlobe, IconKeyboard, IconPaneBottom, IconPaneLeftClose, IconPaneLeftOpen, IconPaneRight, IconPull, IconPush, IconRefresh, IconSearch, IconSettings, IconStash } from '@/icons'
 import type { Prefs, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
@@ -138,6 +138,21 @@ export function Toolbar(props: Props) {
                 >
                   <Icon />
                   <span className="remote-label">{label}</span>
+                  {op !== 'fetch' && (
+                    // What waits to go this way stands in the button as water (styles/ambient.css).
+                    <span
+                      className="tide"
+                      aria-hidden="true"
+                      data-empty={!count || running || undefined}
+                      style={{ '--level': Math.min(28 + 4 * count, 60) + '%' } as CSSProperties}
+                    >
+                      <i />
+                      <i />
+                      <b />
+                      <b />
+                      <b />
+                    </span>
+                  )}
                   {running ? <SyncPercent id={id} /> : !!count && <span className="badge accent">{count}</span>}
                 </button>
               )

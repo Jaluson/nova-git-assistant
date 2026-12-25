@@ -210,12 +210,12 @@
   color: var(--st-mod);
   fill: currentColor;
 }
-/* Row tools stay out of the way until the row is hovered or focused, except a set star. */
-.sw-row:not(:hover):not(:focus-within) .sw-more,
-.sw-row:not(:hover):not(:focus-within) .sw-star:not([data-on]) {
+/* Row tools stay out of the way until the row is pointed at or has the keyboard's focus, except a set star. */
+.sw-row:not(:hover):not(:has(:focus-visible)) .sw-more,
+.sw-row:not(:hover):not(:has(:focus-visible)) .sw-star:not([data-on]) {
   opacity: 0;
 }
-.sw-row:is(:hover, :focus-within),
+.sw-row:is(:hover, :has(:focus-visible)),
 .sw-star[data-on] {
   --tucked: 0;
 }

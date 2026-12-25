@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen } from 'electron'
 import { appIcon, logger, page, setWindow, store, tasks, win } from './context'
 import { ask, askMore, askReload, pageGone } from './platform'
+import { setRelaunch } from './platform/portable'
 import { request, showWindow } from './show'
 import { inTray } from './tray'
 import { stopWatching, tellUnseen } from './watchers'
@@ -73,6 +74,7 @@ export function create() {
       },
     }),
   )
+  setRelaunch(win)
   /** The box asking about a page that hangs, while it is open. */
   let hung: AbortController | undefined
   const dropHung = () => {

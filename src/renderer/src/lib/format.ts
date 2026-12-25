@@ -189,3 +189,6 @@ export function splitMatches(text: string, needle: string): string[] {
   parts.push(text.slice(from))
   return parts
 }
+
+/** Tells a local branch from a remote one of the same name. */
+export const branchKey = (b: { name: string; remote: boolean }) => (b.remote ? 'r' : 'l') + b.name

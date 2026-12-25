@@ -137,6 +137,8 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('lostCommits') }),
   /** Commits per day, people and often changed files of the current branch. */
   z.object({ op: z.literal('insights') }),
+  /** How often each local and remote branch was committed to lately. */
+  z.object({ op: z.literal('beats') }),
   /** People of the latest commits, to pick a co-author from. */
   z.object({ op: z.literal('authors') }),
   /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page, or by a full ref. */
@@ -551,12 +553,14 @@ export type TrashEntry = {
   branch: string
   files: string[]
 }
+/** The count of commits of the last RECENT_DAYS days that a branch reaches; `name` as in the branch list. */
+export type Beat = { name: string; remote: boolean; recent: number }
 /** What went on on the current branch: the last year, for files the last 90 days. */
 export type Insights = {
   /** Days with commits (YYYY-MM-DD, local time), oldest first, each with its last commit. */
   days: { date: string; count: number; hash: string }[]
-  /** Most commits first (at most 100); `last` is the ISO time of the latest one. */
-  authors: { name: string; count: number; last: string }[]
+  /** Most commits first (at most 100); `last` is the ISO time of the latest one, `recent` the count of late ones. */
+  authors: { name: string; count: number; recent: number; last: string }[]
   /** Files changed in the most commits, first the most (at most 30); deleted files are left out. */
   files: { path: string; count: number }[]
   total: number
@@ -634,6 +638,7 @@ export type Output = {
   trashDiff: string
   lostCommits: Commit[]
   insights: Insights
+  beats: Beat[]
   /** Latest first; the configured user is left out. */
   authors: { name: string; email: string }[]
 }

@@ -20,7 +20,7 @@ import { predict } from './predict'
 import * as undo from './undo'
 import * as trash from './trash'
 import { ignore } from './ignore'
-import { insights, recentAuthors } from './insights'
+import { beats, insights, recentAuthors } from './insights'
 import { copyIndex, withTemp } from './files'
 import { readConflict, resolveSide, resolveText, sidesOf } from './conflict'
 import { pushTo } from './pushTo'
@@ -739,6 +739,8 @@ export class Git {
         return trash.trashDiff(ctx, c.id, c.path, diff)
       case 'insights':
         return insights(ctx)
+      case 'beats':
+        return beats(ctx)
       case 'authors':
         return recentAuthors(ctx)
       case 'lostCommits':

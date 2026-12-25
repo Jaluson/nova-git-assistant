@@ -1,12 +1,13 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, session } from 'electron'
 import { visitRepo } from '../shared/repos'
-import { logger, setLogger, setStore, store, tasks, win } from './context'
+import { appId, logger, setLogger, setStore, store, tasks, win } from './context'
 import { registerManage } from './ipc/manage'
 import { registerRun } from './ipc/run'
 import { registerWindow } from './ipc/window'
 import { mt, setMainLang } from './lang'
 import { createLogger } from './logging'
+import { usePortableData } from './platform/portable'
 import { syncShell } from './shell'
 import { showRepo } from './show'
 import { Store } from './store'
@@ -15,6 +16,8 @@ import { create, quitting } from './window'
 
 /** Repository id a jump list entry or second launch asked for. */
 const visitArg = (argv: string[]) => argv.find((a) => a.startsWith('--visit='))?.slice(8)
+// Before the lock, which belongs to the data folder.
+const portableProblem = usePortableData()
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', (_event, argv) => {
@@ -23,7 +26,7 @@ else {
   app
     .whenReady()
     .then(async () => {
-      if (process.platform === 'win32') app.setAppUserModelId('dev.novagit.assistant')
+      if (process.platform === 'win32') app.setAppUserModelId(appId)
       Menu.setApplicationMenu(null)
       session.defaultSession.setPermissionRequestHandler((w, p, done) =>
         done(p === 'clipboard-sanitized-write' && w === win?.webContents),
@@ -33,6 +36,7 @@ else {
       )
       setStore(new Store(join(app.getPath('userData'), 'nova.json')))
       setLogger(createLogger(app.getPath('logs')))
+      if (portableProblem) void logger.write('main', portableProblem)
       process.on('uncaughtException', (e) => void logger.write('main', String(e?.stack ?? e)))
       process.on('unhandledRejection', (e) => void logger.write('main', String((e as Error)?.stack ?? e)))
       await store.load()

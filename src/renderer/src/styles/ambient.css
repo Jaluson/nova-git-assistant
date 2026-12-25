@@ -1,0 +1,366 @@
+/* ---------------------------------------------------------------------------
+   Ambient life: what moves while nobody is doing anything, each place in its own way. The overview's heatmap has
+   its own (features/insights/wave.ts), and so has the history
+   graph (features/history/graphLife.ts). The rules of all of them:
+   - Icons and drawings move; words being read and the diff stay still.
+   - Where it can, the movement tells a state: it runs while there is something to do, and rests otherwise.
+   - What the pointer or the keyboard is on picks up speed, never at once (motion/hasten.ts).
+   - No icon turns or flips on itself.
+   - Colours that carry a meaning are never changed.
+   - Nothing moves with less motion, or while frames are being lost (motion/budget.ts).
+   --------------------------------------------------------------------------- */
+.bar .sync .tide,
+.ws-split .aurora,
+.pulse {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lite]) {
+    /* The whole window: mist drifts over the scenery, seen in the gaps between the panels. */
+    &:not([data-solid], [data-backdrop='desktop']) .scene::before,
+    &:not([data-solid], [data-backdrop='desktop']) .scene::after {
+      content: '';
+      position: absolute;
+      z-index: 1;
+      inset: 35% -40% -10%;
+      background:
+        radial-gradient(28% 34% at 30% 68%, light-dark(#ffffffb0, #c4d6dc38), transparent 70%),
+        radial-gradient(22% 26% at 68% 80%, light-dark(#ffffff90, #c4d6dc2c), transparent 70%);
+      animation: amb-mist 26s ease-in-out infinite alternate;
+    }
+    &:not([data-solid], [data-backdrop='desktop']) .scene::after {
+      inset: 5% -40% 30%;
+      opacity: 0.6;
+      animation-duration: 38s;
+      animation-direction: alternate-reverse;
+    }
+
+    /* Toolbar: what waits to be pulled or pushed stands in its button as water, higher the more there is. Drops fall
+       into it for Pull, bubbles leave it for Push. Fetch listens to the remote: a ring goes out from its cloud. */
+    & .bar .sync[data-op] {
+      isolation: isolate;
+    }
+    /* A button with water in it shows its walls: without them the water is only a smudge. */
+    & .bar .sync:has(> .tide:not([data-empty])) {
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
+    }
+    & .bar .sync .tide {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      display: block;
+      overflow: hidden;
+      border-radius: inherit;
+      pointer-events: none;
+      transition: opacity var(--dur-open) var(--ease);
+    }
+    & .bar .sync .tide i {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: calc(100% + 48px);
+      height: var(--level);
+      background: color-mix(in srgb, var(--accent) 24%, transparent);
+      mask:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4C12-1 12-1 24 4S36 9 48 4V8H0Z'/%3E%3C/svg%3E")
+          top left / 48px 7px repeat-x,
+        linear-gradient(#000 0 0) bottom / 100% calc(100% - 6.5px) no-repeat;
+      transition:
+        height var(--dur-open) var(--ease),
+        translate var(--dur-open) var(--ease);
+      animation: amb-wave 2.6s linear infinite;
+    }
+    & .bar .sync .tide i + i {
+      opacity: 0.7;
+      animation: amb-wave 4.2s linear infinite reverse;
+    }
+    /* A drop's box is the air over the water: moved by its own height, the drop crosses all of it. */
+    & .bar .sync .tide b {
+      position: absolute;
+      top: 0;
+      left: 20%;
+      width: 4px;
+      height: calc(100% - var(--level) + 3px);
+      animation: amb-drop 1.7s ease-in infinite;
+    }
+    & .bar .sync .tide b::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      width: 3px;
+      height: 6px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+    & .bar .sync .tide b:nth-of-type(2) {
+      left: 52%;
+      animation-delay: -0.6s;
+    }
+    & .bar .sync .tide b:nth-of-type(3) {
+      left: 78%;
+      animation-delay: -1.15s;
+    }
+    & .bar .sync[data-op='push'] .tide b {
+      animation-direction: reverse;
+      animation-timing-function: ease-out;
+    }
+    & .bar .sync[data-op='push'] .tide b::after {
+      width: 4px;
+      height: 4px;
+    }
+    /* Nothing waiting, or its own command under way: the water drains, and nothing runs unseen. */
+    & .bar .sync .tide[data-empty] {
+      opacity: 0;
+    }
+    & .bar .sync .tide[data-empty] i {
+      translate: 0 100%;
+    }
+    & .bar .sync .tide[data-empty] :is(i, b) {
+      animation-play-state: paused;
+    }
+    & .bar .sync[data-op='fetch']:not([data-running])::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      top: calc(50% - 8px);
+      left: var(--sync-pad);
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid var(--accent);
+      border-radius: 50%;
+      opacity: 0;
+      pointer-events: none;
+      animation: amb-ping 3s ease-out infinite;
+    }
+
+    /* Status bar: while there are uncommitted changes, their mark is three level bars at work, in the same colour. */
+    & .statusbar .summary .dot {
+      width: 11px;
+      height: 10px;
+      border-radius: 0;
+      mask:
+        linear-gradient(#000 0 0) 0 100% / 3px 30% no-repeat,
+        linear-gradient(#000 0 0) 50% 100% / 3px 90% no-repeat,
+        linear-gradient(#000 0 0) 100% 100% / 3px 55% no-repeat;
+      animation: amb-levels 1.6s ease-in-out infinite;
+    }
+
+    /* A pulse (ui/Pulse.tsx): one heartbeat with a light running through it, quicker the more commits. */
+    & .pulse {
+      display: block;
+      flex: none;
+      width: 32px;
+      height: 16px;
+      overflow: hidden;
+      /* A long list has a line on every row: those out of view draw nothing. */
+      content-visibility: auto;
+      background: color-mix(in srgb, var(--accent) 28%, transparent);
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='16' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M0 9H7L10 4L14 14L19 2L23 11L25 9H32'/%3E%3C/svg%3E")
+        left top / 32px 16px no-repeat;
+    }
+    & .pulse > i {
+      display: block;
+      width: 55%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, var(--accent) 85%, transparent);
+      animation: amb-run var(--beat-time) linear infinite;
+    }
+    /* No commits lately: the line lies flat. */
+    & .pulse[data-rest] {
+      mask: linear-gradient(#000 0 0) left 0 top 8.25px / 100% 1.5px no-repeat;
+    }
+    & .pulse[data-rest] > i {
+      display: none;
+    }
+
+    /* Overview: a file's icon draws itself again, the sooner the more often the file changed. */
+    & .in-table li .ws-file-icon > * {
+      stroke-dasharray: 60;
+      animation: amb-write calc(6s - 4s * var(--heat)) ease-in-out infinite;
+    }
+    & .in-table li:nth-child(3n + 2) .ws-file-icon > * {
+      animation-delay: -1.1s;
+    }
+    & .in-table li:nth-child(3n) .ws-file-icon > * {
+      animation-delay: -2.3s;
+    }
+
+    /* Empty and welcome pages: the sheets of a drawing float at their own depths. */
+    /* Their entrance (art.css) is named again, or these would take its place. */
+    & :is(.ws-empty, .ov-empty, .task-none, .welcome) .art .art-back {
+      animation:
+        rise-in var(--dur-open) var(--ease) backwards,
+        amb-drift-back 7s ease-in-out var(--dur-open) infinite;
+    }
+    & :is(.ws-empty, .ov-empty, .task-none, .welcome) .art .art-front {
+      animation:
+        rise-in var(--dur-open) var(--ease) 50ms backwards,
+        amb-drift-front 5s ease-in-out var(--dur-open) infinite;
+    }
+    & :is(.ws-empty, .ov-empty, .task-none, .welcome) .art .art-mark {
+      animation:
+        rise-in var(--dur-open) var(--ease) 110ms backwards,
+        amb-drift-front 3.8s ease-in-out var(--dur-open) infinite;
+    }
+
+    /* Commit: while it can be made, light drifts under the surface of the button and a soft glow around it breathes. */
+    & .ws-split {
+      position: relative;
+      border-radius: var(--radius);
+    }
+    & .ws-split .aurora {
+      position: absolute;
+      inset: 0;
+      display: block;
+      overflow: hidden;
+      border-radius: inherit;
+      pointer-events: none;
+      transition: opacity var(--dur-open) var(--ease);
+    }
+    /* The glow is drawn once and only fades in and out, so nothing is repainted while it breathes. */
+    & .ws-split::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: 0 0 18px 2px color-mix(in srgb, var(--accent) 60%, transparent);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--dur-open) var(--ease);
+      animation: amb-glow 3.2s ease-in-out infinite;
+    }
+    & .ws-split:has(> .aurora[data-off])::after {
+      animation: none;
+    }
+    /* Low on one side and high on the other, so the words between keep their contrast. */
+    & .ws-split .aurora i {
+      position: absolute;
+      bottom: -30px;
+      left: -10%;
+      width: 50%;
+      height: 44px;
+      background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-fg) 48%, transparent), transparent);
+      animation: amb-aurora 4.5s ease-in-out infinite alternate;
+    }
+    & .ws-split .aurora i + i {
+      top: -34px;
+      bottom: auto;
+      left: 15%;
+      opacity: 0.7;
+      animation-duration: 6.5s;
+      animation-direction: alternate-reverse;
+    }
+    /* The wait keeps the light from blinking around a command that is over at once. */
+    & .ws-split .aurora[data-off] {
+      opacity: 0;
+      transition-delay: 150ms;
+    }
+    & .ws-split .aurora[data-off],
+    & .ws-split .aurora[data-off] i {
+      animation-play-state: paused;
+    }
+
+  }
+
+  @keyframes amb-mist {
+    from {
+      translate: -18% 0;
+    }
+    to {
+      translate: 18% -4%;
+    }
+  }
+  /* Drawn, held, then wiped from the same end: a dash and its gap later it is where it began. */
+  @keyframes amb-write {
+    from {
+      stroke-dashoffset: 60;
+    }
+    30%,
+    75% {
+      stroke-dashoffset: 0;
+    }
+    to {
+      stroke-dashoffset: -60;
+    }
+  }
+  @keyframes amb-run {
+    from {
+      translate: -105% 0;
+    }
+    to {
+      translate: 190% 0;
+    }
+  }
+  @keyframes amb-levels {
+    25% {
+      mask-size:
+        3px 100%,
+        3px 45%,
+        3px 80%;
+    }
+    50% {
+      mask-size:
+        3px 55%,
+        3px 70%,
+        3px 100%;
+    }
+    75% {
+      mask-size:
+        3px 85%,
+        3px 35%,
+        3px 40%;
+    }
+  }
+  @keyframes amb-wave {
+    from {
+      transform: translateX(-48px);
+    }
+  }
+  @keyframes amb-drop {
+    from {
+      transform: translateY(-100%);
+      opacity: 0;
+    }
+    25%,
+    80% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes amb-ping {
+    from {
+      scale: 0.35;
+      opacity: 0.9;
+    }
+    60%,
+    to {
+      scale: 1.8;
+      opacity: 0;
+    }
+  }
+  @keyframes amb-drift-back {
+    50% {
+      transform: translate(-3px, 2px);
+    }
+  }
+  @keyframes amb-drift-front {
+    50% {
+      transform: translateY(-5px);
+    }
+  }
+  @keyframes amb-aurora {
+    from {
+      transform: translateX(-20%) scale(0.8);
+    }
+    to {
+      transform: translateX(110%) scale(1.3);
+    }
+  }
+  @keyframes amb-glow {
+    50% {
+      opacity: 1;
+    }
+  }
+}

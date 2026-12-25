@@ -18,6 +18,7 @@
     "test:perf": "node tests/perf-history.mjs",
     "test:motion": "node tests/perf-motion.mjs",
     "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "dist:portable": "npm run build && electron-builder --win portable --x64 --publish never",
     "postinstall": "install-electron"
   },
   "devDependencies": {

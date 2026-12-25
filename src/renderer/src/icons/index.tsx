@@ -20,7 +20,7 @@ export function Glyph({ name, size = 16, className, ...rest }: IconProps & { nam
     was.current = name
     const calm = reducedMotion()
     ref.current?.animate?.(
-      [calm ? { opacity: 0 } : { opacity: 0, scale: '0.3', rotate: '-90deg' }, calm ? { opacity: 1 } : { opacity: 1, scale: '1', rotate: '0deg' }],
+      [calm ? { opacity: 0 } : { opacity: 0, scale: '0.3' }, calm ? { opacity: 1 } : { opacity: 1, scale: '1' }],
       { duration: calm ? MOTION.fast : MOTION.spring, easing: SPRING_EASE },
     )
   }, [name])

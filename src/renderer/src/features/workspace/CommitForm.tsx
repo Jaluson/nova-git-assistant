@@ -370,6 +370,11 @@ export function CommitForm({
                 <IconChevronDown />
               </button>
             )}
+            {/* Light moving under the surface of a commit that is ready to be made (styles/ambient.css). */}
+            <span className="aurora" aria-hidden="true" data-off={disabled || pending || done || undefined}>
+              <i />
+              <i />
+            </span>
           </span>
         </span>
       </div>

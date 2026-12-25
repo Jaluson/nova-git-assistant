@@ -61,7 +61,8 @@ function partsOf(stage: HTMLElement, text: Range) {
     for (let index = from; index < kids.length; index++) {
       const kid = kids[index]!
       // The footer group becomes display:contents at small widths. Its buttons still have boxes.
-      if (kid instanceof HTMLElement && kid.classList.contains('ws-form-go')) {
+      // So do the words of both languages (`.bi`) wherever that wrapper is display:contents.
+      if (kid instanceof HTMLElement && kid.matches('.ws-form-go, .bi')) {
         walk(kid, parent)
         continue
       }
@@ -79,7 +80,8 @@ function partsOf(stage: HTMLElement, text: Range) {
   walk(stage)
   return parts
 }
-const hasText = (el: HTMLElement) => el.tagName === 'CODE' || [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue!.trim())
+const hasText = (el: HTMLElement) =>
+  el.tagName === 'CODE' || [...el.childNodes].some((n) => (n instanceof Element ? n.matches('.bi') : n.nodeType === Node.TEXT_NODE && n.nodeValue!.trim()))
 const mix = (from: number, to: number, at: number) => from + (to - from) * at
 
 /**
