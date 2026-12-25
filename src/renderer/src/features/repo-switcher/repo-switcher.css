@@ -17,16 +17,11 @@
   height: 0;
 }
 .sw-search {
-  display: flex;
-  align-items: center;
   gap: 8px;
   height: var(--control-h);
   padding: 0 10px;
   margin-bottom: 4px;
-  border-radius: var(--radius);
-  background: var(--well);
   color: var(--muted);
-  box-shadow: var(--well-edge);
 }
 .sw-search svg {
   width: 14px;
@@ -34,22 +29,8 @@
   flex: none;
 }
 .sw-search input {
-  flex: 1;
-  min-width: 0;
-  color: var(--fg);
-}
-.sw-search:focus-within {
-  box-shadow: inset 0 0 0 2px var(--focus);
-}
-/* The label draws the field and its focus ring; the bare input inside must add nothing. */
-.sw-search input,
-.sw-search input:focus,
-.sw-search input:focus-visible {
   padding: 0;
-  border: 0;
-  outline: 0;
-  box-shadow: none;
-  background: none;
+  color: var(--fg);
 }
 .sw-list {
   overflow: auto;

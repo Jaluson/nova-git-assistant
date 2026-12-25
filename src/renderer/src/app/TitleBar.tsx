@@ -8,8 +8,11 @@ import { Logo } from '@/features/welcome'
 import { prepareFold } from './foldSide'
 import { api } from './bridge'
 import { TabStrip } from './TabStrip'
+import { WindowTools, type WindowToolsProps } from './WindowTools'
 
-type Props = ComponentProps<typeof TabStrip> & {
+type Props = ComponentProps<typeof TabStrip> & WindowToolsProps & {
+  /** Sidebar and toolbar are folded away: the window-wide tools are here. */
+  bare: boolean
   /** The repository list has been read. */
   loaded: boolean
   sidebar: boolean
@@ -22,12 +25,12 @@ type Props = ComponentProps<typeof TabStrip> & {
   onError: (message: string) => void
 }
 /** The top of the window: the open repositories, and the window's own buttons. */
-export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwitcher, overview, toggleOverview, onError, ...tabs }: Props) {
+export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwitcher, overview, toggleOverview, onError, bare, show, openPalette, ...tabs }: Props) {
   const t = useTx()
   return (
     <header className="title">
       <Logo />
-      <IconButton icon={IconPaneLeft} label={t('切换侧栏')} shortcut={keyLabel('sidebar')} pressed={sidebar} onPointerEnter={prepareFold} onClick={toggleSidebar} />
+      <IconButton icon={IconPaneLeft} label={t('切换侧栏')} shortcut={keyLabel('sidebar')} pressed={sidebar && !bare} disabled={bare} onPointerEnter={prepareFold} onClick={toggleSidebar} />
       <TabStrip {...tabs} />
       <IconButton
         icon={IconPlus}
@@ -39,6 +42,9 @@ export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwit
         onClick={toggleSwitcher}
       />
       <div className="spacer" />
+      <div className="title-tools" data-on={bare || undefined}>
+        <WindowTools show={show} openPalette={openPalette} />
+      </div>
       <IconButton
         icon={IconGrid}
         label={t('仓库总览')}

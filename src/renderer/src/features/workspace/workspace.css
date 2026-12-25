@@ -212,26 +212,11 @@
 /* Sits under the diff: the subject on one line, the description beside or below it, the actions on the last line. */
 .ws-summary-field {
   position: relative;
-  display: flex;
-  align-items: center;
   gap: 4px;
   padding-right: 4px;
-  border-radius: var(--radius);
-  background: var(--well);
-  box-shadow: var(--well-edge);
-}
-.ws-summary-field:focus-within {
-  box-shadow: var(--focus-ring);
-  background: var(--well-focus);
 }
 .ws-summary-field input {
-  flex: 1;
   padding: 6px 12px;
-  background: transparent;
-  box-shadow: none;
-}
-.ws-summary-field input:focus {
-  box-shadow: none;
 }
 .ws-summary-field .ws-tool {
   min-height: 22px;
@@ -348,10 +333,14 @@
 
 /* workspace list */
 .ws-filterbar {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  padding: 0 4px 0 8px;
+  margin: 0 4px;
+  padding-left: 4px;
+}
+/* A bar of the list until it has the focus, a field from then on. */
+.ws-filterbar:not(:focus-within) {
+  background: none;
+  box-shadow: none;
 }
 .ws-filterbar > svg {
   flex: none;
@@ -360,12 +349,7 @@
   color: var(--faint);
 }
 .ws-filterbar input {
-  flex: 1;
-  min-width: 0;
   height: 28px;
-  border: 0;
-  box-shadow: none;
-  background: none;
 }
 .ws-banner,
 .ws-conflict,

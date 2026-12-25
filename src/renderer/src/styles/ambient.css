@@ -173,9 +173,10 @@
       display: none;
     }
 
-    /* Overview: a file's icon hops now and then, higher and sooner the more often the file changed. */
-    & .in-table li .ws-file-icon {
-      animation: amb-hop calc(7s - 4s * var(--heat)) ease-in-out infinite;
+    /* Overview: a file's icon goes through its own movement (icons/files.css) now and then, the sooner the more often
+       the file changed. Only the files at the head of the list: it can hold a hundred, and these are redrawn. */
+    & .in-table li:nth-child(-n + 24) .ws-file-icon {
+      animation: amb-act calc(7s - 4s * var(--heat)) ease-in-out infinite;
     }
     & .in-table li:nth-child(3n + 2) .ws-file-icon {
       animation-delay: -1.1s;
@@ -269,14 +270,16 @@
       translate: 18% -4%;
     }
   }
-  @keyframes amb-hop {
+  /* In, held a moment, out again, and a rest. */
+  @keyframes amb-act {
     0%,
-    18%,
+    48%,
     100% {
-      translate: 0 0;
+      --act: 0;
     }
-    9% {
-      translate: 0 calc(-1px - 2px * var(--heat));
+    14%,
+    34% {
+      --act: 1;
     }
   }
   @keyframes amb-run {

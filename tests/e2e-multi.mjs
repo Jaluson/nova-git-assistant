@@ -153,9 +153,6 @@ try {
   await page.getByLabel('分组名称').fill('')
   await button('保存').click()
   await row('gamma').locator('.ov-tag').waitFor({ state: 'detached' })
-  const sidebar = page.locator('.sidebar')
-  await sidebar.locator('.repo-group > summary', { hasText: '工作' }).waitFor()
-  await sidebar.locator('.repo-group > summary', { hasText: '未分组' }).waitFor()
   const pickGroup = async (name) => {
     await overview.getByRole('button', { name: /^按分组筛选/ }).click()
     await page.getByRole('option', { name, exact: true }).click()
@@ -170,6 +167,9 @@ try {
   await overview.waitFor({ state: 'detached' })
   await page.locator('.tab[data-open]').getByText('delta').waitFor()
   await page.getByText('readme.md', { exact: true }).first().waitFor()
+  const sidebar = page.locator('.sidebar')
+  await sidebar.locator('.repo-group > summary', { hasText: '工作' }).waitFor()
+  await sidebar.locator('.repo-group > summary', { hasText: '未分组' }).waitFor()
 
   // Switching branch with uncommitted changes asks first; "stash and switch" keeps them in the stash list.
   git(at('delta'), 'branch', 'topic', 'origin/main')

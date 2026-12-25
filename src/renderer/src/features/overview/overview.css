@@ -142,8 +142,9 @@
   color: var(--muted);
   background: var(--cover);
 }
+/* Two lines: the name over the path. */
 .ov-table td {
-  height: calc(var(--row-h) + 4px);
+  height: calc(var(--row-h) + 18px);
 }
 .ov-table .ov-check {
   width: 34px;
@@ -176,7 +177,10 @@
   font-weight: 400;
 }
 .ov-table tbody tr {
-  transition: background-color var(--dur-hover) ease-out;
+  transition:
+    background-color var(--dur-hover) ease-out,
+    box-shadow var(--dur-base) ease-out,
+    opacity var(--dur-base) ease-out;
 }
 .ov-table tbody tr:hover {
   background: var(--hover);
@@ -187,8 +191,29 @@
 .ov-repo > div {
   display: flex;
   align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ov-id {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.ov-line {
+  display: flex;
+  align-items: center;
   gap: 6px;
   min-width: 0;
+}
+/* The name is what the keyboard opens the row with; it looks like a name, not a button. */
+.ov-name {
+  min-height: 0;
+  padding: 0;
+}
+.ov-name:hover:not(:disabled),
+.ov-name:active:not(:disabled) {
+  background: none;
 }
 .ov-repo strong {
   overflow: hidden;
@@ -203,7 +228,6 @@
   color: var(--st-mod);
 }
 .ov-repo small {
-  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -294,6 +318,7 @@ button.link svg {
 }
 .ov-table tr:hover .ov-open button,
 .ov-table tr:has(:focus-visible) .ov-open button,
+.ov-table tr:is([data-menu-target], :has([data-menu-target])) .ov-open button,
 .ov-table tr[data-current] .ov-open button {
   --tucked: 0;
   opacity: 1;
@@ -391,6 +416,9 @@ dialog:has(.ov-confirm) {
   .ov-time {
     display: none;
   }
+}
+/* The head's buttons keep to the main language sooner: there are several of them. */
+@container overview (width < 92rem) {
   .overview .ov-head > button .bi-sub {
     display: none;
   }

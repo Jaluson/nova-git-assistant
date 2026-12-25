@@ -217,10 +217,10 @@ try {
     await page.keyboard.press('Control+W')
     await until(async () => (await tabs()).length === left - 1, 'a tab to close')
   }
-  await page.locator('.welcome').waitFor()
+  await page.locator('.overview').waitFor()
   await page.keyboard.press('Control+Shift+T')
   await page.locator('.tab[data-open]').waitFor()
-  done('关闭最后一个标签回到欢迎页，可以重新打开')
+  done('关闭最后一个标签回到仓库总览，可以重新打开')
   assert.deepEqual(errors, [])
   console.log('标签页 e2e OK')
 } catch (e) {

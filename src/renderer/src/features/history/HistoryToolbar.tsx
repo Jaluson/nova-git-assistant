@@ -109,7 +109,7 @@ export function HistoryToolbar({
             submit()
           }}
         >
-          <span className="hx-tb-box">
+          <span className="field-box hx-tb-box">
             <IconSearch aria-hidden="true" />
             <input
               type="search"

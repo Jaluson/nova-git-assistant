@@ -917,8 +917,6 @@ export const en: Record<string, string> = {
   '未找到可用的 Git。请安装 Git for Windows，或在设置中指定 git.exe。': 'No usable Git found. Install Git for Windows, or set git.exe in Settings.',
   '配置 Git': 'Configure Git',
   '最近的仓库': 'Recent repositories',
-  '按': 'Press',
-  '查看全部快捷键': 'View all shortcuts',
   '先告诉 Git 你是谁': 'Tell Git who you are first',
   '提交需要姓名和邮箱，将写入全局 Git 配置（仅保存在本机）。': 'Committing needs a name and email. They are written to the global Git config and stay on this computer.',
   '请先解决冲突': 'Resolve conflicts first',

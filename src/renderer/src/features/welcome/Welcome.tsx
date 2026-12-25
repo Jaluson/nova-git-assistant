@@ -144,15 +144,13 @@ export function Welcome({
           </section>
         )}
         <div className="welcome-foot">
-          <IconKeyboard aria-hidden="true" />
-          <span>
-            <T>按</T> <kbd>{keyLabel('help')}</kbd> <T>查看全部快捷键</T>
-          </span>
-          <span className="spacer" />
           <button onClick={shortcuts}>
+            <IconKeyboard aria-hidden="true" />
             <T>快捷键</T>
+            <kbd>{keyLabel('help')}</kbd>
           </button>
           <button onClick={settings}>
+            <IconSettings aria-hidden="true" />
             <T>设置</T>
           </button>
         </div>

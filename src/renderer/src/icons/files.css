@@ -1,0 +1,215 @@
+/* ---------------------------------------------------------------------------
+   Files and folders: each drawing has a movement of its own, made of its parts (paths.ts).
+   --act says how far into it an icon is, from 0 (the plain drawing) to 1. Every part is a function of it, so the way
+   out is the way in backwards, from wherever the pointer left. It is set here for the icon of whatever is pointed at
+   or has the keyboard, and run round and round in the overview's most changed files (styles/ambient.css).
+   With less motion, or while frames are being lost, it stays at 0.
+   --------------------------------------------------------------------------- */
+@property --act {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-lite]) {
+      & .ic:is([data-icon^='file'], [data-icon^='folder'], [data-icon='repo']) {
+        transition: --act var(--dur-spring) var(--ease);
+      }
+      /* The icon stands directly on what is pointed at, or in a slot of it (data-icon-slot), so a row or a bar does not
+         set off the tools inside it. */
+      & :is(button:not(:disabled), summary):is(:hover, :focus-visible) > .ic,
+      & :is(button:not(:disabled), summary):is(:hover, :focus-visible) > [data-icon-slot] > .ic,
+      & :is(.ws-folder, .ws-bar, .ws-empty, [data-anim-host]):hover > .ic {
+        --act: 1;
+      }
+    }
+  }
+
+  /* For a movement in two steps: one half of the way each. */
+  .ic {
+    --first: clamp(0, var(--act) * 2, 1);
+    --then: clamp(0, var(--act) * 2 - 1, 1);
+  }
+
+  /* A part that is not there at rest. */
+  .ic .x {
+    opacity: clamp(0, var(--act) * 4, 1);
+  }
+
+  /* Unknown file: the corner of the page is lifted, as if to look behind it. */
+  .ic[data-icon='file'] {
+    .fold-v {
+      transform-origin: 9px 2.1px;
+      transform: rotate(calc(var(--act) * 13.7deg)) scaleY(calc(1 + var(--act) * 0.362));
+    }
+    .fold-h {
+      transform-origin: 12.4px 5.5px;
+      transform: rotate(calc(var(--act) * -13.7deg)) scaleX(calc(1 + var(--act) * 0.362));
+    }
+  }
+
+  /* Text: the writing goes on. The lines move up, the second one is finished and a third is begun. */
+  .ic[data-icon='fileText'] {
+    :is(.line-1, .line-2) {
+      translate: 0 calc(var(--first) * -1.2px);
+    }
+    .line-2 {
+      stroke-dasharray: calc(0.667px + var(--first) * 0.333px) 2px;
+    }
+    .line-3 {
+      stroke-dasharray: calc(var(--then) * 1px) 2px;
+      opacity: clamp(0, var(--then) * 8, 1);
+    }
+  }
+
+  /* Diff: what was added is removed and the other way round; the plus and the minus trade places. */
+  .ic[data-icon='fileDiff'] {
+    .up {
+      transform-origin: 7.8px 8.4px;
+      scale: 1 calc(1 - var(--act));
+    }
+    .low {
+      translate: 0 calc(var(--act) * -0.3px);
+    }
+    .down {
+      transform-origin: 7.8px 11.6px;
+      scale: 1 var(--act);
+    }
+  }
+
+  /* Code: the brackets part and the slash of a closing tag is typed between them. */
+  .ic[data-icon='fileCode'] {
+    .open {
+      translate: calc(var(--first) * -0.7px) 0;
+    }
+    .shut {
+      translate: calc(var(--first) * 0.7px) 0;
+    }
+    .slash {
+      stroke-dasharray: calc(var(--then) * 1px) 2px;
+      opacity: clamp(0, var(--then) * 8, 1);
+    }
+  }
+
+  /* Data: the braces open on a key and its value. */
+  .ic[data-icon='fileData'] {
+    .open {
+      translate: calc(var(--act) * -0.7px) 0;
+    }
+    .shut {
+      translate: calc(var(--act) * 0.7px) 0;
+    }
+    .key {
+      opacity: clamp(0, var(--act) * 3 - 1, 1);
+    }
+    .value {
+      opacity: clamp(0, var(--act) * 3 - 2, 1);
+    }
+  }
+
+  /* Image: the sun crosses the sky to the higher peak. */
+  .ic[data-icon='fileImage'] .sun {
+    translate: calc(var(--act) * 2.6px) calc(sin(var(--act) * 180deg) * -0.7px - var(--act) * 0.2px);
+  }
+
+  /* Style sheet: a style is applied to the letter, which turns bold and italic. */
+  .ic[data-icon='fileStyle'] .letter {
+    transform-origin: 7.8px 9.45px;
+    transform: skewX(calc(var(--act) * -14deg));
+    stroke-width: calc(1.4px + var(--act) * 0.6px);
+  }
+
+  /* Config: the gear is set over by a notch and a half. The sheet around it stays put. */
+  .ic[data-icon='fileConfig'] .gear {
+    transform-origin: 7.8px 9.4px;
+    rotate: calc(var(--act) * 90deg);
+  }
+
+  /* Archive: the zip is undone. The pull goes down and the teeth above it come apart, the lowest the most. */
+  .ic[data-icon='fileArchive'] {
+    .pull {
+      translate: 0 calc(var(--act) * 1.4px);
+    }
+    .tooth-1 {
+      translate: calc(var(--act) * -0.2px) 0;
+    }
+    .tooth-2 {
+      translate: calc(var(--act) * 0.4px) 0;
+    }
+    .tooth-3 {
+      translate: calc(var(--act) * -0.7px) 0;
+    }
+    .tooth-4 {
+      translate: calc(var(--act) * 1px) 0;
+    }
+    .tooth-5 {
+      translate: calc(var(--act) * -1px) 0;
+    }
+  }
+
+  /* Folder: a paper in it is pulled up to be seen. */
+  .ic[data-icon='folder'] .paper {
+    transform-origin: 8px 4.6px;
+    scale: 1 var(--act);
+  }
+
+  /* Open folder: the front falls further open on what is inside. */
+  .ic[data-icon='folderOpen'] .flap {
+    transform-origin: 8px 13.4px;
+    transform: skewX(calc(var(--act) * -12deg)) scaleY(calc(1 - var(--act) * 0.22));
+  }
+
+  /* New repository: the plus becomes the first commit of one. */
+  .ic[data-icon='folderPlus'] {
+    .up {
+      transform-origin: 8px 9.2px;
+      scale: 1 calc(1 - var(--first));
+    }
+    .left {
+      translate: calc(var(--act) * -1.4px) 0;
+    }
+    .right {
+      translate: calc(var(--act) * 1.4px) 0;
+    }
+    .node {
+      transform-origin: 8px 9.2px;
+      scale: var(--then);
+      opacity: clamp(0, var(--then) * 4, 1);
+    }
+  }
+
+  /* Search for repositories: the glass goes over the folder and looks into it. */
+  .ic[data-icon='folderSearch'] .lens {
+    translate: calc(var(--act) * -4px) calc(sin(var(--act) * 180deg) * -1.8px - var(--act) * 0.8px);
+  }
+
+  /* Folder tree: it branches out, one folder after the other. */
+  .ic[data-icon='folderTree'] {
+    .arm-1 {
+      stroke-dasharray: calc(0.8px + var(--first) * 0.2px) 2px;
+    }
+    .box-1 {
+      translate: calc(var(--first) * 1px) 0;
+    }
+    .arm-2 {
+      stroke-dasharray: calc(0.73px + var(--then) * 0.27px) 2px;
+    }
+    .box-2 {
+      translate: calc(var(--then) * 1px) 0;
+    }
+  }
+
+  /* Repository: history moves on by a commit. */
+  .ic[data-icon='repo'] {
+    .node {
+      translate: calc(var(--act) * 1.7px) 0;
+    }
+    .past {
+      stroke-dasharray: calc(0.54px + var(--act) * 0.46px) 2px;
+    }
+    .next {
+      stroke-dasharray: calc(1px - var(--act) * 0.85px) 2px;
+    }
+  }
+}

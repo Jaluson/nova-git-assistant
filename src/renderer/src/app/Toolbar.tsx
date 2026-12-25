@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEvent } from 'react'
-import { IconBranch, IconChevronDown, IconFetch, IconGlobe, IconKeyboard, IconPaneBottom, IconPaneLeftClose, IconPaneLeftOpen, IconPaneRight, IconPull, IconPush, IconRefresh, IconSearch, IconSettings, IconStash } from '@/icons'
+import { IconBranch, IconChevronDown, IconFetch, IconGlobe, IconPaneBottom, IconPaneLeftClose, IconPaneLeftOpen, IconPaneRight, IconPull, IconPush, IconRefresh, IconStash } from '@/icons'
 import type { Prefs, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { keyLabel } from '@/lib/shortcuts'
@@ -15,8 +15,9 @@ import { stashPrompt } from '@/git/prompts/stash'
 import { useFullTurn } from '@/motion/turn'
 import type { GitWrite } from './hooks/useGitWrite'
 import { ProgressLine, SyncPercent } from './StatusBar'
+import { WindowTools, type WindowToolsProps } from './WindowTools'
 
-type Props = {
+type Props = WindowToolsProps & {
   id: string
   status?: Status
   /** Label of what holds the repository, or '': its commands are disabled. */
@@ -36,9 +37,9 @@ type Props = {
   write: GitWrite['write']
   prompt: (f: Form) => void
   menu: (p: Popup) => void
-  show: (dialog: string) => void
-  openPalette: () => void
   refresh: () => void
+  /** The page is about no one repository: the bar folds away and the title bar holds its tools. */
+  bare: boolean
 }
 
 /** What is done with the open repository: its branch, its views, syncing it, and the window-wide tools. */
@@ -60,7 +61,7 @@ export function Toolbar(props: Props) {
   const branch = status?.branch || t('未提交')
   const stacked = prefs?.historyLayout === 'bottom'
   return (
-    <div className="bar" role="toolbar" aria-label={t('仓库工具栏')} data-glass="thin">
+    <div className="bar" role="toolbar" aria-label={t('仓库工具栏')} data-glass="thin" data-bare={props.bare || undefined}>
       <Glass />
       {status && (
         <>
@@ -184,9 +185,7 @@ export function Toolbar(props: Props) {
         </Button>
       )}
       <IconButton icon={IconRefresh} className="refresh" data-running={turning || undefined} onAnimationIteration={onAnimationIteration} label={t('刷新')} shortcut={keyLabel('refresh')} disabled={!!busy || loading} onClick={props.refresh} />
-      <IconButton icon={IconSearch} label={t('命令面板')} shortcut={keyLabel('palette')} onClick={props.openPalette} />
-      <IconButton icon={IconKeyboard} label={t('快捷键')} shortcut={keyLabel('help')} onClick={() => show('快捷键')} />
-      <IconButton icon={IconSettings} label={t('设置')} shortcut={keyLabel('settings')} onClick={() => show('设置')} />
+      <WindowTools show={show} openPalette={props.openPalette} />
       <ProgressLine busy={!!working} id={props.progressKey} />
     </div>
   )

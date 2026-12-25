@@ -13,6 +13,12 @@
     color: light-dark(hsl(var(--hue) 28% 27%), hsl(var(--hue) 38% 90%));
     background: light-dark(hsl(var(--hue) 26% 48% / 0.2), hsl(var(--hue) 28% 62% / 0.2));
   }
+  .avatar.tile {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius);
+    font-size: var(--fs-sm);
+  }
   .avatar.small {
     width: 18px;
     height: 18px;

@@ -1,47 +1,51 @@
 import { useEffect, useRef } from 'react'
 
+/** The sections of the shortcut panel, in its order. */
+export const shortcutGroups = { general: '通用', views: '视图与标签', changes: '提交与差异', history: '提交历史' } as const
+export type ShortcutGroup = keyof typeof shortcutGroups
+
 /** Single source for every keyboard shortcut: the panel, button titles and the handler read it. */
 export const shortcuts = {
-  refresh: { keys: ['F5', 'Ctrl+R'], label: '刷新仓库状态' },
-  changes: { keys: ['Ctrl+1'], label: '切换到工作区' },
-  history: { keys: ['Ctrl+2'], label: '切换到历史' },
-  insights: { keys: ['Ctrl+3'], label: '切换到概况' },
-  stageAll: { keys: ['Ctrl+Shift+A'], label: '暂存全部未暂存文件' },
-  commit: { keys: ['Ctrl+Enter'], label: '提交（在提交信息中）' },
-  stash: { keys: ['Ctrl+Shift+S'], label: '储藏全部更改' },
-  newBranch: { keys: ['Ctrl+Shift+N'], label: '新建分支' },
-  sidebar: { keys: ['Ctrl+B'], label: '显示或隐藏侧栏' },
-  nextTab: { keys: ['Ctrl+Tab'], label: '下一个标签' },
-  prevTab: { keys: ['Ctrl+Shift+Tab'], label: '上一个标签' },
-  closeTab: { keys: ['Ctrl+W'], label: '关闭标签' },
-  reopenTab: { keys: ['Ctrl+Shift+T'], label: '重新打开关闭的标签' },
-  open: { keys: ['Ctrl+O'], label: '打开本地仓库' },
-  overview: { keys: ['Ctrl+Shift+O'], label: '仓库总览：所有仓库的状态和批量操作' },
-  palette: { keys: ['Ctrl+K'], label: '命令面板：搜索命令、分支、标签、仓库' },
-  settings: { keys: ['Ctrl+,'], label: '打开设置' },
-  help: { keys: ['Ctrl+/'], label: '查看快捷键' },
-  nextFile: { keys: [']'], label: '下一个文件' },
-  prevFile: { keys: ['['], label: '上一个文件' },
-  nextHunk: { keys: ['N'], label: '下一个差异块' },
-  prevHunk: { keys: ['P'], label: '上一个差异块' },
+  refresh: { keys: ['F5', 'Ctrl+R'], label: '刷新仓库状态', group: 'general' },
+  changes: { keys: ['Ctrl+1'], label: '切换到工作区', group: 'views' },
+  history: { keys: ['Ctrl+2'], label: '切换到历史', group: 'views' },
+  insights: { keys: ['Ctrl+3'], label: '切换到概况', group: 'views' },
+  stageAll: { keys: ['Ctrl+Shift+A'], label: '暂存全部未暂存文件', group: 'changes' },
+  commit: { keys: ['Ctrl+Enter'], label: '提交（在提交信息中）', group: 'changes' },
+  stash: { keys: ['Ctrl+Shift+S'], label: '储藏全部更改', group: 'changes' },
+  newBranch: { keys: ['Ctrl+Shift+N'], label: '新建分支', group: 'changes' },
+  sidebar: { keys: ['Ctrl+B'], label: '显示或隐藏侧栏', group: 'general' },
+  nextTab: { keys: ['Ctrl+Tab'], label: '下一个标签', group: 'views' },
+  prevTab: { keys: ['Ctrl+Shift+Tab'], label: '上一个标签', group: 'views' },
+  closeTab: { keys: ['Ctrl+W'], label: '关闭标签', group: 'views' },
+  reopenTab: { keys: ['Ctrl+Shift+T'], label: '重新打开关闭的标签', group: 'views' },
+  open: { keys: ['Ctrl+O'], label: '打开本地仓库', group: 'general' },
+  overview: { keys: ['Ctrl+Shift+O'], label: '仓库总览：所有仓库的状态和批量操作', group: 'general' },
+  palette: { keys: ['Ctrl+K'], label: '命令面板：搜索命令、分支、标签、仓库', group: 'general' },
+  settings: { keys: ['Ctrl+,'], label: '打开设置', group: 'general' },
+  help: { keys: ['Ctrl+/'], label: '查看快捷键', group: 'general' },
+  nextFile: { keys: [']'], label: '下一个文件', group: 'changes' },
+  prevFile: { keys: ['['], label: '上一个文件', group: 'changes' },
+  nextHunk: { keys: ['N'], label: '下一个差异块', group: 'changes' },
+  prevHunk: { keys: ['P'], label: '上一个差异块', group: 'changes' },
   // Keys of the history list: they act only while focus is inside the history (see history/keys.ts).
-  historyNext: { keys: ['J', 'ArrowDown'], label: '下一个提交', scope: 'history' },
-  historyPrev: { keys: ['K', 'ArrowUp'], label: '上一个提交', scope: 'history' },
-  historyToggle: { keys: ['X'], label: '勾选或取消勾选提交', scope: 'history' },
-  historyClear: { keys: ['Escape'], label: '清空选择或关闭面板', scope: 'history' },
-  historyOpen: { keys: ['Enter'], label: '打开提交详情', scope: 'history' },
-  historyPeek: { keys: ['Space'], label: '快速预览改动', scope: 'history' },
-  historySearch: { keys: ['/'], label: '搜索提交', scope: 'history' },
-  historyPick: { keys: ['C'], label: 'Cherry-pick 到当前分支', scope: 'history' },
-  historyReword: { keys: ['R'], label: '修改提交说明', scope: 'history' },
-  historyFixup: { keys: ['F'], label: '并入到另一个提交', scope: 'history' },
-  historyDrop: { keys: ['D'], label: '删除提交', scope: 'history' },
-  historyRebase: { keys: ['I'], label: '从此处交互式变基', scope: 'history' },
-  historyBlame: { keys: ['B'], label: '查看当前文件的逐行追溯', scope: 'history' },
-  historyFile: { keys: ['H'], label: '查看当前文件的历史', scope: 'history' },
-  historyUndo: { keys: ['Ctrl+Z'], label: '撤销上一次操作', scope: 'history' },
-  historyHead: { keys: ['G'], label: '回到 HEAD', scope: 'history' },
-} as const satisfies Record<string, { keys: readonly string[]; label: string; scope?: 'history' }>
+  historyNext: { keys: ['J', 'ArrowDown'], label: '下一个提交', group: 'history' },
+  historyPrev: { keys: ['K', 'ArrowUp'], label: '上一个提交', group: 'history' },
+  historyToggle: { keys: ['X'], label: '勾选或取消勾选提交', group: 'history' },
+  historyClear: { keys: ['Escape'], label: '清空选择或关闭面板', group: 'history' },
+  historyOpen: { keys: ['Enter'], label: '打开提交详情', group: 'history' },
+  historyPeek: { keys: ['Space'], label: '快速预览改动', group: 'history' },
+  historySearch: { keys: ['/'], label: '搜索提交', group: 'history' },
+  historyPick: { keys: ['C'], label: 'Cherry-pick 到当前分支', group: 'history' },
+  historyReword: { keys: ['R'], label: '修改提交说明', group: 'history' },
+  historyFixup: { keys: ['F'], label: '并入到另一个提交', group: 'history' },
+  historyDrop: { keys: ['D'], label: '删除提交', group: 'history' },
+  historyRebase: { keys: ['I'], label: '从此处交互式变基', group: 'history' },
+  historyBlame: { keys: ['B'], label: '查看当前文件的逐行追溯', group: 'history' },
+  historyFile: { keys: ['H'], label: '查看当前文件的历史', group: 'history' },
+  historyUndo: { keys: ['Ctrl+Z'], label: '撤销上一次操作', group: 'history' },
+  historyHead: { keys: ['G'], label: '回到 HEAD', group: 'history' },
+} as const satisfies Record<string, { keys: readonly string[]; label: string; group: ShortcutGroup }>
 export type ShortcutId = keyof typeof shortcuts
 
 export const keyLabel = (id: ShortcutId) => shortcuts[id].keys.join(' / ')
@@ -79,7 +83,7 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) 
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]')) return
       for (const [id, { keys }] of Object.entries(shortcuts) as [ShortcutId, (typeof shortcuts)[ShortcutId]][]) {
-        if (id === 'commit' || 'scope' in shortcuts[id]) continue
+        if (id === 'commit' || shortcuts[id].group === 'history') continue
         const run = ref.current[id]
         if (run && keys.some((k) => matches(e, k) && (k.includes('Ctrl') || /^F\d/.test(k) || !typing(e.target)))) {
           e.preventDefault()

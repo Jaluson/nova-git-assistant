@@ -273,7 +273,7 @@ export function RepoSwitcher(p: Props) {
     >
       <FloatGlass />
       {searchable && (
-        <label className="sw-search">
+        <label className="field-box sw-search">
           <IconSearch aria-hidden="true" />
           <input
             ref={input}
@@ -325,7 +325,7 @@ export function RepoSwitcher(p: Props) {
                     {...tip(n <= 9 ? `${r.path}\n${t('按 {n} 切换', { n })}` : r.path)}
                     onClick={() => choose(r)}
                   >
-                    <span className="sw-mark" aria-hidden="true">
+                    <span className="sw-mark" data-icon-slot aria-hidden="true">
                       {isCurrent ? <IconCheck /> : <IconRepo />}
                     </span>
                     <span className="sw-text">

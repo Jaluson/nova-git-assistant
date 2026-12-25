@@ -7,3 +7,4 @@
 .part .tick { display: flex; gap: 7px; align-items: center; }
 .part figure { margin: 0; width: 226px; text-align: center; color: var(--muted); }
 .part .cell { width: 88px; display: grid; justify-items: center; gap: 5px; color: var(--muted); }
+.part button.cell { height: auto; padding: 8px 0; }

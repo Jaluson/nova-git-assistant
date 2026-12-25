@@ -1,11 +1,12 @@
-import { IconAlert, IconArrowRight, IconBranch, IconCheck, IconClose, IconFetch, IconFolderSearch, IconMinus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { IconAlert, IconBranch, IconCheck, IconClose, IconFetch, IconFolderSearch, IconMinus, IconMore, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
+import { type ComponentType, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { DECLINED } from '@shared/ask'
 import { type BatchOp, type Filter, groupNames, passes, planBatch, type Step } from '@shared/batch'
 import type { Action, Repo, ScanResult, State, Summary } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { Dialog, type Form } from '@/ui/Dialog'
 import { Ago } from '@/ui/Ago'
+import { Avatar } from '@/ui/Avatar'
 import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
@@ -62,7 +63,12 @@ type Props = {
   manage: (a: Action) => void
   prompt: (f: Form) => void
   open: (id: string) => void
-  close: () => void
+  /** The ways to add a repository, one button each. */
+  add: { short: string; icon: ComponentType; run: () => void }[]
+  /** Opens the menu of one repository at its row or button. */
+  more: (e: MouseEvent, repo: Repo) => void
+  /** Absent where the overview is the home page: there is nothing to go back to. */
+  close?: () => void
 }
 
 /**
@@ -146,6 +152,12 @@ export function Overview(p: Props) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        {p.add.map(({ short, icon: Icon, run }) => (
+          <button key={short} onClick={run}>
+            <Icon />
+            <T>{short}</T>
+          </button>
+        ))}
         <button {...tip(t('重新读取所有仓库的状态'))} onClick={p.reload} disabled={p.loading}>
           <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
           <T>刷新</T>
@@ -157,9 +169,11 @@ export function Overview(p: Props) {
           <IconFolderSearch />
           <T>扫描添加</T>
         </button>
-        <button {...tip(t('关闭总览'))} aria-label={t('关闭总览')} onClick={p.close}>
-          <IconClose />
-        </button>
+        {p.close && (
+          <button {...tip(t('关闭总览'))} aria-label={t('关闭总览')} onClick={p.close}>
+            <IconClose />
+          </button>
+        )}
       </header>
       <div className="ov-bar">
         <Glide className="ov-filters" chosen=".ov-chip[aria-pressed='true']" role="toolbar" aria-label={t('筛选')}>
@@ -276,6 +290,7 @@ export function Overview(p: Props) {
                   open={() => p.open(r.id)}
                   retry={(op) => void start(op, [r])}
                   locate={() => p.manage({ op: 'locate', id: r.id })}
+                  more={(e) => p.more(e, r)}
                 />
               ))}
             </tbody>
@@ -334,6 +349,7 @@ function Row({
   open,
   retry,
   locate,
+  more,
 }: {
   repo: Repo
   current: boolean
@@ -347,6 +363,7 @@ function Row({
   open: () => void
   retry: (op: BatchOp) => void
   locate: () => void
+  more: (e: MouseEvent) => void
 }) {
   const t = useTx()
   let status: ReactNode
@@ -425,21 +442,41 @@ function Row({
       </span>
     )
   return (
-    <tr data-current={current || undefined} data-picked={picked || undefined} onDoubleClick={() => !missing && open()}>
+    // A click anywhere on the row opens it, as in a list of projects; its own controls keep theirs.
+    <tr
+      data-current={current || undefined}
+      data-picked={picked || undefined}
+      onClick={(e) => !missing && !(e.target as Element).closest('button, .ov-check') && open()}
+      onContextMenu={more}
+    >
       <td className="ov-check">
         <input type="checkbox" aria-label={t('选择 {name}', { name: repo.name })} checked={picked} onChange={toggle} />
       </td>
       <td className="ov-repo">
         <div>
-          {repo.star && <IconStar className="star" fill="currentColor" aria-label={t('已收藏')} />}
-          <strong data-name-of={repo.id}>{repo.name}</strong>
-          {current && (
-            <span className="badge">
-              <T>当前</T>
+          <Avatar name={repo.name} tile />
+          <span className="ov-id">
+            <span className="ov-line">
+              <button
+                type="button"
+                className="ov-name"
+                {...tip(current ? t('回到工作台') : t('打开此仓库'))}
+                aria-label={t('打开 {name}', { name: repo.name })}
+                disabled={missing}
+                onClick={open}
+              >
+                <strong data-name-of={repo.id}>{repo.name}</strong>
+              </button>
+              {repo.star && <IconStar className="star" fill="currentColor" aria-label={t('已收藏')} />}
+              {current && (
+                <span className="badge">
+                  <T>当前</T>
+                </span>
+              )}
+              {repo.group && <span className="ov-tag">{repo.group}</span>}
             </span>
-          )}
-          {repo.group && <span className="ov-tag">{repo.group}</span>}
-          <small {...tip(repo.path)}>{repo.path}</small>
+            <small {...tip(repo.path)}>{repo.path}</small>
+          </span>
         </div>
       </td>
       <td>
@@ -492,13 +529,8 @@ function Row({
       </td>
       <td className="ov-status">{status}</td>
       <td className="ov-open">
-        <button
-          {...tip(current ? t('回到工作台') : t('打开此仓库'))}
-          aria-label={t('打开 {name}', { name: repo.name })}
-          disabled={missing}
-          onClick={open}
-        >
-          <IconArrowRight />
+        <button type="button" aria-label={t('{name} 更多操作', { name: repo.name })} aria-haspopup="menu" onClick={more}>
+          <IconMore />
         </button>
       </td>
     </tr>

@@ -305,15 +305,27 @@ button.secondary:not(:disabled):active {
 button.danger:not([role='menuitem']) {
   color: var(--red);
 }
+/* A field is a well that takes the focus ring. `.field-box` is one drawn around a bare input and its icon or tools. */
 input,
 textarea {
   padding: 4px 10px;
   border: 0;
+}
+input,
+textarea,
+.field-box {
   background: var(--well);
   box-shadow: var(--well-edge);
+  caret-color: var(--accent);
   transition:
-    background-color var(--dur-fast) ease-out,
-    box-shadow var(--dur-fast) ease-out;
+    background-color var(--dur-base) ease-out,
+    box-shadow var(--dur-base) ease-out;
+}
+.field-box {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--radius);
 }
 input:not([type='checkbox'], [type='radio'], [type='range']) {
   min-height: var(--control-h);
@@ -323,15 +335,60 @@ textarea::placeholder {
   color: var(--faint);
   opacity: 1;
 }
-input:focus,
-textarea:focus {
+input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus,
+textarea:focus,
+.field-box:focus-within {
   outline: none;
   background: var(--well-focus);
   box-shadow: var(--focus-ring);
+  animation: field-focus var(--dur-spring) var(--ease);
 }
-input[aria-invalid='true'],
-textarea[aria-invalid='true'] {
+/* The box draws the field; the input inside adds nothing. */
+.field-box > input,
+.field-box > input:focus,
+.field-box > input[aria-invalid]:not(:focus) {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+input[aria-invalid='true']:not(:focus),
+textarea[aria-invalid='true']:not(:focus),
+.field-box:has(> [aria-invalid='true']):not(:focus-within) {
   box-shadow: inset 0 0 0 1px var(--red);
+}
+/* The magnifier of a search takes the accent with its field. */
+:is(.field-box, .ov-search, .search) > svg {
+  transition: color var(--dur-base) ease-out;
+}
+:is(.field-box, .ov-search, .search):focus-within > svg {
+  color: var(--accent);
+}
+/* The keyboard's outline closes in on what it lands on. In a layer and without weight, so that it never takes the place
+   of an animation something already has. */
+@layer ui {
+  :where(:focus-visible) {
+    animation: focus-in var(--dur-base) var(--ease);
+  }
+}
+/* A ring closing in from wider. With less motion there is no such movement to name: the ring only fades. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes focus-in {
+    from {
+      outline-offset: 5px;
+      outline-color: transparent;
+    }
+  }
+  @keyframes field-focus {
+    from {
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--focus) 30%, transparent),
+        inset 0 1px 2px transparent,
+        0 0 0 8px color-mix(in srgb, var(--focus) 8%, transparent),
+        0 2px 10px -2px transparent;
+    }
+  }
 }
 /* A box with a tick that is drawn, or a dash when only some are chosen. */
 input[type='checkbox'] {

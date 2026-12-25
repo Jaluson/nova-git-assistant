@@ -388,7 +388,7 @@ export function Workspace(props: Props) {
             </div>
           )}
           {filterable && (
-            <div ref={morph} className="ws-filterbar">
+            <div ref={morph} className="field-box ws-filterbar">
               <IconSearch aria-hidden="true" />
               <input
                 type="search"

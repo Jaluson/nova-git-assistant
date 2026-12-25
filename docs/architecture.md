@@ -86,6 +86,7 @@ src/renderer/src/
 | 复制按钮成功后变勾号 | `ui/CopyButton` |
 | 放大查看图片等大幅内容 | `Dialog` 的 `viewer`：占大部分窗口，背景退远 |
 | 控件切换图标 | 保留元素，换 `Glyph` 的 `name` |
+| 文件、文件夹图标的动作 | 每个图标一套，在 `icons/files.css`：部件按 `--act`（0 是原图，1 是做完动作）变化，指针或键盘焦点所在的控件上自动播放、移开后倒放。图标要直接放在按钮或 `summary` 里（中间多一层包裹时给包裹加 `data-icon-slot`）；放在别的容器上时给容器加 `data-anim-host`。新图标在 `paths.ts` 里拆出部件，并写自己的动作 |
 | 选中底色滑动 | 列表包一层 `ui/Glide`；容器已有别的职责时直接用 `useSharedIndicator` |
 | 标签、分段控件换项 | 不滑动：旧处沉下、新处浮现（`useSharedIndicator` 的 `swaps`） |
 | 悬停底色、悬停才出现的行内工具 | 过渡时长用 `--dur-hover`、`--dur-tool`（`styles/base.css`）：出现快、消失慢；工具的显示状态设 `--tucked: 0`。显示条件只认指针和键盘焦点（`:hover`、`:focus-visible`、`:has(:focus-visible)`），不用 `:focus-within`，否则点过一次就不收起 |
@@ -136,6 +137,7 @@ src/main/
 | 按钮、图标按钮 | `ui/Button`；由 `Action` 描述的 Git 操作用 `git/ActionButton` |
 | 下拉、分段选择、开关 | `ui/Select`、`ui/Segmented`、`ui/Switch` |
 | 对话框、菜单、提示 | `ui/Dialog`、`ui/Menu`、`ui/Tooltip`、`ui/Toast` |
+| 带图标或工具的输入框（焦点圈画在外框上） | 外框加 `.field-box`（`styles/base.css`），里面的 `input` 作直接子元素，不另写底色和焦点样式 |
 | 菜单打开时标出它作用的行 | `menuAt` 自动记下来源；新的行类型加到 `ui/Menu/Menu.css` 的选择器里 |
 | 加载、空、错误与重试 | `ui/Skeleton`、`ui/EmptyState` |
 | 板块、折叠分组、列表“显示全部” | `ui/Panel`、`ui/Group`、`ui/MoreRows` |

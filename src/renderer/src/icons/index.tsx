@@ -2,6 +2,7 @@ import { type ComponentPropsWithRef, type FunctionComponent, useLayoutEffect, us
 import { SPRING_EASE } from '@/motion/spring'
 import { MOTION, reducedMotion } from '@/motion/timing'
 import { type IconName, paths } from './paths'
+import './files.css'
 
 export type { IconName }
 export type IconProps = Omit<ComponentPropsWithRef<'svg'>, 'children' | 'name' | 'ref'> & { size?: number }

@@ -58,15 +58,8 @@
   pointer-events: none;
 }
 .hx-tb-box > input {
-  min-width: 0;
-  flex: 1;
   height: 26px;
   padding-left: 28px;
-  background: transparent;
-  border: 0;
-}
-.hx-tb-box > input:focus {
-  box-shadow: none;
 }
 .ws-root .ws-search .ws-tool {
   position: relative;

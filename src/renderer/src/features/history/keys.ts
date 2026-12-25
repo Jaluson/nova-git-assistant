@@ -1,11 +1,11 @@
-// Owner: R1. Keyboard handling of the history panel: the shortcuts of scope 'history' (see shortcuts.ts).
+// Owner: R1. Keyboard handling of the history panel: the shortcuts of group 'history' (see shortcuts.ts).
 import { type RefObject, useEffect, useRef } from 'react'
 import { matches, type ShortcutId, shortcuts } from '@/lib/shortcuts'
 
 /** The ids of the shortcuts that act only inside the history panel. */
 export type HistoryKeyId = Extract<ShortcutId, `history${string}`>
 export const historyKeyIds = (Object.keys(shortcuts) as ShortcutId[]).filter(
-  (id): id is HistoryKeyId => (shortcuts[id] as { scope?: string }).scope === 'history',
+  (id): id is HistoryKeyId => shortcuts[id].group === 'history',
 )
 
 /** Where text is typed, single keys must not fire (and Ctrl+Z is the field's own undo). */

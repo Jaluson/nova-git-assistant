@@ -136,27 +136,41 @@ export function App() {
     setOverview(false)
   }
   useEffect(() => hastenAmbient(), [])
+  /** With no repository open but some on the list, the overview is the home page; the welcome page is for an empty list. */
+  const home = !!state?.version && !id && state.repos.length > 0
+  const listing = !!state && (overview || home)
+  /** At home the overview is not something to switch on or off. */
+  const toggleOverview = () => !home && setOverview((o) => !o)
+  /** A page about no one repository (the list of them, or the welcome page) has the window: sidebar and toolbar fold. */
+  const bare = !!state && (listing || !id)
   // The overview reads every repository when it opens, then again each minute while the window has focus.
   const reloadAll = sums.reload
   useEffect(() => {
-    if (!overview || !state?.version) return
+    if (!listing || !state?.version) return
     void reloadAll()
     const timer = setInterval(() => {
       if (document.hasFocus()) void reloadAll()
     }, 60000)
     return () => clearInterval(timer)
-  }, [overview, state?.version, state?.repos.length, reloadAll])
+  }, [listing, state?.version, state?.repos.length, reloadAll])
   const copy = (text: string) => copyText(text, notify)
   function doRefresh() {
     fail('')
     if (id && state?.version) void refresh()
     else void manage({ op: 'load' })
   }
-  const addActions: SwitcherAction[] = [
-    { label: '打开已有仓库…', icon: IconFolderOpen, keys: keyLabel('open'), run: () => manage({ op: 'add' }) },
-    { label: '初始化新仓库…', icon: IconFolderPlus, run: () => manage({ op: 'init' }) },
+  /** Adds a repository; one that comes up on screen takes the place of the list it was asked for from. */
+  async function addRepo(action: Parameters<typeof manage>[0]) {
+    const next = await manage(action)
+    if (next && next.active !== id) setOverview(false)
+  }
+  /** The ways to add a repository; `short` is for where they are buttons side by side. */
+  const addActions: (SwitcherAction & { short: string })[] = [
+    { label: '打开已有仓库…', short: '打开仓库', icon: IconFolderOpen, keys: keyLabel('open'), run: () => addRepo({ op: 'add' }) },
+    { label: '初始化新仓库…', short: '初始化仓库', icon: IconFolderPlus, run: () => addRepo({ op: 'init' }) },
     {
       label: '克隆远程仓库…',
+      short: '克隆仓库',
       icon: IconFetch,
       run: () =>
         prompt({
@@ -164,7 +178,7 @@ export function App() {
           vars: { hint: urlHint },
           fields: [{ label: '远程地址', hint: '{hint} 下一步选择空目录。' }],
           confirm: '选择目录',
-          submit: ([url]) => manage({ op: 'clone', url }),
+          submit: ([url]) => addRepo({ op: 'clone', url }),
         }),
     },
   ]
@@ -289,13 +303,13 @@ export function App() {
       if (ready && status.changes.length) stashPrompt(prompt, write, true)
     },
     newBranch: () => ready && branchPrompt(prompt, write, localNames),
-    sidebar: () => save({ left: width ? 0 : 240 }),
+    sidebar: () => !bare && save({ left: width ? 0 : 240 }),
     nextTab: () => stepTab(1),
     prevTab: () => stepTab(-1),
     closeTab: () => id && closeTab(id),
     reopenTab: () => void reopenTab(),
-    open: () => !busy && state?.version && manage({ op: 'add' }),
-    overview: () => state?.version && setOverview((o) => !o),
+    open: () => !busy && state?.version && addRepo({ op: 'add' }),
+    overview: () => state?.version && toggleOverview(),
     palette: () => setPalette(true),
     settings: () => show('设置'),
     help: () => show('快捷键'),
@@ -304,10 +318,10 @@ export function App() {
     nextHunk: () => nav('hunk', 1),
     prevHunk: () => nav('hunk', -1),
   })
-  /** Secondary actions of one repository, shown as a menu where the switcher was. */
-  function repoActions(r: Repo, x: number, y: number) {
-    const items = grouped(
-      r.id === id ? [] : [['切换到此仓库', () => manage({ op: 'visit', id: r.id })]],
+  /** Secondary actions of one repository: the menu of its row in the switcher and in the list of repositories. */
+  function repoMenu(r: Repo, open: (id: string) => unknown) {
+    return grouped(
+      r.id === id ? [] : [['切换到此仓库', () => open(r.id)]],
       [
         ['在资源管理器中显示', () => manage({ op: 'open', id: r.id })],
         ['在外部编辑器中打开', () => manage({ op: 'openEditor', id: r.id })],
@@ -321,8 +335,6 @@ export function App() {
       ],
       [['从列表移除（不删除文件）', () => manage({ op: 'forget', id: r.id }), 'danger']],
     )
-    openSwitcher(undefined)
-    menu({ x, y, items })
   }
   /** The branches worked on last, to switch to; the rest are one search away in the palette. */
   function branchMenu(s: Status): Options {
@@ -357,13 +369,15 @@ export function App() {
     [prefs],
   )
   /** What fills the window beside the sidebar. */
-  const open = overview && state ? 'overview' : comparing && status ? 'compare:' + id : status && prefs ? 'workspace:' + id : 'welcome'
+  const open = listing ? 'overview' : comparing && status ? 'compare:' + id : status && prefs ? 'workspace:' + id : 'welcome'
   return (
     <LangProvider value={lang}>
       <Ui.Provider value={ui}>
         <Scene light={!!prefs?.edgeLight}>
         <TitleBar
-          {...{ tabs, marks, overview, toggleSwitcher }}
+          {...{ tabs, marks, toggleSwitcher, toggleOverview, bare, show }}
+          overview={listing}
+          openPalette={() => setPalette(true)}
           active={id}
           select={visit}
           close={closeTab}
@@ -374,7 +388,6 @@ export function App() {
           sidebar={width > 0}
           toggleSidebar={() => save({ left: width ? 0 : 240 })}
           switching={!!switcher}
-          toggleOverview={() => setOverview((o) => !o)}
           onError={fail}
         />
         <Toolbar
@@ -384,11 +397,12 @@ export function App() {
           setView={switchView}
           openPalette={() => setPalette(true)}
           refresh={doRefresh}
+          bare={bare}
         />
         <ErrorBar sessions={sessions} show={show} />
         <div className="desk">
           {state && (
-            <SidePane saved={width} save={save}>
+            <SidePane saved={bare ? 0 : width} save={save}>
               <Sidebar
                 state={state}
                 status={status}
@@ -450,7 +464,9 @@ export function App() {
                     manage={(a) => void manage(a)}
                     prompt={prompt}
                     open={openRepo}
-                    close={() => setOverview(false)}
+                    add={addActions}
+                    more={(e, r) => menu(menuAt(e, repoMenu(r, openRepo)))}
+                    close={home ? undefined : () => setOverview(false)}
                   />
                 ),
               },
@@ -541,7 +557,10 @@ export function App() {
             onStar={(r) => manage({ op: 'star', id: r.id })}
             onLocate={(r) => manage({ op: 'locate', id: r.id })}
             onForget={(r) => manage({ op: 'forget', id: r.id })}
-            onMore={repoActions}
+            onMore={(r, x, y) => {
+              openSwitcher(undefined)
+              menu({ x, y, items: repoMenu(r, (rid) => manage({ op: 'visit', id: rid })) })
+            }}
           />
         )}
         {scanned && (

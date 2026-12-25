@@ -70,9 +70,6 @@
   --scrollbar-size: 12px;
   --scrollbar-end: 6px;
 
-  /* Around a field that has the focus. */
-  --focus-ring: inset 0 0 0 1px color-mix(in srgb, var(--focus) 78%, transparent), 0 0 0 3px color-mix(in srgb, var(--focus) 17%, transparent);
-
   /* Grounds. Panels are glass (see ui/Glass); these are what they come to where nothing shows through. */
   --desk: light-dark(#e3eaea, #262d31);
   --surface: light-dark(#f8fbfa, #2e363b);
@@ -179,6 +176,22 @@
   accent-color: var(--accent);
   color: var(--fg);
   background: var(--desk);
+}
+/* Around a field that has the focus: an edge, a halo and a little light under it. Its first two shadows are inset like
+   those of --well-edge, or the one could not turn into the other and would jump. Declared again on an invalid field, so
+   that its ring comes out red. */
+:root,
+[aria-invalid='true'],
+.field-box:has(> [aria-invalid='true']) {
+  --focus-ring:
+    inset 0 0 0 1px color-mix(in srgb, var(--focus) 76%, transparent),
+    inset 0 1px 2px transparent,
+    0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent),
+    0 2px 10px -2px color-mix(in srgb, var(--focus) 32%, transparent);
+}
+[aria-invalid='true'],
+.field-box:has(> [aria-invalid='true']) {
+  --focus: var(--red);
 }
 /* The theme picked in settings; 'system' leaves it to Windows. */
 :root[data-theme='light'] {

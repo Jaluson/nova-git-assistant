@@ -30,6 +30,30 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .title .spacer {
   min-width: 40px;
 }
+/* On a page about no one repository there is nothing for the toolbar to hold: it folds away, and the tools come up
+   beside the window's own buttons. */
+.title-tools {
+  display: flex;
+  gap: 4px;
+  width: 0;
+  overflow: clip;
+  /* Room for a focus ring. */
+  overflow-clip-margin: 4px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    width var(--dur-open) var(--ease),
+    opacity var(--dur-fast) ease-out,
+    visibility var(--dur-open);
+}
+.title-tools > button {
+  flex: none;
+}
+.title-tools[data-on] {
+  width: auto;
+  opacity: 1;
+  visibility: visible;
+}
 .tabs {
   position: relative;
   display: flex;
@@ -219,6 +243,15 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   height: max(44px, var(--control-h) + 14px);
   margin: 0 var(--gutter);
   padding: 0 7px;
+  transition:
+    height var(--dur-open) var(--ease),
+    opacity var(--dur-fast) ease-out,
+    visibility var(--dur-open);
+}
+.bar[data-bare] {
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
 }
 .bar > * {
   flex: none;

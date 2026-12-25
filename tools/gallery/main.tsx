@@ -92,7 +92,7 @@ function Gallery() {
             <textarea placeholder="详细说明（可选）" />
             <kbd>Ctrl</kbd><kbd>Enter</kbd>
             <span className="badge">12</span>
-            <Avatar name="Aina Wang" /><Avatar name="陈" small /><Avatar name="Li Ming" small />
+            <Avatar name="Aina Wang" /><Avatar name="陈" small /><Avatar name="Li Ming" small /><Avatar name="nova-git-assistant" tile />
             <span className="spinner" />
           </Part>
           <Part title="浮层">
@@ -115,6 +115,9 @@ function Gallery() {
           </Part>
           <Part title="插画">
             {Object.entries(Art).map(([name, Drawing]) => (<figure key={name}><Drawing /><figcaption>{name}</figcaption></figure>))}
+          </Part>
+          <Part title="文件图标动效（指针移上去或键盘聚焦）">
+            {(Object.keys(paths) as IconName[]).filter((name) => /^(file|folder|repo)/.test(name)).map((name) => (<button className="cell" key={name}><Glyph name={name} size={48} /><small>{name}</small></button>))}
           </Part>
           <Part title="图标">
             {(Object.keys(paths) as IconName[]).map((name) => (<span className="cell" key={name}><Glyph name={name} /><small>{name}</small></span>))}

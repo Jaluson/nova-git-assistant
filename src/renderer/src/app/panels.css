@@ -120,18 +120,56 @@ dialog:has(.ask) {
 dialog:has(.logs) {
   width: min(770px, 90vw);
 }
-/* One row per shortcut: the name takes the room it needs, the keys stay on one line at the right. */
+/* The shortcut panel: sections in two columns where there is room. Only the list scrolls, and the dialog keeps its
+   height while typing narrows it. */
+dialog:has(.keys) {
+  width: min(760px, 92vw);
+  height: min(680px, calc(100dvh - 24px));
+}
+.keys-search,
+.keys-foot {
+  flex: none;
+}
 .keys {
+  flex: 1;
+  align-content: start;
+}
+/* The columns sit in a box of their own: on the scrolling one they would spill sideways instead of scrolling. */
+.keys-columns {
+  position: relative;
+  columns: 300px 2;
+  column-gap: 28px;
+}
+.keys section {
+  break-inside: avoid;
+  padding-bottom: 14px;
+}
+.keys h3 {
+  margin: 0;
+  padding: 0 8px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.keys p {
+  padding: 4px 8px 0;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+.keys dl {
+  position: relative;
   display: grid;
   gap: 2px;
+  margin: 4px 0 0;
 }
-.keys > div {
+/* One row per shortcut: the name takes the room it needs, the keys stay on one line at the right. */
+.keys dl > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   padding: 4px 8px;
-  border-radius: var(--row-radius);
 }
 .keys dt {
   min-width: 0;
@@ -142,11 +180,25 @@ dialog:has(.logs) {
   margin: 0;
   display: flex;
   flex: none;
-  gap: 4px;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+.keys dd span {
+  display: flex;
+  gap: 3px;
+}
+.keys dd i {
+  color: var(--faint);
+  font-style: normal;
+  font-size: var(--fs-xs);
 }
 .keys kbd {
-  white-space: nowrap;
+  min-width: 22px;
+  height: 21px;
+  color: var(--muted);
+}
+.keys-columns .hint {
+  column-span: all;
 }
 
 /* log panel */
@@ -193,7 +245,8 @@ dialog:has(.logs) {
 .keys-foot {
   display: flex;
   justify-content: flex-end;
-  padding-top: 0;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .keys-search {

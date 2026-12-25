@@ -23,22 +23,9 @@
 /* The search box holds the field and the options of a search: where it looks, regular expression, letter case. */
 .hx-tb-box {
   position: relative;
-  display: flex;
-  align-items: center;
   flex: 1;
-  min-width: 0;
   height: var(--control-h);
   padding-right: 2px;
-  border-radius: var(--radius);
-  background: var(--well);
-  box-shadow: var(--well-edge);
-}
-.hx-tb-box:focus-within {
-  box-shadow: var(--focus-ring);
-  background: var(--well-focus);
-}
-.hx-tb-box:has(input[aria-invalid='true']) {
-  box-shadow: inset 0 0 0 1px var(--red);
 }
 .hx-tb-actions {
   display: flex;

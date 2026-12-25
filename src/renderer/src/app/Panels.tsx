@@ -1,41 +1,84 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { tx } from '@shared/i18n'
 import { CopyButton } from '@/ui/CopyButton'
 import { T, useLangPrefs, useTx, useTxPrimary } from '@/lib/i18n'
-import { shortcuts } from '@/lib/shortcuts'
+import { type ShortcutGroup, shortcutGroups, type ShortcutId, shortcuts } from '@/lib/shortcuts'
+import { useFlip } from '@/motion/flip'
 import { tip } from '@/ui/Tooltip'
 import { type LogEntry, useLogs } from '@/git/session'
 
-export function ShortcutList({ replay }: { replay: () => void }) {
-  const t = useTx()
-  const tp = useTxPrimary()
-  const [query, setQuery] = useState('')
-  const q = query.trim().toLowerCase()
-  const shown = Object.values(shortcuts).filter(({ keys, label }) => !q || `${label} ${t(label)} ${keys.join(' ')}`.toLowerCase().includes(q))
+/** Key names as they are printed on the keys, where that differs from the event's name. */
+const keyCaps: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc' }
+
+/** One section of the shortcut panel: a row per action, each key of a combination on its own cap. */
+function ShortcutSection({ group, rows }: { group: ShortcutGroup; rows: (typeof shortcuts)[ShortcutId][] }) {
+  const list = useRef<HTMLDListElement>(null)
+  useFlip(list, { exits: false })
   return (
-    <>
-      <div className="pad keys-search">
-        <input type="search" autoFocus aria-label={t('搜索快捷键')} placeholder={tp('按名称或按键搜索')} value={query} onChange={(e) => setQuery(e.target.value)} />
-      </div>
-      <dl className="pad keys">
-        {shown.map(({ keys, label }) => (
+    <section>
+      <h3>
+        <T>{shortcutGroups[group]}</T>
+      </h3>
+      {group === 'history' && (
+        <p>
+          <T>焦点在提交历史中时生效</T>
+        </p>
+      )}
+      <dl ref={list}>
+        {rows.map(({ keys, label }) => (
           <div key={label}>
             <dt>
               <T>{label}</T>
             </dt>
             <dd>
-              {keys.map((k) => (
-                <kbd key={k}>{k}</kbd>
+              {keys.map((combo, i) => (
+                <Fragment key={combo}>
+                  {i > 0 && <i>/</i>}
+                  <span>
+                    {combo.split('+').map((k) => (
+                      <kbd key={k}>{keyCaps[k] ?? k}</kbd>
+                    ))}
+                  </span>
+                </Fragment>
               ))}
             </dd>
           </div>
         ))}
-        {!shown.length && (
-          <div className="hint">
-            <T>没有匹配的快捷键</T>
-          </div>
-        )}
       </dl>
+    </section>
+  )
+}
+
+export function ShortcutList({ replay }: { replay: () => void }) {
+  const t = useTx()
+  const tp = useTxPrimary()
+  const [query, setQuery] = useState('')
+  const columns = useRef<HTMLDivElement>(null)
+  // The dialog opens after its content has first been laid out: one more render, so the rows' places are known by the
+  // time typing moves them.
+  const [, setOpened] = useState(false)
+  useEffect(() => setOpened(true), [])
+  useFlip(columns, { exits: false })
+  const q = query.trim().toLowerCase()
+  const shown = Object.values(shortcuts).filter(({ keys, label }) => !q || `${label} ${t(label)} ${keys.map((k) => `${k} ${keyCaps[k] ?? ''}`).join(' ')}`.toLowerCase().includes(q))
+  return (
+    <>
+      <div className="pad keys-search">
+        <input type="search" autoFocus aria-label={t('搜索快捷键')} placeholder={tp('按名称或按键搜索')} value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      <div className="pad keys">
+        <div className="keys-columns" ref={columns}>
+          {(Object.keys(shortcutGroups) as ShortcutGroup[]).map((group) => {
+            const rows = shown.filter((s) => s.group === group)
+            return rows.length ? <ShortcutSection key={group} group={group} rows={rows} /> : null
+          })}
+          {!shown.length && (
+            <div className="hint">
+              <T>没有匹配的快捷键</T>
+            </div>
+          )}
+        </div>
+      </div>
       <footer className="pad keys-foot">
         <button className="secondary" onClick={replay}>
           <T>重新显示新手引导</T>

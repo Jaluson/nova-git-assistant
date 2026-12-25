@@ -96,12 +96,13 @@ async function check(theme, backdrop) {
     repos: [{ id: 'demo', name: 'demo', path: repo, star: true }],
     prefs: { theme, backdrop, closeAction: 'quit' },
   })
-  const app = await electron.launch({ args: [`--user-data-dir=${profile}`, '.'], env: { ...sb.env, NOVA_USER_DATA: profile }, timeout: 30000 })
+  const launch = (dir) => electron.launch({ args: [`--user-data-dir=${dir}`, '.'], env: { ...sb.env, NOVA_USER_DATA: dir }, timeout: 30000 })
+  let app = await launch(profile)
   const low = new Map()
   let count = 0
   let least = 99
   try {
-    const page = await app.firstWindow()
+    let page = await app.firstWindow()
     page.setDefaultTimeout(12000)
     const look = async (name) => {
       await page.mouse.move(0, 0)
@@ -142,6 +143,16 @@ async function check(theme, backdrop) {
     await page.keyboard.press('Escape')
     await page.locator('dialog[open]').waitFor({ state: 'detached' })
     await page.keyboard.press('Control+W')
+    await page.locator('.overview').waitFor()
+    await look('仓库总览')
+    // The welcome page is for an empty list of repositories.
+    await closeApp(app)
+    const empty = profile + '-empty'
+    mkdirSync(empty)
+    seedProfile(empty, { revision: 2, width: 1440, height: 900, active: '', tabs: [], repos: [], prefs: { theme, backdrop, closeAction: 'quit' } })
+    app = await launch(empty)
+    page = await app.firstWindow()
+    page.setDefaultTimeout(12000)
     await page.locator('.welcome').waitFor()
     await look('欢迎页')
   } finally {

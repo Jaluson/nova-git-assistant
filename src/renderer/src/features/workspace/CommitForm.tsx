@@ -243,7 +243,7 @@ export function CommitForm({
           </button>
         </div>
       )}
-      <div className="ws-summary-field">
+      <div className="field-box ws-summary-field">
         <input
           ref={summaryRef}
           value={summary}
