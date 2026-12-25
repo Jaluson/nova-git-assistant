@@ -139,8 +139,8 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('insights') }),
   /** People of the latest commits, to pick a co-author from. */
   z.object({ op: z.literal('authors') }),
-  /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page. */
-  z.object({ op: z.literal('commitInfo'), rev: z.string().regex(/^[0-9a-fA-F]{4,64}$/) }),
+  /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page, or by a full ref. */
+  z.object({ op: z.literal('commitInfo'), rev: text.regex(/^(?:[0-9a-fA-F]{4,64}|refs\/(?:heads|remotes|tags)\/.+)$/) }),
   z.object({
     op: z.literal('diff'),
     path: text,

@@ -21,6 +21,7 @@ import {
   takesMessage,
   toPlan,
   validate,
+  withDefaults,
 } from '@/features/history/rebaseModel'
 
 const h = (n: number) => n.toString(16).padStart(40, '0')
@@ -71,6 +72,12 @@ describe('actions', () => {
             expect(rewritePlan.safeParse(toPlan(m)).success, [a, b, c].join()).toBe(true)
           }
         }
+  })
+
+  test('a reworded commit keeps the messages squashed into it, not the fixed up ones', () => {
+    const m = withActions(['reword', 'squash', 'fixup'])
+    const texts = { [h(1)]: 'one', [h(2)]: 'two', [h(3)]: 'three' }
+    expect(withDefaults(m, texts).steps[0]!.message).toBe('one\n\ntwo')
   })
 
   test('squash and fixup fold into the nearest kept commit before them', () => {

@@ -101,6 +101,9 @@ test('looks up commits by prefix, resolves conflicts by side and aborts a merge'
   const head = (await run({ op: 'status' })).head!
   expect((await run({ op: 'commitInfo', rev: head.slice(0, 8) })).subject).toBe('ours')
   await expect(run({ op: 'commitInfo', rev: 'deadbeef' })).rejects.toThrow()
+  // A jump to a branch asks by its full ref.
+  expect((await run({ op: 'commitInfo', rev: 'refs/heads/other' })).subject).toBe('theirs')
+  await expect(run({ op: 'commitInfo', rev: 'refs/heads/other~1' })).rejects.toThrow()
   await expect(run({ op: 'merge', name: 'other' })).rejects.toThrow(/冲突/)
   let s = await run({ op: 'status' })
   expect(s.operation).toBe('merge')

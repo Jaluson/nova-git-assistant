@@ -463,3 +463,35 @@ test('lineStats reads only the sides it is asked for', async () => {
     index: [{ path: 'text.txt', added: 1, removed: 0 }],
   })
 })
+
+test('a failed switch does not pop an older stash when there was nothing to stash', async () => {
+  const lib = join(base, 'lib')
+  mkdirSync(lib)
+  cli(lib, 'init', '-q')
+  writeFileSync(join(lib, 'x'), '1')
+  cli(lib, 'add', 'x')
+  cli(lib, 'commit', '-qm', 'lib')
+  await commit('one')
+  cli(repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib, 'lib')
+  cli(repo, 'commit', '-qm', 'submodule')
+  cli(repo, 'worktree', 'add', '-q', join(base, 'other'), '-b', 'held')
+  writeFileSync(join(repo, 'file'), 'kept aside')
+  cli(repo, 'stash', 'push', '-q')
+  // A change inside the submodule only: the status lists it, but stash has nothing to take.
+  writeFileSync(join(repo, 'lib', 'x'), '2')
+  await expect(run({ op: 'switch', name: 'held', stash: true })).rejects.toThrow()
+  expect(cli(repo, 'stash', 'list')).toContain('stash@{0}')
+  expect(readFileSync(join(repo, 'file'), 'utf8')).toBe('one')
+})
+
+test('a commit any remote already has is not amended', async () => {
+  const hub = join(base, 'hub.git')
+  cli(base, 'init', '-q', '--bare', hub)
+  await commit('one')
+  cli(repo, 'remote', 'add', 'origin', hub)
+  // No upstream is set: the page cannot tell that the commit left.
+  cli(repo, 'push', '-q', 'origin', 'main')
+  const head = cli(repo, 'rev-parse', 'HEAD')
+  await expect(run({ op: 'commit', message: 'reworded', amend: true })).rejects.toThrow(/已推送/)
+  expect(cli(repo, 'rev-parse', 'HEAD')).toBe(head)
+})

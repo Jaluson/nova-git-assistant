@@ -25,6 +25,9 @@ const memory = recentCache<unknown>(80)
 const memoryKeyOf = (id: string, command: string) => id + '\0' + command
 const immutable = (c: ReadCommand) =>
   c.op === 'detail' || c.op === 'commitInfo' || ((c.op === 'diff' || c.op === 'blob') && c.side === 'commit')
+/** Reads of files in the working tree or the index, which can change while the status stays as it was. */
+const readsDisk = (c: ReadCommand) =>
+  c.op === 'conflict' || (c.op === 'blame' && !c.hash) || ((c.op === 'diff' || c.op === 'blob') && c.side !== 'commit')
 /** Reads of commits under way, so that one read ahead of its view is not started again by that view. */
 const underWay = new Map<string, Promise<unknown>>()
 /** Reads something about a commit into the memory; `command` is the JSON of the command. */
@@ -92,6 +95,25 @@ export function useReadyCommit(id: string, commit: Commit | undefined): Commit |
 }
 
 /**
+ * Counts the times files of the repository may have changed on disk. An edit can leave the status as it was (a file
+ * that was modified stays modified), so reads of file contents go by this as well.
+ */
+function useDiskTick(id: string, on: boolean) {
+  const [tick, bump] = useState(0)
+  useEffect(() => {
+    if (!on) return
+    const again = () => bump((n) => n + 1)
+    const off = window.nova.onChanged((changed) => changed === id && again())
+    window.addEventListener('focus', again)
+    return () => {
+      off()
+      window.removeEventListener('focus', again)
+    }
+  }, [id, on])
+  return tick
+}
+
+/**
  * Loads a read-only Git command for the current status. A result is only shown for the
  * request that produced it, so a slow older answer never replaces a newer selection.
  * Commit reads do not depend on the status at all; history depends only on refs.
@@ -113,6 +135,8 @@ export function useRead<C extends ReadCommand>(
   const opens = (command.op === 'history' && !command.skip) || command.op === 'insights'
   const memoryKey = memoryKeyOf(id, key)
   const [attempt, retry] = useState(0)
+  const disk = readsDisk(command)
+  const onDisk = useDiskTick(id, disk)
   const [result, set] = useState<{
     key: string
     dep: unknown
@@ -130,7 +154,12 @@ export function useRead<C extends ReadCommand>(
     read.then(
       (data) => {
         if (opens && active) recent.set(memoryKey, { dep, data })
-        if (active) set({ ...request, data })
+        if (!active) return
+        // A file read again is mostly unchanged: keeping the old object spares the view working it out once more.
+        set((last) => {
+          const same = disk && last?.key === memoryKey && JSON.stringify(last.data) === JSON.stringify(data)
+          return { ...request, data: same ? last.data : data }
+        })
       },
       (error) => {
         if (active) set({ ...request, error: String(error) })
@@ -139,7 +168,7 @@ export function useRead<C extends ReadCommand>(
     return () => {
       active = false
     }
-  }, [id, key, dep, attempt])
+  }, [id, key, dep, attempt, onDisk])
   /** An answer from before this view asked: always right for a commit, maybe out of date for a view that opens. */
   const kept =
     attempt !== 0 ? undefined : fixed ? (memory.has(memoryKey) ? { dep, data: memory.get(memoryKey) } : undefined) : opens ? recent.get(memoryKey) : undefined

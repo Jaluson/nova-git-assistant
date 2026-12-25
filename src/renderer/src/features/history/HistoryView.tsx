@@ -190,7 +190,12 @@ export function HistoryView({
     setScrollTo({ hash })
     focusCommit(hash)
   }
-  /** Finds a ref (branch, remote branch, tag, upstream) and goes to the commit it points at. */
+  /** The full ref of a branch name; one the status does not list is an upstream that is gone from its remote. */
+  const branchRef = (name: string) => {
+    const listed = status.branches.filter((b) => b.name === name)
+    return (listed.length && listed.every((b) => !b.remote) ? 'refs/heads/' : 'refs/remotes/') + name
+  }
+  /** Finds a full ref (branch, remote branch, tag) and goes to the commit it points at. */
   const gotoRev = (rev: string) =>
     window.nova.run(id, { op: 'commitInfo', rev }).then(
       (c) => goto(c.hash),
@@ -315,8 +320,8 @@ export function HistoryView({
   const onJump = (to: { kind: 'head' | 'upstream' | 'branch' | 'date'; value?: string }) => {
     setJumpError('')
     if (to.kind === 'head') return status.head ? goto(status.head) : setJumpError(t('还没有提交'))
-    if (to.kind === 'upstream') return status.upstream && void gotoRev(status.upstream)
-    if (to.kind === 'branch') return to.value && void gotoRev(to.value)
+    if (to.kind === 'upstream') return status.upstream && void gotoRev(branchRef(status.upstream))
+    if (to.kind === 'branch') return to.value && void gotoRev(branchRef(to.value))
     // A date: the newest loaded commit made that day or before it.
     const end = Date.parse(to.value + 'T23:59:59')
     const hit = list.find((c) => Date.parse(c.date) <= end)
@@ -351,7 +356,9 @@ export function HistoryView({
         shared={shown}
         byAuthor={(author) => apply({ ...filters, author })}
         children={list.filter((c) => c.parents.includes(detailed.hash)).map((c) => c.hash)}
-        locate={(name) => void gotoRev(name)}
+        locate={(name, kind) =>
+          void gotoRev({ branch: 'refs/heads/', remote: 'refs/remotes/', tag: 'refs/tags/' }[kind] + name)
+        }
       />
     ) : (
       <div className="ws-empty">

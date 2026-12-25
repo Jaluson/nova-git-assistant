@@ -1,7 +1,8 @@
 // Owner: M3. The operation log under refs/nova/undo/ and undoing its entries.
 import type { UndoEntry } from '../../shared/ipc'
+import { unlogged } from '../../shared/results'
 import type { RepoCtx } from './context'
-import { updateRefs } from './plumbing'
+import { localBranches, updateRefs } from './plumbing'
 import { dropRecords, isId, limits, pruneRecords, readRecords, saveRecord } from './records'
 import { checkName, lines } from './shared'
 
@@ -43,6 +44,8 @@ type Snapshot = {
   head: string
   /** The commit HEAD is at; '' before the first commit. */
   headCommit: string
+  /** Short names of the branches another working tree has checked out. */
+  elsewhere: Set<string>
 }
 /** What an entry stores in its commit message. Branch names are short names; `HEAD` is display only. */
 type Stored = {
@@ -65,17 +68,15 @@ async function sameTree(ctx: RepoCtx, a: string, b: string) {
 }
 
 async function snapshot(ctx: RepoCtx): Promise<Snapshot> {
-  const [refs, symbolic, commit] = await Promise.all([
-    ctx.git(['for-each-ref', '--format=%(refname)%00%(objectname)', HEADS]),
+  const [branches, symbolic, commit] = await Promise.all([
+    localBranches(ctx),
     ctx.git(['symbolic-ref', '-q', 'HEAD'], { allowOne: true }),
     ctx.git(['rev-parse', '--verify', '-q', 'HEAD'], { allowOne: true }),
   ])
-  const heads = new Map<string, string>()
-  for (const line of lines(refs)) {
-    const [name, value] = line.split('\0')
-    heads.set(name.slice(HEADS.length), value)
-  }
-  return { heads, head: symbolic.trim() || commit.trim(), headCommit: commit.trim() }
+  const short = (ref: string) => ref.slice(HEADS.length)
+  const heads = new Map(branches.map((b) => [short(b.ref), b.hash]))
+  const elsewhere = new Set(branches.filter((b) => b.worktree && b.ref !== symbolic.trim()).map((b) => short(b.ref)))
+  return { heads, elsewhere, head: symbolic.trim() || commit.trim(), headCommit: commit.trim() }
 }
 
 function diff(op: string, a: Snapshot, b: Snapshot, time: number, ignoreHead: boolean): Stored | undefined {
@@ -137,7 +138,7 @@ export async function record<T>(ctx: RepoCtx, op: string, run: () => Promise<T>,
     }
   }
   if (failure) throw failure.error
-  if (note && typeof result === 'string') return `${result}\n未能写入操作记录：${note}` as T
+  if (note && typeof result === 'string') return `${result}\n${unlogged(note)}` as T
   return result as T
 }
 
@@ -192,6 +193,8 @@ async function refusal(ctx: RepoCtx, entry: Entry, at: Now): Promise<string | un
       return '这条记录中的分支名无效'
     }
     if ((at.cur.heads.get(r.name) ?? '') !== r.after) return `之后又有改动：分支 ${r.name} 已不在这次操作后的位置`
+    // A branch must not move under another working tree: its files and index would no longer match it.
+    if (at.cur.elsewhere.has(r.name)) return `分支 ${r.name} 正在其他工作树中检出，请到那个工作树撤销`
   }
   if (entry.head && at.cur.head !== entry.head.after) return '之后又有改动：当前检出的分支或提交已变化'
   // The branch to go back to may be one this very entry deleted; undoing recreates it before switching.

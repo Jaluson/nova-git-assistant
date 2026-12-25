@@ -90,6 +90,8 @@ test('several steps go back and forth', async () => {
 })
 
 test('an amend that keeps the files is undone without touching the working tree', async () => {
+  // Only a commit no remote has can be amended.
+  await commitVia('b.txt', 'two')
   const before = head()
   await run({ op: 'commit', message: 'a better title', amend: true })
   const after = head()
@@ -408,4 +410,17 @@ test('undo and redo walk the log like two stacks', () => {
   // Once pruning removed what an undo undid, neither step re-applies it.
   expect(steps(log({ id: '4', undoes: '3' }, { id: '5' }))).toEqual({ back: '5', forward: undefined })
   expect(steps(log({ id: '4', undoes: '3' }))).toEqual({ back: undefined, forward: undefined })
+})
+
+test('a branch another working tree has checked out is not moved under it', async () => {
+  cli(repo, 'switch', '-qc', 'side')
+  await commitVia('s.txt', 'side')
+  const tip = head()
+  cli(repo, 'switch', '-q', 'main')
+  const other = join(base, 'other')
+  cli(repo, 'worktree', 'add', '-q', other, 'side')
+  const entry = (await log()).find((e) => e.op === 'commit')!
+  expect(entry).toMatchObject({ undoable: false, reason: expect.stringContaining('其他工作树') })
+  await expect(run({ op: 'undo', id: entry.id })).rejects.toThrow(/其他工作树/)
+  expect(cli(repo, 'rev-parse', 'side')).toBe(tip)
 })

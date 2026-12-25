@@ -93,6 +93,16 @@ test('reword changes one message in the object store and leaves a dirty working 
   expect(cli(repo, 'rev-parse', '@{upstream}')).toBe(root)
 })
 
+test('rewritten commits are signed when the repository asks for it', async () => {
+  const key = join(base, 'key')
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key])
+  cli(repo, 'config', 'gpg.format', 'ssh')
+  cli(repo, 'config', 'user.signingkey', key)
+  cli(repo, 'config', 'commit.gpgsign', 'true')
+  await run({ op: 'rewrite', plan: planOf([...picks(c.slice(0, 4)), [c[4]!, 'reword', 'signed']]) })
+  expect(cli(repo, 'cat-file', 'commit', 'HEAD')).toContain('gpgsig')
+})
+
 test('fixup folds a commit into the one before and keeps its message', async () => {
   const out = await run({
     op: 'rewrite',

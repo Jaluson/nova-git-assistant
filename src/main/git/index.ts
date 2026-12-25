@@ -637,6 +637,7 @@ export class Git {
         )
       }
       case 'commitInfo': {
+        if (c.rev.startsWith('refs/')) checkName(c.rev)
         const [commit] = parseCommits(
           records(await git(['log', '-1', '-z', '--decorate=short', COMMIT_FORMAT, `${c.rev}^{commit}`, '--'])).map(redact),
         )
@@ -910,7 +911,11 @@ export class Git {
       }
       case 'commit':
         if (!c.message.trim()) throw new Error('提交信息不能为空')
-        if (c.amend && !(await hasHead())) throw new Error('还没有可修改的提交')
+        if (c.amend) {
+          if (!(await hasHead())) throw new Error('还没有可修改的提交')
+          // Checked against every remote: the page only knows about the upstream.
+          if (!(await unpushedRange('HEAD^!')).unpushed) throw new Error('上次提交已推送到远程，不能修改')
+        }
         return write(['commit', ...(c.amend ? ['--amend'] : []), '-F', '-'], { input: c.message })
       case 'undoCommit': {
         if (s.head !== c.hash) throw new Error('最新提交已变化，请刷新')
@@ -1073,13 +1078,17 @@ export class Git {
         if (!c.stash || !s.changes.length) return write(args)
         if (s.changes.some((f) => f.conflict)) throw new Error('有未解决的冲突，不能储藏')
         const from = s.detached ? s.head?.slice(0, 7) : s.branch
+        const newest = async () => (await git(['rev-parse', '--verify', '-q', 'refs/stash'], { allowOne: true })).trim()
+        const before = await newest()
         // The pathspec matters: GIT_LITERAL_PATHSPECS otherwise leaves untracked files behind.
         await write(['stash', 'push', '--include-untracked', '-m', `切换到 ${target} 前自动储藏（来自 ${from}）`, '--', '.'])
+        // With nothing it can stash (changes inside a submodule only) push still succeeds, and makes no entry.
+        const stashed = (await newest()) !== before
         try {
           return await write(args)
         } catch (e) {
           // Put the changes back so a failed switch leaves the work as it was.
-          await write(['stash', 'pop', '--index']).catch(() => {})
+          if (stashed) await write(['stash', 'pop', '--index']).catch(() => {})
           throw e
         }
       }

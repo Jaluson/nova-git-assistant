@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { DECLINED } from '@shared/ask'
 import type { Vars } from '@shared/i18n'
 import type { Command } from '@shared/ipc'
+import { isUnlogged } from '@shared/results'
 import type { Notice } from '@/ui/Toast'
 import { opName } from '@/git/ops'
 import { addLog, clearProgress, errorText } from '@/git/session'
@@ -12,6 +13,8 @@ import type { RepoSessions } from './useRepoSessions'
 const undoOffered = new Set(['rewrite', 'splitCommit', 'resetTo', 'cherryPick', 'revert', 'rebase', 'merge', 'checkout', 'undo'])
 /** Writes that keep a copy of what they replace (see trash.ts); the notice afterwards offers it back. */
 const restoreOffered = new Set(['discard', 'patch', 'resolveOurs', 'resolveTheirs', 'resolveText', 'abort', 'trashRestore'])
+/** Writes whose result says more than that they ran (stopped at a conflict, branches not moved): it is shown. */
+const resultShown = new Set(['rewrite', 'splitCommit'])
 export const pullHints = {
   ff: '快进拉取上游提交',
   merge: '拉取上游提交，分叉时合并',
@@ -112,7 +115,12 @@ export function useGitWrite(
     const started = Date.now()
     const r = await exec(withPrefs(c), rid)
     if (r.error === DECLINED) onDeclined?.()
-    if (r.error === undefined && undoOffered.has(c.op)) void offerUndo(c.op, rid, started)
+    if (r.error === undefined) {
+      // Any other write still says when it could not be written to the operation log.
+      const said = resultShown.has(c.op) ? r.output : r.output?.split('\n').find(isUnlogged)
+      if (undoOffered.has(c.op)) void offerUndo(c.op, rid, started, said)
+      else if (said) notify({ message: said })
+    }
     if (r.error === undefined && restoreOffered.has(c.op) && !(c.op === 'patch' && c.mode !== 'discard')) void offerRestore(c.op, rid, started)
     return r.error === undefined ? (r.output ?? '') : null
   }
@@ -120,12 +128,12 @@ export function useGitWrite(
    * Says a recorded write is done, with a button that undoes exactly the log entry it made (after an undo, that is
    * the redo). A later write does not change what the button undoes; the main process refuses it once it no longer can.
    */
-  async function offerUndo(op: Command['op'], rid: string, started: number) {
+  async function offerUndo(op: Command['op'], rid: string, started: number, said?: string) {
     const entry = await api.run(rid, { op: 'undoLog' }).then(
       (log) => log[0],
       () => undefined,
     )
-    const label = { message: '{label} 完成', vars: { label: opName(op) } }
+    const label = said ? { message: said } : { message: '{label} 完成', vars: { label: opName(op) } }
     // A write that moved nothing made no entry: the newest one is then an older operation's.
     if (!entry || entry.op !== op || entry.time < started) return notify(label)
     notify({ ...label, action: [op === 'undo' ? '重做' : '撤销', () => void undoEntry(rid, entry.id)] })

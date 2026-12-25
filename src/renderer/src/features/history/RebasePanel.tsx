@@ -4,6 +4,7 @@ import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, u
 import { useMorph } from '@/motion/morph'
 import { IconChevronDown, IconChevronUp, IconClose, IconGrip, IconPlay, IconWarn } from '@/icons'
 import type { Commit, RewriteAction, RewritePreview } from '@shared/ipc'
+import { REWRITE_STOPPED } from '@shared/results'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { useFlipList, useReducedMotion, withExits } from '@/motion/list'
 import { EmptyState } from '@/ui/EmptyState'
@@ -17,16 +18,17 @@ import {
   foldTarget,
   fromCommits,
   isUnchanged,
-  joinMessages,
   type Model,
   moveStep,
   setAction,
   setMessage,
   squashTogether,
   takePreset,
+  squashedInto,
   takesMessage,
   toPlan,
   validate,
+  withDefaults,
 } from './rebaseModel'
 import { type Shared, short } from './types'
 import { loadRange } from './commitActions'
@@ -45,30 +47,6 @@ const ACTIONS = (Object.keys(ACTION_LABELS) as RewriteAction[]).map((value) => (
 /** Keys that set the action of the focused row. */
 const ACTION_KEYS: Record<string, RewriteAction> = { p: 'pick', r: 'reword', s: 'squash', f: 'fixup', d: 'drop' }
 const PREVIEW_DELAY = 350
-
-/** The model with the messages that are still unset filled from the commits' own: what is previewed and run. */
-function withDefaults(m: Model, texts: Record<string, string>): Model {
-  let out = m
-  m.steps.forEach((s, i) => {
-    if (s.message !== undefined) return
-    if (s.action === 'reword' && texts[s.hash] !== undefined) out = setMessage(out, i, texts[s.hash])
-    else if (takesMessage(m, i)) {
-      const parts = [s.hash, ...folded(m, i)].map((h) => texts[h])
-      if (parts.every((p) => p !== undefined)) out = setMessage(out, i, joinMessages(parts as string[]))
-    }
-  })
-  return out
-}
-const folded = (m: Model, i: number) => {
-  const out: string[] = []
-  for (let j = i + 1; j < m.steps.length; j++) {
-    const a = m.steps[j]!.action
-    if (a === 'drop') continue
-    if (a !== 'squash' && a !== 'fixup') break
-    if (a === 'squash') out.push(m.steps[j]!.hash)
-  }
-  return out
-}
 
 type Loaded = { model: Model; original: string[]; commits: Commit[] }
 
@@ -144,10 +122,9 @@ export function RebasePanel({
     if (!model) return
     const need = new Set<string>()
     model.steps.forEach((s, i) => {
-      if (s.action === 'reword') need.add(s.hash)
       if (takesMessage(model, i)) {
         need.add(s.hash)
-        folded(model, i).forEach((h) => need.add(h))
+        squashedInto(model, i).forEach((h) => need.add(h))
       }
     })
     for (const hash of need) {
@@ -216,7 +193,11 @@ export function RebasePanel({
     const before = shared.status.head ?? ''
     const result = await withExits(effective ? exitsOf(effective) : [], () => shared.write({ op: 'rewrite', plan }))
     setRunning(false)
-    if (result !== null) setDone({ before })
+    // Stopped at a conflict: there is no "after" to show, and the rebase is finished in the workspace.
+    if (result?.startsWith(REWRITE_STOPPED)) {
+      // Not when another panel has taken this one's place meanwhile.
+      if (root.current) close()
+    } else if (result !== null) setDone({ before })
   }
 
   const onRowKey = (e: KeyboardEvent<HTMLElement>, i: number, hash: string) => {

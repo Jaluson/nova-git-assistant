@@ -1,5 +1,15 @@
 // Owner: M2. Object-store operations: replaying commits with merge-tree, making commits, moving refs atomically.
 import type { RepoCtx } from './context'
+import { lines } from './shared'
+
+/** The local branches: full ref, commit, and the working tree that has it checked out ('' when none has). */
+export async function localBranches(ctx: RepoCtx): Promise<{ ref: string; hash: string; worktree: string }[]> {
+  const out = await ctx.git(['for-each-ref', '--format=%(refname)%00%(objectname)%00%(worktreepath)', 'refs/heads'])
+  return lines(out).map((line) => {
+    const [ref, hash, worktree = ''] = line.split('\0') as [string, string, string?]
+    return { ref, hash, worktree }
+  })
+}
 
 /** A tree a replay produced, or the files that conflict. */
 export type TreeResult = { ok: true; tree: string } | { ok: false; conflicts: string[] }
@@ -59,9 +69,14 @@ export async function revertTree(ctx: RepoCtx, onto: string, commit: string, mai
   return mergeTrees(ctx, onto, await parentOf(ctx, commit, mainline), commit)
 }
 
+/** Whether the repository asks for signed commits: `commit-tree`, unlike `commit`, signs only when told to. */
+export const wantsSignature = async (ctx: RepoCtx): Promise<boolean> =>
+  (await ctx.git(['config', '--type=bool', '--get', 'commit.gpgsign'], { allowOne: true })).trim() === 'true'
+
 /**
  * A new commit with `tree` and `parents`, copying author name, email and date from `like`; its message is
- * `message` or that of `like`. The committer is the current identity.
+ * `message` or that of `like`. The committer is the current identity. `sign`: see `wantsSignature`; only for
+ * commits that become part of a branch.
  */
 export async function commitTree(
   ctx: RepoCtx,
@@ -69,12 +84,13 @@ export async function commitTree(
   parents: string[],
   like: string,
   message?: string,
+  sign = false,
 ): Promise<string> {
   // %ad with --date=raw is "<epoch> <tz>", which Git reads back exactly. Raw `git` output: the message must not be redacted.
   const info = await ctx.git(['show', '-s', '--date=raw', '--format=%an%x00%ae%x00%ad%x00%B', like, '--'])
   const [name, email, date, ...body] = info.split('\0')
   const text = message ?? body.join('\0')
-  const hash = await ctx.git(['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-F', '-'], {
+  const hash = await ctx.git(['commit-tree', ...(sign ? ['-S'] : []), tree, ...parents.flatMap((p) => ['-p', p]), '-F', '-'], {
     input: text.endsWith('\n') ? text : text + '\n',
     env: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date },
   })

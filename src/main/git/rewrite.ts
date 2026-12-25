@@ -2,9 +2,10 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Command, RewriteAction, RewritePlan, RewritePreview, Status } from '../../shared/ipc'
+import { REWRITE_STOPPED } from '../../shared/results'
 import type { RepoCtx } from './context'
 import { withTemp } from './files'
-import { canReplay, commitTree, mergeTrees, treeOf, updateRefs } from './plumbing'
+import { canReplay, commitTree, localBranches, mergeTrees, treeOf, updateRefs, wantsSignature } from './plumbing'
 import { checkPath, lines, records } from './shared'
 
 type Of<K extends Command['op']> = Extract<Command, { op: K }>
@@ -109,7 +110,14 @@ async function inspect(ctx: RepoCtx, plan: RewritePlan): Promise<Plan> {
 type Built = { ok: true; commits: string[]; tip: string } | { ok: false; conflicts: { path: string; step: number }[] }
 
 /** Replays the groups on `base` in the object store. Stops at the first conflict, as a rebase would. */
-async function replay(ctx: RepoCtx, base: string, groups: Group[], range: ReadonlyMap<string, Old>): Promise<Built> {
+async function replay(
+  ctx: RepoCtx,
+  base: string,
+  groups: Group[],
+  range: ReadonlyMap<string, Old>,
+  /** Off for a preview, which must not ask for a passphrase. */
+  sign = false,
+): Promise<Built> {
   let tip = base
   const commits: string[] = []
   for (const group of groups) {
@@ -125,7 +133,7 @@ async function replay(ctx: RepoCtx, base: string, groups: Group[], range: Readon
       // The range already knows each commit's parent: no rev-parse per step.
       const result = await mergeTrees(ctx, tip, step.hash, range.get(step.hash)!.parent)
       if (!result.ok) return { ok: false, conflicts: result.conflicts.map((path) => ({ path, step: step.index })) }
-      tip = await commitTree(ctx, result.tree, [parent], group.lead.hash, group.messages[i])
+      tip = await commitTree(ctx, result.tree, [parent], group.lead.hash, group.messages[i], sign)
     }
     commits.push(tip)
   }
@@ -165,9 +173,7 @@ export async function rewritePreview(ctx: RepoCtx, plan: RewritePlan): Promise<R
 async function otherBranches(ctx: RepoCtx, current: string, moving: ReadonlySet<string>) {
   const follow: { ref: string; hash: string }[] = []
   let kept = 0
-  const listing = await ctx.git(['for-each-ref', '--format=%(refname)%00%(objectname)%00%(worktreepath)', 'refs/heads'])
-  for (const line of lines(listing)) {
-    const [ref, hash, worktree] = line.split('\0') as [string, string, string | undefined]
+  for (const { ref, hash, worktree } of await localBranches(ctx)) {
     if (ref === `refs/heads/${current}` || !moving.has(hash)) continue
     // A branch another working tree has checked out must not move under it.
     if (worktree) kept++
@@ -192,7 +198,9 @@ async function stillAt(ctx: RepoCtx, head: string) {
 export async function rewrite(ctx: RepoCtx, plan: RewritePlan): Promise<string> {
   const checked = await inspect(ctx, plan)
   const { state, groups } = checked
-  const built = (await canReplay(ctx)) ? await replay(ctx, plan.base, groups, checked.range) : undefined
+  const built = (await canReplay(ctx))
+    ? await replay(ctx, plan.base, groups, checked.range, await wantsSignature(ctx))
+    : undefined
   if (!built?.ok) return viaRebase(ctx, plan, checked)
 
   const [after, before] = await Promise.all([treeOf(ctx, built.tip), treeOf(ctx, plan.head)])
@@ -234,10 +242,13 @@ async function viaRebase(ctx: RepoCtx, plan: RewritePlan, checked: Plan): Promis
   const refsAt = new Map<string, string[]>()
   for (const b of moves.follow) refsAt.set(b.hash, [...(refsAt.get(b.hash) ?? []), b.ref])
 
-  // Same tree and parent as the original, so a pick of it makes the same change under another message.
+  // Same tree and parent as the original, so a pick of it makes the same change under another message. The rebase
+  // may keep it as it is, so it is signed here already.
+  let sign: boolean | undefined
   const withMessage = async (hash: string, message: string) => {
     const old = range.get(hash)!
-    return commitTree(ctx, await treeOf(ctx, hash), [old.parent], hash, message)
+    sign ??= await wantsSignature(ctx)
+    return commitTree(ctx, await treeOf(ctx, hash), [old.parent], hash, message, sign)
   }
   const todo: string[] = []
   const updatesAfter = (hashes: string[]) => {
@@ -281,7 +292,7 @@ async function viaRebase(ctx: RepoCtx, plan: RewritePlan, checked: Plan): Promis
     } catch (e) {
       // A conflict leaves the rebase stopped half way: the usual continue and abort take it from here.
       if ((await ctx.operation()) === 'rebase')
-        return '整理时遇到冲突，已停在变基中途。请解决冲突后继续，或中止变基回到整理前。'
+        return REWRITE_STOPPED
       throw e
     }
   })
@@ -347,6 +358,7 @@ export async function splitCommit(ctx: RepoCtx, c: Of<'splitCommit'>): Promise<s
   return withTemp(async (dir) => {
     const env = { GIT_INDEX_FILE: join(dir, 'index') }
     await ctx.git(['read-tree', parent], { env })
+    const sign = await wantsSignature(ctx)
     let tip = parent
     for (const [gi, group] of c.groups.entries()) {
       const entries = [...assigned].filter(([, g]) => g === gi).map(([path]) => ({ path, ...files.get(path)! }))
@@ -357,14 +369,14 @@ export async function splitCommit(ctx: RepoCtx, c: Of<'splitCommit'>): Promise<s
         input: entries.map((e) => `${e.mode} ${e.sha}\t${e.path}\0`).join(''),
       })
       const tree = (await ctx.git(['write-tree'], { env })).trim()
-      tip = await commitTree(ctx, tree, [tip], c.hash, tidy(group.message))
+      tip = await commitTree(ctx, tree, [tip], c.hash, tidy(group.message), sign)
     }
     // All groups together make the original commit: the same files, so later commits replay unchanged.
     if ((await treeOf(ctx, tip)) !== (await treeOf(ctx, c.hash))) throw new Error('拆分结果与原提交不一致，没有做任何改动')
     const mapped = new Map<string, string>([[c.hash, tip]])
     for (const l of after) {
       const [old] = l.split(' ') as [string]
-      tip = await commitTree(ctx, await treeOf(ctx, old), [tip], old)
+      tip = await commitTree(ctx, await treeOf(ctx, old), [tip], old, undefined, sign)
       mapped.set(old, tip)
     }
     const moves = await otherBranches(ctx, state.branch, new Set(mapped.keys()))

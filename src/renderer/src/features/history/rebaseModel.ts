@@ -105,11 +105,17 @@ export function foldedInto(m: Model, index: number): number[] {
   }
   return out
 }
+/** The hashes of the steps squashed (not fixed up) into the step at `index`. */
+export const squashedInto = (m: Model, index: number): string[] =>
+  foldedInto(m, index)
+    .map((i) => m.steps[i]!)
+    .filter((s) => s.action === 'squash')
+    .map((s) => s.hash)
 /** Whether the commit made of step `index` takes a message of its own: a reword, or a target of squashes. */
 export function takesMessage(m: Model, index: number): boolean {
   const s = m.steps[index]
   if (!s || (s.action !== 'pick' && s.action !== 'reword')) return false
-  return s.action === 'reword' || foldedInto(m, index).some((i) => m.steps[i]!.action === 'squash')
+  return s.action === 'reword' || squashedInto(m, index).length > 0
 }
 
 /** The commits that leave the list when `m` runs: dropped ones, and squashed or folded ones with the commit they join. */
@@ -167,6 +173,17 @@ export function toPlan(m: Model): RewritePlan {
 
 /** The text of a squashed commit: the messages of the target and of what is folded into it, as `git rebase` joins them. */
 export const joinMessages = (messages: readonly string[]) => messages.map((s) => s.trim()).join('\n\n')
+
+/** The model with the messages that are still unset filled from the commits' own (`texts`, by hash). */
+export function withDefaults(m: Model, texts: Readonly<Record<string, string>>): Model {
+  let out = m
+  m.steps.forEach((s, i) => {
+    if (s.message !== undefined || !takesMessage(m, i)) return
+    const parts = [s.hash, ...squashedInto(m, i)].map((h) => texts[h])
+    if (parts.every((p) => p !== undefined)) out = setMessage(out, i, joinMessages(parts as string[]))
+  })
+  return out
+}
 
 // ----------------------------------------------------------------- range-diff
 
