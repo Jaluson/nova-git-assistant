@@ -1,0 +1,6 @@
+# The 32-bit portable build (npm run dist:portable:ia32).
+extends: electron-builder.yml
+# Electron 44 dropped 32-bit Windows, so this build stays on 43, which gets no more security fixes after January 2027.
+electronVersion: 43.10.1
+# node_modules/electron/dist holds the 64-bit runtime of the version above it; this one is downloaded.
+electronDist: null

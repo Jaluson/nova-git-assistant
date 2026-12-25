@@ -2,7 +2,8 @@ import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import { alias } from './aliases.mts'
 export default defineConfig({
-  main: {},
+  // Bundled, so that the packaged app needs no node_modules.
+  main: { build: { externalizeDeps: false } },
   preload: { build: { externalizeDeps: false } },
   renderer: {
     resolve: { alias },

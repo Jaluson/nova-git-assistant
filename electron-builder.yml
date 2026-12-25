@@ -6,6 +6,14 @@ files:
   - out/**/*
   - build/icon.png
   - build/icon.ico
+  # Dependencies are bundled into out/ (electron.vite.config.ts).
+  - '!node_modules/**'
+  # 14 MB that only rare characters need; without it they are drawn with the fonts of Windows.
+  - '!out/renderer/assets/SourceHanSansSC-VF*'
+# The browser's own words, in the two languages of the app.
+electronLanguages: [zh-CN, en-US]
+compression: maximum
+afterPack: tools/dist/trim.mjs
 electronDist: node_modules/electron/dist
 win:
   icon: build/icon.ico

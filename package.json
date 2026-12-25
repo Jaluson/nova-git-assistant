@@ -19,6 +19,7 @@
     "test:motion": "node tests/perf-motion.mjs",
     "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
     "dist:portable": "npm run build && electron-builder --win portable --x64 --publish never",
+    "dist:portable:ia32": "npm run build && electron-builder --config electron-builder.ia32.yml --win portable --ia32 --publish never",
     "postinstall": "install-electron"
   },
   "devDependencies": {
