@@ -42,6 +42,7 @@ export function Scene({ light, children }: { light: boolean; children: ReactNode
     <>
       <div className="scene" aria-hidden="true">
         <i />
+        <i className="scene-edge" />
       </div>
       {children}
     </>

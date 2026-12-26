@@ -69,6 +69,20 @@
     inset: 0 -10px;
     background: var(--sharp) center / cover;
   }
+  /* The outermost ring comes to --desk, which is also the window's own colour (main/window.ts): what the page has not
+     painted yet while the window grows then runs on from it without a seam. */
+  .scene > .scene-edge {
+    --fade: 20px;
+    inset: 0;
+    /* Over the mist as well. */
+    z-index: 2;
+    background:
+      linear-gradient(to right, var(--desk), transparent) left / var(--fade) 100%,
+      linear-gradient(to left, var(--desk), transparent) right / var(--fade) 100%,
+      linear-gradient(to bottom, var(--desk), transparent) top / 100% var(--fade),
+      linear-gradient(to top, var(--desk), transparent) bottom / 100% var(--fade);
+    background-repeat: no-repeat;
+  }
 
   /* ---- panels ---- */
   [data-glass] {
@@ -111,6 +125,13 @@
   .g-rim {
     inset: 0;
     -webkit-mask-box-image: var(--ring-mask) 52 / 26px stretch;
+    transition: opacity var(--dur-open) var(--ease);
+  }
+  /* A mask over a filter, for every panel: too dear to paint at each new size. Gone at once, back by a fade. */
+  :root[data-resizing] .g-rim {
+    visibility: hidden;
+    opacity: 0;
+    transition: none;
   }
   .g-rim > i {
     transform-origin: var(--ox) var(--oy);

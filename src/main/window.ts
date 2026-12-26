@@ -75,6 +75,9 @@ export function create() {
     }),
   )
   setRelaunch(win)
+  // With the theme following the system, the window's own colour has to change along with the page's.
+  nativeTheme.on('updated', applyBackdrop)
+  win.on('closed', () => nativeTheme.off('updated', applyBackdrop))
   /** The box asking about a page that hangs, while it is open. */
   let hung: AbortController | undefined
   const dropHung = () => {

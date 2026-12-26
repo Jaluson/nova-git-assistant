@@ -98,6 +98,7 @@ src/renderer/src/
 | 低频重要任务成功 | 给控件加 `data-mark`，调 `celebrate(mark)`；失败和取消时 `stopEffects()` |
 | 选中的名称跨页面移到新位置 | 两处名称都加 `data-name-of={id}`，调 `flyTo(id, 起点容器)` |
 | 掉帧时关掉费帧的效果 | 移动开始时 `watchFrames()`，脚本里查 `lite()`，样式用 `:root[data-lite]` |
+| 拖动窗口改变大小时省掉费时的绘制 | 样式用 `:root[data-resizing]`（`motion/resizing.ts` 全窗口接管，停下后移除）；隐藏要立即生效，恢复用淡入 |
 | 转满一圈再停的图标 | `useFullTurn` |
 
 用了滑动底色的行自己不再画选中背景，并且要有定位（`position: relative`），否则会被底色盖住。

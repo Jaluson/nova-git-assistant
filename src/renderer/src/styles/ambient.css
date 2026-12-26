@@ -28,12 +28,20 @@
         radial-gradient(28% 34% at 30% 68%, light-dark(#ffffffb0, #c4d6dc38), transparent 70%),
         radial-gradient(22% 26% at 68% 80%, light-dark(#ffffff90, #c4d6dc2c), transparent 70%);
       animation: amb-mist 26s ease-in-out infinite alternate;
+      transition: opacity var(--dur-open) var(--ease);
     }
     &:not([data-solid], [data-backdrop='desktop']) .scene::after {
       inset: 5% -40% 30%;
       opacity: 0.6;
       animation-duration: 38s;
       animation-direction: alternate-reverse;
+    }
+    /* Nearly twice the window's width each: left out while its size changes (motion/resizing.ts). */
+    &[data-resizing] .scene::before,
+    &[data-resizing] .scene::after {
+      visibility: hidden;
+      opacity: 0;
+      transition: none;
     }
 
     /* Toolbar: what waits to be pulled or pushed stands in its button as water, higher the more there is. Drops fall

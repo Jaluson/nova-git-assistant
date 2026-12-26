@@ -4,6 +4,7 @@ import './styles.css'
 import { createRoot, type Root } from 'react-dom/client'
 import { installFeedback } from '@/motion/feedback'
 import { playOut } from '@/motion/ghost'
+import { watchResizing } from '@/motion/resizing'
 import { MOTION } from '@/motion/timing'
 import { ErrorBoundary } from './ErrorBoundary'
 import { App } from './App'
@@ -17,6 +18,8 @@ const hot = import.meta.hot
 // Press light and magnetic lean, for every control of the window.
 const uninstall = installFeedback()
 hot?.dispose(uninstall)
+const unwatch = watchResizing()
+hot?.dispose(unwatch)
 const root: Root = (hot?.data.root as Root | undefined) ?? createRoot(document.getElementById('root')!)
 if (hot) hot.data.root = root
 // The start screen stays over the window while React draws its first frames, then fades out of the way.
