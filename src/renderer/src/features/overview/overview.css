@@ -39,9 +39,6 @@
   min-width: 0;
   color: var(--muted);
 }
-.ov-head > h2 {
-  margin-right: auto;
-}
 .ov-search {
   position: relative;
   display: flex;
@@ -61,32 +58,85 @@
   height: var(--control-h);
   padding-left: 28px;
 }
-.ov-head > button svg,
+/* The page is one column, held to a readable width: heading, filters, then the list on a card of its own. */
+.ov-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 96rem;
+  min-height: 0;
+  align-self: center;
+  padding: 20px 24px 24px;
+}
+.ov-hero {
+  justify-content: space-between;
+  gap: 12px 24px;
+  min-height: 0;
+  padding: 0;
+}
+.ov-hero > h2 {
+  font-size: var(--fs-xl);
+}
+.ov-adds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ov-adds button {
+  min-height: var(--control-h);
+  padding-inline: 12px;
+}
+.ov-adds .ov-icon {
+  width: var(--control-h);
+  padding: 0;
+}
+.ov-adds button svg,
 .ov-actions button svg {
   width: 15px;
   height: 15px;
 }
-/* Filters and batch actions share a row; the filters take the slack, so actions that wrap start at the left edge. */
 .ov-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 16px;
-  padding: 4px 8px;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
+.ov-card {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--panel-radius);
+  background: var(--lift-ground);
+  box-shadow: var(--hairline);
+}
+.ov-card:has(.ov-empty) {
+  flex: 1;
+}
+.ov-batch {
+  display: flex;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+/* Spacing between items comes from the gap of their row, never from margins. */
 .ov-filters,
 .ov-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 4px;
 }
-.ov-filters {
-  flex: 1 1 auto;
+.ov-actions {
+  flex: 1;
 }
 .ov-chip {
-  min-height: 24px;
-  padding: 0 8px;
+  min-height: 28px;
+  padding: 0 10px;
   color: var(--muted);
 }
 .ov-chip[aria-pressed='true'] {
@@ -96,20 +146,18 @@
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
-.ov-group {
-  margin-left: 4px;
-}
 .ov-actions button {
   min-height: 24px;
 }
+/* Says what the buttons act on, at the far end from them. */
 .ov-scope {
-  margin-right: 6px;
+  flex: 1;
   color: var(--muted);
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
 .ov-scroll {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
   /* The columns stay where they are when a filter leaves too few rows to scroll. */
@@ -138,7 +186,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 26px;
+  height: 32px;
   text-align: left;
   font-weight: 500;
   font-size: var(--fs-xs);
@@ -147,7 +195,7 @@
 }
 /* Two lines: the name over the path. */
 .ov-table td {
-  height: calc(var(--row-h) + 18px);
+  height: calc(var(--row-h) + 30px);
 }
 .ov-table .ov-check {
   width: 34px;
@@ -160,13 +208,13 @@
   width: 15rem;
 }
 .ov-changes {
-  width: 7rem;
+  width: 8rem;
 }
 .ov-tracking {
-  width: 10.5rem;
+  width: 10rem;
 }
 .ov-time {
-  width: 13rem;
+  width: 12rem;
 }
 .ov-status {
   width: 22%;
@@ -219,6 +267,7 @@
   background: none;
 }
 .ov-repo strong {
+  font-size: var(--fs-lg);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -252,8 +301,16 @@
   max-width: 100%;
   vertical-align: middle;
 }
-.ov-table .ov-num {
-  text-align: right;
+/* Numbers start where their headings do, so each column reads as one line down the page. */
+.ov-changed {
+  display: inline-block;
+  min-width: 24px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  text-align: center;
+  font-weight: var(--fw-strong);
+  color: var(--st-mod);
+  background: color-mix(in srgb, var(--st-mod) 14%, transparent);
 }
 .ov-sync {
   display: inline-flex;
@@ -345,6 +402,10 @@ button.link svg {
   justify-content: center;
   gap: 8px;
 }
+.ov-ways button svg {
+  width: 15px;
+  height: 15px;
+}
 
 /* A badge never breaks, also with two languages in it. */
 .ov-repo .badge {
@@ -421,14 +482,14 @@ dialog:has(.ov-confirm) {
   color: var(--fg);
 }
 
-@container overview (width < 77rem) {
+@container overview (width < 80rem) {
   .ov-time {
     display: none;
   }
 }
 /* The head's buttons keep to the main language sooner: there are several of them. */
-@container overview (width < 92rem) {
-  .overview .ov-head > button .bi-sub {
+@container overview (width < 80rem) {
+  .overview .ov-adds .bi-sub {
     display: none;
   }
 }
@@ -445,8 +506,10 @@ dialog:has(.ov-confirm) {
   .ov-tracking {
     width: 7rem;
   }
+  .ov-page {
+    padding: 12px;
+  }
   .overview .ov-search {
-    order: 1;
     flex-basis: 100%;
   }
   .ov-table .bi-sub {

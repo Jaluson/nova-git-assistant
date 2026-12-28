@@ -140,204 +140,227 @@ export function Overview(p: Props) {
   return (
     <section className="overview" aria-label={t('仓库总览')} data-glass="thick">
       <Glass />
-      <header className="ov-head">
-        <h2>
-          <T>仓库总览</T>
-        </h2>
-        <div className="ov-search">
-          <IconSearch aria-hidden="true" />
-          <input
-            ref={search}
-            type="search"
-            aria-label={t('搜索仓库、路径或分组')}
-            placeholder={tp('搜索仓库、路径或分组')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        {p.add.map(({ short, icon: Icon, run }) => (
-          <button key={short} onClick={run}>
-            <Icon />
-            <T>{short}</T>
-          </button>
-        ))}
-        <button {...tip(t('重新读取所有仓库的状态'))} onClick={p.reload} disabled={p.loading}>
-          <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
-          <T>刷新</T>
-        </button>
-        <button
-          {...tip(t('选择一个父目录，找出其中的 Git 仓库并批量添加'))}
-          onClick={() => p.manage({ op: 'scan' })}
-        >
-          <IconFolderSearch />
-          <T>扫描添加</T>
-        </button>
-        {p.close && (
-          <button {...tip(t('关闭总览'))} aria-label={t('关闭总览')} onClick={p.close}>
-            <IconClose />
-          </button>
-        )}
-      </header>
-      <div className="ov-bar">
-        <Glide className="ov-filters" chosen=".ov-chip[aria-pressed='true']" role="toolbar" aria-label={t('筛选')}>
-          {filters.map(([f, label]) => {
-            const n = count(f)
-            return (
-              <button key={f} className="ov-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                <T>{label}</T>
-                {!!n && <span className="ov-count">{n}</span>}
+      <div className="ov-page">
+        <header className="ov-head ov-hero">
+          <h2>
+            <T>仓库总览</T>
+          </h2>
+          <div className="ov-adds">
+            {p.add.map(({ short, icon: Icon, run }) => (
+              <button key={short} className="secondary" onClick={run}>
+                <Icon />
+                <T>{short}</T>
               </button>
-            )
-          })}
-          {!!groups.length && (
-            <Select
-              className="ov-group"
-              label="按分组筛选"
-              value={group}
-              options={[{ value: '', label: '所有分组' }, ...groups.map((g) => ({ value: g, label: g })), { value: '\0', label: '未分组' }]}
-              onChange={setGroup}
-            />
-          )}
-        </Glide>
-        <div className="ov-actions" data-mark="batch" role="toolbar" aria-label={t('批量操作')}>
-          <span className="ov-scope">
-            {selected.length ? (
-              <T vars={{ count: selected.length }}>{'已选 {count} 个'}</T>
-            ) : (
-              <T vars={{ count: shown.length }}>{'对当前列表 {count} 个'}</T>
-            )}
-          </span>
-          {batchOps.map(({ op, label, icon: Icon, hint }) => (
+            ))}
             <button
-              key={op}
-              {...tip(t(hint))}
-              disabled={!targets.length || p.loading}
-              onClick={() => void start(op, targets)}
+              className="secondary"
+              {...tip(t('选择一个父目录，找出其中的 Git 仓库并批量添加'))}
+              onClick={() => p.manage({ op: 'scan' })}
             >
-              <Icon />
-              {label}
+              <IconFolderSearch />
+              <T>扫描添加</T>
             </button>
-          ))}
-          <button
-            disabled={!selected.length}
-            {...tip(t('把选中的仓库放进一个分组；留空则移出分组'))}
-            onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
-          >
-            <IconTags />
-            <T>分组…</T>
-          </button>
-          {!!runningIds.length && (
-            <button ref={morph} onClick={() => p.cancel(runningIds)}>
-              <IconClose />
-              <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
+            <button
+              className="ov-icon"
+              aria-label={t('刷新')}
+              {...tip(t('重新读取所有仓库的状态'))}
+              onClick={p.reload}
+              disabled={p.loading}
+            >
+              <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
             </button>
-          )}
-        </div>
-      </div>
-      <div className="ov-scroll">
-        {shown.length ? (
-          <table className="ov-table">
-            <thead>
-              <tr>
-                <th className="ov-check">
-                  <input
-                    type="checkbox"
-                    aria-label={t('全选当前列表')}
-                    checked={allPicked}
-                    ref={(el) => {
-                      if (el) el.indeterminate = !allPicked && shown.some((r) => picked.has(r.id))
-                    }}
-                    onChange={() => pick(allPicked ? new Set() : new Set(shown.map((r) => r.id)))}
-                  />
-                </th>
-                <th>
-                  <T>仓库</T>
-                </th>
-                <th className="ov-branch">
-                  <T>分支</T>
-                </th>
-                <th className="ov-num ov-changes">
-                  <T>改动</T>
-                </th>
-                <th className="ov-num ov-tracking">
-                  <T>同步</T>
-                </th>
-                <th className="ov-time">
-                  <T>上次 Fetch</T>
-                </th>
-                <th className="ov-status">
-                  <T>状态</T>
-                </th>
-                <th className="ov-open" aria-label={t('操作')} />
-              </tr>
-            </thead>
-            <tbody ref={rows}>
-              {shown.map((r) => (
-                <Row
-                  key={r.id}
-                  repo={r}
-                  current={r.id === p.current}
-                  summary={p.summaries[r.id]}
-                  error={p.errors[r.id]}
-                  missing={missing.includes(r.id)}
-                  result={p.results[r.id]}
-                  running={p.active[r.id]}
-                  picked={picked.has(r.id)}
-                  toggle={() =>
-                    pick((prev) => {
-                      const next = new Set(prev)
-                      if (!next.delete(r.id)) next.add(r.id)
-                      return next
-                    })
-                  }
-                  open={() => p.open(r.id)}
-                  retry={(op) => void start(op, [r])}
-                  locate={() => p.manage({ op: 'locate', id: r.id })}
-                  more={(e) => p.more(e, r)}
-                />
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <div className="ov-empty">
-            {p.state.repos.length ? (
-              <>
-                <NoResultsArt />
-                <strong>
-                  <T>没有符合筛选条件的仓库</T>
-                </strong>
-                {/* One way out for each, so that dropping the filter keeps what was typed. */}
-                <div className="ov-ways">
-                  {!!query && <ClearButton field={search} clear={() => setQuery('')} />}
-                  {(filter !== 'all' || !!group) && (
-                    <ClearButton
-                      label="清除筛选"
-                      field={search}
-                      clear={() => {
-                        setFilter('all')
-                        setGroup('')
-                      }}
-                    />
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                <NoRepoArt />
-                <strong>
-                  <T>还没有仓库</T>
-                </strong>
-                <span>
-                  <T>扫描一个存放项目的文件夹，可以一次添加其中所有的 Git 仓库。</T>
-                </span>
-                <button className="primary" onClick={() => p.manage({ op: 'scan' })}>
-                  <IconFolderSearch />
-                  <T>扫描添加</T>
-                </button>
-              </>
+            {p.close && (
+              <button className="ov-icon" {...tip(t('关闭总览'))} aria-label={t('关闭总览')} onClick={p.close}>
+                <IconClose />
+              </button>
             )}
           </div>
-        )}
+        </header>
+        <div className="ov-bar">
+          <Glide className="ov-filters" chosen=".ov-chip[aria-pressed='true']" role="toolbar" aria-label={t('筛选')}>
+            {filters.map(([f, label]) => {
+              const n = count(f)
+              return (
+                <button key={f} className="ov-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                  <T>{label}</T>
+                  {!!n && <span className="ov-count">{n}</span>}
+                </button>
+              )
+            })}
+            {!!groups.length && (
+              <Select
+                className="ov-group"
+                label="按分组筛选"
+                value={group}
+                options={[{ value: '', label: '所有分组' }, ...groups.map((g) => ({ value: g, label: g })), { value: '\0', label: '未分组' }]}
+                onChange={setGroup}
+              />
+            )}
+          </Glide>
+          <div className="ov-search">
+            <IconSearch aria-hidden="true" />
+            <input
+              ref={search}
+              type="search"
+              aria-label={t('搜索仓库、路径或分组')}
+              placeholder={tp('搜索仓库、路径或分组')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="ov-card">
+          <div className="ov-batch">
+            <div className="ov-actions" data-mark="batch" role="toolbar" aria-label={t('批量操作')}>
+              <span className="ov-scope" aria-live="polite">
+                {selected.length ? (
+                  <T vars={{ count: selected.length }}>{'已选 {count} 个'}</T>
+                ) : (
+                  <T vars={{ count: shown.length }}>{'对当前列表 {count} 个'}</T>
+                )}
+              </span>
+              {batchOps.map(({ op, label, icon: Icon, hint }) => (
+                <button
+                  key={op}
+                  {...tip(t(hint))}
+                  disabled={!targets.length || p.loading}
+                  onClick={() => void start(op, targets)}
+                >
+                  <Icon />
+                  {label}
+                </button>
+              ))}
+              <button
+                disabled={!selected.length}
+                {...tip(t('把选中的仓库放进一个分组；留空则移出分组'))}
+                onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
+              >
+                <IconTags />
+                <T>分组…</T>
+              </button>
+              {!!runningIds.length && (
+                <button ref={morph} onClick={() => p.cancel(runningIds)}>
+                  <IconClose />
+                  <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="ov-scroll">
+            {shown.length ? (
+              <table className="ov-table">
+                <thead>
+                  <tr>
+                    <th className="ov-check">
+                      <input
+                        type="checkbox"
+                        aria-label={t('全选当前列表')}
+                        checked={allPicked}
+                        ref={(el) => {
+                          if (el) el.indeterminate = !allPicked && shown.some((r) => picked.has(r.id))
+                        }}
+                        onChange={() => pick(allPicked ? new Set() : new Set(shown.map((r) => r.id)))}
+                      />
+                    </th>
+                    <th>
+                      <T>仓库</T>
+                    </th>
+                    <th className="ov-branch">
+                      <T>分支</T>
+                    </th>
+                    <th className="ov-num ov-changes">
+                      <T>改动</T>
+                    </th>
+                    <th className="ov-num ov-tracking">
+                      <T>同步</T>
+                    </th>
+                    <th className="ov-time">
+                      <T>上次 Fetch</T>
+                    </th>
+                    <th className="ov-status">
+                      <T>状态</T>
+                    </th>
+                    <th className="ov-open" aria-label={t('操作')} />
+                  </tr>
+                </thead>
+                <tbody ref={rows}>
+                  {shown.map((r) => (
+                    <Row
+                      key={r.id}
+                      repo={r}
+                      current={r.id === p.current}
+                      summary={p.summaries[r.id]}
+                      error={p.errors[r.id]}
+                      missing={missing.includes(r.id)}
+                      result={p.results[r.id]}
+                      running={p.active[r.id]}
+                      picked={picked.has(r.id)}
+                      toggle={() =>
+                        pick((prev) => {
+                          const next = new Set(prev)
+                          if (!next.delete(r.id)) next.add(r.id)
+                          return next
+                        })
+                      }
+                      open={() => p.open(r.id)}
+                      retry={(op) => void start(op, [r])}
+                      locate={() => p.manage({ op: 'locate', id: r.id })}
+                      more={(e) => p.more(e, r)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <div className="ov-empty">
+                {p.state.repos.length ? (
+                  <>
+                    <NoResultsArt />
+                    <strong>
+                      <T>没有符合筛选条件的仓库</T>
+                    </strong>
+                    {/* One way out for each, so that dropping the filter keeps what was typed. */}
+                    <div className="ov-ways">
+                      {!!query && <ClearButton field={search} clear={() => setQuery('')} />}
+                      {(filter !== 'all' || !!group) && (
+                        <ClearButton
+                          label="清除筛选"
+                          field={search}
+                          clear={() => {
+                            setFilter('all')
+                            setGroup('')
+                          }}
+                        />
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <NoRepoArt />
+                    <strong>
+                      <T>还没有仓库</T>
+                    </strong>
+                    <span>
+                      <T>扫描一个存放项目的文件夹，可以一次添加其中所有的 Git 仓库。</T>
+                    </span>
+                    {/* Scanning is the one way that adds many at once, so it leads; the others follow as they do in the head. */}
+                    <div className="ov-ways">
+                      <button className="primary" onClick={() => p.manage({ op: 'scan' })}>
+                        <IconFolderSearch />
+                        <T>扫描添加</T>
+                      </button>
+                      {p.add.map(({ short, icon: Icon, run }) => (
+                        <button key={short} onClick={run}>
+                          <Icon />
+                          <T>{short}</T>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
       {asking && (
         <Confirm
@@ -518,7 +541,9 @@ function Row({
           <span className="ov-faint">{missing || error ? '—' : <T>读取中…</T>}</span>
         )}
       </td>
-      <td className="ov-num">{s ? s.changes || <span className="ov-faint">0</span> : ''}</td>
+      <td className="ov-num">
+        {s && (s.changes ? <span className="ov-changed">{s.changes}</span> : <span className="ov-faint">0</span>)}
+      </td>
       <td className="ov-num">
         {s && (s.ahead || s.behind) ? (
           <span className="ov-sync">

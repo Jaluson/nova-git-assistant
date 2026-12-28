@@ -49,9 +49,12 @@ export function TooltipHost() {
     const show = (el: HTMLElement, wait: boolean) => {
       clearTimeout(timer)
       if (now.current?.el === el) return
+      // What a menu is open about needs no hint: it would lie over the menu.
+      const free = () => !el.closest('[data-menu-target]') && !el.querySelector('[data-menu-target]')
+      if (!free()) return
       const warm = now.current || performance.now() - left < WARM
       const go = () => {
-        const next = el.isConnected ? read(el) : undefined
+        const next = el.isConnected && free() ? read(el) : undefined
         now.current = next
         setShown(next)
       }
@@ -85,6 +88,7 @@ export function TooltipHost() {
     document.addEventListener('focusin', focus)
     document.addEventListener('focusout', hide)
     document.addEventListener('pointerdown', press, true)
+    document.addEventListener('contextmenu', hide, true)
     document.addEventListener('wheel', hide, { passive: true, capture: true })
     document.addEventListener('keydown', key, true)
     addEventListener('blur', hide)
@@ -95,6 +99,7 @@ export function TooltipHost() {
       document.removeEventListener('focusin', focus)
       document.removeEventListener('focusout', hide)
       document.removeEventListener('pointerdown', press, true)
+      document.removeEventListener('contextmenu', hide, true)
       document.removeEventListener('wheel', hide, true)
       document.removeEventListener('keydown', key, true)
       removeEventListener('blur', hide)
