@@ -154,6 +154,27 @@
 .ws-groupbar .ws-main[aria-expanded='false'] > svg {
   transform: rotate(-90deg);
 }
+.ws-clean {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+}
+.ws-clean .onboard {
+  align-self: center;
+  width: min(100%, 540px);
+}
+.ws-clean .ws-empty {
+  gap: 7px;
+}
+.ws-clean-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
 /* The last commit, under "nothing to commit". */
 .ws-empty .ws-last {
   max-width: min(100%, 480px);
@@ -173,14 +194,6 @@
 }
 .ws-last .bi-sub {
   display: none;
-}
-/* One key with its meaning: they wrap as pairs, never inside a pair. */
-.ws-empty .ws-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: none;
-  white-space: nowrap;
 }
 .ws-note {
   display: flex;
@@ -218,9 +231,19 @@
 .ws-summary-field input {
   padding: 6px 12px;
 }
-.ws-summary-field .ws-tool {
-  min-height: 22px;
+.ws-summary-field .ws-body-toggle {
+  flex: none;
+  font-size: var(--fs-sm);
   color: var(--muted);
+  white-space: nowrap;
+  min-height: 24px;
+}
+.ws-body-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+.ws-body-toggle .bi-sub {
+  display: none;
 }
 .ws-count {
   transition: color var(--dur-fast) ease-out;
@@ -240,7 +263,7 @@
   /* Grows with its content up to a limit; the grip sets a taller field by hand. */
   resize: vertical;
   field-sizing: content;
-  min-height: 52px;
+  min-height: 36px;
   max-height: 30vh;
   padding: 8px 12px;
 }
@@ -301,12 +324,6 @@
   .ws-form-go > .ws-split > .primary:first-child {
     flex: 1;
     min-width: 0;
-  }
-}
-/* A low window: one line for the description until it is written in. */
-@media (height < 620px) {
-  .ws-form textarea {
-    min-height: 36px;
   }
 }
 @container commit-form (width < 54rem) {
@@ -482,11 +499,6 @@ button.primary[aria-busy='true'] > .spinner {
   padding: 6px 8px 10px;
 }
 
-.ws-none {
-  margin: 0;
-  padding: 8px 10px;
-  color: var(--faint);
-}
 button.ws-form-why {
   min-height: 0;
   color: var(--accent-text, var(--accent));

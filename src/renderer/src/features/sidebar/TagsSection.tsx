@@ -8,7 +8,7 @@ import { grouped as groupedMenu, menuAt } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import { tagActions } from '@/git/tagActions'
 import { remoteStates, remoteStateText, type TagRemotes, tagSync } from '@/git/useTagRemotes'
-import { menuByKey, RowMenu, type SideTools } from './kit'
+import { HeadMenu, menuByKey, RowMenu, type SideTools } from './kit'
 
 /** The tags of the open repository, and which of them the remotes lack. */
 export function TagsSection({
@@ -38,37 +38,39 @@ export function TagsSection({
       nested
       id={'tags:' + rid}
       name="标签"
+      folded
       count={status.tags.length}
       extra={
         !!status.tags.length &&
         !!remotes.length && (
           <>
-            {unpushed && (
-              <button
-                {...tip(t('只看远程没有的标签'))}
-                aria-label={t('只看远程没有的标签')}
-                aria-pressed={onlyUnpushed}
-                data-on={onlyUnpushed || undefined}
-                onClick={(e) => {
-                  e.preventDefault()
-                  filterUnpushed(!onlyUnpushed)
-                }}
-              >
+            {/* A filter that is on stays in view, to be turned off; else both actions are in the menu. */}
+            {filtering && (
+              <button {...tip(t('只看远程没有的标签'))} aria-label={t('只看远程没有的标签')} aria-pressed data-on onClick={() => filterUnpushed(false)}>
                 <IconFunnel />
               </button>
             )}
-            <button
-              {...tip(t(tagRemotes.answers ? '重新检查标签是否已推送' : '检查标签是否已推送'))}
-              aria-label={t(tagRemotes.answers ? '重新检查标签是否已推送' : '检查标签是否已推送')}
-              aria-busy={tagRemotes.checking}
-              disabled={tagRemotes.checking}
-              onClick={(e) => {
-                e.preventDefault()
-                void tagRemotes.check()
-              }}
-            >
-              <IconGlobe />
-            </button>
+            {unpushed ? (
+              <HeadMenu
+                label="标签操作"
+                popup={popup}
+                busy={tagRemotes.checking}
+                items={[
+                  ['重新检查标签是否已推送', () => void tagRemotes.check()],
+                  [filtering ? '显示全部标签' : '只看远程没有的标签', () => filterUnpushed(!filtering)],
+                ]}
+              />
+            ) : (
+              <button
+                {...tip(t('检查标签是否已推送'))}
+                aria-label={t('检查标签是否已推送')}
+                aria-busy={tagRemotes.checking}
+                disabled={tagRemotes.checking}
+                onClick={() => void tagRemotes.check()}
+              >
+                <IconGlobe />
+              </button>
+            )}
           </>
         )
       }

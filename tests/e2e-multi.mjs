@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { unfold } from './menu.mjs'
 
 const base = mkdtempSync(join(tmpdir(), 'nova-multi-ui-')),
   profile = join(base, 'profile'),
@@ -77,7 +78,13 @@ try {
   await page.getByRole('button', { name: '仓库总览' }).and(page.locator(':enabled')).waitFor()
   await page.keyboard.press('Control+Shift+O')
   const overview = page.getByRole('region', { name: '仓库总览' })
+  const actions = overview.getByRole('toolbar', { name: '批量操作' })
+  const all = overview.getByRole('checkbox', { name: '全选当前列表' })
   await overview.getByText('还没有仓库').waitFor()
+  assert.equal(await overview.getByRole('toolbar').count(), 0)
+  assert.equal(await overview.getByRole('searchbox').count(), 0)
+  assert.equal(await button('刷新', overview).count(), 0)
+  for (const name of ['打开仓库', '初始化仓库', '克隆仓库', '关闭总览']) await button(name, overview).waitFor()
   await button('扫描添加', overview.locator('.ov-empty')).click()
   const scan = page.getByRole('dialog', { name: '扫描添加仓库' })
   await scan.getByText('找到 4 个仓库').waitFor()
@@ -100,25 +107,51 @@ try {
   assert.equal(await row('alpha').locator('.ov-tag').textContent(), '工作')
   await row('alpha').getByText('↑1').waitFor()
   await row('delta').locator('.ov-num').first().getByText('1').waitFor()
+  assert.equal(await actions.count(), 0)
   await page.screenshot({ path: '.test-output/overview.png' })
 
+  // The first selection reveals the actions without shifting the next checkbox. Filtering it out hides them.
+  const betaCheck = row('beta').getByLabel('选择 beta')
+  const betaTop = () => betaCheck.evaluate((el) => el.getBoundingClientRect().top - el.closest('.overview').getBoundingClientRect().top)
+  const top = await betaTop()
+  await row('alpha').getByLabel('选择 alpha').check()
+  await actions.getByText('已选 1 个').waitFor()
+  assert.ok(Math.abs((await betaTop()) - top) < 1)
+  const query = overview.getByRole('searchbox')
+  await query.fill('beta')
+  await actions.waitFor({ state: 'detached' })
+  await query.fill('')
+  await actions.getByText('已选 1 个').waitFor()
+
   // Fetch everything: the repository without a remote is skipped and says why; beta now shows it is behind.
-  await button('Fetch', overview.locator('.ov-actions')).click()
+  await all.check()
+  await actions.getByText('已选 4 个').waitFor()
+  await button('Fetch', actions).click()
   await page.getByText('批量 Fetch：成功 3 个，跳过 1 个').waitFor()
   await row('gamma').getByText('跳过 Fetch：没有远程仓库').waitFor()
   await row('beta').getByText('↓1').waitFor()
   await overview.getByRole('button', { name: /^落后/ }).click()
   await page.waitForFunction(() => document.querySelectorAll('.overview tbody tr').length === 2)
+  await actions.getByText('已选 2 个').waitFor()
+  // A hidden selection is excluded from the batch plan even when every row was originally checked.
+  const pull = page.getByRole('dialog', { name: '批量 Pull' })
+  await button('Pull', actions).click()
+  await pull.getByText('跳过 1 个仓库').waitFor()
+  assert.deepEqual(await pull.locator('.ov-plan').first().locator('strong').allTextContents(), ['beta'])
+  await escape()
   await overview.getByRole('button', { name: /^全部/ }).click()
 
   // Pull lists its plan first and leaves out the repository with uncommitted changes.
-  await button('Pull', overview.locator('.ov-actions')).click()
-  const pull = page.getByRole('dialog', { name: '批量 Pull' })
+  await actions.getByText('已选 4 个').waitFor()
+  await button('Pull', actions).click()
+  await pull.waitFor()
   assert.deepEqual(await pull.locator('.ov-plan').first().locator('strong').allTextContents(), ['alpha', 'beta'])
   await pull.getByText('跳过 2 个仓库').click()
   await pull.getByText('有未提交的已跟踪更改').waitFor()
   await button('Pull 2 个仓库', pull).click()
   await page.getByText('批量 Pull：成功 2 个，跳过 2 个').waitFor()
+  await all.uncheck()
+  await actions.waitFor({ state: 'detached' })
   assert.equal(git(at('beta'), 'rev-parse', 'HEAD'), git(hub, 'rev-parse', 'main'))
   assert.equal(git(at('delta'), 'status', '--porcelain'), 'M readme.md')
 
@@ -128,10 +161,10 @@ try {
   await button('刷新', overview).click()
   await row('beta').getByText('↑1').waitFor()
   await row('alpha').getByLabel('选择 alpha').check()
-  await row('beta').getByLabel('选择 beta').check()
+  await betaCheck.check()
   await overview.getByText('已选 2 个').waitFor()
   // The main process asks once, in the app's own dialog that lists each branch and target.
-  await button('Push', overview.locator('.ov-actions')).click()
+  await button('Push', actions).click()
   const ask = page.getByRole('dialog', { name: '请确认' })
   await ask.waitFor()
   const asked = [[await ask.locator('.ask-head span').innerText(), await ask.locator('.ask-detail').innerText()]]
@@ -148,7 +181,7 @@ try {
   // Groups: the sidebar folds repositories by group; moving one out of the group is one prompt away.
   await row('gamma').getByLabel('选择 gamma').check()
   await row('alpha').getByLabel('选择 alpha').uncheck()
-  await row('beta').getByLabel('选择 beta').uncheck()
+  await betaCheck.uncheck()
   await button('分组…', overview).click()
   await page.getByLabel('分组名称').fill('')
   await button('保存').click()
@@ -219,6 +252,7 @@ try {
   await page.locator('.tab[data-open] strong', { hasText: 'delta-wt' }).waitFor()
   assert.equal(git(join(projects, 'delta-wt'), 'branch', '--show-current'), 'wt-feature')
   const trees = live.locator('.group-wrap', { has: page.locator('summary', { hasText: '工作树' }) })
+  await unfold(live, '工作树')
   await trees.locator('.tree').nth(1).waitFor()
   assert.equal(await trees.locator('.tree.chosen').innerText().then((t) => t.includes('delta-wt')), true)
   await page.screenshot({ path: '.test-output/worktrees.png' })
@@ -241,6 +275,7 @@ try {
   git(at('delta'), 'switch', '-q', 'topic')
   await page.keyboard.press('F5')
   await page.locator('.bar .branch').getByText('topic', { exact: true }).waitFor()
+  await unfold(live, '远程')
   const originMain = live.getByRole('button', { name: 'origin/main 分支操作' }).locator('xpath=..')
   assert.match(await originMain.locator('button').first().getAttribute('data-tip'), /双击切换到跟踪它的本地分支 main/)
   await originMain.locator('button').first().dblclick()
@@ -282,6 +317,7 @@ try {
     await beta.locator('.group-wrap.sub > details > summary').evaluateAll((list) => list.map((s) => s.firstChild.nextSibling?.textContent ?? s.textContent).map((t) => t.replace(/\d+$/, '').trim())),
     ['本地分支', '远程'],
   )
+  await unfold(beta, '远程')
   await beta.locator('.remote-block .tree', { hasText: 'origin' }).first().waitFor()
   await beta.locator('.remote-block .nested .tree', { hasText: 'main' }).first().waitFor()
   await beta.locator('.tree', { hasText: 'side' }).first().dblclick()
@@ -299,6 +335,7 @@ try {
   // does after running Git in a terminal.
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   const alphaWorktree = node('alpha').locator('.tree', { hasText: 'alpha-wt' }).first()
+  await unfold(node('alpha'), '工作树')
   await alphaWorktree.waitFor()
   await alphaWorktree.dblclick()
   await page.locator('.tab[data-open] strong', { hasText: /^alpha-wt$/ }).waitFor()
@@ -308,7 +345,7 @@ try {
   await node('alpha').locator('.tree.chosen', { hasText: 'alpha-wt' }).waitFor()
 
   // Timed Fetch can cover every repository.
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   await page.getByRole('button', { name: '同步与通知' }).click()
   await page.getByRole('button', { name: /^自动 Fetch/ }).click()
   await page.getByRole('option', { name: '每 5 分钟' }).click()

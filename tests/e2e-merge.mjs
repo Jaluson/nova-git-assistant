@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
-import { pickEntry } from './menu.mjs'
+import { pickEntry, unfold } from './menu.mjs'
 import { idle, still } from './fixtures/big-repo.mjs'
 
 const base = mkdtempSync(join(tmpdir(), 'nova-merge-ui-')),
@@ -87,6 +87,7 @@ try {
   // The history lists what main does not have, from every branch; one of them is marked there.
   await page.keyboard.press('Control+2')
   const unmerged = page.getByTestId('unmerged-row')
+  await unfold(page.locator('.ws-root'), '未合并提交')
   await unmerged.nth(4).waitFor()
   assert.equal(await unmerged.count(), 5)
   const left = unmerged.filter({ hasText: 'drop b' })

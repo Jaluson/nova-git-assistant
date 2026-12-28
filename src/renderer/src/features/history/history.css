@@ -82,13 +82,13 @@
   right: 8px;
   padding: 0;
 }
-.ws-filters label {
+.ws-filters label:not(.hx-check) {
   display: grid;
   gap: 4px;
   font-size: var(--fs-sm);
   color: var(--muted);
 }
-.ws-filters input {
+.ws-filters input:not([type='checkbox']) {
   height: 26px;
 }
 .ws-filters-row {
@@ -491,21 +491,14 @@ button.ws-chip-btn {
 .ws-files-toggle[aria-expanded='false'] > svg {
   transform: rotate(-90deg);
 }
-.ws-view-toggle {
-  display: flex;
-  margin-left: auto;
-}
-.ws-root .ws-view-toggle button {
+.ws-root .ws-view-toggle {
   min-height: 22px;
   padding: 0 5px;
-  color: var(--faint);
+  color: var(--muted);
 }
 .ws-view-toggle svg {
   width: 14px;
   height: 14px;
-}
-.ws-root .ws-view-toggle button[aria-pressed='true'] {
-  color: var(--fg);
 }
 .ws-files {
   margin: 0 -12px;

@@ -53,6 +53,7 @@ const reads = new Set([
   'trashDiff',
   'lostCommits',
   'insights',
+  'beats',
   'authors',
 ])
 /** Commands that talk to a remote and wait their turn in the network queue. */

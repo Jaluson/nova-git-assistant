@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from 'react'
-import { Glyph, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconUndo, IconWrap } from '@/icons'
+import { Glyph, IconClose, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconUndo } from '@/icons'
 import type { Command, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
@@ -67,8 +67,17 @@ export function WorkspaceDiff({
   const [root, setRoot] = useState<HTMLElement | null>(null)
   const big = !!parsed && countLines(parsed.hunks) > BIG_DIFF
   const image = !range && fileKind(path) === 'image' && !!parsed?.binary
-  const expand = (more: number) =>
-    setExtra({ path, context: more === Infinity ? FULL : Math.min(FULL, context + more) })
+  // Hunks and line numbers can move when the context or whitespace setting changes.
+  const showContext = (lines: number) => {
+    select(undefined)
+    setExtra({ path, context: Math.min(FULL, lines) })
+  }
+  const expand = (more: number) => showContext(context + more)
+  const resetContext = () => showContext(3)
+  const toggleSpace = () => {
+    select(undefined)
+    setSpace(!space)
+  }
   const current = selection?.place === place ? selection : undefined
   const picked = current && parsed?.hunks[current.hunk]?.lines.slice(current.from, current.to + 1)
   // Line and hunk operations need the plain 3-line diff the main process regenerates, and a file that exists on both sides.
@@ -96,9 +105,9 @@ export function WorkspaceDiff({
   const actions: Option[] = [
     [split ? '统一视图' : '并排视图', () => ui.save({ split: !split })],
     [wrap ? '关闭自动换行' : '开启自动换行', () => ui.save({ wrap: !wrap })],
-    [space ? '显示空白变化' : '忽略空白变化', () => setSpace(!space)],
+    [space ? '显示空白变化' : '忽略空白变化', toggleSpace],
     ...(context < FULL ? ([['显示完整文件', () => expand(Infinity)]] as Option[]) : []),
-    ...(context !== 3 ? ([['恢复默认上下文', () => setExtra({ path, context: 3 })]] as Option[]) : []),
+    ...(context !== 3 ? ([['恢复默认上下文', resetContext]] as Option[]) : []),
     ['复制相对路径', () => ui.copy(path)],
     ['复制文件名', () => ui.copy(splitPath(path)[1])],
     ...(side !== 'commit'
@@ -215,26 +224,22 @@ export function WorkspaceDiff({
             <T vars={{ count: picked.length }}>{'复制 {count} 行'}</T>
           </CopyButton>
         )}
+        {/* Non-default views disable line actions. Make the way back visible beside the diff. */}
+        {context !== 3 && (
+          <button className="ws-tool ws-diff-reset" aria-label={t('恢复默认上下文')} {...tip(t('恢复默认上下文'))} onClick={resetContext}>
+            <IconFold aria-hidden="true" />
+            <span><T>{context === FULL ? '完整文件' : '已展开上下文'}</T></span>
+            <IconClose aria-hidden="true" />
+          </button>
+        )}
+        {space && (
+          <button className="ws-tool ws-diff-reset" aria-label={t('显示空白变化')} {...tip(t('显示空白变化'))} onClick={toggleSpace}>
+            <IconPilcrow aria-hidden="true" />
+            <span><T>已忽略空白</T></span>
+            <IconClose aria-hidden="true" />
+          </button>
+        )}
         <span className="ws-diff-tools">
-          <button
-            className="ws-tool"
-            aria-pressed={space}
-            {...tip(space ? t('显示空白变化') : t('忽略空白变化'))}
-            aria-label={t('忽略空白变化')}
-            onClick={() => setSpace(!space)}
-          >
-            <IconPilcrow />
-          </button>
-          <button
-            className="ws-tool"
-            aria-pressed={wrap || split}
-            disabled={split}
-            {...tip(split ? t('并排视图总是自动换行') : wrap ? t('关闭自动换行') : t('自动换行'))}
-            aria-label={t('自动换行')}
-            onClick={() => ui.save({ wrap: !wrap })}
-          >
-            <IconWrap />
-          </button>
           <button
             className="ws-tool"
             aria-pressed={split}
@@ -244,16 +249,6 @@ export function WorkspaceDiff({
           >
             <Glyph name={split ? 'columns' : 'rows'} />
           </button>
-          {context !== 3 && (
-            <button
-              className="ws-tool"
-              {...tip(t('恢复默认上下文'))}
-              aria-label={t('恢复默认上下文')}
-              onClick={() => setExtra({ path, context: 3 })}
-            >
-              <IconFold />
-            </button>
-          )}
         </span>
         <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('差异更多操作')} onClick={(e) => menu(e, actions)}>
           <IconMore />

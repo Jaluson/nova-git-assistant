@@ -475,19 +475,17 @@ export function commitActions(shared: Shared, c: Commit): Option[] {
   const merge = c.parents.length > 1
   const [pushTo, ...compare] = placeEntries(shared, c).map((e) => toOption(shared, e))
 
-  const start: Options = []
-  if (!isHead) start.push(['检出此提交（分离 HEAD）…', () => checkoutPrompt(shared, c)])
-  start.push(['从此提交新建分支…', () => branchFromPrompt(shared, c)])
-  if (shared.worktree) start.push(['在新工作树中检出…', () => shared.worktree!(c.hash)])
-  start.push(['在此创建标签…', () => tagPrompt(shared, c)])
-
   const apply: Options = [
     [merge ? 'Cherry-pick 合并提交到当前分支…' : 'Cherry-pick 到当前分支…', () => void cherryPickPrompt(shared, c)],
     [merge ? 'Revert 合并提交…' : 'Revert 此提交…', () => void revertPrompt(shared, c)],
-    toOption(shared, ignoreEntry(shared, [c])),
-    ...compare,
-    pushTo!,
   ]
+  const create: Options = [
+    ['从此提交新建分支…', () => branchFromPrompt(shared, c)],
+    ['在此创建标签…', () => tagPrompt(shared, c)],
+  ]
+  const visit: Options = []
+  if (!isHead) visit.push(['检出此提交（分离 HEAD）…', () => checkoutPrompt(shared, c)])
+  if (shared.worktree) visit.push(['在新工作树中检出…', () => shared.worktree!(c.hash)])
 
   // Rewrites only apply to commits of the current branch; elsewhere they would all be greyed out.
   const onBranch = shared.reach?.has(c.hash) !== false
@@ -510,11 +508,13 @@ export function commitActions(shared: Shared, c: Commit): Option[] {
   }
 
   return grouped(
-    start,
     apply,
+    create,
     [
+      ...submenu('检出', visit),
       ...submenu('改写提交', grouped(rewrites.filter((e) => !e.danger).map((e) => toOption(shared, e)), drops)),
       ...submenu('变基与重置', grouped(rebase, reset)),
+      ...submenu('比较、推送与标记', [...compare, pushTo!, toOption(shared, ignoreEntry(shared, [c]))]),
     ],
     submenu('复制', [
       ['复制提交哈希', copy(c.hash, '复制提交哈希').run],

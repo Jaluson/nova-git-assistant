@@ -51,36 +51,16 @@
   padding-right: 44px;
 }
 
-/* Contains. */
+/* Contains: a button among the facts, and what it finds under them. */
 .hx-detail-contains {
-  margin: 6px 0;
+  padding: 6px 0;
 }
 .ws-root .hx-detail-containshead {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
-  width: 100%;
+  gap: 4px;
+  min-height: 22px;
   padding: 0;
-  background: none;
-  border: 0;
-  color: var(--fg);
-  font-weight: 600;
-  text-align: left;
-}
-/* One line: the name keeps its width, the hint after it is cut short. */
-.hx-detail-containshead {
-  white-space: nowrap;
-}
-.hx-detail-containshead > span {
-  flex: none;
-}
-.hx-detail-containshead small {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 400;
-  color: var(--faint);
+  color: inherit;
+  font-size: inherit;
 }
 .hx-detail-containshead svg {
   flex: none;
@@ -96,7 +76,6 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 4px 0 4px 20px;
 }
 .hx-detail-chiprow {
   display: flex;

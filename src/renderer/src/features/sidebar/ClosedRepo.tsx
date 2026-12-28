@@ -120,16 +120,16 @@ export function ClosedRepo({
   )
   return (
     <BranchBeats id={r.id} refs={refs}>
-      <Group nested id={'local:' + r.id} name="本地分支" count={locals.length} empty={!localsShown.length}>
+      <Group nested id={'local:' + r.id} name="本地分支" count={locals.length} empty={!localsShown.length} forceOpen={!!needle}>
         {rowsOf(localsShown)}
       </Group>
-      <Group nested id={'worktrees:' + r.id} name="工作树" count={refs.worktrees.length} empty={refs.worktrees.length < 2}>
+      <Group nested id={'worktrees:' + r.id} name="工作树" count={refs.worktrees.length} empty={refs.worktrees.length < 2} folded>
         {refs.worktrees.map((w) => {
           const open = () => void manage(w.main ? { op: 'visit', id: r.id } : { op: 'openWorktree', id: r.id, path: w.path })
           return <WorktreeRow key={w.path} w={w} open={open} popup={popup} items={worktreeMenu(side, w, { open, rid: r.id, reload })} />
         })}
       </Group>
-      <Group nested id={'remotes:' + r.id} name="远程" count={refs.remotes.length}>
+      <Group nested id={'remotes:' + r.id} name="远程" count={refs.remotes.length} folded forceOpen={!!needle}>
         {refs.remotes.map(({ name, url }) => {
           const items: Options = [
             ['切换到此仓库', () => enter()],

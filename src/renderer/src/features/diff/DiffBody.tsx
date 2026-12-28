@@ -191,17 +191,17 @@ export function DiffBody({
             <div className="ws-hunk" key={h}>
               {!!hunk.hidden && (
                 <div className="ws-gap">
-                  <span>
-                    <T vars={{ count: hunk.hidden }}>{'⋯ 隐藏了 {count} 行未改动的内容'}</T>
+                  <span {...tip(t('⋯ 隐藏了 {count} 行未改动的内容', { count: hunk.hidden }))}>
+                    <T vars={{ count: hunk.hidden }}>{'隐藏了 {count} 行'}</T>
                   </span>
                   {expand && (
                     <>
-                      <button {...tip(t('每处多显示 20 行'))} onClick={() => expand(20)}>
+                      <button aria-label={t('每处多显示 20 行')} {...tip(t('每处多显示 20 行'))} onClick={() => expand(20)}>
                         <IconUnfold aria-hidden="true" />
-                        <T>每处多显示 20 行</T>
+                        +20
                       </button>
-                      <button {...tip(t('显示完整文件'))} onClick={() => expand(Infinity)}>
-                        <T>显示完整文件</T>
+                      <button aria-label={t('显示完整文件')} {...tip(t('显示完整文件'))} onClick={() => expand(Infinity)}>
+                        <T>完整文件</T>
                       </button>
                     </>
                   )}

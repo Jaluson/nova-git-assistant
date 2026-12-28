@@ -2,8 +2,8 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
- * Seeds a new user profile. The suites were written against the Chinese labels, so their profiles turn the
- * secondary language off; the bilingual display is checked by e2e-lang.mjs.
+ * Seeds a profile in Chinese. Leave transitions on but turn off the perpetual background animations
+ * so screenshots can wait for the UI to settle. e2e-lang.mjs starts with the application's defaults.
  * `settings` replaces or adds to what a suite starts with; its `prefs` are merged one by one.
  */
 export function seedProfile(profile, { prefs, ...settings } = {}) {
@@ -15,7 +15,7 @@ export function seedProfile(profile, { prefs, ...settings } = {}) {
       width: 1240,
       height: 790,
       ...settings,
-      prefs: { theme: 'system', font: 13, left: 230, middle: 350, secondaryLang: 'off', ...prefs },
+      prefs: { theme: 'system', font: 13, left: 230, middle: 350, secondaryLang: 'off', ambient: false, ...prefs },
     }),
   )
 }

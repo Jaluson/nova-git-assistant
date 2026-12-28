@@ -4,8 +4,9 @@ import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { unfold } from './menu.mjs'
 
-// A fresh profile with no seeded prefs: the app starts with its defaults (主语言 中文, 副语言 English).
+// A fresh profile starts in Chinese alone.
 const base = mkdtempSync(join(tmpdir(), 'nova-lang-')),
   profile = join(base, 'profile')
 mkdirSync(profile)
@@ -45,21 +46,16 @@ try {
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   page.setDefaultTimeout(12000)
-  // With both languages on, the secondary line is drawn in the muted span `.bi-sub`.
-  await page.getByText('打开一个仓库开始').first().waitFor({ timeout: 15000 })
-  await page.locator('.bi-sub', { hasText: 'Open a repository to start' }).first().waitFor({ timeout: 15000 })
-
-  // A prompt's text is filled from its variables: no `{name}` placeholder may reach the screen (the clone form's address hint once did).
-  await page.getByRole('button', { name: /添加仓库、分支、工作树或远程/ }).first().click()
-  await page.getByRole('menuitem', { name: /克隆/ }).click()
-  const clone = page.getByRole('dialog', { name: /克隆仓库/ })
-  await clone.getByText('使用 HTTPS、SSH 或本地路径').first().waitFor()
-  assert.doesNotMatch(await clone.innerText(), /\{\w+\}/)
-  await page.keyboard.press('Escape')
-  await page.locator('dialog[open]').waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: /^设置/ }).first().click()
-  await page.locator('.settings-nav').waitFor()
-  await page.locator('.settings-nav').getByRole('button', { name: /^语言/ }).click()
+  await page.getByRole('heading', { name: '打开一个仓库开始', exact: true }).waitFor({ timeout: 15000 })
+  assert.equal(await page.locator('.bi-sub').count(), 0)
+  const openLanguage = async () => {
+    await page.keyboard.press('Control+,')
+    await page.locator('.settings-nav').getByRole('button', { name: /^(语言|Language)/ }).click()
+  }
+  const esc = async () => {
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor({ state: 'detached' })
+  }
 
   // 副语言 is a custom select. Its trigger's label follows the primary language, so find the row by either name.
   const secondaryRow = page.locator('.settings-row', { hasText: /副语言|Secondary language/ })
@@ -70,7 +66,20 @@ try {
   }
   const primaryGroup = page.getByRole('group', { name: /主语言|Primary language/ })
 
+  await openLanguage()
+  await pickSecondary('English')
+  await esc()
+  await page.locator('.bi-sub', { hasText: 'Open a repository to start' }).first().waitFor()
+
+  // A prompt's text is filled from its variables: no `{name}` placeholder may reach the screen (the clone form's address hint once did).
+  await page.locator('.welcome').getByRole('button', { name: /克隆仓库/ }).click()
+  const clone = page.getByRole('dialog', { name: /克隆仓库/ })
+  await clone.getByText('使用 HTTPS、SSH 或本地路径').first().waitFor()
+  assert.doesNotMatch(await clone.innerText(), /\{\w+\}/)
+  await esc()
+
   // 副语言 关闭: only the primary language is left on screen.
+  await openLanguage()
   await pickSecondary('不显示')
   await page.waitForFunction(() => document.querySelectorAll('.bi-sub').length === 0)
   assert.equal((await savedPrefs({ secondaryLang: 'off' })).secondaryLang, 'off')
@@ -115,10 +124,6 @@ try {
   for (const section of await page.locator('.settings-nav button').all()) {
     await section.click()
     await look('settings ' + (await section.innerText()))
-  }
-  const esc = async () => {
-    await page.keyboard.press('Escape')
-    await page.locator('dialog[open]').waitFor({ state: 'detached' })
   }
   await esc()
   await look('welcome')
@@ -179,8 +184,7 @@ try {
 
   // Back to both languages: the time of a history row stays on its one line, inside its column.
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: /^Settings/ }).first().click()
-  await page.locator('.settings-nav').getByRole('button', { name: /^Language$/ }).click()
+  await openLanguage()
   await primaryGroup.getByRole('button', { name: '中文', exact: true }).click()
   await pickSecondary('English')
   await esc()
@@ -200,6 +204,7 @@ try {
     assert.equal(times.length, 5, '应有四条历史和一条未合并提交')
     assert.deepEqual(times.filter((t) => t.wrapped || t.spill > 0), [], '历史面板的时间折行或超出所在列')
   }
+  await unfold(page.locator('.ws-root'), '未合并提交')
   await page.getByTestId('unmerged-row').waitFor()
   await oneLine('language-history')
   // A narrow list keeps the main language only.
@@ -210,7 +215,7 @@ try {
   })
   await page.locator('.ws-commit-time .bi-sub').first().waitFor({ state: 'hidden' })
   await oneLine('language-history-narrow')
-  console.log('双语显示 e2e OK：默认双语、副语言关闭、切换主语言、互换主副语言并保存、历史时间单行')
+  console.log('语言显示 e2e OK，默认单语、开关副语言、切换主语言、互换主副语言并保存、历史时间单行')
 } finally {
   await app.close().catch(() => {})
   rmSync(base, { recursive: true, force: true })

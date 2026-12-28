@@ -165,7 +165,7 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
 
       await scene('离开视图后菜单不会在回来时重新出现', async () => {
         const open = page.locator('.popup:visible, .hx-pop-panel:visible')
-        await page.getByRole('button', { name: /^类型/ }).click()
+        await page.getByRole('button', { name: '更多提交选项' }).click()
         await open.waitFor()
         const none = async (key) => {
           await page.keyboard.press(key)

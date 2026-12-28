@@ -68,15 +68,20 @@ await withApp(
     await until(async () => !(await change('a.txt').count()), 'a.txt 已提交')
     await change('.gitignore').dblclick()
     await page.getByRole('textbox', { name: '提交摘要' }).fill('with help')
-    const add = page.getByRole('button', { name: '添加协作者' })
-    await add.click()
+    const add = page.getByRole('button', { name: '更多提交选项' })
+    const authors = async () => {
+      await add.click()
+      await menu('添加协作者…').click()
+    }
+    await authors()
     const ada = menu('Ada <ada@example.invalid>')
     await ada.waitFor()
     // At the bottom of the window the menu opens upwards instead of covering its button.
     const [top, list] = [await add.boundingBox(), await page.getByRole('menu').boundingBox()]
     assert.ok(list.y + list.height <= top.y, '菜单在按钮上方')
     await ada.click()
-    await add.click()
+    await page.getByRole('textbox', { name: '详细描述' }).waitFor()
+    await authors()
     await menu(/^其他人/).click()
     const other = page.getByRole('dialog', { name: '添加协作者' })
     await other.getByLabel('姓名').fill('Bo')
@@ -92,11 +97,54 @@ await withApp(
     )
     await shot('clean')
 
-    // ---- a filter goes away with its field ----------------------------------------------------------------------------
-    for (let i = 0; i < 8; i++) put(`many/${i}.txt`, 'x\n')
+    // ---- The list, the preview and both directions of keyboard navigation follow the same filter. --------------------
+    for (let i = 0; i < 8; i++) put(`many/${i}${i === 1 || i === 3 ? '-review' : ''}.txt`, 'x\n')
+    git('add', 'many/6.txt')
     await page.keyboard.press('F5')
-    await page.getByRole('searchbox', { name: '筛选改动文件' }).fill('nothing like it')
-    await page.getByText('没有匹配的文件').waitFor()
+    const filter = page.getByRole('searchbox', { name: '筛选改动文件' })
+    const current = page.locator('.ws-change[data-current="true"]:not([data-ghost])')
+    const preview = async (name) => {
+      await current.getByText(name, { exact: true }).waitFor()
+      await page.locator('.ws-sheet .ws-bar').getByText(name, { exact: true }).waitFor()
+    }
+    await change('0.txt').first().click()
+    await filter.fill('REVIEW')
+    await preview('1-review.txt')
+    assert.equal(await page.locator('.ws-group').count(), 1)
+    const hiddenFileHint = page.getByRole('button', { name: '包含筛选外的 1 个文件' })
+    await hiddenFileHint.waitFor()
+    await current.locator('.ws-main').focus()
+    await page.keyboard.press(']')
+    await preview('3-review.txt')
+    await page.keyboard.press(']')
+    await preview('1-review.txt')
+    await page.keyboard.press('[')
+    await preview('3-review.txt')
+
+    const noResults = page.locator('.ws-sheet').getByText('没有匹配的文件')
+    await filter.fill('nothing like it')
+    await noResults.waitFor()
+    assert.equal(await page.locator('.ws-group, .ws-sheet .ws-diff').count(), 0)
+    await page.keyboard.press('Control+Shift+A')
+    await page.locator('.ws-sheet').getByRole('button', { name: '清空搜索' }).click()
+    assert.equal(await filter.inputValue(), '')
+    await preview('0.txt')
+
+    // Staging the matches leaves the other files alone, including one staged before the search.
+    await filter.fill('review')
+    await page.keyboard.press('Control+Shift+A')
+    await page.getByRole('button', { name: '全部取消暂存', exact: true }).waitFor()
+    assert.deepEqual(git('diff', '--cached', '--name-only').split(/\r?\n/), ['many/1-review.txt', 'many/3-review.txt', 'many/6.txt'])
+    await page.getByRole('button', { name: '全部取消暂存', exact: true }).click()
+    await page.getByRole('button', { name: '全部暂存', exact: true }).waitFor()
+    assert.equal(git('diff', '--cached', '--name-only'), 'many/6.txt')
+    await hiddenFileHint.click()
+    assert.equal(await filter.inputValue(), '')
+    assert.equal(await hiddenFileHint.count(), 0)
+
+    // A filter goes away with its field.
+    await filter.fill('nothing like it')
+    await noResults.waitFor()
     git('add', '-A')
     git('commit', '-qm', 'many')
     put('late.txt', 'x\n')

@@ -1,5 +1,5 @@
 import { type CSSProperties, type DragEvent, useContext, useMemo, useRef, useState } from 'react'
-import { IconChevronDown, IconMinus, IconPlus, IconUndo } from '@/icons'
+import { IconChevronDown, IconMinus, IconMore, IconPlus, IconUndo } from '@/icons'
 import type { Change, LineCount, Status } from '@shared/ipc'
 import { sideName } from '@shared/sides'
 import { ignoreRule } from '@shared/ignoreRule'
@@ -18,6 +18,7 @@ import { Ui } from '@/git/services'
 import { PathLabel } from '@/git/PathLabel'
 import { Stat } from '@/git/Stat'
 import { ActionButton } from '@/git/ActionButton'
+import { byFolder } from './changeList'
 
 const labels: Record<string, string> = {
   M: '修改',
@@ -99,29 +100,32 @@ export function ChangeGroup({
   const group = useRef<HTMLDivElement>(null)
   useFlipAcross(group)
   const dropFrom: Drag = index ? 'work' : 'index'
+  const markedPaths = useMemo(() => new Set(marks), [marks])
+  const markedRows = useMemo(() => markedPaths.size ? items.filter((c) => markedPaths.has(c.path)) : [], [items, markedPaths])
   /** The rows an action applies to: the marked rows when the clicked one is among them, else just it. */
-  const targets = (c: Change) => (marks.includes(c.path) && marks.length > 1 ? items.filter((i) => marks.includes(i.path)) : [c])
-  const actions = (changes: Change[], all = false): Action[] => {
+  const targets = (c: Change) => (markedPaths.has(c.path) ? markedRows : [c])
+  const actions = (changes: Change[], scope?: 'all' | 'marked'): Action[] => {
     const files = changes.map((c) => c.path)
     const disabled = busy || !files.length || files.length > MANY || (index && hasConflict)
-    const selectedMany = !all && changes.length > 1
+    const all = scope === 'all'
+    const selection = scope === 'marked' || (!all && changes.length > 1)
     const list: Action[] = [
       {
         label: conflict
           ? all
             ? '全部标记为已解决'
-            : selectedMany
+            : selection
               ? '所选标记为已解决'
               : '标记为已解决'
           : index
             ? all
               ? '全部取消暂存'
-              : selectedMany
+              : selection
                 ? '所选取消暂存'
                 : '取消暂存'
             : all
               ? '全部暂存'
-              : selectedMany
+              : selection
                 ? '所选暂存'
                 : '暂存',
         icon: index ? <IconMinus /> : <IconPlus />,
@@ -134,7 +138,7 @@ export function ChangeGroup({
       list.push({
         label: all
           ? lbl('丢弃全部已跟踪更改（{count}）', { count: tracked.length })
-          : selectedMany
+          : selection
             ? lbl('丢弃所选（{count}）', { count: tracked.length })
             : '丢弃更改',
         icon: <IconUndo />,
@@ -190,14 +194,13 @@ export function ChangeGroup({
     return list
   }
   const click = (e: React.MouseEvent, c: Change) => {
+    const from = e.shiftKey && anchor.current ? items.findIndex((i) => i.path === anchor.current) : -1
     if (e.ctrlKey || e.metaKey) {
-      mark(marks.includes(c.path) ? marks.filter((p) => p !== c.path) : [...marks, c.path])
+      mark(markedPaths.has(c.path) ? marks.filter((p) => p !== c.path) : [...marks, c.path])
       anchor.current = c.path
-    } else if (e.shiftKey && anchor.current) {
-      const from = items.findIndex((i) => i.path === anchor.current)
-      const to = items.findIndex((i) => i.path === c.path)
-      if (from >= 0 && to >= 0)
-        mark(items.slice(Math.min(from, to), Math.max(from, to) + 1).map((i) => i.path))
+    } else if (from >= 0) {
+      const to = items.indexOf(c)
+      mark(items.slice(Math.min(from, to), Math.max(from, to) + 1).map((i) => i.path))
     } else {
       mark([])
       anchor.current = c.path
@@ -228,7 +231,7 @@ export function ChangeGroup({
   const row = (c: Change) => {
     const code = c.conflict ? 'U' : index ? c.x : c.y
     const buttons = actions([c])
-    const marked = marks.includes(c.path)
+    const marked = markedPaths.has(c.path)
     const count = c.conflict ? undefined : counts.get(c.path)
     const where = (c.oldPath && index ? `${c.oldPath} → ` : '') + c.path
     return (
@@ -275,16 +278,13 @@ export function ChangeGroup({
       </div>
     )
   }
-  const shown = items.slice(0, limit)
-  const folders = useMemo(() => {
-    if (!tree) return undefined
-    const map = new Map<string, Change[]>()
-    for (const c of shown) {
-      const dir = splitPath(c.path)[0].replace(/\/$/, '')
-      map.set(dir, [...(map.get(dir) ?? []), c])
-    }
-    return [...map]
-  }, [tree, shown])
+  const shown = useMemo(() => items.slice(0, limit), [items, limit])
+  // The heading acts on the marked rows, or on all of them: the first action has a button, the rest are in its menu.
+  const heading = markedRows.length ? actions(markedRows, 'marked') : actions(items, 'all')
+  const [first, ...others] = heading
+  const found: Option[] = index || conflict ? [] : [['找回丢弃的更改…', recover]]
+  const rest = [...others, ...found]
+  const folders = useMemo(() => tree ? [...byFolder(shown)] : undefined, [tree, shown])
   return (
     <div
       className="ws-group"
@@ -322,13 +322,18 @@ export function ChangeGroup({
           data-fold
           aria-expanded={!fold}
           onClick={() => setFold(!fold)}
-          onContextMenu={(e) => context(e, [...actions(items, true), ...(index || conflict ? [] : (['-', ['找回丢弃的更改…', recover]] as Option[]))])}
+          onContextMenu={(e) => context(e, [...heading, ...(found.length ? (['-', ...found] as Option[]) : [])])}
         >
           <IconChevronDown aria-hidden="true" />
           <T>{title}</T>
           <span className="badge">{items.length}</span>
         </button>
-        {items.length > 0 && actions(marks.length > 1 ? items.filter((i) => marks.includes(i.path)) : items, marks.length < 2).map((a) => <ActionButton key={JSON.stringify(a.label)} action={a} />)}
+        {items.length > 0 && <ActionButton action={first!} />}
+        {!!rest.length && (
+          <button type="button" aria-haspopup="menu" {...tip(t('更多操作'))} aria-label={t('{name}：更多操作', { name: t(title) })} onClick={(e) => context(e, rest)}>
+            <IconMore />
+          </button>
+        )}
       </div>
       {!fold && (
         <div data-list>

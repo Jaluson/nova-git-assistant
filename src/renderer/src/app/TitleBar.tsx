@@ -25,7 +25,7 @@ type Props = ComponentProps<typeof TabStrip> & WindowToolsProps & {
   onError: (message: string) => void
 }
 /** The top of the window: the open repositories, and the window's own buttons. */
-export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwitcher, overview, toggleOverview, onError, bare, show, openPalette, ...tabs }: Props) {
+export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwitcher, overview, toggleOverview, onError, bare, show, openPalette, menu, ...tabs }: Props) {
   const t = useTx()
   return (
     <header className="title">
@@ -43,7 +43,7 @@ export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwit
       />
       <div className="spacer" />
       <div className="title-tools" data-on={bare || undefined}>
-        <WindowTools show={show} openPalette={openPalette} />
+        <WindowTools show={show} openPalette={openPalette} menu={menu} />
       </div>
       <IconButton
         icon={IconGrid}

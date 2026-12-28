@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { defaultLangPrefs } from './defaults'
+
 const text = z
   .string()
   .min(1)
@@ -708,8 +710,8 @@ export const preferences = z.strictObject({
   edgeLight: preferenceFields.edgeLight.default(true),
   ambient: preferenceFields.ambient.default(true),
   closeAction: preferenceFields.closeAction.default('ask'),
-  primaryLang: preferenceFields.primaryLang.default('zh'),
-  secondaryLang: preferenceFields.secondaryLang.default('en'),
+  primaryLang: preferenceFields.primaryLang.default(defaultLangPrefs.primaryLang),
+  secondaryLang: preferenceFields.secondaryLang.default(defaultLangPrefs.secondaryLang),
   undoKeep: preferenceFields.undoKeep.default(50),
   undoDays: preferenceFields.undoDays.default(30),
   commitLint: preferenceFields.commitLint.default(false),

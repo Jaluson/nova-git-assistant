@@ -90,7 +90,7 @@ export function UnmergedSection({
   return (
     <div ref={morph} className="hx-unmerged" data-own-keys data-testid="unmerged">
       {value.error ?? (
-        <Group name="未合并提交" id="unmerged" count={commits.length} scroll>
+        <Group name="未合并提交" id="unmerged" count={commits.length} scroll folded>
           <Rows commits={commits} shared={shared} selected={selected} choose={choose} />
           {value.data?.more && (
             <small className="hx-unmerged-more">

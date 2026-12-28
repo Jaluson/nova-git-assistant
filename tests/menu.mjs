@@ -43,3 +43,16 @@ export async function pickEntry(page, matches, timeout) {
   })
   if (!found) throw new Error(`菜单里没有匹配 ${matches} 的项：${(await menuEntries(page)).join(' | ')}`)
 }
+
+/** Unfolds the section `name` (remotes, tags and worktrees start folded in the sidebar, unmerged commits in the history). */
+export async function unfold(scope, name) {
+  const heading = scope.locator('.group > summary', { hasText: name }).first()
+  await heading.waitFor()
+  if (!(await heading.evaluate((el) => el.parentElement.open))) await heading.click()
+}
+
+/** Puts the commit details beside the list ('right') or under it ('bottom'), from the history's display menu. */
+export async function placeDetails(page, place) {
+  await page.getByTestId('history-display').click()
+  await page.getByTestId('history-layout-' + place).click()
+}

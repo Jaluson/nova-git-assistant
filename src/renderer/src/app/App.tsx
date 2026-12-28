@@ -1,7 +1,7 @@
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { IconFetch, IconFolderOpen, IconFolderPlus } from '@/icons'
-import { type LangPrefs, tx, type Vars } from '@shared/i18n'
+import { defaultLangPrefs, type LangPrefs, tx, type Vars } from '@shared/i18n'
 import type { Prefs, Repo, Status } from '@shared/ipc'
 import { byRecent } from '@shared/repos'
 import { setDateLocale } from '@/lib/format'
@@ -104,10 +104,8 @@ export function App() {
   const { working, active } = useWorking(sessions, tasks)
   const tagRemotes = useTagRemotes(id, status)
   /** The window's language choice, and the translator for attributes and plain strings made in this component. */
-  const lang = useMemo<LangPrefs>(
-    () => ({ primaryLang: prefs?.primaryLang ?? 'zh', secondaryLang: prefs?.secondaryLang ?? 'en' }),
-    [prefs?.primaryLang, prefs?.secondaryLang],
-  )
+  const { primaryLang, secondaryLang } = prefs ?? defaultLangPrefs
+  const lang = useMemo<LangPrefs>(() => ({ primaryLang, secondaryLang }), [primaryLang, secondaryLang])
   const t = useCallback((template: string, vars?: Vars) => tx(template, lang, vars), [lang])
   // Set while rendering, so the dates drawn in this pass already follow a language change.
   setDateLocale(lang.primaryLang)
@@ -296,8 +294,14 @@ export function App() {
     history: () => status && switchView('history'),
     insights: () => status && switchView('insights'),
     stageAll: () => {
-      const files = status?.changes.filter((c) => !c.conflict && c.y !== '.').map((c) => c.path) ?? []
-      if (ready && files.length && files.length <= 5000) void write({ op: 'stage', files })
+      if (!ready) return
+      // The workspace owns its filter. A search with no matches must never fall back to staging everything.
+      if (open === 'workspace:' + id && view === 'changes') {
+        dispatchEvent(new CustomEvent('nova:stage-all', { detail: id }))
+        return
+      }
+      const files = status.changes.filter((c) => !c.conflict && c.y !== '.').map((c) => c.path)
+      if (files.length && files.length <= 5000) void write({ op: 'stage', files })
     },
     stash: () => {
       if (ready && status.changes.length) stashPrompt(prompt, write, true)
@@ -375,7 +379,7 @@ export function App() {
       <Ui.Provider value={ui}>
         <Scene light={!!prefs?.edgeLight}>
         <TitleBar
-          {...{ tabs, marks, toggleSwitcher, toggleOverview, bare, show }}
+          {...{ tabs, marks, toggleSwitcher, toggleOverview, bare, show, menu }}
           overview={listing}
           openPalette={() => setPalette(true)}
           active={id}
@@ -391,7 +395,7 @@ export function App() {
           onError={fail}
         />
         <Toolbar
-          {...{ id, status, busy, working, loading, prefs, save, branchMenu, pullHint, write, prompt, menu, show }}
+          {...{ id, status, busy, working, prefs, save, branchMenu, pullHint, write, prompt, menu, show }}
           progressKey={managing ? '' : id}
           view={open.startsWith('workspace') ? view : undefined}
           setView={switchView}
@@ -465,6 +469,7 @@ export function App() {
                     prompt={prompt}
                     open={openRepo}
                     add={addActions}
+                    menu={(e, items) => menu(menuAt(e, items))}
                     more={(e, r) => menu(menuAt(e, repoMenu(r, openRepo)))}
                     close={home ? undefined : () => setOverview(false)}
                   />
@@ -533,7 +538,6 @@ export function App() {
           {...{ status, id, loading, error }}
           busy={working}
           fetched={fetched}
-          openChanges={() => switchView('changes')}
           cancel={() => api.cancel(manageLock.current === 'clone' ? '' : id).catch(problem)}
           openLogs={() => show('操作日志')}
           progressKey={managing ? '' : id}

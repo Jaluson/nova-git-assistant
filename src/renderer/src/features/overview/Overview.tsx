@@ -1,4 +1,4 @@
-import { IconAlert, IconBranch, IconCheck, IconClose, IconFetch, IconFolderSearch, IconMinus, IconMore, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
+import { IconAlert, IconBranch, IconCheck, IconChevronDown, IconClose, IconFetch, IconFolderSearch, IconMinus, IconMore, IconPlus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
 import { type ComponentType, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { DECLINED } from '@shared/ask'
 import { type BatchOp, type Filter, groupNames, passes, planBatch, type Step } from '@shared/batch'
@@ -7,11 +7,13 @@ import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { Dialog, type Form } from '@/ui/Dialog'
 import { Ago } from '@/ui/Ago'
 import { Avatar } from '@/ui/Avatar'
+import type { Option } from '@/ui/Menu'
 import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
 import { ClearButton } from '@/ui/EmptyState'
+import type { Menu } from '@/git/context'
 import { errorText } from '@/git/session'
 import { groupPrompt } from '@/git/prompts/group'
 import { opName } from '@/git/ops'
@@ -64,7 +66,8 @@ type Props = {
   manage: (a: Action) => void
   prompt: (f: Form) => void
   open: (id: string) => void
-  /** The ways to add a repository, one button each. */
+  menu: Menu
+  /** The ways to add a repository. */
   add: { short: string; icon: ComponentType; run: () => void }[]
   /** Opens the menu of one repository at its row or button. */
   more: (e: MouseEvent, repo: Repo) => void
@@ -91,6 +94,7 @@ export function Overview(p: Props) {
   const search = useRef<HTMLInputElement>(null)
   const [picked, pick] = useState<Set<string>>(new Set())
   const [asking, ask] = useState<{ op: BatchOp; steps: Step[] }>()
+  const hasRepos = p.state.repos.length > 0
   const missing = p.state.missing
   const groups = useMemo(() => groupNames(p.state.repos), [p.state.repos])
   const failed = (id: string) => p.results[id]?.state === 'failed' || !!p.errors[id]
@@ -110,7 +114,7 @@ export function Overview(p: Props) {
     scoped.filter((r) => passes(f, r, p.summaries[r.id], failed(r.id), missing.includes(r.id))).length
   // Selections follow the list: a repository that left it, or is filtered out, is not acted on.
   const selected = shown.filter((r) => picked.has(r.id))
-  const targets = selected.length ? selected : shown
+  const allPicked = shown.length > 0 && selected.length === shown.length
   const runningIds = Object.keys(p.results).filter((id) => p.results[id].state === 'running')
   useEffect(() => {
     const ids = new Set(p.state.repos.map((r) => r.id))
@@ -136,7 +140,6 @@ export function Overview(p: Props) {
       steps.map((s) => (s.command && !approved.includes(s.repo.id) ? { repo: s.repo, skip: '状态已变化，未推送' } : s)),
     )
   }
-  const allPicked = shown.length > 0 && shown.every((r) => picked.has(r.id))
   return (
     <section className="overview" aria-label={t('仓库总览')} data-glass="thick">
       <Glass />
@@ -146,29 +149,35 @@ export function Overview(p: Props) {
             <T>仓库总览</T>
           </h2>
           <div className="ov-adds">
-            {p.add.map(({ short, icon: Icon, run }) => (
-              <button key={short} className="secondary" onClick={run}>
-                <Icon />
-                <T>{short}</T>
-              </button>
-            ))}
-            <button
-              className="secondary"
-              {...tip(t('选择一个父目录，找出其中的 Git 仓库并批量添加'))}
-              onClick={() => p.manage({ op: 'scan' })}
-            >
-              <IconFolderSearch />
-              <T>扫描添加</T>
-            </button>
-            <button
-              className="ov-icon"
-              aria-label={t('刷新')}
-              {...tip(t('重新读取所有仓库的状态'))}
-              onClick={p.reload}
-              disabled={p.loading}
-            >
-              <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
-            </button>
+            {/* With no repository yet, each way has its button in the middle of the page. */}
+            {hasRepos && (
+              <>
+                <button
+                  className="secondary"
+                  aria-haspopup="menu"
+                  onClick={(e) =>
+                    p.menu(e, [
+                      ...p.add.map(({ short, run }): Option => [short, run]),
+                      '-',
+                      ['扫描文件夹，批量添加…', () => p.manage({ op: 'scan' })],
+                    ])
+                  }
+                >
+                  <IconPlus />
+                  <T>添加仓库</T>
+                  <IconChevronDown aria-hidden="true" />
+                </button>
+                <button
+                  className="ov-icon"
+                  aria-label={t('刷新')}
+                  {...tip(t('重新读取所有仓库的状态'))}
+                  onClick={p.reload}
+                  disabled={p.loading}
+                >
+                  <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
+                </button>
+              </>
+            )}
             {p.close && (
               <button className="ov-icon" {...tip(t('关闭总览'))} aria-label={t('关闭总览')} onClick={p.close}>
                 <IconClose />
@@ -176,76 +185,43 @@ export function Overview(p: Props) {
             )}
           </div>
         </header>
-        <div className="ov-bar">
-          <Glide className="ov-filters" chosen=".ov-chip[aria-pressed='true']" role="toolbar" aria-label={t('筛选')}>
-            {filters.map(([f, label]) => {
-              const n = count(f)
-              return (
-                <button key={f} className="ov-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                  <T>{label}</T>
-                  {!!n && <span className="ov-count">{n}</span>}
-                </button>
-              )
-            })}
-            {!!groups.length && (
-              <Select
-                className="ov-group"
-                label="按分组筛选"
-                value={group}
-                options={[{ value: '', label: '所有分组' }, ...groups.map((g) => ({ value: g, label: g })), { value: '\0', label: '未分组' }]}
-                onChange={setGroup}
-              />
-            )}
-          </Glide>
-          <div className="ov-search">
-            <IconSearch aria-hidden="true" />
-            <input
-              ref={search}
-              type="search"
-              aria-label={t('搜索仓库、路径或分组')}
-              placeholder={tp('搜索仓库、路径或分组')}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-        </div>
-        <div className="ov-card">
-          <div className="ov-batch">
-            <div className="ov-actions" data-mark="batch" role="toolbar" aria-label={t('批量操作')}>
-              <span className="ov-scope" aria-live="polite">
-                {selected.length ? (
-                  <T vars={{ count: selected.length }}>{'已选 {count} 个'}</T>
-                ) : (
-                  <T vars={{ count: shown.length }}>{'对当前列表 {count} 个'}</T>
-                )}
-              </span>
-              {batchOps.map(({ op, label, icon: Icon, hint }) => (
-                <button
-                  key={op}
-                  {...tip(t(hint))}
-                  disabled={!targets.length || p.loading}
-                  onClick={() => void start(op, targets)}
-                >
-                  <Icon />
-                  {label}
-                </button>
-              ))}
-              <button
-                disabled={!selected.length}
-                {...tip(t('把选中的仓库放进一个分组；留空则移出分组'))}
-                onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
-              >
-                <IconTags />
-                <T>分组…</T>
-              </button>
-              {!!runningIds.length && (
-                <button ref={morph} onClick={() => p.cancel(runningIds)}>
-                  <IconClose />
-                  <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
-                </button>
+        {hasRepos && (
+          <div className="ov-bar">
+            <Glide className="ov-filters" chosen=".ov-chip[aria-pressed='true']" role="toolbar" aria-label={t('筛选')}>
+              {filters.map(([f, label]) => {
+                const n = count(f)
+                if (!n && f !== 'all' && f !== filter) return null
+                return (
+                  <button key={f} className="ov-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                    <T>{label}</T>
+                    {!!n && <span className="ov-count">{n}</span>}
+                  </button>
+                )
+              })}
+              {!!groups.length && (
+                <Select
+                  className="ov-group"
+                  label="按分组筛选"
+                  value={group}
+                  options={[{ value: '', label: '所有分组' }, ...groups.map((g) => ({ value: g, label: g })), { value: '\0', label: '未分组' }]}
+                  onChange={setGroup}
+                />
               )}
+            </Glide>
+            <div className="ov-search">
+              <IconSearch aria-hidden="true" />
+              <input
+                ref={search}
+                type="search"
+                aria-label={t('搜索仓库、路径或分组')}
+                placeholder={tp('搜索仓库、路径或分组')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
             </div>
           </div>
+        )}
+        <div className="ov-card">
           <div className="ov-scroll">
             {shown.length ? (
               <table className="ov-table">
@@ -257,7 +233,7 @@ export function Overview(p: Props) {
                         aria-label={t('全选当前列表')}
                         checked={allPicked}
                         ref={(el) => {
-                          if (el) el.indeterminate = !allPicked && shown.some((r) => picked.has(r.id))
+                          if (el) el.indeterminate = !allPicked && !!selected.length
                         }}
                         onChange={() => pick(allPicked ? new Set() : new Set(shown.map((r) => r.id)))}
                       />
@@ -312,7 +288,7 @@ export function Overview(p: Props) {
               </table>
             ) : (
               <div className="ov-empty">
-                {p.state.repos.length ? (
+                {hasRepos ? (
                   <>
                     <NoResultsArt />
                     <strong>
@@ -360,6 +336,37 @@ export function Overview(p: Props) {
               </div>
             )}
           </div>
+          {/* The toolbar grows below the list, keeping the checkboxes in place as selection changes. */}
+          {(selected.length > 0 || runningIds.length > 0) && (
+            <div className="ov-actions" data-mark="batch" role="toolbar" aria-label={t('批量操作')}>
+              {!!selected.length && (
+                <>
+                  <span className="ov-scope" aria-live="polite">
+                    <T vars={{ count: selected.length }}>{'已选 {count} 个'}</T>
+                  </span>
+                  {batchOps.map(({ op, label, icon: Icon, hint }) => (
+                    <button key={op} {...tip(t(hint))} disabled={p.loading} onClick={() => void start(op, selected)}>
+                      <Icon />
+                      {label}
+                    </button>
+                  ))}
+                  <button
+                    {...tip(t('把选中的仓库放进一个分组；留空则移出分组'))}
+                    onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
+                  >
+                    <IconTags />
+                    <T>分组…</T>
+                  </button>
+                </>
+              )}
+              {!!runningIds.length && (
+                <button ref={morph} onClick={() => p.cancel(runningIds)}>
+                  <IconClose />
+                  <T vars={{ count: runningIds.length }}>{'取消批量操作（{count}）'}</T>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
       {asking && (

@@ -33,7 +33,7 @@ test('a preference update carries only the fields sent; old configs gain the new
     historyLayout: 'bottom',
     historySplit: 45,
     primaryLang: 'zh',
-    secondaryLang: 'en',
+    secondaryLang: 'off',
     undoKeep: 50,
     undoDays: 30,
     commitLint: false,
@@ -52,6 +52,17 @@ test('a preference update carries only the fields sent; old configs gain the new
     ambient: true,
     closeAction: 'ask',
   })
+})
+test('saved language choices survive loading a profile with the new defaults', () => {
+  const profile = new Store('nova.json').value
+  expect(profile.prefs).toMatchObject({ primaryLang: 'zh', secondaryLang: 'off' })
+  for (const langs of [
+    { primaryLang: 'zh', secondaryLang: 'en' },
+    { primaryLang: 'en', secondaryLang: 'zh' },
+    { primaryLang: 'en', secondaryLang: 'off' },
+  ]) {
+    expect(config.parse({ ...profile, prefs: { ...profile.prefs, ...langs } }).prefs).toMatchObject(langs)
+  }
 })
 test('the old default accent becomes the new one once; a later choice of it stays', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'nova-store-'))

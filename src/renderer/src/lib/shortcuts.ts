@@ -10,7 +10,7 @@ export const shortcuts = {
   changes: { keys: ['Ctrl+1'], label: '切换到工作区', group: 'views' },
   history: { keys: ['Ctrl+2'], label: '切换到历史', group: 'views' },
   insights: { keys: ['Ctrl+3'], label: '切换到概况', group: 'views' },
-  stageAll: { keys: ['Ctrl+Shift+A'], label: '暂存全部未暂存文件', group: 'changes' },
+  stageAll: { keys: ['Ctrl+Shift+A'], label: '暂存全部未暂存文件（筛选时仅限匹配项）', group: 'changes' },
   commit: { keys: ['Ctrl+Enter'], label: '提交（在提交信息中）', group: 'changes' },
   stash: { keys: ['Ctrl+Shift+S'], label: '储藏全部更改', group: 'changes' },
   newBranch: { keys: ['Ctrl+Shift+N'], label: '新建分支', group: 'changes' },

@@ -1,9 +1,9 @@
 import { type ReactNode } from 'react'
 import { useMorph } from '@/motion/morph'
-import { IconAlert, IconCloud, IconDone, IconTerminal } from '@/icons'
+import { IconAlert, IconCloud, IconDone } from '@/icons'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
-import { Ago } from '@/ui/Ago'
+import { fullTime } from '@/lib/format'
 import { Glass } from '@/ui/Glass'
 import { tip } from '@/ui/Tooltip'
 import { useProgress } from '@/git/session'
@@ -13,7 +13,8 @@ import { useProgress } from '@/git/session'
  * Only live states show here: progress, refreshing, failure. A finished action is announced by its
  * toast, and its line stays in the log, so the status bar does not repeat it.
  */
-function Outcome({ busy, loading, error, id }: { busy: string; loading: boolean; error: string; id: string }) {
+function Outcome({ busy, loading, error, id, openLogs }: { busy: string; loading: boolean; error: string; id: string; openLogs: () => void }) {
+  const t = useTx()
   const progress = useProgress(id)
   return (
     <span className={'outcome' + (busy ? ' busy' : error ? ' failed' : '')} aria-live="polite">
@@ -26,10 +27,10 @@ function Outcome({ busy, loading, error, id }: { busy: string; loading: boolean;
       ) : loading ? (
         <T>刷新中…</T>
       ) : error ? (
-        <>
+        <button {...tip(t('查看日志'))} onClick={openLogs}>
           <IconAlert />
           <T>操作失败</T>
-        </>
+        </button>
       ) : null}
     </span>
   )
@@ -68,7 +69,6 @@ export function StatusBar({
   loading,
   error,
   fetched,
-  openChanges,
   cancel,
   openLogs,
   tasks,
@@ -80,7 +80,6 @@ export function StatusBar({
   loading: boolean
   error: string
   fetched?: number
-  openChanges: () => void
   cancel: () => void
   openLogs: () => void
   /** The background task list button. */
@@ -98,7 +97,10 @@ export function StatusBar({
         <Glass />
         <span
           className="upstream"
-          {...tip(status.upstream ? t('上游 {upstream}', { upstream: status.upstream }) : t('当前分支没有上游'))}
+          {...tip([
+              status.upstream ? t('上游 {upstream}', { upstream: status.upstream }) : t('当前分支没有上游'),
+              !!status.remotes.length && (fetched ? t('上次获取 {time}', { time: fullTime(new Date(fetched).toISOString()) }) : t('尚未获取')),
+            ].filter(Boolean).join('\n'))}
         >
           <IconCloud />
           <span className="ref-name">{status.upstream || t('无上游')}</span>
@@ -112,27 +114,6 @@ export function StatusBar({
               </span>
             ))}
         </span>
-        <button
-          className="summary"
-          data-dirty={!!count}
-          aria-label={t('查看工作区更改')}
-          {...tip(count ? t('{count} 个文件有改动，单击查看', { count }) : t('工作区没有改动'))}
-          onClick={openChanges}
-        >
-          {count ? <span className="dot" aria-hidden="true" /> : <IconDone />}
-          <span className="num">{count ? <T vars={{ count }}>{'{count} 个改动'}</T> : <T>干净</T>}</span>
-        </button>
-      {!!status.remotes.length && (
-        <span className="last-fetch" {...tip(t('最近一次 Fetch 或 Pull 的时间'))}>
-          {fetched ? (
-            <>
-              <T>上次获取</T> <Ago date={new Date(fetched).toISOString()} />
-            </>
-          ) : (
-            <T>尚未获取</T>
-          )}
-        </span>
-      )}
       </div>
       )}
       {/* Announces the count to screen readers when staging or a refresh changes it. */}
@@ -140,19 +121,16 @@ export function StatusBar({
         {status ? (count ? t('{count} 个文件有改动', { count }) : t('工作区干净')) : ''}
       </span>
       <div className="spacer" />
-      <div className="island" data-glass="thin">
+      {/* Out of sight while it holds nothing (frame.css). */}
+      <div className="island activity" data-glass="thin">
       <Glass />
       {tasks}
-      <Outcome busy={busy} loading={loading} error={error} id={progressKey} />
+      <Outcome busy={busy} loading={loading} error={error} id={progressKey} openLogs={openLogs} />
       {busy && (
         <button ref={morph} onClick={cancel}>
           <T>取消任务</T>
         </button>
       )}
-      <button {...tip(t('操作日志'))} onClick={openLogs}>
-        <IconTerminal />
-        <T>日志</T>
-      </button>
       </div>
     </footer>
   )

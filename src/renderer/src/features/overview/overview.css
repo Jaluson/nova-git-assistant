@@ -115,13 +115,12 @@
   background: var(--lift-ground);
   box-shadow: var(--hairline);
 }
-.ov-card:has(.ov-empty) {
+.ov-card:has(.ov-empty),
+.ov-scroll:has(.ov-empty) {
   flex: 1;
 }
-.ov-batch {
-  display: flex;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
+.ov-scroll > .ov-empty {
+  min-height: 100%;
 }
 /* Spacing between items comes from the gap of their row, never from margins. */
 .ov-filters,
@@ -132,7 +131,10 @@
   gap: 4px;
 }
 .ov-actions {
-  flex: 1;
+  flex: none;
+  justify-content: flex-end;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
 }
 .ov-chip {
   min-height: 28px;

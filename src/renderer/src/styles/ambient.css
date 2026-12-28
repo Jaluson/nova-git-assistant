@@ -142,18 +142,6 @@
       animation: amb-ping 3s ease-out infinite;
     }
 
-    /* Status bar: while there are uncommitted changes, their mark is three level bars at work, in the same colour. */
-    & .statusbar .summary .dot {
-      width: 11px;
-      height: 10px;
-      border-radius: 0;
-      mask:
-        linear-gradient(#000 0 0) 0 100% / 3px 30% no-repeat,
-        linear-gradient(#000 0 0) 50% 100% / 3px 90% no-repeat,
-        linear-gradient(#000 0 0) 100% 100% / 3px 55% no-repeat;
-      animation: amb-levels 1.6s ease-in-out infinite;
-    }
-
     /* A pulse (ui/Pulse.tsx): one heartbeat with a light running through it, quicker the more commits. */
     & .pulse {
       display: block;

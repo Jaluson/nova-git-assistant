@@ -1,4 +1,5 @@
 import { en } from './i18n-en'
+export { defaultLangPrefs } from './defaults'
 
 /**
  * Interface languages. Chinese is the source language: every visible string is written in Chinese in the code, and
@@ -102,5 +103,3 @@ export function tx(template: string, prefs: LangPrefs, vars?: Vars): string {
   const { primary, secondary } = localize(template, prefs, vars)
   return secondary ? `${primary} · ${secondary}` : primary
 }
-
-export const defaultLangPrefs: LangPrefs = { primaryLang: 'zh', secondaryLang: 'en' }

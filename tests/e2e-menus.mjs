@@ -1,5 +1,5 @@
 import { seedProfile } from './profile.mjs'
-import { menuEntries, pickEntry } from './menu.mjs'
+import { menuEntries, pickEntry, unfold } from './menu.mjs'
 import { idle, still } from './fixtures/big-repo.mjs'
 // End-to-end check of the context menus of branches, remotes, worktrees, tags and commits: each one offers the
 // full set of actions, and a few of them (rebase, lock/unlock, rename remote, checkout, reset) run through the real UI.
@@ -146,6 +146,7 @@ try {
   await page.keyboard.press('Escape')
 
   // Remote: fetch, prune, copy, edit and rename.
+  for (const name of ['远程', '工作树', '标签']) await unfold(page.locator('.sidebar'), name)
   await row('origin').click({ button: 'right' })
   list = await items()
   has(list, 'Fetch', 'Fetch 并清理已删除的分支', '复制名称', '复制地址', '修改地址', '重命名', '移除远程')
@@ -251,7 +252,7 @@ try {
   await until(() => git('log', '--format=%s', '-1') === 'base', 'the reset to base')
   assert.match(git('status', '--porcelain'), /A {2}feat\.txt/)
   // Detached checkout of the newest commit of feat, once the reset has shown in the app.
-  await page.locator('.statusbar').getByText('1 个改动').waitFor()
+  await page.getByTestId('history-wip').filter({ hasText: '1' }).waitFor()
   await menu().first().waitFor({ state: 'detached' })
   await page.locator('.ws-commit', { hasText: 'feat work' }).first().click({ button: 'right' })
   await pick('检出此提交（分离 HEAD）…')

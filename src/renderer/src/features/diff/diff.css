@@ -37,6 +37,23 @@
   min-height: 28px;
   color: var(--muted);
 }
+.ws-diff:not(.cf) > .ws-bar {
+  container: diff-bar / inline-size;
+}
+.ws-diff .ws-bar .ws-diff-reset {
+  gap: 4px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.ws-diff-reset .bi-sub {
+  display: none;
+}
+@container diff-bar (width < 42rem) {
+  .ws-diff-reset > span {
+    display: none;
+  }
+}
 .ws-root .ws-copy-lines {
   color: var(--accent);
   font-size: var(--fs-sm);
@@ -140,7 +157,13 @@
   user-select: none;
   -webkit-user-select: none;
 }
+.ws-gap > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ws-root .ws-gap button {
+  flex: none;
   min-height: 22px;
   padding: 0 6px;
   font-size: var(--fs-xs);

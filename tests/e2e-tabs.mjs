@@ -45,7 +45,7 @@ async function shows(name) {
   // Wait for the requested repository to replace the one shown during loading.
   await page.waitForFunction(() => !document.querySelector('.stage-layer[data-leaving]'))
   await page.locator('.bar .branch').getByText('on-' + name, { exact: true }).waitFor()
-  if (name === 'gamma') await page.getByText('没有未提交的更改').first().waitFor()
+  if (name === 'gamma') await page.locator('.ws-clean:visible').getByText('工作区干净').waitFor()
   else await page.locator('.ws-change:visible', { hasText: `only-${name}.txt` }).waitFor()
 }
 const open = async (name) => {

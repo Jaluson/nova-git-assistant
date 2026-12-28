@@ -10,7 +10,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync, unlinkSync } from 'node:
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
-import { walkMenu } from './menu.mjs'
+import { unfold, walkMenu } from './menu.mjs'
 
 const PARTS = 4
 const part = process.argv[2] ? Number(process.argv[2]) : 0
@@ -356,6 +356,10 @@ async function crawlButtons(scope, skip = /^$/, keep = false) {
     }
   }
 }
+/** Remotes, tags and worktrees start folded; their rows are walked too. */
+async function unfoldSidebar() {
+  for (const name of ['远程', '标签', '工作树']) await unfold(page.locator('.repo-node[data-live]'), name)
+}
 /** Goes back to the sample repository after a command opened another one. */
 async function home() {
   for (let i = 0; i < 3 && (await page.locator('dialog[open], section.overview').count()); i++) {
@@ -442,6 +446,7 @@ try {
   }
   if (on(2)) {
     // Sidebar: repositories, branches, remotes, tags, stashes and worktrees.
+    await unfoldSidebar()
     await crawlMenus('.sidebar')
     await home()
     // The fold toggles of the repository tree would hide the rows the other buttons are in; they have their own check in e2e.mjs.
@@ -478,7 +483,7 @@ try {
     await crawlButtons('.statusbar')
     await home()
     // Settings: every control inside the dialog, which stays open.
-    await button('设置').click()
+    await page.keyboard.press('Control+,')
     await page.locator('dialog[open]').waitFor()
     // English stays out: switching the language has its own test (e2e-lang), and once on, the Chinese labels
     // this run looks up and skips by (the dialog's 关闭 button, say) no longer match.
@@ -553,6 +558,7 @@ try {
     await crawlMenus('.ws-root', true)
     await home()
     await button('工作区').click().catch(() => {})
+    await unfoldSidebar()
     await crawlMenus('.sidebar', true)
     await home()
   }

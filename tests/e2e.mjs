@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { unfold } from './menu.mjs'
 const base = mkdtempSync(join(tmpdir(), 'nova-ui-')),
   profile = join(base, 'profile'),
   repo = join(base, 'demo 工作台'),
@@ -157,6 +158,21 @@ try {
   assert.equal(await page.locator('.ws-code').innerText().then((t) => t.includes('diff --git')), false)
   await page.locator('.ws-hunk-head').first().waitFor()
   assert.equal(await page.locator('.ws-diff .stat').innerText(), '+1−1')
+  // Expanded context and ignored whitespace change the line map. Each view has a one-click way back.
+  const diffLine = page.locator('.ws-add .ln').last()
+  for (const [option, back] of [['显示完整文件', '恢复默认上下文'], ['忽略空白变化', '显示空白变化']]) {
+    await diffLine.click()
+    await button('暂存选中行').waitFor()
+    await button('差异更多操作').click()
+    await page.getByRole('menuitem', { name: option, exact: true }).click()
+    await button(back).waitFor()
+    await button('暂存此块').waitFor({ state: 'detached' })
+    await diffLine.click()
+    await page.locator('.ws-picked').waitFor()
+    await button(back).click()
+    await button('暂存此块').waitFor()
+    assert.equal(await page.locator('.ws-picked, .ws-copy-lines').count(), 0)
+  }
   // The change list shows the same counts on the row, once the line counts have loaded.
   const row = page.locator('.ws-change', { hasText: 'index.ts' }).first()
   await row.locator('.stat').waitFor()
@@ -188,7 +204,14 @@ try {
     [0, 3],
   )
   await page.getByLabel('提交摘要').filter({ visible: true }).fill('')
-  await button('设置').click()
+  const bodyField = page.getByRole('textbox', { name: '详细描述', exact: true })
+  assert.equal(await bodyField.count(), 0)
+  await button('详细描述').click()
+  assert.ok(await bodyField.evaluate((el) => el === document.activeElement))
+  await page.keyboard.press('Escape')
+  assert.equal(await bodyField.count(), 0)
+  assert.ok(await page.getByLabel('提交摘要').evaluate((el) => el === document.activeElement))
+  await page.keyboard.press('Control+,')
   await button('跟随系统').click()
   // The landscape is the default backdrop; under it the window has these colours, seen while it loads.
   assert.equal(await page.locator('[data-picture=mountains]').getAttribute('aria-pressed'), 'true')
@@ -222,7 +245,7 @@ try {
   const originalSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize())
   const resize = (size) =>
     app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), size)
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   // The font stepper applies each step at once and keeps focus on the button that was pressed.
   const size = page.locator('[data-font-size]')
   const bigger = page.getByRole('button', { name: '增大字号' })
@@ -260,7 +283,7 @@ try {
   await separator.press('Enter')
   await button('展开列表').waitFor()
   await separator.press('Enter')
-  await button('折叠列表').waitFor()
+  await button('展开列表').waitFor({ state: 'detached' })
   // Tab from the list goes through the diff toolbar, then into the code.
   await page.keyboard.press('Tab')
   assert.ok(await page.locator('.ws-diff .ws-bar :focus-visible').isVisible())
@@ -293,7 +316,7 @@ try {
   const detail = await page.locator('.ws-detail:visible').boundingBox()
   assert.ok(detail.y > pane.y + pane.height)
   // Settings in a narrow window: the navigation moves above the section and nothing overflows sideways.
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   const narrowNav = await page.locator('.settings-nav').boundingBox()
   const narrowMain = await page.locator('.settings-main').boundingBox()
   assert.ok(narrowNav.y + narrowNav.height <= narrowMain.y, 'navigation is above the section')
@@ -304,7 +327,7 @@ try {
   await escape()
   await resize(originalSize)
   await win.evaluate((w, [width, height]) => w.setMinimumSize(width, height), minimum)
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   while (Number(await size.getAttribute('data-font-size')) > originalFont) await smaller.click()
   await page.waitForFunction((px) => document.documentElement.style.fontSize === px + 'px', originalFont)
   await escape()
@@ -317,7 +340,7 @@ try {
   await ask.getByRole('button', { name: '取消' }).click()
   await ask.waitFor({ state: 'detached' })
   // Cancelling ends quietly: once the command has let go of the repository, there is no error to close.
-  await page.waitForFunction(() => !document.querySelector('.bar .refresh').disabled)
+  await page.locator('.statusbar .outcome.busy').waitFor({ state: 'detached' })
   assert.equal(await page.locator('.alert').count(), 0)
   assert.equal(await page.locator('.statusbar .outcome.failed').count(), 0)
   assert.match(git('diff'), /ready = true/)
@@ -345,8 +368,24 @@ try {
   // The commit toast pauses while the pointer rests on it and would cover the amend button; close it.
   await page.locator('.toast').getByRole('button', { name: '关闭提示' }).click()
   await page.locator('.toast').waitFor({ state: 'detached' })
+  // A clean tree needs neither a file list nor a disabled form. A draft can still be started.
+  assert.equal(await page.getByRole('separator', { name: '列表宽度' }).count(), 0)
+  assert.equal(await summary.count(), 0)
+  await button('写提交草稿').click()
+  assert.ok(await summary.evaluate((el) => el === document.activeElement))
+  await summary.fill('下一步')
+  await button('详细描述').click()
+  await bodyField.fill('补充说明')
+  await page.locator('.ws-form').getByRole('button', { name: '收起' }).click()
+  await button('继续写草稿').click()
+  assert.equal(await summary.inputValue(), '下一步')
+  assert.equal(await bodyField.inputValue(), '补充说明')
+  await bodyField.fill('')
+  await summary.fill('')
+  await page.locator('.ws-form').getByRole('button', { name: '收起' }).click()
   // Amend prefills the last message and replaces the commit.
-  await page.getByLabel('修改上次提交').check()
+  await button('修改上次提交').click()
+  assert.ok(await page.getByLabel('修改上次提交').isChecked())
   await page.waitForFunction(() => document.querySelector('[aria-label="提交摘要"]').value === '启用工作区')
   await summary.fill('启用工作区并补充说明')
   await page.getByRole('button', { name: '修改提交', exact: true }).click()
@@ -378,7 +417,8 @@ try {
   await page.getByText('index.ts', { exact: true }).first().waitFor()
   assert.equal(git('stash', 'list'), '')
   assert.match(git('diff'), /stashed/)
-  await button('丢弃全部已跟踪更改（1）').click()
+  await button('未暂存：更多操作').click()
+  await page.getByRole('menuitem', { name: '丢弃全部已跟踪更改（1）' }).click()
   const discardAll = page.getByRole('dialog', { name: '请确认' })
   await discardAll.waitFor()
   await discardAll.getByRole('button', { name: '确认', exact: true }).click()
@@ -449,10 +489,11 @@ try {
   // From the sidebar, a tag leads to its commit in the history, also from the changes view.
   await page.keyboard.press('Control+1')
   await page.locator('.ws-commit').first().waitFor({ state: 'hidden' })
+  await unfold(page.locator('.sidebar'), '标签')
   await page.locator('.sidebar [data-tip^="v1.0 →"]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   await page.locator('.ws-commit[aria-pressed="true"] .chip[data-kind="tag"]').getByText('v1.0').waitFor()
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   await button('深色').click()
   await page.locator('html[data-theme=dark]').waitFor()
   await settle()
@@ -460,12 +501,12 @@ try {
   await page.locator('.ws-file').first().click()
   await page.locator('.ws-code').waitFor()
   await page.screenshot({ path: '.test-output/history.png' })
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   await button('浅色').click()
   await settle()
   await escape()
   await page.screenshot({ path: '.test-output/history-light.png' })
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   await button('深色').click()
   await settle()
   await escape()
@@ -664,6 +705,7 @@ try {
   await page.keyboard.press('F5')
   const activeBranch = page.locator('.sidebar button.active')
   await activeBranch.getByLabel('领先 1').waitFor()
+  await unfold(page.locator('.sidebar .repo-node[data-live]'), '远程')
   for (const remote of ['origin', 'upstream']) {
     const block = page.locator('.remote-block').filter({ hasText: remote })
     await block.getByRole('button', { name: `${remote}/${feature} 分支操作` }).waitFor()
@@ -706,13 +748,13 @@ try {
   await page.locator('.nav').waitFor({ state: 'hidden' })
   await page.keyboard.press('Control+b')
   await activeBranch.waitFor()
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   await button('紧凑').click()
   await page.locator('html[data-density=compact]').waitFor()
   await escape()
   await settle()
   await page.screenshot({ path: '.test-output/workbench-dark.png' })
-  await button('设置').click()
+  await page.keyboard.press('Control+,')
   await button('浅色').click()
   await settle()
   await escape()

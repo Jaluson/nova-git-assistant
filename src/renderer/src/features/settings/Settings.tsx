@@ -107,7 +107,7 @@ export function Settings({
   const main = useRef<HTMLDivElement>(null)
   const radios = useRef<(HTMLButtonElement | null)[]>([])
   const colorInput = useRef<HTMLInputElement>(null)
-  const [current, setCurrent] = useState<SectionId>('appearance')
+  const [current, setCurrent] = useState<SectionId>(state.version ? 'appearance' : 'git')
   const [confirmReset, setConfirmReset] = useState(false)
   const statusText: Record<SaveState, string> = {
     idle: '',
@@ -323,7 +323,7 @@ export function Settings({
                     <T>历史布局</T>
                   </strong>
                   <small>
-                    <T>提交列表与详情的排列方式，也可在历史右上角切换</T>
+                    <T>提交列表与详情的排列方式，也可在历史的“显示与跳转”中切换</T>
                   </small>
                 </div>
                 <Segmented

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { Glyph, IconChevronDown, IconHistory } from '@/icons'
-import { createPortal } from 'react-dom'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { Glyph, IconChevronDown, IconChevronUp, IconClose, IconMore, IconPencil } from '@/icons'
+import { createPortal, flushSync } from 'react-dom'
 import type { Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { Glass } from '@/ui/Glass'
@@ -14,7 +14,7 @@ import type { Form } from '@/ui/Dialog'
 import { grouped, Menu, menuAt, type Option, type Popup } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import type { Write } from '@/git/context'
-import { addCoAuthor, applyType, parseConventional, type Person, suggestTypes } from '@/git/commitMessage'
+import { addCoAuthor, applyType, type Person, suggestTypes } from '@/git/commitMessage'
 import { CommitAssist } from './CommitAssist'
 import { MANY } from './ChangeGroup'
 
@@ -31,6 +31,9 @@ export function CommitForm({
   committed,
   commitLint,
   prompt,
+  cleanPanel,
+  hiddenFiles,
+  clearFilter,
 }: {
   id: string
   status: Status
@@ -44,6 +47,11 @@ export function CommitForm({
   /** Conventional-commit hints (the commitLint preference). */
   commitLint?: boolean
   prompt: (f: Form) => void
+  /** The clean tree replaces the diff. Fold an unused form into its actions. */
+  cleanPanel?: (actions: ReactNode) => ReactNode
+  /** Files in the commit that the current search leaves out of the list. */
+  hiddenFiles: number
+  clearFilter: () => void
 }) {
   const t = useTx()
   const morph = useMorph()
@@ -51,6 +59,11 @@ export function CommitForm({
   const draftKey = 'draft:' + id
   const [summary, setSummary] = useState(() => readStored(draftKey, { summary: '', body: '' }).summary ?? '')
   const [body, setBody] = useState(() => readStored(draftKey, { summary: '', body: '' }).body ?? '')
+  // A saved draft opens on its own unless the user explicitly folded it in this clean tree.
+  const [drafting, setDrafting] = useState<boolean>()
+  const [expanded, setExpanded] = useState(false)
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const bodyId = useId()
   const [amend, setAmend] = useState(false)
   const [prefill, setPrefill] = useState<string>()
   const [done, setDone] = useState(false)
@@ -66,16 +79,24 @@ export function CommitForm({
   /** Nothing is staged: committing stages all of these first, and says so. */
   const everything = !amend && !count && !conflict && status.changes.length <= MANY ? status.changes : []
   const pushed = !!status.upstream && status.ahead === 0
-  const canAmend = !!status.head && !pushed
+  const hasCommit = !!status.head && status.head !== '(initial)'
+  const canAmend = hasCommit && !pushed
   const message = summary.trim() + (body.trim() ? '\n\n' + body.trim() : '')
   const disabled = busy || conflict || !status.identity || !summary.trim() || (!amend && !count && !everything.length) || (amend && !canAmend)
   const length = [...summary.trim()].length
   const remote = status.upstream?.split('/')[0] || status.remotes[0]?.name
+  const clean = !!cleanPanel
+  const hasDraft = !!(summary || body)
+  useEffect(() => {
+    if (!clean) setDrafting(undefined)
+  }, [clean])
   // The draft survives switching repositories and restarting; it is not written while an amend text is being edited.
   useEffect(() => {
     if (!amend) writeStored(draftKey, { summary, body })
   }, [draftKey, summary, body, amend])
+  const prefillRequest = useRef(0)
   async function toggleAmend(next: boolean) {
+    const request = ++prefillRequest.current
     setAmend(next)
     if (!next) {
       if (prefill !== undefined && message === prefill) {
@@ -88,6 +109,7 @@ export function CommitForm({
     if (summary.trim() || body.trim() || !status.head) return
     try {
       const detail = await window.nova.run(id, { op: 'detail', hash: status.head })
+      if (request !== prefillRequest.current) return
       const [first, ...rest] = detail.message.split('\n')
       setSummary((s) => s || first)
       setBody((b) => b || rest.join('\n').trim())
@@ -118,6 +140,9 @@ export function CommitForm({
     writeStored('recent-messages', [subject, ...readStored<string[]>('recent-messages', []).filter((m) => m !== subject)].slice(0, 8))
     setSummary((s) => (s.trim() + (body.trim() ? '\n\n' + body.trim() : '') === sent ? '' : s))
     setBody('')
+    setExpanded(false)
+    setDrafting(undefined)
+    prefillRequest.current++
     setAmend(false)
     setPrefill(undefined)
     writeStored(draftKey, { summary: '', body: '' })
@@ -133,7 +158,7 @@ export function CommitForm({
     setBody(rest.join('\n').replace(/^\n+/, ''))
   }
   /** Recent authors in a menu, which opens at once and fills in when they are read; anyone else by name and email. */
-  async function pickAuthor(e: React.MouseEvent) {
+  async function pickAuthor(at: Popup) {
     const other: Option = [
       '其他人…',
       () =>
@@ -147,7 +172,7 @@ export function CommitForm({
           submit: ([name, email]) => addAuthor({ name, email }),
         }),
     ]
-    const first = menuAt(e, grouped([['读取中…', () => {}, 'muted']], [other]))
+    const first = { ...at, items: grouped([['读取中…', () => {}, 'muted']], [other]) }
     showMenu(first)
     let people: Option[]
     try {
@@ -158,7 +183,8 @@ export function CommitForm({
       people = [['读取最近的作者失败', () => {}, 'muted']]
     }
     // Only this menu is filled in: not one opened since, and not one that is closing, which new items would open again.
-    if (document.querySelector('.popup[data-leaving]')) return
+    // A submenu on its way out has no role any more, and does not count.
+    if (document.querySelector('.popup[role="menu"][data-leaving]')) return
     showMenu((now) => (now === first ? { ...first, items: grouped(people, [other]) } : now))
   }
   const keys = (e: React.KeyboardEvent) => {
@@ -167,24 +193,25 @@ export function CommitForm({
       void submit()
     }
   }
-  const recent = readStored<string[]>('recent-messages', [])
-  const type = parseConventional(summary).type
   // The types the staged files suggest come first.
   const typeChoices = () => [...new Set([...(commitLint ? suggestTypes(status.changes.filter(isStaged).map((c) => c.path)) : []), ...types])]
-  /** What still has to happen before the commit, or what an amend without staged files does. */
+  /** What helps to write the message. The authors open in place of this menu, which is gone by then: its place is kept. */
+  const options = (e: React.MouseEvent) => {
+    const at = menuAt(e, [])
+    const recent = readStored<string[]>('recent-messages', [])
+    const items: Option[] = [['提交类型', typeChoices().map((name): Option => [name, () => setSummary(applyType(summary, name))])]]
+    if (recent.length) items.push(['最近的提交信息', recent.map((m): Option => [m, () => setSummary(m)])])
+    items.push(['添加协作者…', () => void pickAuthor(at)])
+    showMenu({ ...at, items })
+  }
+  /** A blank summary already has a placeholder, and the amend preview explains what it includes. */
   const why = !status.identity
     ? '请先设置提交者'
-    : !count && !everything.length && !amend
+    : !clean && !count && !everything.length && !amend
       ? status.changes.length
         ? '改动太多，请先暂存要提交的文件'
         : '没有可提交的更改'
-      : !summary.trim()
-        ? '请先填写提交摘要'
-        : amend && !count
-          ? '仅修改提交信息'
-          : ''
-  /** Where to do what `why` asks for. */
-  const lead = !status.identity ? nameRef : why && !summary.trim() && (count || everything.length || amend) ? summaryRef : undefined
+      : ''
   const names = everything.slice(0, 12).map((c) => (c.y === '?' ? t('{path}（新文件）', { path: c.path }) : c.path))
   if (everything.length > names.length) names.push(t('另有 {count} 个文件', { count: everything.length - names.length }))
   if (conflict)
@@ -199,7 +226,30 @@ export function CommitForm({
         </button>
       </div>
     )
-  return (
+  if (cleanPanel && !(drafting ?? hasDraft) && !amend && !pending) {
+    const start = (edit: boolean) => {
+      flushSync(() => {
+        setDone(false)
+        if (edit) void toggleAmend(true)
+        else setDrafting(true)
+      })
+      summaryRef.current?.focus()
+    }
+    return cleanPanel(
+      <div className="ws-clean-actions">
+        <button type="button" className="secondary" onClick={() => start(false)}>
+          <IconPencil aria-hidden="true" />
+          <T>{hasDraft ? '继续写草稿' : '写提交草稿'}</T>
+        </button>
+        {canAmend && !hasDraft && (
+          <button type="button" disabled={busy} onClick={() => start(true)}>
+            <T>修改上次提交</T>
+          </button>
+        )}
+      </div>,
+    )
+  }
+  const form = (
     <form
       className="ws-form"
       data-glass="thick"
@@ -253,78 +303,85 @@ export function CommitForm({
           onChange={(e) => setSummary(e.target.value)}
           onKeyDown={keys}
         />
-        <span
-          className="ws-count"
-          data-level={length > 72 ? 'over' : length > 50 ? 'warn' : undefined}
-          {...tip(t('摘要建议不超过 50 个字符，最多 72 个'))}
-        >
-          {length}/50
-        </span>
-        {!!recent.length && (
+        {length > 50 && (
+          <span
+            ref={morph}
+            className="ws-count"
+            data-level={length > 72 ? 'over' : 'warn'}
+            {...tip(t('摘要建议不超过 50 个字符，最多 72 个'))}
+          >
+            {length}/50
+          </span>
+        )}
+        {!body && (
           <button
             type="button"
-            className="ws-tool"
-            {...tip(t('最近的提交信息'))}
-            aria-label={t('最近的提交信息')}
-            onClick={(e) =>
-              showMenu(
-                menuAt(
-                  e,
-                  recent.map((m): Option => [m, () => setSummary(m)]),
-                ),
-              )
-            }
+            className="ws-body-toggle"
+            aria-expanded={expanded}
+            aria-controls={bodyId}
+            onClick={() => {
+              flushSync(() => setExpanded(!expanded))
+              if (!expanded) bodyRef.current?.focus()
+            }}
           >
-            <IconHistory />
+            <T>详细描述</T>
+            {expanded ? <IconChevronUp /> : <IconChevronDown />}
           </button>
         )}
       </div>
       <textarea
+        ref={bodyRef}
+        id={bodyId}
+        hidden={!expanded && !body}
         value={body}
         aria-label={t('详细描述')}
         placeholder={tp('详细描述（可选）')}
         maxLength={4096}
-        rows={2}
-        onChange={(e) => setBody(e.target.value)}
-        onKeyDown={keys}
+        rows={1}
+        onChange={(e) => {
+          setExpanded(true)
+          setBody(e.target.value)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !body && !e.nativeEvent.isComposing) {
+            setExpanded(false)
+            summaryRef.current?.focus()
+          } else keys(e)
+        }}
       />
       <CommitAssist status={status} message={message} amend={amend} lint={!!commitLint} />
       <div className="ws-row ws-form-foot">
-        <label
-          className="ws-check"
-          {...tip(!status.head
-              ? t('还没有提交')
-              : pushed
+        {(hasCommit || amend) && (
+          <label
+            className="ws-check"
+            {...tip(
+              pushed
                 ? t('最新提交已推送到上游，修改它需要强制推送，因此不提供')
-                : t('用当前暂存内容和新信息替换最近一次提交'))}
-        >
-          <input
-            type="checkbox"
-            checked={amend}
-            disabled={!canAmend || busy}
-            onChange={(e) => void toggleAmend(e.target.checked)}
-          />
-          <T>修改上次提交</T>
-        </label>
-        <button
-          type="button"
-          className="ws-tool"
-          aria-haspopup="menu"
-          {...tip(t('提交类型'))}
-          onClick={(e) =>
-            showMenu(menuAt(e, typeChoices().map((name): Option => [name, () => setSummary(applyType(summary, name))])))
-          }
-        >
-          {type ? <span>{type}</span> : <T>类型</T>}
-          <IconChevronDown aria-hidden="true" />
+                : t('用当前暂存内容和新信息替换最近一次提交'),
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={amend}
+              disabled={(!canAmend && !amend) || busy}
+              onChange={(e) => void toggleAmend(e.target.checked)}
+            />
+            <T>修改上次提交</T>
+          </label>
+        )}
+        <button type="button" className="ws-tool" aria-haspopup="menu" {...tip(t('更多提交选项'))} aria-label={t('更多提交选项')} onClick={options}>
+          <IconMore />
         </button>
-        <button type="button" className="ws-tool" aria-haspopup="menu" onClick={(e) => void pickAuthor(e)}>
-          <T>添加协作者</T>
-        </button>
+        {!!hiddenFiles && (count > 0 || everything.length > 0) && (
+          <button type="button" className="ws-form-why" {...tip(t('清除筛选'))} onClick={clearFilter}>
+            <T vars={{ count: hiddenFiles }}>{'包含筛选外的 {count} 个文件'}</T>
+            <IconClose aria-hidden="true" />
+          </button>
+        )}
         <span className="ws-form-go">
           {why &&
-            (lead ? (
-              <button ref={morph} type="button" className="ws-form-why" onClick={() => lead.current?.focus()}>
+            (!status.identity ? (
+              <button ref={morph} type="button" className="ws-form-why" onClick={() => nameRef.current?.focus()}>
                 <T>{why}</T>
               </button>
             ) : (
@@ -332,53 +389,66 @@ export function CommitForm({
                 <T>{why}</T>
               </small>
             ))}
-          <span className="ws-split" data-magnet data-mark="commit">
-            <button
-              className="primary"
-              data-spot
-              data-done={done || undefined}
-              aria-busy={pending || undefined}
-              disabled={(disabled || pending) && !done}
-              {...tip([amend ? t('修改提交 ({keys})', { keys: keyLabel('commit') }) : t('提交 ({keys})', { keys: keyLabel('commit') }), ...names].join('\n'))}
-            >
-              {pending ? <span className="spinner" aria-hidden="true" /> : <Glyph name={done ? 'check' : 'commit'} className={done ? 'tick' : undefined} />}
-              {done ? (
-                <T>已提交</T>
-              ) : amend ? (
-                <T>修改提交</T>
-              ) : count ? (
-                count === 1 ? <T>提交 1 个文件</T> : <T vars={{ count }}>{'提交 {count} 个文件'}</T>
-              ) : everything.length ? (
-                everything.length === 1 ? (
-                  <T>全部暂存并提交 1 个文件</T>
-                ) : (
-                  <T vars={{ count: everything.length }}>{'全部暂存并提交 {count} 个文件'}</T>
-                )
-              ) : (
-                <T>提交</T>
-              )}
+          {clean && !amend ? (
+            <button type="button" onClick={() => setDrafting(false)}>
+              <T>收起</T>
             </button>
-            {!amend && !!remote && (
+          ) : (
+            <span className="ws-split" data-magnet data-mark="commit">
               <button
-                type="button"
-                className="primary ws-split-more"
-                disabled={disabled}
-                {...tip(t('更多提交方式'))}
-                aria-label={t('更多提交方式')}
-                onClick={(e) => showMenu(menuAt(e, [['提交并推送', () => void submit(true)]]))}
+                type="submit"
+                className="primary"
+                data-spot
+                data-done={done || undefined}
+                aria-busy={pending || undefined}
+                disabled={(disabled || pending) && !done}
+                {...tip([amend ? t('修改提交 ({keys})', { keys: keyLabel('commit') }) : t('提交 ({keys})', { keys: keyLabel('commit') }), ...names].join('\n'))}
               >
-                <IconChevronDown />
+                {pending ? <span className="spinner" aria-hidden="true" /> : <Glyph name={done ? 'check' : 'commit'} className={done ? 'tick' : undefined} />}
+                {done ? (
+                  <T>已提交</T>
+                ) : amend ? (
+                  <T>修改提交</T>
+                ) : count ? (
+                  count === 1 ? <T>提交 1 个文件</T> : <T vars={{ count }}>{'提交 {count} 个文件'}</T>
+                ) : everything.length ? (
+                  everything.length === 1 ? (
+                    <T>全部暂存并提交 1 个文件</T>
+                  ) : (
+                    <T vars={{ count: everything.length }}>{'全部暂存并提交 {count} 个文件'}</T>
+                  )
+                ) : (
+                  <T>提交</T>
+                )}
               </button>
-            )}
-            {/* Light moving under the surface of a commit that is ready to be made (styles/ambient.css). */}
-            <span className="aurora" aria-hidden="true" data-off={disabled || pending || done || undefined}>
-              <i />
-              <i />
+              {!amend && !!remote && (
+                <button
+                  type="button"
+                  className="primary ws-split-more"
+                  disabled={disabled}
+                  {...tip(t('更多提交方式'))}
+                  aria-label={t('更多提交方式')}
+                  onClick={(e) => showMenu(menuAt(e, [['提交并推送', () => void submit(true)]]))}
+                >
+                  <IconChevronDown />
+                </button>
+              )}
+              {/* Light moving under the surface of a commit that is ready to be made (styles/ambient.css). */}
+              <span className="aurora" aria-hidden="true" data-off={disabled || pending || done || undefined}>
+                <i />
+                <i />
+              </span>
             </span>
-          </span>
+          )}
         </span>
       </div>
       {menu && createPortal(<Menu popup={menu} close={() => showMenu(undefined)} />, document.body)}
     </form>
+  )
+  return (
+    <>
+      {cleanPanel?.(null)}
+      {form}
+    </>
   )
 }

@@ -1,11 +1,15 @@
 import { expect, test } from 'vitest'
 import { defaultLangPrefs, localize, tx } from '../src/shared/i18n'
 
-const zhEn = defaultLangPrefs
-const zhOnly = { primaryLang: 'zh', secondaryLang: 'off' } as const
+const zhEn = { primaryLang: 'zh', secondaryLang: 'en' } as const
 const enZh = { primaryLang: 'en', secondaryLang: 'zh' } as const
 
-test('the default shows Chinese first and English as the secondary line', () => {
+test('the default shows only Chinese, including plain text labels', () => {
+  expect(localize('取消', defaultLangPrefs)).toEqual({ primary: '取消', secondary: '' })
+  expect(tx('取消', defaultLangPrefs)).toBe('取消')
+})
+
+test('enabling English as the secondary language shows both translations', () => {
   expect(localize('取消', zhEn)).toEqual({ primary: '取消', secondary: 'Cancel' })
   expect(tx('取消', zhEn)).toBe('取消 · Cancel')
 })
@@ -19,8 +23,7 @@ test('names that are also object properties are not mistaken for dictionary entr
   expect(localize('toString', enZh).primary).toBe('toString')
 })
 
-test('the secondary line is empty when it is off, or when it would repeat the primary', () => {
-  expect(localize('取消', zhOnly).secondary).toBe('')
+test('the secondary line is empty when it would repeat the primary', () => {
   expect(localize('未知的文字', zhEn)).toEqual({ primary: '未知的文字', secondary: '' })
 })
 

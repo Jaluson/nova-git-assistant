@@ -1,20 +1,18 @@
-import type { CSSProperties, MouseEvent } from 'react'
-import { IconBranch, IconChevronDown, IconFetch, IconGlobe, IconPaneBottom, IconPaneLeftClose, IconPaneLeftOpen, IconPaneRight, IconPull, IconPush, IconRefresh, IconStash } from '@/icons'
+import { IconBranch, IconChevronDown, IconPaneLeftOpen } from '@/icons'
 import type { Prefs, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { keyLabel } from '@/lib/shortcuts'
 import { Button, IconButton } from '@/ui/Button'
 import type { Form } from '@/ui/Dialog'
 import { Glass } from '@/ui/Glass'
-import { menuAt, type Options, type Popup } from '@/ui/Menu'
+import { lbl } from '@/ui/label'
+import { grouped, menuAt, type Options } from '@/ui/Menu'
 import { Segmented } from '@/ui/Segmented'
-import { tip } from '@/ui/Tooltip'
 import type { View } from '@/git/context'
-import { remotePrompt } from '@/git/prompts/remote'
 import { stashPrompt } from '@/git/prompts/stash'
-import { useFullTurn } from '@/motion/turn'
 import type { GitWrite } from './hooks/useGitWrite'
-import { ProgressLine, SyncPercent } from './StatusBar'
+import { ProgressLine } from './StatusBar'
+import { SyncButton } from './SyncButton'
 import { WindowTools, type WindowToolsProps } from './WindowTools'
 
 type Props = WindowToolsProps & {
@@ -26,7 +24,6 @@ type Props = WindowToolsProps & {
   working: string
   /** Whose progress the line shows: the open repository, or '' while cloning. */
   progressKey: string
-  loading: boolean
   /** The open view; none while the overview or a comparison is in its place. */
   view?: View
   setView: (view: View) => void
@@ -36,30 +33,38 @@ type Props = WindowToolsProps & {
   pullHint: string
   write: GitWrite['write']
   prompt: (f: Form) => void
-  menu: (p: Popup) => void
   refresh: () => void
   /** The page is about no one repository: the bar folds away and the title bar holds its tools. */
   bare: boolean
 }
 
-/** What is done with the open repository: its branch, its views, syncing it, and the window-wide tools. */
+/** What is done with the open repository: its branch, its views, syncing it. All that is needed less often is in one menu. */
 export function Toolbar(props: Props) {
-  const { id, status, busy, working, loading, view, setView, prefs, save, branchMenu, pullHint, write, prompt, menu, show } = props
+  const { id, status, busy, working, view, setView, prefs, save, branchMenu, pullHint, write, prompt, menu, show } = props
   const t = useTx()
-  const ready = !!status && !busy
-  const remotes = status?.remotes ?? []
-  const sync = (e: MouseEvent<HTMLElement>, op: 'fetch' | 'pull' | 'push', label: string) =>
-    remotes.length === 1
-      ? void write({ op, remote: remotes[0]!.name })
-      : menu(menuAt(e, remotes.map(({ name }) => [`${label} · ${name}`, () => void write({ op, remote: name })])))
-  const remoteOps = [
-    { op: 'fetch', label: 'Fetch', icon: IconFetch, count: 0, hint: '获取远程更新，不修改工作区' },
-    { op: 'pull', label: 'Pull', icon: IconPull, count: status?.behind ?? 0, hint: pullHint },
-    { op: 'push', label: 'Push', icon: IconPush, count: status?.ahead ?? 0, hint: '推送当前分支' },
-  ] as const
-  const { turning, onAnimationIteration } = useFullTurn(loading)
   const branch = status?.branch || t('未提交')
-  const stacked = prefs?.historyLayout === 'bottom'
+  /** The view has a list beside its detail, which can be folded away. */
+  const foldable =
+    (view === 'changes' && !!(status?.changes.length || status?.operation)) ||
+    (view === 'history' && prefs?.historyLayout !== 'bottom')
+  const unstashable = busy ? '有操作正在进行' : status?.changes.length ? '' : '工作区没有改动'
+  const stash: Options = !status
+    ? []
+    : unstashable
+      ? [[lbl('{name}（{reason}）', { name: '储藏更改', reason: unstashable }), () => {}, 'muted']]
+      : [
+          [
+            '储藏更改',
+            [
+              ['储藏已跟踪的更改…', () => stashPrompt(prompt, write, false)],
+              ['储藏全部（含未跟踪）…', () => stashPrompt(prompt, write, true)],
+            ],
+          ],
+        ]
+  const more = grouped(
+    [['刷新', props.refresh], ...stash],
+    foldable && prefs?.middle ? [['折叠列表', () => save({ middle: 0 })]] : [],
+  )
   return (
     <div className="bar" role="toolbar" aria-label={t('仓库工具栏')} data-glass="thin" data-bare={props.bare || undefined}>
       <Glass />
@@ -95,97 +100,15 @@ export function Toolbar(props: Props) {
               ['insights', <T>概况</T>, t('概况 ({keys})', { keys: keyLabel('insights') })],
             ]}
           />
-          {(view === 'changes' || (view === 'history' && !stacked)) && (
-            <IconButton
-              className="view-tool"
-              icon={prefs?.middle ? IconPaneLeftClose : IconPaneLeftOpen}
-              label={prefs?.middle ? t('折叠列表') : t('展开列表')}
-              onClick={() => save({ middle: prefs?.middle ? 0 : 360 })}
-            />
-          )}
-          {view === 'history' && (
-            <IconButton
-              className="view-tool"
-              icon={stacked ? IconPaneRight : IconPaneBottom}
-              label={stacked ? t('把提交详情放到右侧') : t('把提交详情放到下方')}
-              onClick={() => save({ historyLayout: stacked ? 'right' : 'bottom' })}
-            />
+          {/* Folding is in the menu; the way back shows for as long as the list is away. */}
+          {foldable && !prefs?.middle && (
+            <IconButton className="view-tool" icon={IconPaneLeftOpen} label={t('展开列表')} onClick={() => save({ middle: 360 })} />
           )}
         </>
       )}
       <div className="spacer" />
-      {status && !remotes.length ? (
-        <Button variant="ghost" className="sync add-remote" icon={IconGlobe} disabled={!!busy} hint={t('尚未配置远程仓库：添加后即可 Fetch、Pull、Push')} onClick={() => remotePrompt(prompt, write, [])}>
-          <span className="remote-label">
-            <T>添加远程</T>
-          </span>
-        </Button>
-      ) : (
-        status && (
-          <div className="sync-group" role="group" aria-label={t('远程同步')}>
-            {remoteOps.map(({ op, label, icon: Icon, count, hint }) => {
-              const running = working === label
-              return (
-                <button
-                  key={op}
-                  className="sync"
-                  data-op={op}
-                  data-mark={op === 'push' ? 'push' : undefined}
-                  data-running={running || undefined}
-                  disabled={!!busy}
-                  aria-label={count ? t('{label}，{count} 个提交', { label, count }) : label}
-                  {...tip(`${label} · ${t(hint)}`)}
-                  onClick={(e) => sync(e, op, label)}
-                >
-                  <Icon />
-                  <span className="remote-label">{label}</span>
-                  {op !== 'fetch' && (
-                    // What waits to go this way stands in the button as water (styles/ambient.css).
-                    <span
-                      className="tide"
-                      aria-hidden="true"
-                      data-empty={!count || running || undefined}
-                      style={{ '--level': Math.min(28 + 4 * count, 60) + '%' } as CSSProperties}
-                    >
-                      <i />
-                      <i />
-                      <b />
-                      <b />
-                      <b />
-                    </span>
-                  )}
-                  {running ? <SyncPercent id={id} /> : !!count && <span className="badge accent">{count}</span>}
-                </button>
-              )
-            })}
-          </div>
-        )
-      )}
-      {status && (
-        <Button
-          variant="ghost"
-          className="sync"
-          icon={IconStash}
-          aria-label={t('储藏更改')}
-          aria-haspopup="menu"
-          hint={t('储藏更改 ({keys})', { keys: keyLabel('stash') })}
-          disabled={!ready || !status.changes.length}
-          onClick={(e) =>
-            menu(
-              menuAt(e, [
-                ['储藏已跟踪的更改…', () => stashPrompt(prompt, write, false)],
-                ['储藏全部（含未跟踪）…', () => stashPrompt(prompt, write, true)],
-              ]),
-            )
-          }
-        >
-          <span className="remote-label">
-            <T>储藏</T>
-          </span>
-        </Button>
-      )}
-      <IconButton icon={IconRefresh} className="refresh" data-running={turning || undefined} onAnimationIteration={onAnimationIteration} label={t('刷新')} shortcut={keyLabel('refresh')} disabled={!!busy || loading} onClick={props.refresh} />
-      <WindowTools show={show} openPalette={props.openPalette} />
+      {status && <SyncButton {...{ id, status, busy, working, pullHint, write, prompt, menu }} />}
+      <WindowTools show={show} openPalette={props.openPalette} menu={menu} more={more} />
       <ProgressLine busy={!!working} id={props.progressKey} />
     </div>
   )

@@ -308,8 +308,12 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   min-width: 16px;
   height: 16px;
 }
-.bar .refresh[data-running] > svg {
-  animation: spin 0.9s linear infinite;
+.sync-more {
+  color: var(--muted);
+}
+.sync-more > svg {
+  width: 13px;
+  height: 13px;
 }
 @container toolbar (width < 1080px) {
   .remote-label .bi-sub,
@@ -318,12 +322,6 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   }
 }
 @container toolbar (width < 900px) {
-  .sync .remote-label {
-    display: none;
-  }
-  .sync {
-    --sync-pad: 8px;
-  }
   .bar .segmented button {
     min-width: 0;
   }
@@ -576,11 +574,24 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   gap: 3px;
   font-variant-numeric: tabular-nums;
 }
-.statusbar .summary .dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--lane-2);
+/* The right end is there only while something runs, waits or has failed. */
+.statusbar > .activity {
+  transition:
+    opacity var(--dur-base) var(--ease),
+    visibility var(--dur-base);
+}
+.statusbar > .activity:not(:has(> :not(.g, [hidden], [popover], .outcome:empty))) {
+  opacity: 0;
+  visibility: hidden;
+}
+.statusbar .outcome > button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 20px;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
 }
 .statusbar .outcome,
 .sync-percent {
@@ -618,7 +629,6 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   height: 11px;
 }
 @media (width < 900px) {
-  .statusbar .last-fetch,
   .statusbar .bi-sub {
     display: none;
   }

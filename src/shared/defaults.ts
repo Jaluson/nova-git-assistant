@@ -1,5 +1,8 @@
 import type { Prefs } from './ipc'
 
+/** Shared by fresh profiles, older profiles missing the fields, and the UI before settings load. */
+export const defaultLangPrefs = { primaryLang: 'zh', secondaryLang: 'off' } as const
+
 /**
  * Default preferences. The renderer and the main process both read this, so "reset" and a fresh
  * config agree. Type-only import from ipc keeps the zod schemas out of the renderer bundle.
@@ -26,8 +29,7 @@ export const defaultPrefs: Prefs = {
   edgeLight: true,
   ambient: true,
   closeAction: 'ask',
-  primaryLang: 'zh',
-  secondaryLang: 'en',
+  ...defaultLangPrefs,
   undoKeep: 50,
   undoDays: 30,
   commitLint: false,

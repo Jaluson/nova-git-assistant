@@ -1,10 +1,9 @@
 import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { IconBranch, IconBrush, IconCheck, IconChevronDown, IconClose, IconFolder, IconFolderTree, IconPlus, IconRepo, IconSearch, IconStar, IconWarn } from '@/icons'
+import { IconBranch, IconCheck, IconChevronDown, IconClose, IconFolder, IconFolderTree, IconMore, IconPlus, IconRepo, IconSearch, IconStar, IconWarn } from '@/icons'
 import type { Repo, Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { readStored, writeStored } from '@/lib/persist'
 import { branchKey, groupRemoteBranches } from '@/lib/format'
-import { keyLabel } from '@/lib/shortcuts'
 import { scrollEdges } from '@/motion/edges'
 import { useSharedIndicator } from '@/motion/indicator'
 import { grouped as groupedMenu, menuAt, type Options, submenu } from '@/ui/Menu'
@@ -25,7 +24,7 @@ import { SkeletonRows } from '@/ui/Skeleton'
 import { branchMenu } from './branchMenu'
 import { BranchBeats, BranchPulse } from './BranchPulse'
 import { ClosedRepo } from './ClosedRepo'
-import { BRANCH_LIMIT, branchTip, folderRows, RowMenu, samePath, type SideTools, Track } from './kit'
+import { BRANCH_LIMIT, branchTip, folderRows, HeadMenu, RowMenu, samePath, type SideTools, Track } from './kit'
 import { RemotesSection } from './RemotesSection'
 import { useRepoRefs } from './repoRefs'
 import { StashSection } from './StashSection'
@@ -180,6 +179,8 @@ export function Sidebar({
   const allLocal = status?.branches.filter((b) => !b.remote) ?? []
   // The search box filters branches by name too, so one box finds a repository or a branch.
   const liveAll = !!liveRoot && nameHit(liveRoot)
+  /** The search is for a branch, not for this repository: the sections that hold branches unfold. */
+  const searching = !!needle && !liveAll
   const shown = (b: Status['branches'][number]) => !needle || liveAll || b.name.toLowerCase().includes(needle)
   const local = allLocal.filter(shown)
   const { byRemote, unmatched } = groupRemoteBranches(
@@ -457,6 +458,17 @@ export function Sidebar({
   const mergedNames = allLocal
     .filter((b) => b.merged && (status?.detached || b.name !== status?.branch) && !checkedOut.has(b.name))
     .map((b) => b.name)
+  const newBranch = () => branchPrompt(prompt, write, allLocal.map((b) => b.name))
+  const pruneMerged = () =>
+    prompt({
+      title: '清理已合并的分支',
+      vars: { branch: status?.branch ?? '', names: mergedNames.join('、'), count: mergedNames.length },
+      hint: '以下分支已合并到 {branch}，将用安全的 -d 删除（未合并的不会被删）：\n{names}',
+      fields: [],
+      confirm: '删除 {count} 个分支',
+      danger: true,
+      submit: () => write({ op: 'pruneMerged', names: mergedNames }),
+    })
   /** The open repository's sections: full status, every action of the former flat sidebar. */
   const liveSections = (rid: string) =>
     status ? (
@@ -466,36 +478,13 @@ export function Sidebar({
             count={allLocal.length}
             empty={!local.length}
             extra={
-              <>
-                {!!mergedNames.length && (
-                  <button
-                    {...tip(t('清理已合并的分支（{count}）', { count: mergedNames.length }))}
-                    aria-label={t('清理已合并的分支')}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      prompt({
-                        title: '清理已合并的分支',
-                        vars: { branch: status.branch, names: mergedNames.join('、'), count: mergedNames.length },
-                        hint: '以下分支已合并到 {branch}，将用安全的 -d 删除（未合并的不会被删）：\n{names}',
-                        fields: [],
-                        confirm: '删除 {count} 个分支',
-                        danger: true,
-                        submit: () => write({ op: 'pruneMerged', names: mergedNames }),
-                      })
-                    }}
-                  >
-                    <IconBrush />
-                  </button>
-                )}
-                {plus('新建分支', () =>
-                  branchPrompt(
-                    prompt,
-                    write,
-                    allLocal.map((b) => b.name),
-                  ),
-                )}
-              </>
+              mergedNames.length ? (
+                <HeadMenu label="分支操作" items={[['新建分支…', newBranch], [lbl('清理已合并的分支（{count}）', { count: mergedNames.length }), pruneMerged]]} popup={popup} />
+              ) : (
+                plus('新建分支', newBranch)
+              )
             }
+            forceOpen={searching}
           >
             {branches(local)}
           </Group>
@@ -504,22 +493,13 @@ export function Sidebar({
             count={worktrees.length}
             empty={worktrees.length < 2}
             extra={
-              <>
-                {worktrees.some((w) => w.prunable) && (
-                  <button
-                    {...tip(t('清理目录已删除的工作树记录'))}
-                    aria-label={t('清理工作树记录')}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      void write({ op: 'worktreePrune' })
-                    }}
-                  >
-                    <IconBrush />
-                  </button>
-                )}
-                {plus('新建工作树', () => newWorktree())}
-              </>
+              worktrees.some((w) => w.prunable) ? (
+                <HeadMenu label="工作树操作" items={[['新建工作树…', () => newWorktree()], ['清理工作树记录', () => void write({ op: 'worktreePrune' })]]} popup={popup} />
+              ) : (
+                plus('新建工作树', () => newWorktree())
+              )
             }
+            folded
           >
             {worktrees.map((w) => {
               const open = () => openWorktree(w.path)
@@ -537,6 +517,7 @@ export function Sidebar({
             })}
             rest={branches(unmatched)}
             extra={plus('添加远程仓库', () => remotePrompt(prompt, write, remotes.map((r) => r.name)))}
+            forceOpen={searching}
           />
           <TagsSection side={side} rid={rid} status={status} tagRemotes={tagRemotes} revealCommit={revealCommit} />
           <StashSection side={side} rid={rid} stashes={status.stashes} view={viewStash} />
@@ -637,9 +618,6 @@ export function Sidebar({
             boxRef.current?.scrollTo({ top: 0 })
           }}
         />
-        <kbd className="search-kbd" aria-hidden="true" {...tip(t('命令面板 ({keys})', { keys: keyLabel('palette') }))}>
-          {keyLabel('palette')}
-        </kbd>
       </div>
       {liveKeys.length > 1 && (
         <div className="sel-bar" role="toolbar" aria-label={t('已选 {count} 个分支', { count: liveKeys.length })}>
@@ -649,22 +627,13 @@ export function Sidebar({
           <button onClick={() => compareSelection(chosenBranches())}>
             <T>比较</T>
           </button>
-          <button onClick={() => historySelection(chosenBranches())}>
-            <T>历史</T>
-          </button>
-          <button onClick={() => void pushSelection(chosenBranches().filter((b) => !b.remote))}>
-            <T>推送</T>
-          </button>
           {status && !status.detached && status.branch && (
             <button onClick={() => mergeSelection(chosenBranches())}>
               <T>合并</T>
             </button>
           )}
-          <button className="danger" onClick={() => void deleteSelection(chosenBranches().filter((b) => !b.remote))}>
-            <T>删除</T>
-          </button>
-          <button onClick={() => copy(refNames(chosenBranches()).join('\n'))}>
-            <T>复制名称</T>
+          <button {...tip(t('更多操作'))} aria-label={t('更多操作')} aria-haspopup="menu" onClick={(e) => popup(menuAt(e, selectionOptions()))}>
+            <IconMore />
           </button>
           <button className="sel-clear" aria-label={t('清空选择')} {...tip(t('清空选择（Esc）'))} onClick={() => setSelection([])}>
             <IconClose />

@@ -37,6 +37,15 @@ export function RowMenu({ title, label, name, items, popup }: { title: string; l
     </button>
   )
 }
+/** The button of a section's heading that has more than one action. */
+export function HeadMenu({ label, items, popup, busy }: { label: string; items: Options; popup: SideTools['popup']; busy?: boolean }) {
+  const t = useTx()
+  return (
+    <button {...tip(t(label))} aria-label={t(label)} aria-haspopup="menu" aria-busy={busy} onClick={(e) => popup(menuAt(e, items))}>
+      <IconMore />
+    </button>
+  )
+}
 type Branch = Status['branches'][number]
 /** The hint of a branch: its last commit and its upstream, then `more` about what can be done with it. */
 export function branchTip(t: ReturnType<typeof useTx>, b: Branch, ...more: string[]) {

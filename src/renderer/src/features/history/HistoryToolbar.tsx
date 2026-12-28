@@ -1,6 +1,6 @@
-// Owner: R3. The history's search box, filter panel, jump and display menus, and the active filter chips.
-import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { IconBranch, Glyph, IconClose, IconEye, IconLetterCase, IconLocate, IconRegex, IconSearch, IconSliders, IconStar } from '@/icons'
+// Owner: R3. The history's search box, filter panel, display and jump menu, and the active filter chips.
+import { type ReactNode, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Glyph, IconClose, IconEye, IconLetterCase, IconRegex, IconSearch, IconSliders, IconStar } from '@/icons'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { sparkle } from '@/motion/celebrate'
 import { useOnHide } from '@/motion/Stage'
@@ -20,15 +20,20 @@ import {
   SCOPES,
   type SearchScope,
 } from '@/git/filters'
+import { Ui } from '@/git/services'
 import { DENSITIES, type Density, type DisplayPrefs, pruneDisplay } from './displayPrefs'
 
 /** Where the history should jump to (`value`: a branch name, or a date as YYYY-MM-DD). */
 export type Jump = { kind: 'head' | 'upstream' | 'branch' | 'date'; value?: string }
-type Menu = 'scope' | 'filters' | 'display' | 'jump'
+type Menu = 'scope' | 'filters' | 'display'
 
 const scopeNames: Record<SearchScope, string> = { message: '提交信息', author: '作者', code: '代码内容' }
 const searchLabels: Record<SearchScope, string> = { message: '搜索提交信息', author: '搜索作者', code: '搜索代码内容' }
 const densityNames: Record<Density, string> = { compact: '紧凑', standard: '标准', comfortable: '宽松' }
+const places = [
+  ['bottom', '列表下方'],
+  ['right', '列表右侧'],
+] as const
 /** Most branches listed at once in a branch picker; typing narrows it. */
 const LISTED = 40
 
@@ -57,17 +62,15 @@ export function HistoryToolbar({
   setScope?: (names?: string[]) => void
   /** Enter in the search box (the current input). */
   submit: () => void
-  /** Display preferences; with `setDisplay` they add the 显示 menu. */
-  display?: DisplayPrefs
-  setDisplay?: (patch: Partial<DisplayPrefs>) => void
+  display: DisplayPrefs
+  setDisplay: (patch: Partial<DisplayPrefs>) => void
   /** The repository's branches (`status.branches`), for the hidden / favorite lists and the jump list. */
   branches?: { name: string; remote?: boolean }[]
   /** The current branch's upstream (`status.upstream`); '' disables the jump to it. */
   upstream?: string
   /** Right-hand slot (the operation log button). */
   extra?: ReactNode
-  /** Adds the 跳转 menu. */
-  onJump?: (to: Jump) => void
+  onJump: (to: Jump) => void
 }) {
   const t = useTx()
   const tp = useTxPrimary()
@@ -76,7 +79,7 @@ export function HistoryToolbar({
   const problem = input.regex && input.scope !== 'author' ? regexProblem(input.query) : ''
   // A name that no longer exists is dropped from the saved lists, but never while the branch list is still empty.
   useEffect(() => {
-    if (!display || !setDisplay || !names.length) return
+    if (!names.length) return
     const next = pruneDisplay(display, names)
     if (next !== display) setDisplay({ hidden: next.hidden, favorite: next.favorite })
   }, [display, setDisplay, names])
@@ -128,10 +131,12 @@ export function HistoryToolbar({
             <Popover
               open={menu === 'scope'}
               setOpen={(o) => setMenu(o ? 'scope' : null)}
-              title={t('搜索范围：提交信息、作者或代码内容')}
-              label={t('搜索范围')}
+              title={t('搜索选项：范围、正则表达式、区分大小写')}
+              label={t('搜索选项')}
               testid="history-search-scope"
-              text={t(scopeNames[input.scope])}
+              // What is not as usual can be read off the button.
+              text={[t(scopeNames[input.scope]), input.regex && '.*', input.caseSensitive && 'Aa'].filter(Boolean).join(' · ')}
+              pressed={input.scope !== 'message' || input.regex || input.caseSensitive}
               role="menu"
               parent
               panelClass="hx-menu hx-menu-scope"
@@ -151,51 +156,46 @@ export function HistoryToolbar({
                   <T>{scopeNames[scope]}</T>
                 </button>
               ))}
+              <hr />
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={input.regex}
+                data-testid="history-search-regex"
+                onClick={() => change({ regex: !input.regex })}
+              >
+                <IconRegex aria-hidden="true" />
+                <T>正则表达式</T>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={input.caseSensitive}
+                data-testid="history-search-case"
+                onClick={() => change({ caseSensitive: !input.caseSensitive })}
+              >
+                <IconLetterCase aria-hidden="true" />
+                <T>区分大小写</T>
+              </button>
             </Popover>
-            <button
-              type="button"
-              className="ws-tool hx-tool"
-              aria-pressed={input.regex}
-              {...tip(t('把输入当作正则表达式'))}
-              aria-label={t('正则表达式')}
-              data-testid="history-search-regex"
-              onClick={() => change({ regex: !input.regex })}
-            >
-              <IconRegex />
-            </button>
-            <button
-              type="button"
-              className="ws-tool hx-tool"
-              aria-pressed={input.caseSensitive}
-              {...tip(t('区分大小写'))}
-              aria-label={t('区分大小写')}
-              data-testid="history-search-case"
-              onClick={() => change({ caseSensitive: !input.caseSensitive })}
-            >
-              <IconLetterCase />
-            </button>
           </span>
-          <button
-            type="button"
-            className="ws-tool hx-tool"
-            aria-pressed={filters.current}
-            {...tip(filters.current ? t('正在只看当前分支，点击恢复所有分支') : t('只看当前分支的提交'))}
-            aria-label={t('仅当前分支')}
-            onClick={() => close(apply, { ...input, current: !filters.current })}
-          >
-            <IconBranch />
-          </button>
           <Popover
             open={menu === 'filters'}
             setOpen={(o) => setMenu(o ? 'filters' : null)}
             icon={<IconSliders />}
-            title={t('筛选：作者、路径、时间')}
+            title={t('筛选：当前分支、作者、路径、时间')}
             label={t('筛选')}
             pressed={!!active.length}
             badge={active.length || undefined}
             parent
             panelClass="ws-filters"
           >
+            <label className="hx-check">
+              <input type="checkbox" checked={filters.current} onChange={(e) => close(apply, { ...input, current: e.target.checked })} />
+              <span>
+                <T>仅当前分支</T>
+              </span>
+            </label>
             <label>
               <span>
                 <T>作者</T>
@@ -227,40 +227,28 @@ export function HistoryToolbar({
           </Popover>
         </form>
         <div className="hx-tb-actions">
-          {onJump && (
-            <Popover
-              open={menu === 'jump'}
-              setOpen={(o) => setMenu(o ? 'jump' : null)}
-              icon={<IconLocate />}
-              title={t('跳转到 HEAD、上游、分支或日期')}
-              label={t('跳转')}
-              testid="history-jump"
-              text={t('跳转')}
-            >
-              <JumpMenu
-                names={names}
-                upstream={upstream}
-                go={(to) => {
-                  setMenu(null)
-                  onJump(to)
-                }}
-              />
-            </Popover>
-          )}
-          {display && setDisplay && (
-            <Popover
-              open={menu === 'display'}
-              setOpen={(o) => setMenu(o ? 'display' : null)}
-              icon={<IconEye />}
-              title={t('显示：淡化、第一父提交、折叠、密度、隐藏与收藏分支')}
-              label={t('显示')}
-              testid="history-display"
-              text={t('显示')}
-              pressed={display.dimOthers || display.firstParent || display.collapse || !!display.hidden.length}
-            >
-              <DisplayMenu display={display} setDisplay={setDisplay} branches={names} />
-            </Popover>
-          )}
+          <Popover
+            open={menu === 'display'}
+            setOpen={(o) => setMenu(o ? 'display' : null)}
+            icon={<IconEye />}
+            title={t('跳转到 HEAD、上游、分支或日期；设置历史的显示方式')}
+            label={t('显示与跳转')}
+            testid="history-display"
+            text={t('显示与跳转')}
+            pressed={display.dimOthers || display.firstParent || display.collapse || !!display.hidden.length}
+          >
+            <DisplayMenu
+              display={display}
+              setDisplay={setDisplay}
+              branches={names}
+              upstream={upstream}
+              go={(to) => {
+                setMenu(null)
+                onJump(to)
+              }}
+              close={() => setMenu(null)}
+            />
+          </Popover>
           {extra}
         </div>
       </div>
@@ -496,7 +484,7 @@ function BranchPicker({
   )
 }
 
-function JumpMenu({ names, upstream, go }: { names: string[]; upstream?: string; go: (to: Jump) => void }) {
+function JumpMenu({ upstream, go }: { upstream?: string; go: (to: Jump) => void }) {
   const t = useTx()
   const [date, setDate] = useState('')
   const today = new Date().toLocaleDateString('sv')
@@ -533,33 +521,40 @@ function JumpMenu({ names, upstream, go }: { names: string[]; upstream?: string;
           <T>跳转</T>
         </button>
       </form>
-      <div className="hx-pop-title">
-        <T>分支的头</T>
-      </div>
-      <BranchPicker
-        names={names}
-        empty={t('没有分支')}
-        row={(name) => (
-          <button type="button" className="hx-item" onClick={() => go({ kind: 'branch', value: name })}>
-            <IconBranch aria-hidden="true" />
-            <span>{name}</span>
-          </button>
-        )}
-      />
     </div>
   )
 }
 
-function DisplayMenu({ display, setDisplay, branches }: { display: DisplayPrefs; setDisplay: (patch: Partial<DisplayPrefs>) => void; branches: string[] }) {
+/** Where to go in the history and how it is drawn. The one list of branches serves both: a name jumps, its buttons pin or hide it. */
+function DisplayMenu({
+  display,
+  setDisplay,
+  branches,
+  upstream,
+  go,
+  close,
+}: {
+  display: DisplayPrefs
+  setDisplay: (patch: Partial<DisplayPrefs>) => void
+  branches: string[]
+  upstream?: string
+  go: (to: Jump) => void
+  close: () => void
+}) {
   const t = useTx()
   const toggles = [
     ['dimOthers', '淡化非当前分支的提交'],
     ['firstParent', '只看第一父提交'],
     ['collapse', '折叠线性段'],
   ] as const
+  const ui = useContext(Ui)!
   const flip = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name])
   return (
     <div className="hx-display">
+      <JumpMenu upstream={upstream} go={go} />
+      <div className="hx-pop-title">
+        <T>显示</T>
+      </div>
       {toggles.map(([key, text]) => (
         <label key={key} className="hx-check">
           <input type="checkbox" checked={display[key]} onChange={(e) => setDisplay({ [key]: e.target.checked })} />
@@ -568,6 +563,27 @@ function DisplayMenu({ display, setDisplay, branches }: { display: DisplayPrefs;
           </span>
         </label>
       ))}
+      <div className="hx-pop-title">
+        <T>详情位置</T>
+      </div>
+      <div className="hx-density" role="radiogroup" aria-label={t('详情位置')}>
+        {places.map(([place, text]) => (
+          <button
+            key={place}
+            type="button"
+            role="radio"
+            aria-checked={ui.prefs.historyLayout === place}
+            data-testid={'history-layout-' + place}
+            onClick={() => {
+              // The panes move, and the button this hangs from with them.
+              close()
+              ui.save({ historyLayout: place })
+            }}
+          >
+            <T>{text}</T>
+          </button>
+        ))}
+      </div>
       <div className="hx-pop-title">
         <T>行高</T>
       </div>
@@ -586,7 +602,7 @@ function DisplayMenu({ display, setDisplay, branches }: { display: DisplayPrefs;
         ))}
       </div>
       <div className="hx-pop-title">
-        <T>隐藏与收藏分支</T>
+        <T>分支：跳转、收藏或隐藏</T>
         {!!display.hidden.length && (
           <button type="button" className="hx-link" onClick={() => setDisplay({ hidden: [] })}>
             <T>恢复显示全部</T>
@@ -602,7 +618,9 @@ function DisplayMenu({ display, setDisplay, branches }: { display: DisplayPrefs;
           const favorite = display.favorite.includes(name)
           return (
             <div className="hx-branch" data-hidden={hidden || undefined}>
-              <span {...tip(name)}>{name}</span>
+              <button type="button" className="hx-item" {...tip(t('跳到 {name}', { name }))} onClick={() => go({ kind: 'branch', value: name })}>
+                <span>{name}</span>
+              </button>
               <button
                 type="button"
                 className="hx-mini"

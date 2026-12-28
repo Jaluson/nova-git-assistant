@@ -12,15 +12,18 @@ export function RemotesSection({
   remotes,
   rest,
   extra,
+  forceOpen,
 }: {
   side: SideTools
   rid: string
   remotes: { name: string; url: string; count: number; rows: ReactNode }[]
   rest: ReactNode
   extra: ReactNode
+  /** A search found branches in it. */
+  forceOpen: boolean
 }) {
   return (
-    <Group nested id={'remotes:' + rid} name="远程" count={remotes.length} extra={extra}>
+    <Group nested id={'remotes:' + rid} name="远程" count={remotes.length} extra={extra} folded forceOpen={forceOpen}>
       {remotes.map(({ name, url, count, rows }) => {
         const items = groupedMenu(
           [

@@ -99,16 +99,13 @@
   border-radius: 10px;
 }
 .sel-bar > strong {
-  flex-basis: 100%;
+  flex: 1;
   font-weight: 600;
 }
 .sel-bar button {
   min-height: 24px;
   padding: 2px 8px;
   border-radius: var(--row-radius);
-}
-.sel-bar .sel-clear {
-  margin-left: auto;
 }
 
 /* The dot in a sidebar tag row: whether the remotes have the tag, as of the last check. */
@@ -205,25 +202,6 @@
   height: var(--control-h);
   padding: 0 6px 0 32px;
   text-overflow: ellipsis;
-}
-/* While the field is empty, the palette shortcut shows at its right end. */
-.search input:placeholder-shown {
-  padding-right: 66px;
-}
-.search-kbd {
-  position: absolute;
-  right: 15px;
-  top: calc(50% + 1px);
-  translate: 0 -50%;
-  height: 19px;
-  min-width: 0;
-  padding: 0 5px;
-  font-size: var(--fs-2xs);
-  color: var(--faint);
-  pointer-events: none;
-}
-.search input:not(:placeholder-shown) ~ .search-kbd {
-  display: none;
 }
 .group-wrap {
   /* Set on every section: a nested one must not take the number of the section around it. */
@@ -536,7 +514,4 @@
   min-height: 0;
   overflow: auto;
   padding: 0 8px 10px;
-}
-.search .search-kbd {
-  position: absolute;
 }

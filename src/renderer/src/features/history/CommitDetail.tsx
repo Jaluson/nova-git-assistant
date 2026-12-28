@@ -1,7 +1,7 @@
 // Owner: R4. The selected commit: message, facts, tags, files and the diff of the picked file.
 import { scrollEdges } from '@/motion/edges'
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCommit, IconFolder, IconFolderTree, IconGitCompare, IconList, IconMore, IconTag } from '@/icons'
+import { Glyph, IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCommit, IconFolder, IconMore, IconTag } from '@/icons'
 import type { Commit, DetailFile } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, parseRefs, splitPath } from '@/lib/format'
@@ -11,7 +11,6 @@ import type { Option } from '@/ui/Menu'
 import { Ago } from '@/ui/Ago'
 import { tip } from '@/ui/Tooltip'
 import { EmptyState } from '@/ui/EmptyState'
-import { Glide } from '@/ui/Glide'
 import { Panel } from '@/ui/Panel'
 import { inlineCode, isPersonTrailer, parseMessage } from '@/git/commitMessage'
 import type { Context, Copy as CopyAction } from '@/git/context'
@@ -26,7 +25,7 @@ import { IgnoredTag } from '@/git/IgnoredTag'
 import { useIgnored } from '@/git/ignoredMerge'
 import { WorkspaceDiff } from '@/features/diff'
 import { type Shared, short } from './types'
-import { commitActions, tagPrompt } from './commitActions'
+import { commitActions } from './commitActions'
 import { Signature } from './Signature'
 
 /** Light Markdown for commit bodies: paragraphs, lists and `code`. */
@@ -232,7 +231,7 @@ function ContainsList({
 }: {
   commit: Commit
   shared: Shared
-  jump: (name: string, kind: RefKind) => (() => void) | undefined
+  jump: (name: string, kind: RefKind) => () => void
 }) {
   const t = useTx()
   const { data, message } = useRead(shared.id, shared.status, { op: 'contains', hash: commit.hash })
@@ -262,8 +261,7 @@ function ContainsList({
                   key={name}
                   className="hx-detail-chip"
                   data-kind={g.kind}
-                  disabled={!go}
-                  {...tip(go ? t('在历史中定位 {name}', { name }) : name)}
+                  {...tip(t('在历史中定位 {name}', { name }))}
                   onClick={go}
                 >
                   {g.kind === 'tag' ? <IconTag aria-hidden="true" /> : <IconBranch aria-hidden="true" />}
@@ -279,49 +277,6 @@ function ContainsList({
         </p>
       )}
     </div>
-  )
-}
-
-/** Which branches and tags contain the commit. The read walks history, so it only runs when asked. */
-function Contains({
-  commit,
-  shared,
-  locate,
-}: {
-  commit: Commit
-  shared: Shared
-  locate?: (name: string, kind: RefKind) => void
-}) {
-  const t = useTx()
-  const [asked, setAsked] = useState(false)
-  const { status, goto } = shared
-  useEffect(() => setAsked(false), [commit.hash])
-  // Without a locate callback, the current branch and tags are found through the commits they are known to point at.
-  const jump = (name: string, kind: RefKind) => {
-    if (locate) return () => locate(name, kind)
-    if (!goto) return undefined
-    if (kind === 'tag') {
-      const tag = status.tags.find((x) => x.name === name)
-      return tag && (() => goto(tag.hash))
-    }
-    if (kind === 'branch' && name === status.branch && status.head) return () => goto(status.head!)
-    return undefined
-  }
-  return (
-    <section className="hx-detail-contains" data-testid="contains" aria-label={t('包含于')}>
-      <button className="hx-detail-containshead" aria-expanded={asked} onClick={() => setAsked(!asked)}>
-        <IconChevronDown aria-hidden="true" data-open={asked || undefined} />
-        <span>
-          <T>包含于</T>
-        </span>
-        {!asked && (
-          <small>
-            <T>点击查看包含此提交的分支和标签</T>
-          </small>
-        )}
-      </button>
-      {asked && <ContainsList commit={commit} shared={shared} jump={jump} />}
-    </section>
   )
 }
 
@@ -344,8 +299,8 @@ export function CommitDetail({
   byAuthor: (author: string) => void
   /** Commits whose parent this is, from the loaded list; absent or empty disables the child arrow. */
   children?: string[]
-  /** Finds a branch or tag in the history (the view knows where each one points); optional. */
-  locate?: (name: string, kind: RefKind) => void
+  /** Finds a branch or tag in the history (the view knows where each one points). */
+  locate: (name: string, kind: RefKind) => void
 }) {
   const t = useTx()
   const { id, status, copy, context } = shared
@@ -356,6 +311,8 @@ export function CommitDetail({
   const [picked, select] = useState('')
   const [filesOpen, setFilesOpen] = useState(true)
   const [tree, setTree] = useState(false)
+  const [containing, setContaining] = useState(false)
+  useEffect(() => setContaining(false), [commit.hash])
   const flow = useRef<HTMLDivElement>(null)
   useEffect(() => scrollEdges(flow.current), [])
   const [subject, ...rest] = (data?.message ?? commit.subject).split('\n')
@@ -427,24 +384,6 @@ export function CommitDetail({
               >
                 <IconArrowDown />
               </button>
-              {shared.open && (
-                <button
-                  {...tip(t('与当前工作区比较'))}
-                  aria-label={t('与工作区比较')}
-                  onClick={() => shared.open!({ kind: 'compare', from: commit.hash, to: 'work' })}
-                >
-                  <IconGitCompare />
-                </button>
-              )}
-              <CopyButton
-                {...tip(t('复制提交哈希 {hash}', { hash: commit.hash }))}
-                doneTip={t('已复制')}
-                aria-label={t('复制提交哈希')}
-                copy={() => copy(commit.hash, '复制提交哈希').run()}
-              />
-              <button {...tip(t('在此创建标签…'))} aria-label={t('在此创建标签')} onClick={() => tagPrompt(shared, commit)}>
-                <IconTag />
-              </button>
               <button {...tip(t('更多提交操作'))} aria-label={t('提交操作')} onClick={(e) => context(e, commitActions(shared, commit))}>
                 <IconMore />
               </button>
@@ -480,7 +419,8 @@ export function CommitDetail({
             >
               <code>{short(commit.hash)}</code>
             </CopyButton>
-            {!!commit.parents.length && (
+            {/* A single parent is one arrow away; the several of a merge are listed. */}
+            {commit.parents.length > 1 && (
               <span>
                 <T>父提交</T>
                 {commit.parents.map((hash) => (
@@ -502,13 +442,28 @@ export function CommitDetail({
                 <span>{fullTime(commit.committerDate)}</span>
               </span>
             )}
+            {/* The read walks history, so it only runs when asked. */}
+            <button
+              className="hx-detail-containshead"
+              data-testid="contains-toggle"
+              aria-expanded={containing}
+              {...tip(t('点击查看包含此提交的分支和标签'))}
+              onClick={() => setContaining(!containing)}
+            >
+              <T>包含于</T>
+              <IconChevronDown aria-hidden="true" data-open={containing || undefined} />
+            </button>
             {data?.signature && data.signature.state !== 'none' && (
               <Signature signature={data.signature} className="hx-detail-signature selectable" />
             )}
           </div>
+          {containing && (
+            <section className="hx-detail-contains" data-testid="contains" aria-label={t('包含于')}>
+              <ContainsList commit={commit} shared={shared} jump={(name, kind) => () => locate(name, kind)} />
+            </section>
+          )}
           {body && <MessageBody body={body} />}
           {status.tags.some((x) => x.hash === commit.hash) && <CommitTags commit={commit} shared={shared} />}
-          <Contains commit={commit} shared={shared} locate={locate} />
           {message ||
             (data && !!files.length && (
               <>
@@ -524,14 +479,16 @@ export function CommitDetail({
                   </button>
                   <Stat {...total} />
                   <StatBar {...total} />
-                  <Glide className="ws-view-toggle" chosen="[aria-pressed='true']" role="group" aria-label={t('文件列表显示方式')}>
-                    <button aria-pressed={!tree} {...tip(t('平铺列表'))} aria-label={t('平铺列表')} onClick={() => setTree(false)}>
-                      <IconList />
-                    </button>
-                    <button aria-pressed={tree} {...tip(t('按目录分组'))} aria-label={t('按目录分组')} onClick={() => setTree(true)}>
-                      <IconFolderTree />
-                    </button>
-                  </Glide>
+                  <span className="spacer" />
+                  <button
+                    className="ws-view-toggle"
+                    aria-pressed={tree}
+                    {...tip(tree ? t('切换为平铺列表') : t('按文件夹分组'))}
+                    aria-label={tree ? t('切换为平铺列表') : t('按文件夹分组')}
+                    onClick={() => setTree(!tree)}
+                  >
+                    <Glyph name={tree ? 'rows' : 'listTree'} />
+                  </button>
                 </div>
                 {filesOpen && (
                   <FileList files={files} path={path} pick={pick} context={context} copy={copy} tree={tree} menu={fileMenu} />

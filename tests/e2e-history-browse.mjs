@@ -5,6 +5,7 @@
 // Elements are found by data-testid and ARIA names (appendix C of the plan). Labels that are assumptions are written
 // as regular expressions in one place each; a failing section names what the page offered instead.
 import assert from 'node:assert/strict'
+import { placeDetails } from './menu.mjs'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -82,6 +83,14 @@ async function toggle(pattern, scope = page) {
     throw new Error(`没有名称匹配 ${pattern} 的控件。可见的有：${found.join(' | ').slice(0, 400)}`)
   }
   await control.first().click()
+}
+/** Turns an option of the search box on or off: 'regex' or 'case'. Its menu closes by itself once a search is applied. */
+async function searchOption(name) {
+  const menu = page.getByRole('menu', { name: '搜索选项' })
+  await page.getByTestId('history-search-scope').click()
+  await page.getByTestId('history-search-' + name).click()
+  if (await menu.count()) await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
 }
 const openDisplay = () => page.getByTestId('history-display').click()
 /** The names (set) of the files a compare / detail panel lists, read from the file rows' own name. */
@@ -167,18 +176,18 @@ try {
     await search().press('Enter')
     await results([h.u2], '代码内容（精确）')
     // Regex on: -G with a pattern that only a regular expression matches.
-    await toggle(/^\s*(正则|\.\*)|使用正则|正则表达式/)
+    await searchOption('regex')
     await search().fill('unique_[a-z]+_xyz')
     await search().press('Enter')
     await results([h.u2], '代码内容（正则）')
     // Case-sensitive on: the upper-case pattern finds nothing; off again it finds the commit.
-    await toggle(/区分大小写|大小写|Aa/)
+    await searchOption('case')
     await search().fill('UNIQUE_[a-z]+_XYZ')
     await search().press('Enter')
     await results([], '区分大小写时无结果')
-    await toggle(/区分大小写|大小写|Aa/)
+    await searchOption('case')
     await results([h.u2], '不区分大小写')
-    await toggle(/^\s*(正则|\.\*)|使用正则|正则表达式/)
+    await searchOption('regex')
     await search().fill('')
     await setSearchScope(page, /提交信息|信息|说明/)
   })
@@ -202,8 +211,11 @@ try {
   // ---- F4 display controls -------------------------------------------------------------------------------------
   await section('F4 只看第一父提交：主题分支的提交被隐藏，再次点击恢复', async () => {
     // Among all branches the topic branch is listed for its own sake; on the current one it only comes in by the merge.
-    const currentOnly = page.getByRole('button', { name: '仅当前分支' })
-    await currentOnly.click()
+    const currentOnly = async () => {
+      await page.getByRole('button', { name: '筛选', exact: true }).click()
+      await page.getByRole('checkbox', { name: '仅当前分支' }).click()
+    }
+    await currentOnly()
     await until(() => listedWithout(h.clash), '只剩当前分支的提交')
     assert.ok((await visibleHashes(page)).some((x) => s7(x) === s7(h.topic1)), '默认应显示 topic 提交')
     await openDisplay()
@@ -220,7 +232,7 @@ try {
     await toggle(/第一父|first.?parent/i)
     await until(async () => (await visibleHashes(page)).some((x) => s7(x) === s7(h.topic1)), 'topic 提交恢复')
     await page.keyboard.press('Escape')
-    await currentOnly.click()
+    await currentOnly()
     await until(async () => (await visibleHashes(page)).some((x) => s7(x) === s7(h.clash)), '所有分支恢复')
   })
   await section('F4 折叠线性段：“… N 个提交”占一行，点击展开', async () => {
@@ -263,9 +275,8 @@ try {
   await section('F5 包含于：本地分支、远程分支、标签，按需读取', async () => {
     await rowByHash(page, h.logo).click()
     const box = page.getByTestId('contains')
+    await page.getByTestId('contains-toggle').click()
     await box.waitFor()
-    const head = box.getByRole('button').first()
-    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click()
     await until(async () => /origin\/main/.test(await box.innerText()), '包含于列出 origin/main')
     const text = await box.innerText()
     assert.match(text, /\bmain\b/)
@@ -273,9 +284,10 @@ try {
     await rowByHash(page, h.u3).click()
     // The detail of the commit before stays until this one's is read; both have the tag "lite".
     await page.locator('.ws-detail:visible').getByText(h.u3.slice(0, 8)).first().waitFor()
+    // Another commit starts without the list, as reading it takes a walk through the history.
+    await box.waitFor({ state: 'detached' })
     const unpushed = page.getByTestId('contains')
-    const open = unpushed.getByRole('button').first()
-    if ((await open.getAttribute('aria-expanded')) === 'false') await open.click()
+    await page.getByTestId('contains-toggle').click()
     await until(async () => /lite/.test(await unpushed.innerText()), '未推送提交的标签 lite')
     assert.doesNotMatch(await unpushed.innerText(), /origin\/main/, '未推送提交不在 origin/main 上')
   })
@@ -527,13 +539,13 @@ try {
       const wideRow = await rowByHash(page, h.u3).boundingBox()
       const wideDetail = await page.locator('.ws-detail:visible').boundingBox()
       assert.ok(wideRow.y + wideRow.height <= wideDetail.y + 1, '宽窗口：列表在详情上方')
-      await page.getByRole('button', { name: '把提交详情放到右侧' }).click()
+      await placeDetails(page, 'right')
       // The panes morph into their new places; their boxes are read once they are there.
       await still(page)
       const sideRow = await rowByHash(page, h.u3).boundingBox()
       const sideDetail = await page.locator('.ws-detail:visible').boundingBox()
       assert.ok(sideRow.x + sideRow.width <= sideDetail.x + 1, '左右分栏：列表在详情左侧')
-      await page.getByRole('button', { name: '把提交详情放到下方' }).click()
+      await placeDetails(page, 'bottom')
       await resize(900, 700)
       await page.waitForFunction(() => innerWidth <= 900)
       assert.ok(await noOverflow(), '中等宽度没有横向溢出')

@@ -7,6 +7,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { placeDetails, unfold } from './menu.mjs'
 
 const COMMITS = 420
 const base = mkdtempSync(join(tmpdir(), 'nova-history-ui-')),
@@ -108,17 +109,18 @@ try {
   await bounded()
   // Beside the details the list is grouped by day; the table below the tabs has a date column instead.
   assert.equal(await page.locator('.ws-day').count(), 0)
-  await page.getByRole('button', { name: '把提交详情放到右侧' }).click()
+  await placeDetails(page, 'right')
   // Every heading that is drawn has its commit (no heading left alone), and one is always on top while scrolling.
   await scroller.evaluate((el) => (el.scrollTop = 6000))
   await page.locator('.ws-day').first().waitFor()
   await bounded()
-  await page.getByRole('button', { name: '把提交详情放到下方' }).click()
+  await placeDetails(page, 'bottom')
   await page.locator('.ws-day').first().waitFor({ state: 'detached' })
   await bounded()
 
   // The sidebar's tag scrolls the list to its commit and selects it, though its row did not exist before.
   await scroller.evaluate((el) => (el.scrollTop = 0))
+  await unfold(page.locator('.sidebar'), '标签')
   await page.locator('.sidebar [data-tip^="mid →"]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '在历史中查看' }).click()
   const picked = page.locator('.ws-commit[aria-pressed="true"]')
@@ -165,7 +167,8 @@ try {
   assert.equal(await top.locator('.tag-sync[data-state="none"]').count(), 1)
   assert.equal(execFileSync('git', ['--git-dir', hub, 'tag', '-l'], { env, encoding: 'utf8' }).trim(), 'mid')
   // The filter keeps what a remote lacks; the palette's hint says it too, so typing it finds those tags.
-  await page.getByRole('button', { name: '只看远程没有的标签', exact: true }).click()
+  await page.getByRole('button', { name: '标签操作', exact: true }).click()
+  await page.getByRole('menuitem', { name: '只看远程没有的标签' }).click()
   await top.waitFor()
   assert.equal(await mid.count(), 0)
   await page.getByRole('button', { name: '只看远程没有的标签', exact: true }).click()
