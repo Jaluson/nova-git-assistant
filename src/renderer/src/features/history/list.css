@@ -155,10 +155,6 @@
 .hx-list-fold:hover:not(:disabled) {
   background: var(--hover);
 }
-.hx-list-wip svg.ws-graph,
-.hx-list-fold svg.ws-graph {
-  height: var(--commit-h);
-}
 .hx-list-wip-label {
   color: var(--fg);
   font-weight: 600;
@@ -232,9 +228,6 @@
   gap: 8px;
   color: var(--faint);
   font-size: var(--fs-2xs);
-}
-.hx-list-boundary svg.ws-graph {
-  height: 22px;
 }
 .hx-list-boundary::after {
   content: none;

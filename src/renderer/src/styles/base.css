@@ -185,6 +185,44 @@ button:disabled {
   transition-duration: var(--dur-fast);
   transition-delay: var(--fade-wait);
 }
+/* Rows of a list are set apart by their container's gap, never by margins: a new list of rows is added here. Sidebar
+   folders (sidebar.css), the repository table (overview.css) and the history list (history.css), whose graph runs on
+   through the gaps, do it their own way. */
+:where(
+  .hx-unmerged ul,
+  .cmp-commits ul,
+  .cmp-files ul,
+  .hx-detail-commits ul,
+  .ws-group,
+  .ws-group > [data-list],
+  .ws-dirgroup,
+  .ws-files,
+  .group > [data-list],
+  .repo-node,
+  .repo-body,
+  .remote-block,
+  .nested,
+  .sw-list,
+  .sw-list [role='group'],
+  .sw-actions,
+  .task-list,
+  .popup-items,
+  .select-items,
+  .logs,
+  .merge-list,
+  .ov-plan,
+  .in-table ul,
+  .hx-picker ul,
+  .hx-rc-files,
+  .hx-ul-list,
+  .hx-blame-timeline,
+  .welcome-recent > [data-list]
+) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--list-gap);
+}
 /* Badges and markers of a control are placed against it. Rows and tools are left out: theirs rely on an ancestor. */
 button:not(
     .ws-file,

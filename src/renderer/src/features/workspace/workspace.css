@@ -421,15 +421,6 @@
 .ws-change[data-marked]:not([data-current='true']):hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-/* Marked rows that follow each other read as one block. */
-.ws-change[data-marked] + .ws-change[data-marked] {
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-}
-.ws-change[data-marked]:has(+ .ws-change[data-marked]) {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
 .ws-group[data-over] {
   animation: drop-in var(--dur-base) var(--ease);
   outline: 2px dashed var(--accent);

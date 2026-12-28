@@ -124,7 +124,8 @@
   width: 100%;
   table-layout: fixed;
   border-collapse: separate;
-  border-spacing: 0;
+  /* A table's gap between its rows. */
+  border-spacing: 0 var(--list-gap);
   font-variant-numeric: tabular-nums;
 }
 .ov-table :is(th, td) {

@@ -7,7 +7,8 @@ export const laneColor = (row: GraphRow, l: number) => row.colors?.[l] ?? l % 6
 /** The color index of the row's own commit; use it for `data-lc` and `--lc` so lane highlighting matches the lines. */
 export const rowColor = (row: GraphRow) => laneColor(row, row.lane)
 
-type Geometry = { x: (lane: number) => number; width: number; height: number }
+/** `height` is the row's own; `gap` the space under it, which its lines run on through to the next one. */
+type Geometry = { x: (lane: number) => number; width: number; height: number; gap: number }
 
 /** A line from the node (x1, y1) to the bottom of the row at x2: an S curve that leaves and arrives vertically. */
 function turn(x1: number, y1: number, x2: number, y2: number) {
@@ -32,6 +33,7 @@ export function GraphCell({
   x,
   width,
   height,
+  gap,
   head,
   merge,
   wip,
@@ -46,26 +48,27 @@ export function GraphCell({
   const cx = x(row.lane)
   const mid = height / 2
   const own = lane(rowColor(row))
+  const end = height + gap
   if (wip) {
     return (
-      <svg className="ws-graph hx-graph" aria-hidden="true" style={{ width }} height={height}>
+      <svg className="ws-graph hx-graph" aria-hidden="true" style={{ width, height: end }}>
         {row.through.map((l) => (
-          <Line key={l} row={row} l={l} d={`M${x(l)} 0v${height}`} />
+          <Line key={l} row={row} l={l} d={`M${x(l)} 0v${end}`} />
         ))}
-        <path d={`M${cx} ${mid}V${height}`} stroke={own} data-lc={rowColor(row)} strokeDasharray="3 3" />
+        <path d={`M${cx} ${mid}V${end}`} stroke={own} data-lc={rowColor(row)} strokeDasharray="3 3" />
         <circle className="hx-graph-wip" cx={cx} cy={mid} r={3.5} fill="var(--surface)" stroke={own} strokeWidth={1.5} strokeDasharray="2 2" />
       </svg>
     )
   }
   return (
-    <svg className="ws-graph hx-graph" aria-hidden="true" style={{ width }} height={height}>
+    <svg className="ws-graph hx-graph" aria-hidden="true" style={{ width, height: end }}>
       {row.through.map((l) => (
-        <Line key={l} row={row} l={l} d={`M${x(l)} 0v${height}`} />
+        <Line key={l} row={row} l={l} d={`M${x(l)} 0v${end}`} />
       ))}
       {row.incoming && <Line row={row} l={row.lane} d={`M${cx} 0V${mid}`} />}
       {wipAbove && <path d={`M${cx} 0V${mid}`} stroke={own} data-lc={rowColor(row)} strokeDasharray="3 3" />}
       {row.targets.map((l) => (
-        <Line key={'p' + l} row={row} l={l} d={turn(cx, mid, x(l), height)} />
+        <Line key={'p' + l} row={row} l={l} d={turn(cx, mid, x(l), end)} />
       ))}
       {row.external && <path d={`M${cx} ${mid}v${mid - 4}`} strokeDasharray="3 3" stroke={own} />}
       {merge ? (
@@ -78,11 +81,12 @@ export function GraphCell({
 }
 
 /** The lines that pass a day heading between two rows. */
-export function GraphGap({ row, x, width, height }: Geometry & { row: GraphRow }) {
+export function GraphGap({ row, x, width, height, gap }: Geometry & { row: GraphRow }) {
+  const end = height + gap
   return (
-    <svg className="ws-graph hx-graph" aria-hidden="true" style={{ width }} height={height}>
+    <svg className="ws-graph hx-graph" aria-hidden="true" style={{ width, height: end }}>
       {[...row.through, ...(row.incoming ? [row.lane] : [])].map((l) => (
-        <Line key={l} row={row} l={l} d={`M${x(l)} 0v${height}`} />
+        <Line key={l} row={row} l={l} d={`M${x(l)} 0v${end}`} />
       ))}
     </svg>
   )
@@ -92,17 +96,18 @@ export function GraphGap({ row, x, width, height }: Geometry & { row: GraphRow }
  * The graph part of a folded run of commits: `row` is the first commit of the run. The lanes passing it stay
  * solid, the run's own lane is dotted with a small break mark in the middle.
  */
-export function GraphFoldCell({ row, x, width, height }: Geometry & { row: GraphRow }) {
+export function GraphFoldCell({ row, x, width, height, gap }: Geometry & { row: GraphRow }) {
   const cx = x(row.lane)
   const mid = height / 2
+  const end = height + gap
   const c = rowColor(row)
   return (
-    <svg className="ws-graph hx-graph" aria-hidden="true" style={{ width }} height={height}>
+    <svg className="ws-graph hx-graph" aria-hidden="true" style={{ width, height: end }}>
       {row.through.map((l) => (
-        <Line key={l} row={row} l={l} d={`M${x(l)} 0v${height}`} />
+        <Line key={l} row={row} l={l} d={`M${x(l)} 0v${end}`} />
       ))}
       <Line row={row} l={row.lane} d={`M${cx} 0V${mid - 6}`} />
-      <Line row={row} l={row.lane} d={`M${cx} ${mid + 6}V${height}`} />
+      <Line row={row} l={row.lane} d={`M${cx} ${mid + 6}V${end}`} />
       <g stroke={lane(c)} data-lc={c}>
         <path className="hx-graph-fold" d={`M${cx - 3} ${mid - 1.5}h6M${cx - 3} ${mid + 1.5}h6`} />
       </g>

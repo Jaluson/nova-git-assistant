@@ -34,7 +34,7 @@ import { defaultDisplay, type DisplayPrefs } from './displayPrefs'
 import { type HistoryKeyId, useHistoryKeys } from './keys'
 import { useGraphLayout } from './graphLayout'
 import { useCommitDrag } from './drag'
-import { visibleRange, WINDOW_MIN } from './historyWindow'
+import { blockStarts, visibleRange, WINDOW_MIN } from './historyWindow'
 import { GraphCell, GraphFoldCell, GraphGap, rowColor } from './GraphCell'
 import { useGraphLife } from './graphLife'
 import { commitActions, selectionActions } from './commitActions'
@@ -52,6 +52,8 @@ const HEADING_H = 26
 const BOUNDARY_H = 22
 /** Row heights of the three densities. */
 export const ROW_HEIGHT = { compact: 22, standard: 24, comfortable: 30 } as const
+/** Between the items of the list; the graph and the windowing count it in, so it is set here rather than in CSS. */
+const GAP = 2
 /** How long the pointer rests on a row before its card shows. */
 const HOVER_MS = 400
 
@@ -83,18 +85,6 @@ export type HistoryListProps = {
   keyScope?: RefObject<HTMLElement | null>
   /** Shortcuts the list does not handle itself, with the commits they apply to (the picks, the row, or the focus). */
   onAction?: (id: HistoryKeyId, hashes: string[]) => void
-}
-
-/** Where each item begins, and the total: a heading and the boundary line add their own height before the row. */
-function itemStarts(heading: readonly boolean[], rowHeight: number, boundaryAt: number): number[] {
-  const starts = new Array<number>(heading.length + 1)
-  let y = 0
-  for (let i = 0; i < heading.length; i++) {
-    starts[i] = y
-    y += rowHeight + (heading[i] ? HEADING_H : 0) + (i === boundaryAt ? BOUNDARY_H : 0)
-  }
-  starts[heading.length] = y
-  return starts
 }
 
 export function HistoryList({
@@ -151,7 +141,7 @@ export function HistoryList({
   // --- WIP row and pushed boundary ---
   const headAt = useMemo(() => list.findIndex((c) => c.hash === status.head), [list, status.head])
   const wip = !!onOpenWip && !filtered && status.changes.length > 0
-  const wipH = wip ? h : 0
+  const wipH = wip ? h + GAP : 0
   const outgoing = useMemo(() => new Set(status.outgoing), [status.outgoing])
   const incoming = useMemo(() => new Set(status.incoming), [status.incoming])
   // The boundary sits above the first commit of the current branch that is on the upstream: everything from there
@@ -171,7 +161,10 @@ export function HistoryList({
 
   // --- windowing: only the rows near the viewport exist, the rest is empty space of the same height ---
   const windowed = items.length > WINDOW_MIN
-  const starts = useMemo(() => itemStarts(heading, h, boundaryAt), [heading, h, boundaryAt])
+  const starts = useMemo(
+    () => blockStarts(heading, h, HEADING_H, { gap: GAP, boundaryAt, boundaryHeight: BOUNDARY_H }),
+    [heading, h, boundaryAt],
+  )
   const [range, setRange] = useState<[number, number]>([0, 0])
   useLayoutEffect(() => {
     const el = root.current
@@ -217,7 +210,7 @@ export function HistoryList({
       const scroller = el?.closest<HTMLElement>('.ws-scroll')
       if (!el || !scroller) return
       const listTop = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
-      const rowTop = starts[at] + (heading[at] ? HEADING_H : 0) + (at === boundaryAt ? BOUNDARY_H : 0)
+      const rowTop = starts[at] + (heading[at] ? HEADING_H + GAP : 0) + (at === boundaryAt ? BOUNDARY_H + GAP : 0)
       scroller.scrollTop = listTop + wipH + rowTop - (scroller.clientHeight - h) / 2
     },
     [starts, heading, boundaryAt, wipH, h],
@@ -318,6 +311,8 @@ export function HistoryList({
   const rowOf = (target: EventTarget) => (target as Element).closest<HTMLElement>('.ws-commit')
   // The lane under the pointer is highlighted by a data attribute (no re-render per pointer move).
   const hover = (e: React.PointerEvent<HTMLDivElement>) => {
+    // On the way from one row to the next, across the gap between them, nothing changes.
+    if (e.target === e.currentTarget) return
     const row = rowOf(e.target)
     const lc = row?.dataset.lc
     if (lc === undefined) delete e.currentTarget.dataset.hl
@@ -330,7 +325,7 @@ export function HistoryList({
   const reach = shared.reach
   const dayHeading = (i: number) => (
     <div className="ws-day" role="presentation">
-      <GraphGap row={layout.rows[firstOf(items[i])]} x={x} width={width} height={HEADING_H} />
+      <GraphGap row={layout.rows[firstOf(items[i])]} x={x} width={width} height={HEADING_H} gap={GAP} />
       <span>
         <T vars={groups[i].vars}>{groups[i].text}</T>
       </span>
@@ -397,6 +392,7 @@ export function HistoryList({
           x={x}
           width={width}
           height={h}
+          gap={GAP}
           head={head}
           merge={merge}
           wipAbove={wip && i === 0 && head}
@@ -446,7 +442,7 @@ export function HistoryList({
       data-density={shown.density}
       className="ws-history"
       data-table={table || undefined}
-      style={{ minWidth: width + 160, '--commit-h': h + 'px' } as CSSProperties}
+      style={{ minWidth: width + 160, '--commit-h': h + 'px', '--list-gap': GAP + 'px' } as CSSProperties}
       onPointerOver={hover}
       onPointerLeave={(e) => {
         delete e.currentTarget.dataset.hl
@@ -463,13 +459,14 @@ export function HistoryList({
       <div ref={indicator} className="shared-indicator hx-list-indicator" aria-hidden="true" />
       {wip && (
         <button type="button" className="hx-list-wip" data-testid="history-wip" onClick={onOpenWip}>
-          <GraphCell wip row={wipRow} x={x} width={width} height={h} head={false} merge={false} />
+          <GraphCell wip row={wipRow} x={x} width={width} height={h} gap={GAP} head={false} merge={false} />
           <span className="hx-list-wip-label">
             <T vars={{ count: status.changes.length }}>{'{count} 个未提交更改'}</T>
           </span>
         </button>
       )}
-      {windowed && <div aria-hidden="true" style={{ height: starts[first] - (carried ? HEADING_H : 0) }} />}
+      {/* The room of the rows left out; the list's gap follows it, and is part of that room. */}
+      {windowed && first > 0 && <div aria-hidden="true" style={{ height: starts[first] - GAP - (carried ? HEADING_H + GAP : 0) }} />}
       {carried && dayHeading(first)}
       {items.slice(first, end).map((item, k) => {
         const i = first + k
@@ -479,7 +476,7 @@ export function HistoryList({
             {heading[i] && dayHeading(i)}
             {boundaryAt === i && (
               <div className="hx-list-boundary" data-testid="history-boundary" role="separator">
-                <GraphGap row={layout.rows[firstOf(item)]} x={x} width={width} height={BOUNDARY_H} />
+                <GraphGap row={layout.rows[firstOf(item)]} x={x} width={width} height={BOUNDARY_H} gap={GAP} />
                 <span className="hx-list-boundary-line" />
                 <span className="hx-list-boundary-label">
                   <T>以下已推送，不可改写</T>
@@ -498,7 +495,7 @@ export function HistoryList({
                 aria-label={t('展开 {count} 个折叠的提交', { count: item.count })}
                 onClick={() => expand(item)}
               >
-                <GraphFoldCell row={layout.rows[item.from]} x={x} width={width} height={h} />
+                <GraphFoldCell row={layout.rows[item.from]} x={x} width={width} height={h} gap={GAP} />
                 <span className="hx-list-fold-label">
                   <T vars={{ count: item.count }}>{'… {count} 个提交'}</T>
                 </span>
@@ -507,7 +504,7 @@ export function HistoryList({
           </Fragment>
         )
       })}
-      {windowed && <div aria-hidden="true" style={{ height: starts[items.length] - starts[end] }} />}
+      {windowed && end < items.length && <div aria-hidden="true" style={{ height: starts[items.length] - starts[end] - GAP }} />}
       {drawnCard.shown &&
         createPortal(
           <HoverCard

@@ -159,15 +159,21 @@
 /* Fixed-width body inside the animated nav: collapsing clips it instead of squeezing the text.
    Clamped the same way as the nav itself (--nav-max), so a narrow window reflows as before. */
 /* Groups fold by animating the details content, not by snapping open and closed. */
+/* Its rows stand apart, and from its title line, by the list's gap (the other lists: base.css). */
 .folder::details-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--list-gap);
   block-size: 0;
   overflow: clip;
   transition:
     block-size var(--dur-base) var(--ease),
+    padding var(--dur-base) var(--ease),
     content-visibility var(--dur-base) allow-discrete;
 }
 .folder[open]::details-content {
   block-size: auto;
+  padding-block-start: var(--list-gap);
 }
 .sidebar {
   container: sidebar / inline-size;
@@ -303,14 +309,6 @@
 .tree button > svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
-}
-/* A gap between rows, so that the grounds of the current, picked and hovered ones do not run together. */
-.sidebar :is(.tree, .folder > summary),
-.repo-row {
-  margin-top: var(--sp-1);
-}
-.sidebar .repo-row > .tree {
-  margin-top: 0;
 }
 .tree {
   position: relative;

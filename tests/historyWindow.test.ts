@@ -6,6 +6,8 @@ it('places each block by the heights of its row and of the heading in front of i
   const starts = blockStarts([true, false, false, true, false], 40, 26)
   expect(starts).toEqual([0, 66, 106, 146, 212, 252])
   expect(blockStarts([], 40, 26)).toEqual([0])
+  // A gap follows each row, heading and the boundary.
+  expect(blockStarts([true, false, false], 40, 26, { gap: 2, boundaryAt: 1, boundaryHeight: 22 })).toEqual([0, 70, 136, 178])
 })
 
 it('finds the blocks that touch the viewport, widened by the buffer', () => {

@@ -56,7 +56,8 @@ export function Select<T extends string | number>({
       picked.current = false
       flushSync(() => setOpen(true))
       const r = trigger.current!.getBoundingClientRect()
-      const height = Math.min(options.length * 30 + 12, innerHeight * 0.6)
+      // Each option is 30px with the 2px list gap after all but the last, in 6px of padding.
+      const height = Math.min(options.length * 32 + 10, innerHeight * 0.6)
       const below = r.bottom + 4 + height <= innerHeight - 8
       el.style.minWidth = r.width + 'px'
       el.style.left = Math.min(r.left, innerWidth - r.width - 8) + 'px'

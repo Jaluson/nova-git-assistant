@@ -108,7 +108,11 @@
   font-size: var(--fs-xs);
   color: var(--muted);
 }
+/* Rows, headings and the boundary stand apart by a gap (set in HistoryList.tsx); the graph runs on through it. */
 .ws-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--list-gap);
   padding: 0 0 4px;
 }
 /* Search matches fade in as the query changes, so a new highlight does not pop. */
@@ -129,9 +133,6 @@
   font-size: var(--fs-xs);
   font-weight: 600;
 }
-.ws-day svg.ws-graph {
-  height: 26px;
-}
 .ws-root .ws-commit {
   --lc: var(--accent);
   position: relative;
@@ -144,6 +145,8 @@
   /* Rows scrolled far out of view skip layout and paint; long histories stay smooth. */
   content-visibility: auto;
   contain-intrinsic-block-size: var(--commit-h);
+  /* Lets the graph's lines reach into the gap under the row, which the containment above would cut off. */
+  overflow-clip-margin: var(--list-gap);
 }
 .ws-root .ws-commit:hover:not(:disabled) {
   background-color: var(--hover);
@@ -197,13 +200,12 @@
 }
 svg.ws-graph {
   flex: none;
+  /* It is taller than its row by the gap under it. */
+  align-self: flex-start;
   max-width: none;
   fill: none;
   stroke-width: 1.5;
   stroke-linecap: round;
-}
-.ws-commit svg.ws-graph {
-  height: var(--commit-h);
 }
 .ws-root .ws-more {
   display: block;

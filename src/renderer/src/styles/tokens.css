@@ -57,6 +57,8 @@
   --sp-2: 4px;
   --sp-3: 6px;
   --sp-4: 8px;
+  /* Between the rows of a list, so that the grounds of neighbours never touch. */
+  --list-gap: var(--sp-1);
   /* Between panels. The gap is also what you drag to resize them. */
   --gutter: 10px;
   --icon-sm: 14px;
