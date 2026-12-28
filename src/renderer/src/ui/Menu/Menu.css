@@ -29,7 +29,7 @@
       animation-delay: calc(min(var(--i), 8) * 18ms);
     }
   }
-  .popup button {
+  .popup-items button {
     width: 100%;
     min-height: 30px;
     padding: 4px 10px;
@@ -40,7 +40,7 @@
     background: none;
   }
   /* A label too long for one line: the second language moves under the first, whole, and the entry grows. */
-  .popup button > span {
+  .popup-items button > span {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -49,18 +49,18 @@
     overflow-wrap: anywhere;
     white-space: normal;
   }
-  .popup button:focus {
+  .popup-items button:focus {
     outline: none;
   }
   /* One highlight for the menu: it follows the focus, and pointing moves the focus (focusOnHover). */
   .popup .shared-indicator {
     border-radius: 9px;
   }
-  .popup button:is(:hover, :active) {
+  .popup-items button:is(:hover, :active) {
     background: none;
   }
   /* The entry stays marked while the focus is inside its submenu. */
-  .popup button[aria-expanded='true']:not(:focus) {
+  .popup-items button[aria-expanded='true']:not(:focus) {
     background: var(--selected-idle);
   }
   /* Groups are set apart by room and a hairline. */
@@ -71,34 +71,75 @@
     border: 0;
     background: linear-gradient(var(--line-strong), var(--line-strong)) center / calc(100% - 20px) 1px no-repeat;
   }
-  .popup button > .ic {
+  .popup-items button > .ic {
     color: var(--muted);
   }
   .popup .sub-arrow {
     margin-left: auto;
   }
-  .popup button.muted {
+  .popup-items button.muted {
     color: var(--faint);
   }
-  .popup button.danger,
-  .popup button.danger > .ic {
+  .popup-items button.danger,
+  .popup-items button.danger > .ic {
     color: var(--red);
   }
-  /* The branch switcher: a short list of names, so it stays narrow and its names wrap rather than widen it. The
-     new-branch entry sits after the separator and reads as an action, in the accent colour. */
+  /* The branch switcher: a short list of names, so it stays narrow and its names wrap rather than widen it. Its head is
+     the branch button itself. Head and list each bring the same padding, so the menu has none of its own. */
   .popup.branch-menu {
-    min-width: 200px;
-    max-width: 260px;
+    min-width: 216px;
+    max-width: 288px;
+    padding: 0;
+    /* Quieter than in a long menu: the list is short and the head already sets the current branch apart. */
+    --line-strong: var(--line);
   }
-  .popup.branch-menu button {
-    min-height: 28px;
+  /* They lie still and are uncovered as the menu grows (stretch in motion/presence.ts). */
+  .popup.branch-menu > .popup-items > [role='none'] {
+    animation: none;
   }
-  .popup.branch-menu hr + [role='none'] > button {
+  /* It lies across the edge of the toolbar, which must not show through as a band. Never less firm than other menus are. */
+  .popup.branch-menu > .fg > .fg-tint {
+    --t: max(0.86, calc(var(--floaty) + 0.02));
+  }
+  /* The line under the head is the list's, so it comes and goes with it. As wide as the separators. */
+  .popup.branch-menu > .popup-items {
+    padding: 6px;
+    background: linear-gradient(var(--line-strong), var(--line-strong)) top center / calc(100% - 32px) 1px no-repeat;
+  }
+  /* Icon and name stand under those of the button: the same gap as there. */
+  .popup.branch-menu .popup-items button {
+    gap: 7px;
+  }
+  /* The corner of the menu less its padding, so that the two run side by side. */
+  .popup.branch-menu .popup-items :is(button, .shared-indicator) {
+    border-radius: calc(var(--overlay-radius) - 6px);
+  }
+  /* The accent marks the current branch, in the head, and the entry about to be chosen; the others step back. */
+  .popup.branch-menu .popup-items button > .ic {
+    color: var(--ghost);
+    /* As fast as the highlight leaves, or two entries would look pointed at. */
+    transition: color var(--dur-fast) ease-out;
+  }
+  .popup.branch-menu .popup-items button:focus > .ic {
     color: var(--accent-strong);
-    font-weight: var(--fw-medium);
+  }
+  /* The head of a menu that is the control it opened from. The inset is how far outside the control the menu
+     starts (Toolbar.tsx), so that the control's double lies exactly over it. */
+  .popup .popup-head {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-width: 0;
+    padding: 6px;
+    cursor: default;
+    white-space: nowrap;
+    /* Clips its own words as the menu grows; the box itself is not clipped, so its shadow shows from the start. */
+    overflow: hidden;
   }
   @media (forced-colors: active) {
-    .popup button:focus {
+    .popup-items button:focus {
       outline: 1px solid Highlight;
     }
   }

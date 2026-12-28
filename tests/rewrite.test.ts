@@ -372,6 +372,9 @@ test('splitCommit makes one commit per group out of added, changed, deleted and 
   expect(cli(repo, 'show', '--name-status', '--format=', 'HEAD~2')).toBe('D\td.txt')
   // The rename is a rename again once its commit holds the delete and the add.
   expect(cli(repo, 'show', '--name-status', '--format=', 'HEAD~1')).toBe('R100\told.txt\tren.txt')
+  // The commit replayed on top keeps its message to the byte.
+  const raw = execFileSync('git', ['cat-file', 'commit', 'HEAD'], { cwd: repo, encoding: 'utf8' })
+  expect(raw.slice(raw.indexOf('\n\n') + 2)).toBe('after\n')
   expect(cli(repo, 'rev-parse', 'at-after')).toBe(head())
   expect(cli(repo, 'rev-parse', 'at-big')).toBe(cli(repo, 'rev-parse', 'HEAD~1'))
   expect(readFileSync(join(repo, 'keep.txt'), 'utf8')).toBe('untracked\n')

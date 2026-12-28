@@ -1,4 +1,4 @@
-// Owner: R4. The bar that floats at the bottom of the list while several commits are picked.
+// The bar that floats at the bottom of the list while several commits are picked.
 import type { KeyboardEvent, Ref } from 'react'
 import { IconClose, IconGitCompare, IconLayers, IconPick } from '@/icons'
 import type { Commit } from '@shared/ipc'
@@ -7,7 +7,7 @@ import { CopyButton } from '@/ui/CopyButton'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass } from '@/ui/Glass'
 import { type Shared, short } from './types'
-import { isPushed, pickManyPrompt } from './commitActions'
+import { compareEnds, isPushed, pickManyPrompt } from './commitActions'
 import { presetSquash } from './rebaseModel'
 
 /** `commits` are in list order (newest first). Cherry-picking replays them oldest first. */
@@ -17,10 +17,7 @@ export function BatchBar({ shared, commits, clear, ref }: { shared: Shared; comm
   const newest = commits[0]
   const oldest = commits.at(-1)
   const count = commits.length
-  // A run where each commit is the first parent of the one above it: compared as one change (what the run did,
-  // from just below its oldest commit). Any other picks compare the oldest with the newest.
-  const run =
-    count > 1 && commits.every((c, i) => i === count - 1 || c.parents[0] === commits[i + 1]!.hash) && !!oldest?.parents[0]
+  const ends = count ? compareEnds(commits) : undefined
   const here = !status.detached && !!status.branch
   const dirty = status.changes.length > 0
   const busy = !!status.operation
@@ -75,12 +72,12 @@ export function BatchBar({ shared, commits, clear, ref }: { shared: Shared; comm
           disabled={!open || count < 2}
           {...tip(!open || count < 2
               ? t('至少选择两个提交')
-              : run
+              : ends?.run
                 ? t('查看这 {count} 个连续提交合起来的改动', { count })
                 : count === 2
                   ? t('比较这两个提交')
                   : t('比较最旧与最新的提交（{from} … {to}）', { from: short(oldest!.hash), to: short(newest.hash) }))}
-          onClick={() => open?.({ kind: 'compare', from: run ? oldest!.parents[0]! : oldest!.hash, to: newest.hash })}
+          onClick={() => ends && open?.({ kind: 'compare', from: ends.from, to: ends.to })}
         >
           <IconGitCompare aria-hidden="true" />
           <T>比较</T>

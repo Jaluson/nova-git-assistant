@@ -1,4 +1,4 @@
-/* Owner: R2. Branch-line states of the history graph; the base graph styles live in workspace.css. */
+/* Branch-line states of the history graph; the base graph styles live in workspace.css. */
 
 /* Hovering a lane thickens its lines; the transition is on stroke-width and opacity only. */
 .hx-graph path {

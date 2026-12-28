@@ -1,4 +1,4 @@
-// Owner: R4. Two commits, or a commit and the working tree, compared: commits between, files, and one file's diff.
+// Two commits, or a commit and the working tree, compared: commits between, files, and one file's diff.
 import { useMemo, useState } from 'react'
 import { IconCommit, IconFileDiff } from '@/icons'
 import type { DetailFile } from '@shared/ipc'

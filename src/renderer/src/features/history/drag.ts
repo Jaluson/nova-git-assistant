@@ -1,4 +1,4 @@
-// Owner: R6. Dragging commits: onto another commit (fix up into it), onto a sidebar branch, and in the rebase panel.
+// Dragging commits: onto another commit (fix up into it), onto a sidebar branch, and in the rebase panel.
 // Every drag has a keyboard route: the commit menu (F), and Alt+Up/Down in the rebase panel.
 import { type DragEvent, type HTMLAttributes, useCallback, useState } from 'react'
 import type { Commit } from '@shared/ipc'

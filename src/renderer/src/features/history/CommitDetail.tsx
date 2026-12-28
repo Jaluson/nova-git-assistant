@@ -1,4 +1,4 @@
-// Owner: R4. The selected commit: message, facts, tags, files and the diff of the picked file.
+// The selected commit: message, facts, tags, files and the diff of the picked file.
 import { scrollEdges } from '@/motion/edges'
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Glyph, IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCommit, IconFolder, IconMore, IconTag } from '@/icons'

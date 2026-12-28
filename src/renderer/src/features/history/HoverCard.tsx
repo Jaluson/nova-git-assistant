@@ -1,4 +1,4 @@
-// Owner: R3. The card shown when the pointer rests on a commit row (or the keyboard focuses one).
+// The card shown when the pointer rests on a commit row (or the keyboard focuses one).
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { IconBranch, IconTag } from '@/icons'
 import type { Commit } from '@shared/ipc'

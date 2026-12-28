@@ -1,4 +1,4 @@
-// Owner: R2. The graph layout the list draws: lanes per row, stable colors, folded runs.
+// The graph layout the list draws: lanes per row, stable colors, folded runs.
 import { useEffect, useMemo, useState } from 'react'
 import type { Commit } from '@shared/ipc'
 import type { GraphRequest, GraphResponse } from './graphWorker'

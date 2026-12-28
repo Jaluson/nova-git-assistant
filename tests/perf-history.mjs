@@ -1,4 +1,4 @@
-// Owner: T1. Performance baseline of the history on a large repository (docs/history-plan.md, section 7: first screen
+// Performance baseline of the history on a large repository (targets: first screen
 // < 1.5 s, scrolling without dropped frames, searches that can be cancelled). It only records numbers: the ceilings it
 // asserts are far above any healthy result, so a noisy machine does not fail the run.
 //

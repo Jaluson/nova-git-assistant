@@ -1,5 +1,4 @@
-// Owner: T1. End-to-end check of browsing the history (docs/history-plan.md, F1-F16 and the keyboard, focus and
-// narrow-window requirements): WIP row, pushed boundary, search modes, display controls, "contains", parent/child
+// End-to-end check of browsing the history, with the keyboard, focus and narrow windows: WIP row, pushed boundary, search modes, display controls, "contains", parent/child
 // navigation, hover card, file history / line history / Blame, multi-select with the batch bar, the three comparisons.
 //
 // Elements are found by data-testid and ARIA names (appendix C of the plan). Labels that are assumptions are written
@@ -104,8 +103,8 @@ try {
   const { repo, h } = scenario
   ;({ app, page, errors } = await launchApp(sb, repo, { timeout: 12000 }))
 
-  // ---- F1 WIP row ---------------------------------------------------------------------------------------------
-  await section('F1 WIP 行：显示未提交数量，虚线节点在最上方，点击进入工作区', async () => {
+  // ---- WIP row ---------------------------------------------------------------------------------------------
+  await section('WIP 行：显示未提交数量，虚线节点在最上方，点击进入工作区', async () => {
     const wip = page.getByTestId('history-wip')
     await wip.waitFor()
     assert.match(await wip.innerText(), /2/, 'WIP 行应写出 2 个未提交更改')
@@ -119,8 +118,8 @@ try {
     await page.getByTestId('history-row').first().waitFor()
   })
 
-  // ---- F26 pushed boundary ------------------------------------------------------------------------------------
-  await section('F26 已推送分界线位于未推送与已推送提交之间', async () => {
+  // ---- pushed boundary ------------------------------------------------------------------------------------
+  await section('已推送分界线位于未推送与已推送提交之间', async () => {
     const line = page.getByTestId('history-boundary')
     await line.waitFor()
     assert.match(await line.innerText(), /已推送/)
@@ -131,7 +130,7 @@ try {
     assert.ok(yu1 < yb && yb < ypushed, `分界线 ${yb} 应在 ${yu1} 与 ${ypushed} 之间`)
   })
 
-  // ---- F2 / F3 search ------------------------------------------------------------------------------------------
+  // ---- search ------------------------------------------------------------------------------------------
   const search = () => page.getByTestId('history-search')
   const results = async (expected, what) => {
     await until(async () => {
@@ -139,37 +138,37 @@ try {
       return got === expected.map(s7).join(',')
     }, what + '：' + expected.map(s7).join(','), 12000)
   }
-  await section('F2 提交信息搜索、芯片、清除', async () => {
+  await section('提交信息搜索、芯片、清除', async () => {
     await search().fill('local')
     await results([h.u5, h.u4, h.u3, h.u2, h.u1], '按提交信息搜索 local')
     await page.screenshot({ path: out('history-browse-search.png') })
-    // F3: the active search is shown as a chip that can be cleared on its own, or all at once.
+    // The active search is shown as a chip that can be cleared on its own, or all at once.
     const clearAll = page.getByRole('button', { name: /全部清除|清除全部|清除筛选|清除所有/ })
     if (await clearAll.count()) {
       await clearAll.first().click()
       await until(async () => (await visibleHashes(page)).length > 10, '全部清除后列表恢复')
       assert.equal(await search().inputValue(), '', '全部清除后搜索框为空')
     } else {
-      await soft('F3 找不到“全部清除”按钮', async () => {
+      await soft('找不到“全部清除”按钮', async () => {
         throw new Error('没有名称匹配 /全部清除|清除全部|清除筛选|清除所有/ 的按钮，改用清空输入框')
       })
       await search().fill('')
     }
     await until(async () => (await visibleHashes(page)).length > 10, '清空后列表恢复')
   })
-  await section('F2 哈希输入按哈希查找（服务端）', async () => {
+  await section('哈希输入按哈希查找（服务端）', async () => {
     await search().fill(h.u3.slice(0, 10))
     await results([h.u3], '按哈希搜索')
     await search().fill('')
     await until(async () => (await visibleHashes(page)).length > 10, '清空后列表恢复')
   })
-  await section('F2 作者模式', async () => {
+  await section('作者模式', async () => {
     await setSearchScope(page, /作者/)
     await search().fill('Alice')
     await results([h.u3], '按作者搜索 Alice')
     await search().fill('')
   })
-  await section('F2 代码内容：-S 精确、-G 正则、大小写开关', async () => {
+  await section('代码内容：-S 精确、-G 正则、大小写开关', async () => {
     await setSearchScope(page, /代码|内容/)
     // A code search runs on Enter (git log -S/-G over all history is slow on large repositories).
     await search().fill('unique_token_xyz')
@@ -191,7 +190,7 @@ try {
     await search().fill('')
     await setSearchScope(page, /提交信息|信息|说明/)
   })
-  await section('F2 旧请求结果不覆盖新请求（连续输入后只剩最后一次的结果）', async () => {
+  await section('旧请求结果不覆盖新请求（连续输入后只剩最后一次的结果）', async () => {
     await search().fill('')
     await search().pressSequentially('local', { delay: 0 })
     await search().fill('zzz-nothing-matches')
@@ -208,8 +207,8 @@ try {
     const rows = await visibleHashes(page)
     return rows.length > 0 && !rows.some((x) => s7(x) === s7(hash))
   }
-  // ---- F4 display controls -------------------------------------------------------------------------------------
-  await section('F4 只看第一父提交：主题分支的提交被隐藏，再次点击恢复', async () => {
+  // ---- display controls -------------------------------------------------------------------------------------
+  await section('只看第一父提交：主题分支的提交被隐藏，再次点击恢复', async () => {
     // Among all branches the topic branch is listed for its own sake; on the current one it only comes in by the merge.
     const currentOnly = async () => {
       await page.getByRole('button', { name: '筛选', exact: true }).click()
@@ -223,7 +222,7 @@ try {
     await until(() => listedWithout(h.topic1), 'topic 提交被隐藏')
     await page.keyboard.press('Escape')
     // Remembered per repository: still on after the window is reloaded.
-    await soft('F4 显示设置按仓库记忆（重新载入后保留）', async () => {
+    await soft('显示设置按仓库记忆（重新载入后保留）', async () => {
       await page.reload()
       await openHistory(page)
       await until(() => listedWithout(h.topic1), '重载后仍只看第一父提交')
@@ -235,7 +234,7 @@ try {
     await currentOnly()
     await until(async () => (await visibleHashes(page)).some((x) => s7(x) === s7(h.clash)), '所有分支恢复')
   })
-  await section('F4 折叠线性段：“… N 个提交”占一行，点击展开', async () => {
+  await section('折叠线性段：“… N 个提交”占一行，点击展开', async () => {
     await openDisplay()
     await toggle(/折叠线性段/)
     await page.keyboard.press('Escape')
@@ -248,7 +247,7 @@ try {
     await toggle(/折叠线性段/)
     await page.keyboard.press('Escape')
   })
-  await soft('F4 三档密度：行高不同', async () => {
+  await soft('三档密度：行高不同', async () => {
     const heights = []
     for (const label of [/紧凑/, /宽松/]) {
       await openDisplay()
@@ -258,7 +257,7 @@ try {
     }
     assert.notEqual(heights[0], heights[1], `两档行高应不同：${heights}`)
   })
-  await soft('F4 淡化非当前分支：clash 提交的不透明度低于 1', async () => {
+  await soft('淡化非当前分支：clash 提交的不透明度低于 1', async () => {
     await openDisplay()
     await toggle(/淡化/)
     await page.keyboard.press('Escape')
@@ -271,8 +270,8 @@ try {
     await page.keyboard.press('Escape')
   })
 
-  // ---- F5 / F6 detail ---------------------------------------------------------------------------------------------
-  await section('F5 包含于：本地分支、远程分支、标签，按需读取', async () => {
+  // ---- detail ---------------------------------------------------------------------------------------------
+  await section('包含于：本地分支、远程分支、标签，按需读取', async () => {
     await rowByHash(page, h.logo).click()
     const box = page.getByTestId('contains')
     await page.getByTestId('contains-toggle').click()
@@ -291,7 +290,7 @@ try {
     await until(async () => /lite/.test(await unpushed.innerText()), '未推送提交的标签 lite')
     assert.doesNotMatch(await unpushed.innerText(), /origin\/main/, '未推送提交不在 origin/main 上')
   })
-  await section('F6 父子导航', async () => {
+  await section('父子导航', async () => {
     await rowByHash(page, h.u3).click()
     await page.getByTestId('commit-nav-parent').click()
     await until(async () => s7(await selectedHash(page)) === s7(h.u2), '父提交 u2 被选中')
@@ -303,7 +302,7 @@ try {
     assert.ok((await child.count()) === 0 || (await child.isDisabled()), '最新提交没有子提交')
   })
 
-  await section('F6 下方布局：提交详情在自己的面板内滚动，不压住状态栏', async () => {
+  await section('下方布局：提交详情在自己的面板内滚动，不压住状态栏', async () => {
     await rowByHash(page, h.u5).click()
     const info = page.locator('.hx-under .ws-info')
     await info.waitFor()
@@ -320,8 +319,8 @@ try {
     assert.ok(box.sheet <= box.bar + 0.5, `面板底部 ${box.sheet} 压住状态栏 ${box.bar}`)
   })
 
-  // ---- F7 hover card -------------------------------------------------------------------------------------------------
-  await section('F7 悬停卡片：完整说明、trailer，移开后消失', async () => {
+  // ---- hover card -------------------------------------------------------------------------------------------------
+  await section('悬停卡片：完整说明、trailer，移开后消失', async () => {
     const row = rowByHash(page, h.u5)
     await page.mouse.move(2, 2)
     await row.hover()
@@ -335,7 +334,7 @@ try {
     await page.mouse.move(2, 2)
     await card.waitFor({ state: 'hidden' })
   })
-  await soft('F7 悬停不足 400ms 不显示卡片', async () => {
+  await soft('悬停不足 400ms 不显示卡片', async () => {
     await page.mouse.move(2, 2)
     await rowByHash(page, h.u4).hover()
     await page.mouse.move(2, 2)
@@ -344,7 +343,7 @@ try {
     assert.equal(await page.getByTestId('hover-card').count(), 0)
   })
 
-  // ---- F8 / F9 / F10 file history, line history, Blame ----------------------------------------------------------
+  // ---- file history, line history, Blame ----------------------------------------------------------
   const fileRow = (name) => page.locator('.ws-detail .ws-file').filter({ hasText: name }).first()
   const closePanel = async (id) => {
     const panel = page.getByTestId(id)
@@ -353,7 +352,7 @@ try {
     else await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'detached' })
   }
-  await section('F8 文件历史：--follow 跟踪改名，时间线列出改名前的提交', async () => {
+  await section('文件历史：--follow 跟踪改名，时间线列出改名前的提交', async () => {
     await rowByHash(page, h.rename).click()
     await contextClick(page, fileRow('docs-new.txt'), /文件历史|File history/i)
     const panel = page.getByTestId('file-history')
@@ -364,7 +363,7 @@ try {
     await closePanel('file-history')
     // Same via the keyboard: H on the focused commit opens the history of its (first) file.
   })
-  await section('F10 Blame：同一提交的连续行合并为色块，点击跳到提交', async () => {
+  await section('Blame：同一提交的连续行合并为色块，点击跳到提交', async () => {
     await rowByHash(page, h.u4).click()
     await contextClick(page, fileRow('a.txt'), /Blame|逐行追溯|追溯/i)
     const panel = page.getByTestId('blame-panel')
@@ -373,8 +372,8 @@ try {
     // a.txt at u4: line 1 from u1, line 2 from u4, line 3 from u1 -> three groups.
     await until(async () => (await groups.count()) === 3, 'Blame 有 3 个色块')
     await page.screenshot({ path: out('history-browse-blame.png') })
-    // F9: lines of the group -> their history (git log -L).
-    await soft('F9 行历史：这几行的历史', async () => {
+    // Lines of the group -> their history (git log -L).
+    await soft('行历史：这几行的历史', async () => {
       await contextClick(page, groups.nth(1), /这几行的历史|行历史/)
       const lines = page.getByTestId('line-history')
       await lines.waitFor()
@@ -385,11 +384,11 @@ try {
       await closePanel('line-history')
       await page.getByTestId('blame-panel').waitFor()
     })
-    await soft('F10 忽略提交：u4 被忽略后第二行归到 u1', async () => {
+    await soft('忽略提交：u4 被忽略后第二行归到 u1', async () => {
       await contextClick(page, groups.nth(1), /忽略/)
       await until(async () => (await panel.getByTestId('blame-group').count()) === 1, '忽略后只剩一个色块')
     })
-    await soft('F10 查看此提交之前的 Blame', async () => {
+    await soft('查看此提交之前的 Blame', async () => {
       await contextClick(page, panel.getByTestId('blame-group').first(), /之前的 Blame|此提交之前|之前/)
       await until(async () => (await page.getByTestId('blame-group').count()) >= 1, '之前的 Blame 已显示')
     })
@@ -403,10 +402,10 @@ try {
     await until(async () => s7(await selectedHash(page)) === s7(h.u1), '点击色块后选中产生该行的提交 u1')
   })
 
-  // ---- F12 / F13 multi-select ---------------------------------------------------------------------------------------
+  // ---- multi-select ---------------------------------------------------------------------------------------
   const picked = async () =>
     page.locator('[data-testid="history-row"][data-picked="true"]').evaluateAll((l) => l.map((el) => el.getAttribute('data-hash')))
-  await section('F12 多选：Ctrl 点选、Shift 区间、x 勾选、Esc 清空', async () => {
+  await section('多选：Ctrl 点选、Shift 区间、x 勾选、Esc 清空', async () => {
     await rowByHash(page, h.u2).click()
     await rowByHash(page, h.u4).click({ modifiers: ['Control'] })
     same((await picked()).sort(), [h.u2, h.u4].sort(), 'Ctrl 点选两个')
@@ -422,7 +421,7 @@ try {
     await until(async () => (await picked()).length === 1, 'x 勾选')
     await page.keyboard.press('Escape')
   })
-  await section('F13 批量操作条：已选数量与可用操作', async () => {
+  await section('批量操作条：已选数量与可用操作', async () => {
     await rowByHash(page, h.u2).click()
     await rowByHash(page, h.u4).click({ modifiers: ['Shift'] })
     const bar = page.getByTestId('batch-bar')
@@ -434,12 +433,12 @@ try {
     await page.keyboard.press('Escape')
   })
 
-  // ---- F14 / F15 / F16 comparisons ----------------------------------------------------------------------------------
+  // ---- comparisons ----------------------------------------------------------------------------------
   const sameFiles = (shown, expected, what) => {
     const have = new Set(shown.map((n) => n.trim().split('/').pop()))
     for (const f of expected) assert.ok(have.has(f.split('/').pop()), `${what}：缺少 ${f}，实际 ${[...have].join(',')}`)
   }
-  await section('F14 两点比较：u1 与 u4 之间的文件与范围条，可交换方向', async () => {
+  await section('两点比较：u1 与 u4 之间的文件与范围条，可交换方向', async () => {
     await rowByHash(page, h.u1).click()
     await rowByHash(page, h.u4).click({ modifiers: ['Control'] })
     await page.getByTestId('batch-bar').getByRole('button', { name: /比较/ }).click()
@@ -457,7 +456,7 @@ try {
     await page.screenshot({ path: out('history-browse-compare.png') })
     await page.keyboard.press('Escape')
   })
-  await section('F15 区间合并 diff：连续的 u3..u4 合并后的改动', async () => {
+  await section('区间合并 diff：连续的 u3..u4 合并后的改动', async () => {
     await rowByHash(page, h.u3).click()
     await rowByHash(page, h.u4).click({ modifiers: ['Shift'] })
     await page.getByTestId('batch-bar').getByRole('button', { name: /比较/ }).click()
@@ -468,7 +467,7 @@ try {
     sameFiles(await fileNames('compare-panel'), expected, '区间文件与 git diff u2 u4 一致')
     await page.keyboard.press('Escape')
   })
-  await section('F16 单个提交与工作区比较', async () => {
+  await section('单个提交与工作区比较', async () => {
     await rowByHash(page, h.u3).click()
     await contextClick(page, rowByHash(page, h.u3), /与工作区比较|工作区比较|compare.*work/i)
     const panel = page.getByTestId('compare-panel')
@@ -574,7 +573,7 @@ try {
   })
 
   // ---- WIP disappears once everything is committed ----------------------------------------------------------------
-  await section('F1 提交全部更改后 WIP 行消失，新提交出现在顶部', async () => {
+  await section('提交全部更改后 WIP 行消失，新提交出现在顶部', async () => {
     cli('add', '-A')
     cli('commit', '-q', '-m', 'wip done')
     const head = cli('rev-parse', 'HEAD')
@@ -618,7 +617,7 @@ try {
     assert.match(await bar.innerText(), new RegExp(`\\b${total}\\b`), `窗口化列表里跨越不可见行的 Shift 选择应选中全部 ${total} 个`)
     await page2.screenshot({ path: out('history-browse-windowed-select.png') })
     await page2.keyboard.press('Escape')
-    console.log('ok   F12 窗口化列表跨越不可见行的区间选择')
+    console.log('ok   窗口化列表跨越不可见行的区间选择')
   } catch (e) {
     failures.push({ name: '窗口化多选', message: e.stack ?? String(e) })
     console.error(e)

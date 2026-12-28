@@ -1,4 +1,4 @@
-// Owner: M2. Object-store operations: replaying commits with merge-tree, making commits, moving refs atomically.
+// Object-store operations: replaying commits with merge-tree, making commits, moving refs atomically.
 import type { RepoCtx } from './context'
 import { lines } from './shared'
 
@@ -88,7 +88,8 @@ export async function commitTree(
 ): Promise<string> {
   // %ad with --date=raw is "<epoch> <tz>", which Git reads back exactly. Raw `git` output: the message must not be redacted.
   const info = await ctx.git(['show', '-s', '--date=raw', '--format=%an%x00%ae%x00%ad%x00%B', like, '--'])
-  const [name, email, date, ...body] = info.split('\0')
+  // `show` ends its output with a newline of its own, which is not part of the message.
+  const [name, email, date, ...body] = info.replace(/\n$/, '').split('\0')
   const text = message ?? body.join('\0')
   const hash = await ctx.git(['commit-tree', ...(sign ? ['-S'] : []), tree, ...parents.flatMap((p) => ['-p', p]), '-F', '-'], {
     input: text.endsWith('\n') ? text : text + '\n',

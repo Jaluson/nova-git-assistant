@@ -73,6 +73,9 @@ export const glass: Record<string, string> = {
   可以拉取: 'Ready to pull',
   可以推送: 'Ready to push',
   '关闭标签 {name}？': 'Close tab {name}?',
+  '关闭 {count} 个标签？': 'Close {count} tabs?',
+  '{names} 里有还没执行的变基计划，关闭标签后会丢失。提交草稿会保留。':
+    '{names} hold a rebase plan that has not run yet; closing the tabs discards it. Commit drafts are kept.',
   '里面有一个还没执行的变基计划，关闭标签后会丢失。提交草稿会保留。':
     'It holds a rebase plan that has not run; closing the tab discards it. The commit draft is kept.',
   '{name} 储藏操作': '{name} stash actions',

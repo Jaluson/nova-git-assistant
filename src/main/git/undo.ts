@@ -1,10 +1,10 @@
-// Owner: M3. The operation log under refs/nova/undo/ and undoing its entries.
+// The operation log under refs/nova/undo/ and undoing its entries.
 import type { UndoEntry } from '../../shared/ipc'
 import { unlogged } from '../../shared/results'
 import type { RepoCtx } from './context'
 import { localBranches, updateRefs } from './plumbing'
 import { dropRecords, isId, limits, pruneRecords, readRecords, saveRecord } from './records'
-import { checkName, lines } from './shared'
+import { checkName, lines, records } from './shared'
 
 /** Operations whose ref moves are recorded. */
 export const RECORDED = new Set([
@@ -57,8 +57,33 @@ type Stored = {
   head?: { before: string; after: string }
   /** For an undo: the id of the entry it undid. */
   undoes?: string
+  /** The upstream settings of the branches it deleted, which Git removes along with them. */
+  tracking?: Tracking[]
 }
+/** One `branch.<name>.remote` or `branch.<name>.merge` setting. */
+type Tracking = { name: string; key: 'remote' | 'merge'; value: string }
 type Entry = Stored & { id: string }
+
+/** Operations that can delete a local branch. */
+const DELETING = new Set(['delete', 'deleteBranches', 'pruneMerged', 'undo'])
+
+async function tracking(ctx: RepoCtx): Promise<Tracking[]> {
+  const out = await ctx.git(['config', '--local', '-z', '--get-regexp', '^branch\\..*\\.(remote|merge)$'], { allowOne: true })
+  return records(out).flatMap((r) => {
+    // "branch.<name>.<key>", a newline, the value; the name keeps its case and may hold dots.
+    const m = /^branch\.([^\n]+)\.(remote|merge)\n(.*)$/s.exec(r)
+    return m ? [{ name: m[1], key: m[2] as Tracking['key'], value: m[3] }] : []
+  })
+}
+/** Gives recreated branches their upstream back, unless they have one or its remote is gone. */
+async function restoreTracking(ctx: RepoCtx, wanted: Tracking[]) {
+  if (!wanted.length) return
+  const has = new Set((await tracking(ctx)).map((t) => t.name))
+  const remotes = new Set(['.', ...lines(await ctx.git(['remote']))])
+  const gone = new Set(wanted.filter((t) => t.key === 'remote' && !remotes.has(t.value)).map((t) => t.name))
+  for (const { name, key, value } of wanted)
+    if (!has.has(name) && !gone.has(name)) await ctx.git(['config', '--local', '--add', `branch.${name}.${key}`, value])
+}
 
 const isBranchRef = (head: string) => head.startsWith(HEADS)
 /** Whether two commits have the same files. */
@@ -103,10 +128,11 @@ async function write(ctx: RepoCtx, stored: Stored, parents: string[]) {
 /** Runs a write and records the refs it moved (if any) as one entry. The write's own result is returned. */
 export async function record<T>(ctx: RepoCtx, op: string, run: () => Promise<T>, undoes?: string): Promise<T> {
   let before: Snapshot | undefined
+  let upstreams: Tracking[] = []
   let busyBefore = ''
   let note = ''
   try {
-    ;[before, busyBefore] = await Promise.all([snapshot(ctx), ctx.operation()])
+    ;[before, busyBefore, upstreams] = await Promise.all([snapshot(ctx), ctx.operation(), DELETING.has(op) ? tracking(ctx) : []])
   } catch (e) {
     note = reason(e)
   }
@@ -126,6 +152,9 @@ export async function record<T>(ctx: RepoCtx, op: string, run: () => Promise<T>,
       const stored = busyAfter ? undefined : diff(op, before, after, time, Boolean(busyBefore))
       if (stored) {
         if (undoes) stored.undoes = undoes
+        const deleted = new Set(stored.refs.filter((r) => r.name !== 'HEAD' && !r.after).map((r) => r.name))
+        const lost = upstreams.filter((t) => deleted.has(t.name))
+        if (lost.length) stored.tracking = lost
         const parents = [
           ...stored.refs.filter((r) => r.name !== 'HEAD').map((r) => r.before),
           ...(stored.head ? [before.headCommit] : []),
@@ -158,7 +187,12 @@ function parse(refname: string, text: string): Entry | undefined {
       !Array.isArray(s.refs) ||
       !s.refs.every((r) => typeof r?.name === 'string' && value(r.before) && value(r.after)) ||
       (s.head && !(headValue(s.head.before) && headValue(s.head.after))) ||
-      (s.undoes !== undefined && !(typeof s.undoes === 'string' && isId(s.undoes)))
+      (s.undoes !== undefined && !(typeof s.undoes === 'string' && isId(s.undoes))) ||
+      (s.tracking !== undefined &&
+        !(
+          Array.isArray(s.tracking) &&
+          s.tracking.every((t) => typeof t?.name === 'string' && (t.key === 'remote' || t.key === 'merge') && typeof t.value === 'string')
+        ))
     )
       return undefined
     return { ...s, id }
@@ -304,6 +338,14 @@ export async function undo(ctx: RepoCtx, id: string): Promise<string> {
         .catch(() => undefined)
     throw e
   }
+  const branches = entry.refs.filter((r) => r.name !== 'HEAD')
+  // Like `git branch -d`: settings left behind would go to the next branch of that name.
+  for (const r of branches)
+    if (!r.before) await ctx.git(['config', '--local', '--remove-section', `branch.${r.name}`]).catch(() => undefined)
+  const recreated = new Set(branches.filter((r) => !r.after).map((r) => r.name))
+  await restoreTracking(ctx, (entry.tracking ?? []).filter((t) => recreated.has(t.name))).catch((e: unknown) => {
+    throw new Error(`分支已恢复，但没能恢复它的上游设置，请重新设置上游。\n${reason(e)}`)
+  })
   return `已撤销：${entry.op}`
 }
 

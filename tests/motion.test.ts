@@ -6,8 +6,8 @@ import { springAt } from '@/motion/spring'
 const css = readFileSync('src/renderer/src/styles/tokens.css', 'utf8')
 const token = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1].trim()
 
-it('keeps to the durations agreed in docs/upgrade-plan.md, section 6', () => {
-  expect(MOTION).toEqual({ press: 100, fast: 140, base: 200, spring: 340, page: 280, modal: 280, open: 300, shut: 220, exit: 160 })
+it('keeps to its fixed set of durations', () => {
+  expect(MOTION).toEqual({ press: 100, fast: 140, base: 200, spring: 340, page: 280, modal: 280, open: 300, shut: 220, grow: 520, fold: 320, exit: 160 })
 })
 
 it('uses the same values in script and in CSS', () => {

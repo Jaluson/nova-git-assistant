@@ -1055,6 +1055,11 @@ export const en: Record<string, string> = {
   '只能删除其他的工作树，请刷新后重试': 'Only other worktrees can be removed. Refresh and try again.',
   '删除工作树和其中未提交的改动？': 'Remove the worktree and its uncommitted changes?',
   '删除工作树？': 'Remove worktree?',
+  '删除工作树和只在其中的提交？': 'Remove the worktree and the commits only it has?',
+  '工作树里没有未提交的改动。': 'The worktree has no uncommitted changes.',
+  '有 {count} 个提交不在任何分支、标签或远程上，删除后会丢失。要保留请先为它们新建分支：':
+    '{count} commits are on no branch, tag or remote and will be lost. To keep them, create a branch for them first:',
+  '另有 {count} 个提交未列出': '{count} more commits are not listed',
   '（分离 HEAD）': '(detached HEAD)',
   '工作树是干净的。删除的是这个目录，分支和提交都会保留。': 'The worktree is clean. Only this folder is removed; branches and commits are kept.',
   '删除本地分支？': 'Delete local branches?',
@@ -1152,6 +1157,9 @@ export const en: Record<string, string> = {
   '变基当前分支？': 'Rebase the current branch?',
   '只有没推送过的提交可以这样重置。': 'Only commits that were never pushed can be reset this way.',
   '要变基的提交中有已推送到远程的，不能变基': 'Some of the commits to rebase are on a remote; cannot rebase',
+  '要变基的本地提交中有已推送到远程的，不能用变基方式拉取。可以在设置中把 Pull 方式改为合并。':
+    'Some of the local commits to rebase are on a remote, so this cannot be pulled with a rebase. You can set Pull to merge in the settings.',
+  '原来的改动没能放回工作区，仍在最新的一条储藏中，请从储藏恢复。': 'Your changes could not be put back in the working tree. They are still in the newest stash; restore them from there.',
   '当前分支上的提交会在目标之后重新应用，提交哈希会改变。已推送到远程的提交不能变基。遇到冲突时变基会停在中途，可在工作区继续或中止。': 'The current branch’s commits are applied again on top of the target, and their hashes change. Commits that are on a remote cannot be rebased. On a conflict the rebase stops halfway; continue or abort it from the workspace.',
   '把当前分支重置到这个提交？': 'Reset the current branch to this commit?',
   '检出后 HEAD 会脱离分支：之后在这里做的提交不属于任何分支，切回分支后可能找不到。要在这里继续开发，请先从它新建分支。有改动会被覆盖时，Git 会拒绝切换。': 'After checkout HEAD is detached from any branch: commits made here belong to no branch and may be hard to find after switching back. To keep working here, create a branch from it first. Git refuses to switch when changes would be overwritten.',

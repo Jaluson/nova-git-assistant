@@ -1,4 +1,4 @@
-// Owner: R6. Dialogs of the rewrite menu that need more than a form: splitting a commit by files, and picking the
+// Dialogs of the rewrite menu that need more than a form: splitting a commit by files, and picking the
 // commit another one is folded into. They are opened through `requestDialog` and drawn by one `RewriteHost`.
 import { useContext, useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { IconClose, IconPlus } from '@/icons'
@@ -68,7 +68,10 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
   const primary = useTxPrimary()
   const { data, message } = useRead(shared.id, shared.status, { op: 'detail', hash: commit.hash }, 'rows')
   const files: DetailFile[] = useMemo(() => data?.files ?? [], [data])
-  const [messages, setMessages] = useState<string[]>(() => [commit.subject, ''])
+  /** The messages as edited; until then the first new commit has the whole message of the original, trailers too. */
+  const [edited, setEdited] = useState<string[]>()
+  const messages = edited ?? [data?.message || commit.subject, '']
+  const setMessages = (change: (all: string[]) => string[]) => setEdited((all) => change(all ?? messages))
   // The group of each file, by index into `files`; every file starts in the first group.
   const [assign, setAssign] = useState<number[]>([])
   const groupOf = (i: number) => Math.min(assign[i] ?? 0, messages.length - 1)
@@ -129,11 +132,12 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
                     <span className="hx-split-n" aria-hidden="true">
                       {g + 1}
                     </span>
-                    <input
+                    <textarea
+                      rows={1}
                       aria-label={t('第 {n} 个提交的说明', { n: g + 1 })}
                       placeholder={primary('说明')}
                       value={m}
-                      maxLength={4096}
+                      maxLength={65536}
                       aria-invalid={(touched && !m.trim()) || undefined}
                       onChange={(e) => setMessages((all) => all.map((x, i) => (i === g ? e.target.value : x)))}
                     />

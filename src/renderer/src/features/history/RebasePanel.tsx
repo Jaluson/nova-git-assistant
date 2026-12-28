@@ -1,4 +1,4 @@
-// Owner: R6. The interactive rebase panel (F22): every commit from `from` to HEAD with an action, live preview of
+// The interactive rebase panel: every commit from `from` to HEAD with an action, live preview of
 // the new history and its conflicts, and a before/after view once it has run.
 import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMorph } from '@/motion/morph'

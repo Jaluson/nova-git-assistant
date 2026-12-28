@@ -1,4 +1,4 @@
-// Owner: T1. End-to-end check of tidying local history (docs/history-plan.md, F17-F28): reword, fixup, squash, drop,
+// End-to-end check of tidying local history: reword, fixup, squash, drop,
 // move, split, the interactive rebase panel with preview / prediction / range-diff, drag and the keyboard alternative,
 // refusal of pushed commits, a conflict that stops mid-rebase and is aborted in the workspace, "push up to here"
 // (never forced), and a multi-step undo / redo round trip through the operation log.
@@ -111,15 +111,15 @@ const toast = (page) =>
 await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   git('branch', 'attached', h.u4)
   const originMain = git('rev-parse', 'origin/main')
-  // Uncommitted work that the same-tree operations must leave alone (F17-F21 run in the object database).
+  // Uncommitted work that the same-tree operations must leave alone (they run in the object database).
   writeFileSync(join(repo, 'readme.md'), '# readme\nmy local edit\n')
   writeFileSync(join(repo, 'scratch.txt'), 'untracked\n')
 
-  // F17 reword of a commit that is not HEAD.
+  // Reword of a commit that is not HEAD.
   const before = tree(git)
   const text = await act(page, 'local b', REWORD, { fill: ['local b renamed'] })
   assert.match(text, /local b/, '确认框列出范围内的提交')
-  await waitSubjects(git, ['local c', 'local a edit', 'local b renamed', 'local shared', 'local a'], 'F17 改说明')
+  await waitSubjects(git, ['local c', 'local a edit', 'local b renamed', 'local shared', 'local a'], '改说明')
   assert.equal(tree(git), before, '改说明不改最终文件内容')
   assert.equal(git('rev-parse', 'attached'), git('rev-parse', 'HEAD~1'), '指向范围内提交的其他本地分支一起移动')
   assert.equal(readFileSync(join(repo, 'readme.md'), 'utf8'), '# readme\nmy local edit\n', '工作区里的未提交更改不被碰')
@@ -127,12 +127,12 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   assert.equal(git('rev-parse', 'origin/main'), originMain, '远程跟踪分支不变')
   await page.screenshot({ path: out('history-rewrite-reword.png') })
 
-  // F28: the notice after a rewrite carries an undo button; F27 round trip is checked in phase "undo".
-  await soft('F28 改写后的提示条带“撤销”按钮', async () => {
+  // The notice after a rewrite carries an undo button; the round trip is checked in phase "undo".
+  await soft('改写后的提示条带“撤销”按钮', async () => {
     await toast(page).first().waitFor({ timeout: 4000 })
   })
 
-  // F18 fixup: "local c" is folded into "local b renamed" (its file arrives there).
+  // Fixup: "local c" is folded into "local b renamed" (its file arrives there).
   const beforeFixup = tree(git)
   await contextClick(page, rowOf(page, 'local c'), FIXUP)
   const chooser = page.getByRole('dialog').last()
@@ -144,12 +144,12 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   }
   const confirmText = await confirmMain(page)
   assert.match(confirmText, /local c|local b renamed/)
-  await waitSubjects(git, ['local a edit', 'local b renamed', 'local shared', 'local a'], 'F18 fixup')
+  await waitSubjects(git, ['local a edit', 'local b renamed', 'local shared', 'local a'], 'fixup')
   assert.equal(tree(git), beforeFixup, 'fixup 不改最终内容')
   assert.ok(git('show', '--name-only', '--format=', 'HEAD~1').split('\n').includes('c.txt'), 'c.txt 进入了目标提交')
   assert.equal(readFileSync(join(repo, 'readme.md'), 'utf8'), '# readme\nmy local edit\n')
 
-  // F18 squash through the batch bar: two adjacent commits become one with an edited message.
+  // Squash through the batch bar: two adjacent commits become one with an edited message.
   await rowOf(page, 'local shared').click()
   await rowOf(page, 'local a').click({ modifiers: ['Control'] })
   // It opens the interactive rebase panel with the two set to squash; running it joins their messages.
@@ -157,18 +157,18 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   await page.getByTestId('rebase-panel').waitFor()
   await page.getByTestId('rebase-run').click()
   await confirmMain(page, { wait: 8000 })
-  await waitSubjects(git, ['local a edit', 'local b renamed', 'local a'], 'F18 squash')
+  await waitSubjects(git, ['local a edit', 'local b renamed', 'local a'], 'squash')
   assert.match(git('log', '-1', '--format=%B', 'HEAD~2'), /local shared/, 'squash 后说明包含两条说明')
 
-  // F20 move down and up.
+  // Move down and up.
   const beforeMove = tree(git)
   await act(page, 'local b renamed', DOWN, { skipPrompt: true })
-  await waitSubjects(git, ['local a edit', 'local a', 'local b renamed'], 'F20 下移')
+  await waitSubjects(git, ['local a edit', 'local a', 'local b renamed'], '下移')
   assert.equal(tree(git), beforeMove, '无冲突地调整顺序不改最终内容')
   await act(page, 'local b renamed', UP, { skipPrompt: true })
-  await waitSubjects(git, ['local a edit', 'local b renamed', 'local a'], 'F20 上移')
+  await waitSubjects(git, ['local a edit', 'local b renamed', 'local a'], '上移')
 
-  // F21 split: "local a" touches a.txt, a2.txt and shared.txt.
+  // Split: "local a" touches a.txt, a2.txt and shared.txt.
   const beforeSplit = tree(git)
   await contextClick(page, rowOf(page, 'local a'), /拆分/)
   const dialog = page.getByTestId('split-dialog')
@@ -179,7 +179,7 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   await messages.nth(1).fill('split: shared')
   // Moving shared.txt to the second group; every file has a list to pick its commit from.
   const selects = dialog.locator('.hx-split-files .select-trigger')
-  await soft('F21 拆分：把 shared.txt 分到第二组', async () => {
+  await soft('拆分：把 shared.txt 分到第二组', async () => {
     const n = await selects.count()
     if (!n) throw new Error('拆分对话框里没有按文件分组的下拉框，使用默认分组')
     const names = await dialog.locator('li, tr, [data-file]').allInnerTexts()
@@ -190,12 +190,12 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   await dialog.getByRole('button', { name: /拆分|确认|执行/ }).last().click()
   await confirmMain(page)
   await until(() => unpushed(git).length === 4, '拆分后多了一个提交', 15000)
-  await waitSubjects(git, unpushed(git), 'F21 拆分')
+  await waitSubjects(git, unpushed(git), '拆分')
   assert.equal(tree(git), beforeSplit, '拆分后最终内容相同')
   const split = unpushed(git)
   assert.ok(split.includes('split: a files') && split.includes('split: shared'), `拆分后的说明：${split}`)
 
-  // F19 drop needs clean tracked files: restore the file that was edited on purpose, then drop the newest commit.
+  // Drop needs clean tracked files: restore the file that was edited on purpose, then drop the newest commit.
   git('checkout', '--', 'readme.md')
   // The app learns of the restore on its next status read; the uncommitted-changes row then shows only scratch.txt.
   await page.keyboard.press('F5')
@@ -203,7 +203,7 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   const sizeBefore = unpushed(git).length
   const dropText = await act(page, 'local a edit', DROP, { skipPrompt: false })
   assert.match(dropText, /local a edit/)
-  await until(() => unpushed(git).length === sizeBefore - 1, 'F19 删除后少一个提交', 15000)
+  await until(() => unpushed(git).length === sizeBefore - 1, '删除后少一个提交', 15000)
   assert.equal(readFileSync(join(repo, 'a.txt'), 'utf8').replace(/\r\n/g, '\n'), 'a1\na2\na3\n', '工作区文件随删除更新')
   assert.equal(git('status', '--porcelain', '--untracked-files=no'), '')
 
@@ -243,7 +243,7 @@ await phase('panel', {}, async ({ page, git, h }) => {
   await page.screenshot({ path: out('history-rewrite-panel.png') })
   // The preview shows the new history and says whether anything conflicts.
   const prediction = page.getByTestId('prediction')
-  await soft('F22/F24 面板内预测：没有冲突', async () => {
+  await soft('面板内预测：没有冲突', async () => {
     await prediction.first().waitFor({ timeout: 6000 })
     assert.doesNotMatch(await prediction.first().innerText(), /a\.txt|a2\.txt/)
   })
@@ -266,7 +266,7 @@ await phase('panel', {}, async ({ page, git, h }) => {
 await phase('conflict', {}, async ({ page, repo, git, h }) => {
   const head = git('rev-parse', 'HEAD')
   await contextClick(page, rowByHash(page, h.u1), DROP)
-  // The prediction names the files that will conflict before anything is touched: in the dialog that asks (F24).
+  // The prediction names the files that will conflict before anything is touched: in the dialog that asks.
   const asking = page.getByRole('dialog').last()
   await asking.waitFor({ timeout: 8000 })
   const predicted = await asking.innerText()
@@ -308,18 +308,18 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
     if (during) await during()
     await page.mouse.up()
   }
-  // F23: dragging "local a edit" onto "local a" is a fixup; the target is highlighted and named before the drop.
+  // Dragging "local a edit" onto "local a" is a fixup; the target is highlighted and named before the drop.
   const sourceRow = rowOf(page, 'local a edit')
   const targetRow = rowOf(page, 'local a')
   await hold(sourceRow, targetRow, async () => {
-    await soft('F23 松手前提示目标', async () => {
+    await soft('松手前提示目标', async () => {
       const hint = page.getByText(/并入|Fixup|fixup/i)
       await hint.first().waitFor({ timeout: 1500 })
     })
     await page.screenshot({ path: out('history-rewrite-drag.png') })
   })
   await proceed(page, { skipPrompt: false })
-  await waitSubjects(git, ['local c', 'local b', 'local shared', 'local a'], 'F23 拖拽并入（fixup）')
+  await waitSubjects(git, ['local c', 'local b', 'local shared', 'local a'], '拖拽并入（fixup）')
   assert.equal(readFileSync(join(repo, 'a.txt'), 'utf8').replace(/\r\n/g, '\n'), 'a1\nA2 edited\na3\n')
 
   // Keyboard alternative: F on the focused commit asks where to fold it; the target is picked in the list or the chooser.
@@ -336,7 +336,7 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
   await waitSubjects(git, ['local b', 'local shared', 'local a'], '键盘 F 并入 local c 到 local b')
 
   // Dragging a commit onto a branch in the sidebar offers cherry-pick or a new branch from it.
-  await soft('F23 提交拖到侧栏分支：弹出拣选 / 新建分支', async () => {
+  await soft('提交拖到侧栏分支：弹出拣选 / 新建分支', async () => {
     const branch = page.locator('.sidebar').getByText('clash', { exact: true }).first()
     await hold(rowOf(page, 'local b'), branch, async () => {})
     const choice = page.getByRole('menu').or(page.getByRole('dialog')).last()
@@ -348,7 +348,7 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
   })
   await closeMenu(page)
 
-  // F26: a pushed commit can't be rewritten; each entry is disabled and says why.
+  // A pushed commit can't be rewritten; each entry is disabled and says why.
   const pushedRow = rowByHash(page, h.logo)
   const items = await menuInfo(page, pushedRow)
   await closeMenu(page)
@@ -376,7 +376,7 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
   )
   await page.keyboard.press('Escape')
 
-  // F25 push up to here: "local shared" is the middle of the unpushed commits; the remote gets it and nothing is lost.
+  // Push up to here: "local shared" is the middle of the unpushed commits; the remote gets it and nothing is lost.
   const sharedHash = git('rev-parse', 'HEAD~1')
   const remoteBefore = git('--git-dir', hub, 'rev-list', 'main')
   await contextClick(page, rowOf(page, 'local shared'), /推送到此为止|推送到此|推送至此/)
@@ -405,7 +405,7 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
   await idle(page)
   assert.equal(git('--git-dir', hub, 'rev-parse', 'main'), other, '远程已前进时推送被拒绝，不覆盖别人的提交')
   assert.ok(git('--git-dir', hub, 'rev-list', 'main').split('\n').includes(other))
-  await soft('F25 被拒绝的推送在界面上有说明', async () => {
+  await soft('被拒绝的推送在界面上有说明', async () => {
     await page.getByText(/拒绝|失败|落后|non-fast-forward|先拉取/i).first().waitFor({ timeout: 4000 })
   })
 })
@@ -450,7 +450,7 @@ await phase('undo', {}, async ({ page, git }) => {
     assert.match(text, /main/, '撤销的确认框列出会移动的分支')
     await until(() => git('rev-parse', 'HEAD') === expectedState, what, 15000)
   }
-  // F28: the toast after the last rewrite undoes it too; here the log does all three, newest first.
+  // The toast after the last rewrite undoes it too; here the log does all three, newest first.
   await step('undo', states[2], '撤销第三次')
   await step('undo', states[1], '撤销第二次')
   await step('undo', states[0], '撤销第一次')
@@ -479,7 +479,7 @@ await phase('undo', {}, async ({ page, git }) => {
   await step('redo', states[3], '重做第三次')
   assert.equal(unpushed(git)[0], 'c one')
   // Clearing the log asks first and is not reversible.
-  await soft('F27 清空记录需要确认', async () => {
+  await soft('清空记录需要确认', async () => {
     await openLog()
     await log.getByRole('button', { name: /清空/ }).click()
     const text = await confirmMain(page, { wait: 4000 })

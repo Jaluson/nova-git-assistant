@@ -1,4 +1,4 @@
-// Owner: R2. Computes the graph layout off the main thread (see graphLayout.ts for the client).
+// Computes the graph layout off the main thread (see graphLayout.ts for the client).
 import { type GraphInput, type GraphLayout, layoutGraph } from './commitGraph'
 
 export type GraphRequest = { id: number; commits: GraphInput[]; collapse: boolean; unfold: number[] }

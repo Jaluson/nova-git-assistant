@@ -4,7 +4,7 @@ import { useTx } from '@/lib/i18n'
 import { GAP } from '@/lib/place'
 import { useSharedIndicator } from '@/motion/indicator'
 import { triggerRect } from '@/motion/morph'
-import { appear, disappear, stay } from '@/motion/presence'
+import { appear, cut, disappear, stay } from '@/motion/presence'
 import { MOTION } from '@/motion/timing'
 import { useOnHide } from '@/motion/Stage'
 import { FloatGlass } from '@/ui/Glass'
@@ -19,7 +19,8 @@ const SUBMENU_GRACE = 180
 function useMenuKeys() {
   const typed = useRef({ text: '', at: 0 })
   return (e: KeyboardEvent<HTMLElement>) => {
-    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button'))
+    // The head is the control, not an entry: the arrows and type-ahead leave it out.
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button')).filter((b) => !b.closest('.popup-head'))
     if (e.target === e.currentTarget && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
       buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
@@ -75,7 +76,8 @@ function MenuEntries({
   const firstDanger = items.findIndex((item) => item !== '-' && item[2] === 'danger')
   return items.map((item, i) => {
     if (item === '-') return <hr key={i} />
-    const [label, act, tone] = item
+    const [label, act, tone, look] = item
+    const Icon = tone === 'danger' ? IconTrash : look?.icon
     const nested = Array.isArray(act)
     return (
       <div key={i} role="none" style={{ '--i': i } as CSSProperties}>
@@ -98,7 +100,7 @@ function MenuEntries({
             sub?.show(i, true)
           }}
         >
-          {tone === 'danger' && <IconTrash aria-hidden="true" />}
+          {Icon && <Icon aria-hidden="true" />}
           <span>
             <Lbl label={label} />
           </span>
@@ -227,8 +229,9 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     if (leaving.current) return
     const exit = (leaving.current = {})
     clearTimeout(hovering.current)
-    // The mark goes as the menu does, and before the action runs: a row on its way out leaves without it.
-    popup.source?.removeAttribute('data-menu-target')
+    // The mark goes as the menu does, and before the action runs: a row on its way out leaves without it. A control the
+    // menu draws back into keeps it until the menu is gone, or its words would be seen twice.
+    if (!popup.stretch) popup.source?.removeAttribute('data-menu-target')
     if (subRef.current) void disappear(subRef.current)
     void disappear(ref.current!).then(() => {
       // Used again meanwhile: the menu that opened in its place stays.
@@ -247,8 +250,13 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   }, [popup])
   // Placement is measured from the rendered menu, so large fonts, compact density and long
   // labels cannot push it off screen. It opens away from the nearest edge.
+  const placed = useRef<Popup>(undefined)
   useLayoutEffect(() => {
     const el = ref.current!
+    const before = placed.current
+    placed.current = popup
+    // One in another place comes in anew (below), and is measured without what the last one was still playing.
+    if (before && (before.x !== popup.x || before.y !== popup.y)) cut(el)
     // A menu opened while the previous one is still fading out reuses this element: end that exit, or its
     // pending close would dismiss the new menu and the leftover state would keep it unclickable. The focus
     // effect below only reruns when the position changes, so take the focus here for Escape and the arrows.
@@ -269,7 +277,10 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     el.style.visibility = ''
   }, [popup])
   // Labels may fill in after opening: only a menu in another place comes in anew.
-  useLayoutEffect(() => appear(ref.current!, FROM, MOTION.base, triggerRect()), [popup.x, popup.y])
+  useLayoutEffect(
+    () => appear(ref.current!, FROM, MOTION.base, triggerRect(), popup.stretch),
+    [popup.x, popup.y],
+  )
   useEffect(() => {
     const el = ref.current!
     const prev = document.activeElement
@@ -328,6 +339,21 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
           keys(e)
         }}
       >
+        {popup.head && (
+          <div
+            className="popup-head"
+            // Pointed at like an entry, it takes the highlight from them: back to the menu itself, as when it opened.
+            onPointerMove={(e) => {
+              e.currentTarget.dataset.pointed = ''
+              closeSub()
+              if (document.activeElement !== ref.current) ref.current?.focus({ preventScroll: true })
+            }}
+            onPointerLeave={(e) => delete e.currentTarget.dataset.pointed}
+            onClick={() => leave(close)}
+          >
+            {popup.head}
+          </div>
+        )}
         <Sheet>
           <MenuEntries items={popup.items} run={run} sub={{ open: open?.index, hover, show }} />
         </Sheet>

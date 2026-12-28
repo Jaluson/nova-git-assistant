@@ -1,4 +1,4 @@
-// Owner: R1. Multi-selection of commits in the history list.
+// Multi-selection of commits in the history list.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 /** Which commits are picked: `focus` is the one the detail shows; `picked` the multi-selection (may be empty). */

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Git } from '../src/main/git'
-import { historyArgs, historyRefs, parseBlame } from '../src/main/git/query'
+import { committedLines, historyArgs, historyRefs, parseBlame } from '../src/main/git/query'
 import type { Command, Result } from '../src/shared/ipc'
 
 // Each case builds a repository with several Git processes; slow to start on Windows when the suite runs in parallel.
@@ -340,4 +340,60 @@ test('commit-graph can be written', async () => {
   const { writeCommitGraph } = await import('../src/main/git/query')
   await writeCommitGraph({ git: async (args: string[]) => cli(...args) } as Parameters<typeof writeCommitGraph>[0])
   expect(cli('commit-graph', 'verify')).toBe('')
+})
+
+test('file history that follows renames goes on where the page before ended', async () => {
+  // Two commits elsewhere between any two of the file's: skipping must count the file's commits only.
+  const stream = Array.from({ length: 180 }, (_, i) => {
+    const file = i % 3 ? 'elsewhere.txt' : 'count.txt'
+    return `commit refs/heads/main\ncommitter T <t@example.invalid> ${1710000000 + i} +0000\ndata ${('n' + i).length}\nn${i}\nM 100644 inline ${file}\ndata ${(i + '\n').length}\n${i}\n\n`
+  }).join('')
+  execFileSync('git', ['fast-import', '--quiet', '--force'], { cwd: repo, input: stream })
+  cli('reset', '-q', '--hard')
+  const page1 = await run({ op: 'fileHistory', path: 'count.txt', skip: 0, follow: true })
+  const page2 = await run({ op: 'fileHistory', path: 'count.txt', skip: 50, follow: true })
+  expect(page1).toHaveLength(50)
+  expect(page2).toHaveLength(10)
+  expect([...page1, ...page2].map((e) => e.hash)).toEqual(cli('log', '--follow', '--format=%H', '--', 'count.txt').split('\n'))
+})
+
+test('file history of a commit on another branch is read from that commit', async () => {
+  write('a.txt', '1\n')
+  const base = commit('base')
+  cli('checkout', '-q', '-b', 'topic')
+  write('new.txt', 'x\n')
+  const added = commit('add new')
+  cli('checkout', '-q', 'main')
+  write('a.txt', '2\n')
+  const tip = commit('main again')
+  const of = async (path: string, hash?: string) => (await run({ op: 'fileHistory', path, skip: 0, follow: true, hash })).map((e) => e.hash)
+  expect(await of('new.txt')).toEqual([])
+  expect(await of('new.txt', added)).toEqual([added])
+  // A commit HEAD leads to: the newer ones stay in the list.
+  expect(await of('a.txt', base)).toEqual([tip, base])
+})
+
+test('line history of the working tree file looks up the same lines in HEAD', async () => {
+  const text = Array.from({ length: 10 }, (_, i) => `line ${i + 1}\n`)
+  write('a.txt', text.join(''))
+  commit('create')
+  write('a.txt', text.with(7, 'line 8 changed\n').join(''))
+  const changed = commit('change line 8')
+  // Three uncommitted lines on top: line 8 of HEAD is line 11 now.
+  write('a.txt', 'new\nnew\nnew\n' + text.with(7, 'line 8 changed\n').join(''))
+  const list = await run({ op: 'lineHistory', path: 'a.txt', from: 11, to: 11 })
+  expect(list.map((e) => e.commit.subject)).toEqual(['change line 8', 'create'])
+  expect(list[0]!.commit.hash).toBe(changed)
+  expect(await run({ op: 'lineHistory', path: 'a.txt', from: 1, to: 3 })).toEqual([])
+})
+
+test('committedLines passes over added, removed and changed lines', () => {
+  // Lines 1-2 added on top, old line 5 removed, old line 8 changed.
+  const diff = '@@ -0,0 +1,2 @@\n+a\n+b\n@@ -5 +6,0 @@\n-x\n@@ -8 +9 @@\n-y\n+z\n'
+  expect(committedLines(diff, 1, 2)).toBeUndefined()
+  expect(committedLines(diff, 3, 6)).toEqual({ from: 1, to: 4 })
+  expect(committedLines(diff, 7, 7)).toEqual({ from: 6, to: 6 })
+  expect(committedLines(diff, 9, 9)).toBeUndefined()
+  expect(committedLines(diff, 2, 10)).toEqual({ from: 1, to: 9 })
+  expect(committedLines('', 4, 5)).toEqual({ from: 4, to: 5 })
 })

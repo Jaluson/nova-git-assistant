@@ -1,4 +1,4 @@
-// Owner: R7. Loading, empty and error states shared by the history's panels.
+// Loading, empty and error states shared by the history's panels.
 import { T } from '@/lib/i18n'
 import './Skeleton.css'
 

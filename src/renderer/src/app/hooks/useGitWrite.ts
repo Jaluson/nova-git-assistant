@@ -43,6 +43,9 @@ export function useGitWrite(
 ) {
   const { state, id, prefs, sums, fail, problem, setRunning, refresh, nameOf, current, summaryIds, cancelRead, locks, manageLock, slowRef } = sessions
   const log = addLog
+  /** The refresh of the repository open now, which may have changed since a command began. */
+  const latestRefresh = useRef(refresh)
+  latestRefresh.current = refresh
   /** A status read slower than 1.5 s offers Git's speedups once per repository and session. */
   const offered = useRef(new Set<string>())
   /**
@@ -107,7 +110,7 @@ export function useGitWrite(
         return next
       })
       clearProgress(rid)
-      if (rid === current.current) void refresh(false)
+      if (rid === current.current) void latestRefresh.current(false)
       if (rid !== current.current || summaryIds.current.has(rid)) void sums.reload([rid])
     }
   }

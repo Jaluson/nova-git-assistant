@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 // Every write also records the refs it moves (refs/nova/undo), a few more Git processes each; slow to start on Windows.
 vi.setConfig({ testTimeout: 20_000 })
-import { Git } from '../src/main/git'
+import { Git, switchLimits } from '../src/main/git'
 import type { Command, Result } from '../src/shared/ipc'
 
 let base: string, repo: string, hub: string, other: string, git: Git
@@ -215,4 +215,78 @@ test('history limited to chosen branches shows only their commits, and refuses n
   expect(await subjects(['right'])).not.toContain('l.txt left')
   cli(repo, 'tag', 'left')
   await expect(run({ op: 'history', skip: 0, query: '', refs: ['left'] })).rejects.toThrow(/同时是分支和标签/)
+})
+
+test('a pull does not rebase commits that another remote branch has', async () => {
+  commit(repo, 'c.txt', 'local')
+  cli(repo, 'push', '-q', 'origin', 'main:backup')
+  cli(repo, 'fetch', '-q')
+  commit(other, 'b.txt', 'remote')
+  cli(other, 'push', '-q')
+  const before = cli(repo, 'rev-parse', 'HEAD')
+  await expect(run({ op: 'pull', remote: 'origin', mode: 'rebase' })).rejects.toThrow('已推送到远程')
+  expect(cli(repo, 'rev-parse', 'HEAD')).toBe(before)
+})
+
+/**
+ * Switches to `topic` with a local edit and an untracked file stashed first, and cancels while a filter of slow.txt keeps
+ * Git busy: `clean` runs as the edit is stashed, `smudge` as topic's version is written. Returns how the switch ended.
+ */
+async function cancelledSwitch(during: 'clean' | 'smudge', seconds: number) {
+  writeFileSync(join(repo, '.gitattributes'), 'slow.txt filter=slow\n')
+  cli(repo, 'add', '.gitattributes')
+  commit(repo, 'slow.txt', 'main')
+  cli(repo, 'switch', '-qc', 'topic')
+  commit(repo, 'slow.txt', 'topic version')
+  cli(repo, 'switch', '-q', 'main')
+  // Stashing an edit of slow.txt writes main's version back, which smudges too: that case edits another file.
+  writeFileSync(join(repo, during === 'clean' ? 'slow.txt' : 'a.txt'), 'local edit')
+  writeFileSync(join(repo, 'new.txt'), 'untracked')
+  const busy = join(base, 'busy')
+  // Only the first run waits: what comes after the cancel is as quick as ever.
+  const mark = busy.replace(/\\/g, '/')
+  cli(repo, 'config', `filter.slow.${during}`, `if [ ! -e "${mark}" ]; then echo x > "${mark}"; sleep ${seconds}; fi; cat`)
+  const controller = new AbortController()
+  const ended = new Git('git', controller.signal, () => {})
+    .execute(repo, { op: 'switch', name: 'topic', stash: true })
+    .then(() => 'switched', (e: Error) => e.message)
+  await vi.waitUntil(() => existsSync(busy), { timeout: 15_000, interval: 20 })
+  controller.abort()
+  return ended
+}
+
+test('a switch cancelled while it stashes puts every change back', async () => {
+  expect(await cancelledSwitch('clean', 1)).toBe('操作已取消')
+  // The cancel did come while the stash was being made: its commit is still among the unreachable ones.
+  const loose = cli(repo, 'fsck', '--unreachable', '--no-reflogs').split('\n').flatMap((l) => /^unreachable commit (\w+)/.exec(l)?.[1] ?? [])
+  expect(loose.map((h) => cli(repo, 'log', '-1', '--format=%s', h)).join('\n')).toContain('切换到 topic 前自动储藏')
+  expect(cli(repo, 'branch', '--show-current')).toBe('main')
+  expect(readFileSync(join(repo, 'slow.txt'), 'utf8')).toBe('local edit')
+  expect(readFileSync(join(repo, 'new.txt'), 'utf8')).toBe('untracked')
+  expect(cli(repo, 'stash', 'list')).toBe('')
+  expect(existsSync(join(repo, '.git/index.lock'))).toBe(false)
+})
+
+test('a cancel while the files are being switched lets that finish, with the changes in the stash', async () => {
+  expect(await cancelledSwitch('smudge', 1)).toBe('switched')
+  expect(cli(repo, 'branch', '--show-current')).toBe('topic')
+  expect(readFileSync(join(repo, 'slow.txt'), 'utf8')).toBe('topic version')
+  expect(cli(repo, 'status', '--porcelain')).toBe('')
+  expect(cli(repo, 'stash', 'list', '--format=%s')).toContain('切换到 topic 前自动储藏')
+  expect(existsSync(join(repo, '.git/index.lock'))).toBe(false)
+})
+
+test('a cancelled switch that does not come to an end is stopped, and says where the changes are', async () => {
+  const { grace } = switchLimits
+  switchLimits.grace = 100
+  try {
+    const message = await cancelledSwitch('smudge', 5)
+    expect(message).toContain('操作已取消')
+    expect(message).toContain('仍在最新的一条储藏中')
+  } finally {
+    switchLimits.grace = grace
+  }
+  expect(cli(repo, 'branch', '--show-current')).toBe('main')
+  expect(cli(repo, 'show', 'stash@{0}:a.txt')).toBe('local edit')
+  expect(cli(repo, 'show', 'stash@{0}^3:new.txt')).toBe('untracked')
 })

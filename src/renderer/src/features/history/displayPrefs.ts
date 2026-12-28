@@ -1,4 +1,4 @@
-// Owner: R3. How the history is drawn, remembered per repository.
+// How the history is drawn, remembered per repository.
 import { useCallback, useState } from 'react'
 import { readStored, writeStored } from '@/lib/persist'
 

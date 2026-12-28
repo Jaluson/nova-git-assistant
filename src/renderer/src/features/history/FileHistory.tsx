@@ -1,4 +1,4 @@
-// Owner: R5. The history of one file: a timeline of the commits that changed it and the diff of the chosen one.
+// The history of one file: a timeline of the commits that changed it and the diff of the chosen one.
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { IconCommit, IconListTree, IconLog, IconTurnOn, IconWarn } from '@/icons'
 import type { FileCommit } from '@shared/ipc'
@@ -32,8 +32,8 @@ const statusText: Record<string, string> = {
 type Page = { items: FileCommit[]; more: boolean; loading: boolean; error?: string }
 
 export function FileHistory(props: { shared: Shared; path: string; hash?: string; close: () => void }) {
-  // A different file starts clean: its own pages, selection and request counter.
-  return <FileHistoryView key={props.path} {...props} />
+  // A different file, or the same one seen from another commit, starts clean: its own pages, selection and request counter.
+  return <FileHistoryView key={`${props.path}\0${props.hash ?? ''}`} {...props} />
 }
 
 function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: string; hash?: string; close: () => void }) {
@@ -49,7 +49,7 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
     (skip: number) => {
       const mine = ++request.current
       setPage((p) => ({ ...(skip === 0 ? { items: [], more: false } : p), loading: true, error: undefined }))
-      window.nova.run(shared.id, { op: 'fileHistory', path, skip, follow }).then(
+      window.nova.run(shared.id, { op: 'fileHistory', path, skip, follow, hash }).then(
         (items) => {
           if (request.current !== mine) return
           setPage((p) => ({
@@ -64,7 +64,7 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
         },
       )
     },
-    [shared.id, path, follow],
+    [shared.id, path, follow, hash],
   )
   useEffect(() => {
     load(0)
@@ -186,7 +186,8 @@ function FileHistoryView({ shared, path, hash, close }: { shared: Shared; path: 
                     <T>在历史中查看</T>
                   </button>
                 )}
-                {shared.open && (
+                {/* A commit that deleted the file has no version of it to look at. */}
+                {shared.open && selected.status[0] !== 'D' && (
                   <button
                     className="secondary"
                     onClick={() => shared.open!({ kind: 'blame', path: selected.path, hash: selected.hash })}

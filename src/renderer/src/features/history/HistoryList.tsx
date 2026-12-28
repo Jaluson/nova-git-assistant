@@ -1,4 +1,4 @@
-// Owner: R1. The commit list with its graph, day headings, selection, WIP row, pushed boundary and windowing.
+// The commit list with its graph, day headings, selection, WIP row, pushed boundary and windowing.
 import {
   type CSSProperties,
   Fragment,

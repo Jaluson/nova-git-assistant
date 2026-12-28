@@ -112,8 +112,16 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
           const original = (globalThis.__git ??= ipcMain._invokeHandlers.get('git'))
           ipcMain.removeHandler('git')
           ipcMain.handle('git', async (e, id, c) => {
-            if (c?.op === op) await new Promise((r) => setTimeout(r, typeof ms === 'number' ? ms : (ms[c.path] ?? 0)))
-            return original(e, id, c)
+            if (c?.op !== op) return original(e, id, c)
+            const reads = (globalThis.__reads ??= { begun: 0, open: 0 })
+            reads.begun++
+            reads.open++
+            try {
+              await new Promise((r) => setTimeout(r, typeof ms === 'number' ? ms : (ms[c.path] ?? 0)))
+              return await original(e, id, c)
+            } finally {
+              reads.open--
+            }
           })
         }, [op, ms])
         return () =>
@@ -269,11 +277,19 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
         await settle()
         const restore = await slow('status', 250)
         const name = (repo) => page.locator('.repo-row .tree > button:first-child', { hasText: new RegExp(`^${repo}$`) })
+        const open = () => page.locator('.tab[data-open] strong').innerText()
+        const reads = () => app.evaluate(() => ({ begun: 0, open: 0, ...globalThis.__reads }))
+        const { begun } = await reads()
         await name('work').click()
         await name('other').click()
-        await page.waitForTimeout(1500)
+        // Every status asked for has arrived, the first repository's too: nothing is left that could switch back.
+        await until(async () => {
+          const now = await reads()
+          return (await open()) === 'other' && now.begun > begun && now.open === 0
+        }, '两次切换都已完成')
+        await settle()
         await restore()
-        assert.equal(await page.locator('.tab[data-open] strong').innerText(), 'other')
+        assert.equal(await open(), 'other')
       })
       await scene('已打开的标签读得再慢也立即显示', async () => {
         const restore = await slow('status', 1200)

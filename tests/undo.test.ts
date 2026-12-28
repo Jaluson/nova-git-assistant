@@ -424,3 +424,17 @@ test('a branch another working tree has checked out is not moved under it', asyn
   await expect(run({ op: 'undo', id: entry.id })).rejects.toThrow(/其他工作树/)
   expect(cli(repo, 'rev-parse', 'side')).toBe(tip)
 })
+
+test('undoing the deletion of a branch brings its upstream back', async () => {
+  cli(repo, 'branch', 'topic')
+  cli(repo, 'push', '-q', '-u', 'origin', 'topic')
+  const upstream = () => cli(repo, 'for-each-ref', '--format=%(upstream:short)', 'refs/heads/topic')
+  await run({ op: 'delete', name: 'topic' })
+  await run({ op: 'undo', id: (await log())[0]!.id })
+  expect(upstream()).toBe('origin/topic')
+  // Redone, the branch goes with its settings; undone once more, both are back.
+  await run({ op: 'undo', id: (await log())[0]!.id })
+  expect(cli(repo, 'config', '--local', '--list')).not.toContain('branch.topic.')
+  await run({ op: 'undo', id: (await log())[0]!.id })
+  expect(upstream()).toBe('origin/topic')
+})

@@ -1,4 +1,4 @@
-// Owner: R7. Helpers under the commit form (F29-F31): format hints and the amend preview.
+// Helpers under the commit form: format hints and the amend preview.
 import { useMemo } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'

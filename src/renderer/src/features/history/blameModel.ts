@@ -1,4 +1,4 @@
-// Owner: R5. Pure helpers of the blame view: groups to rows, age colours, line selection, the ignore list.
+// Pure helpers of the blame view: groups to rows, age colours, line selection, the ignore list.
 import type { BlameCommit, BlameGroup } from '@shared/ipc'
 
 /** Height of one blame row in px; the list is virtualised on this. */

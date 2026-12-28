@@ -1,4 +1,4 @@
-// Owner: R5. The history of a few lines (`git log -L`): the commits that changed them, each with the diff of those lines.
+// The history of a few lines (`git log -L`): the commits that changed them, each with the diff of those lines.
 import { memo, useMemo } from 'react'
 import { IconCommit, IconListTree, IconTextField } from '@/icons'
 import type { LineHistoryEntry } from '@shared/ipc'

@@ -249,6 +249,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 /* ---- toolbar ---- */
 .bar {
   container: toolbar / inline-size;
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
@@ -273,21 +274,65 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   flex: 1 1 8px;
   min-width: 8px;
 }
-.bar .branch {
+/* The branch button, here or as the head of its own menu (Menu.css), is drawn by these alone. */
+:is(.bar, .popup-head) .branch {
   max-width: min(240px, 22cqw);
   padding-inline: 10px 8px;
   font-weight: var(--fw-medium);
 }
-.bar .branch > span {
+:is(.bar, .popup-head) .branch > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bar .branch > svg:last-child {
+/* The current branch, here and in the menu. */
+:is(.bar, .popup-head) .branch > svg:first-child {
+  color: var(--accent-strong);
+}
+:is(.bar, .popup-head) .branch > svg:last-child {
   width: 13px;
   height: 13px;
   color: var(--faint);
+}
+/* Holds the name that leaves as another branch is switched to (useBranchName). */
+.bar .branch {
+  position: relative;
+}
+.bar .branch > [data-ghost] {
+  position: absolute;
+}
+/* While its menu is open the branch is that menu's head (Menu.css): its own words wait beneath it, and come back when
+   the menu has drawn back into it. */
+.bar .branch[data-menu-target] {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.bar .branch[data-menu-target] > * {
+  opacity: 0;
+  transition: none;
+}
+/* The head takes the menu's ground: no pill of its own, and the width of the menu, so the top of the menu is the control
+   grown and not a small pill sitting in it. Its words, icon and arrow are the button's (above). */
+.popup .popup-head > .branch {
+  width: 100%;
+  max-width: none;
+  justify-content: flex-start;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.popup .popup-head > .branch:is(:hover, :active, :focus-visible) {
+  background: none;
+}
+/* Pointed at (Menu.tsx), it lights up as the entries do (.shared-indicator), and only while none of them has the focus. */
+.popup:focus > .popup-head[data-pointed] > .branch {
+  background-color: var(--selected);
+}
+/* Turned over for as long as the menu is open; motion/presence.ts takes it there and back. */
+.popup .popup-head > .branch > svg:last-child {
+  rotate: 180deg;
 }
 /* On glass already: the views need no well of their own. */
 .bar .segmented {
@@ -337,6 +382,17 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 @container toolbar (width < 900px) {
   .bar .segmented button {
     min-width: 0;
+  }
+}
+/* The views sit in the middle of the bar, whatever the branch on the left and the tools on the right take up. Narrower
+   than that they stay in the flow, so that they cannot run into either side. */
+@container toolbar (width >= 900px) {
+  .bar .segmented {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    margin: 0;
+    translate: -50% -50%;
   }
 }
 /* A thin line along the bottom of the toolbar while Git reports how far it is. */

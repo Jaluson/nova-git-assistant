@@ -1,4 +1,4 @@
-// Owner: R6. The conflict prediction of an operation: clean, or the files that would conflict.
+// The conflict prediction of an operation: clean, or the files that would conflict.
 import { useEffect, useState } from 'react'
 import { IconDone, IconHelp, IconWarn } from '@/icons'
 import type { Command, Prediction as Result } from '@shared/ipc'

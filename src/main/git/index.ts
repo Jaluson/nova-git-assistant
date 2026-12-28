@@ -214,6 +214,9 @@ function gitVersion(binary: string, git: (args: string[]) => Promise<string>): P
   return known
 }
 
+/** How long (ms) a step of a switch with stash may go on after a cancel before it is stopped. */
+export const switchLimits = { grace: 10_000 }
+
 export class Git {
   constructor(
     private readonly binary: string,
@@ -252,6 +255,11 @@ export class Git {
       (r) => /^[ MADRCUT?!]{2} /.test(r),
     ).length
   }
+  /** The commits (short hash and subject, newest first) that `head` leads to and no branch, tag, remote branch or `others` does. */
+  async unreferenced(path: string, head: string, others: string[]): Promise<string[]> {
+    const args = ['log', '--format=%h %s', head, '--not', '--branches', '--tags', '--remotes', ...others, '--']
+    return lines(await this.run(path, args)).map(redact)
+  }
   /** Which of these files are too big for a snapshot, so that discarding them is final. */
   oversized(path: string, files: string[]): Promise<string[]> {
     return trash.oversized(path, files)
@@ -283,6 +291,8 @@ export class Git {
     c = command.parse(c)
     const git = (args: string[], opts?: Options) => this.run(cwd, args, opts)
     const write = async (args: string[], opts?: Options) => redact((await git(args, opts)).trim())
+    /** Runs Git under a signal of its own, so that a cancel of this call does not stop it. */
+    const runUnder = (signal: AbortSignal, args: string[], opts?: Options) => run(this.binary, signal, this.progress, cwd, args, opts)
     const state = async () =>
       parseStatus(
         await git(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all', '--renames']),
@@ -1080,18 +1090,34 @@ export class Git {
         if (!c.stash || !s.changes.length) return write(args)
         if (s.changes.some((f) => f.conflict)) throw new Error('有未解决的冲突，不能储藏')
         const from = s.detached ? s.head?.slice(0, 7) : s.branch
-        const newest = async () => (await git(['rev-parse', '--verify', '-q', 'refs/stash'], { allowOne: true })).trim()
+        // Stopped half way, Git leaves some files switched and the index locked, and the changes could not be put back. So
+        // a cancel lets the step under way come to its end and counts before the next one.
+        const ending = new AbortController()
+        let patience: NodeJS.Timeout | undefined
+        const onCancel = () => (patience = setTimeout(() => ending.abort(), switchLimits.grace))
+        const step = async (args: string[]) => {
+          if (ctx.signal.aborted) throw new Error('操作已取消')
+          return redact((await runUnder(ending.signal, args)).trim())
+        }
+        const recover = (args: string[], opts?: Options) => runUnder(new AbortController().signal, args, opts)
+        const newest = async () => (await recover(['rev-parse', '--verify', '-q', 'refs/stash'], { allowOne: true })).trim()
         const before = await newest()
-        // The pathspec matters: GIT_LITERAL_PATHSPECS otherwise leaves untracked files behind.
-        await write(['stash', 'push', '--include-untracked', '-m', `切换到 ${target} 前自动储藏（来自 ${from}）`, '--', '.'])
-        // With nothing it can stash (changes inside a submodule only) push still succeeds, and makes no entry.
-        const stashed = (await newest()) !== before
+        ctx.signal.addEventListener('abort', onCancel, { once: true })
         try {
-          return await write(args)
+          // The pathspec matters: GIT_LITERAL_PATHSPECS otherwise leaves untracked files behind.
+          await step(['stash', 'push', '--include-untracked', '-m', `切换到 ${target} 前自动储藏（来自 ${from}）`, '--', '.'])
+          return await step(args)
         } catch (e) {
-          // Put the changes back so a failed switch leaves the work as it was.
-          if (stashed) await write(['stash', 'pop', '--index']).catch(() => {})
+          // Put the changes back so a failed switch leaves the work as it was. With nothing it can stash (changes inside
+          // a submodule only) push succeeds without making an entry.
+          if ((await newest()) !== before)
+            await recover(['stash', 'pop', '--index']).catch(() => {
+              throw new Error(`${e instanceof Error ? e.message : String(e)}\n原来的改动没能放回工作区，仍在最新的一条储藏中，请从储藏恢复。`)
+            })
           throw e
+        } finally {
+          clearTimeout(patience)
+          ctx.signal.removeEventListener('abort', onCancel)
         }
       }
       case 'rename':
@@ -1276,6 +1302,9 @@ export class Git {
                 : `${s.branch} 还没有上游分支，远程 ${c.remote} 上也没有同名分支。先推送这个分支（会同时设置上游），之后就能拉取。`,
             )
           })
+          // As with a rebase asked for by name: commits a remote has are never rewritten.
+          if (mode === 'rebase' && !(await unpushedRange('FETCH_HEAD..HEAD')).unpushed)
+            throw new Error('要变基的本地提交中有已推送到远程的，不能用变基方式拉取。可以在设置中把 Pull 方式改为合并。')
           const step =
             mode === 'rebase'
               ? ['rebase', '--no-autostash', 'FETCH_HEAD']

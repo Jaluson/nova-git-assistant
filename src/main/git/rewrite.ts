@@ -1,4 +1,4 @@
-// Owner: M2. Rewrites of the current branch's unpushed commits: reword, squash, fixup, drop, reorder, split.
+// Rewrites of the current branch's unpushed commits: reword, squash, fixup, drop, reorder, split.
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Command, RewriteAction, RewritePlan, RewritePreview, Status } from '../../shared/ipc'

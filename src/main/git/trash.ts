@@ -209,6 +209,8 @@ export async function trashRestore(ctx: RepoCtx, id: string, only?: string[]): P
     const target = await fileIn(ctx.cwd, file)
     const info = await lstat(target).catch(() => undefined)
     if (info?.isDirectory()) throw new Error('同名的文件夹挡住了要恢复的文件')
+    // Checked for every file before the first one is written, so a refusal leaves all of them as they were.
+    if (info && !info.isFile() && !info.isSymbolicLink()) throw new Error('目标不是普通文件')
     if (!info || !changed.has(file)) continue
     if (!info.isFile() || info.size !== contents.get(file)!.length || !(await readFile(target)).equals(contents.get(file)!)) newer.push(file)
   }
@@ -222,6 +224,8 @@ export async function trashRestore(ctx: RepoCtx, id: string, only?: string[]): P
       await symlink(contents.get(file)!.toString('utf8'), target)
       continue
     }
+    // A link in the file's place was copied above if it held a change; the file is written in its stead, not through it.
+    if ((await lstat(target).catch(() => undefined))?.isSymbolicLink()) await rm(target)
     await replaceFile(target, contents.get(file)!)
     if (mode === '100755' && process.platform !== 'win32') await chmod(target, 0o755)
   }

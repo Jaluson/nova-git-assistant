@@ -1,4 +1,4 @@
-// Owner: R6. The commands of the command palette that act on the commit(s) in focus.
+// The commands of the command palette that act on the commit(s) in focus.
 import type { Commit } from '@shared/ipc'
 import { cherryPickPrompt, type Entry, ignoreEntry, keyOf, placeEntries, rewriteEntries, selectionEntries } from './commitActions'
 import type { Shared } from './types'

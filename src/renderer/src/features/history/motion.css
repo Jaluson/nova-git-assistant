@@ -101,8 +101,8 @@
   .hx-pop {
     animation: none;
   }
-  /* The history switches straight to the new state (docs/history-plan.md 6.5), fades included. What still plays: busy
-     indicators (they say work is going on), the new-commit highlight, and the hover card's fade, all per that table. */
+  /* The history switches straight to the new state, fades included. What still plays: busy
+     indicators (they say work is going on), the new-commit highlight, and the hover card's fade. */
   :is(.hx-root, .ws-detail[data-view='history']) *:not(.spinner, .hx-skeleton, .hx-skeleton-row, .hx-new, .skeleton i),
     :is(.hx-root, .ws-detail[data-view='history']) *:not(.hx-new)::before,
     :is(.hx-root, .ws-detail[data-view='history']) *::after {

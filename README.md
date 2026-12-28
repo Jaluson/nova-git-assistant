@@ -74,7 +74,7 @@ npm run dev
 
 ## 检查和打包
 
-以下 `lint`、`test`、`test:e2e` 检查整个项目，需要完整回归时才运行。日常改动只做增量检查，做法见 `CLAUDE.md`「验证入口」。
+以下 `lint`、`test`、`test:e2e` 检查整个项目，需要完整回归时才运行。日常改动只做增量检查。
 
 ```powershell
 npm run typecheck
@@ -142,6 +142,6 @@ npm run test:motion
 | `tests/` | Vitest 单元及集成测试、Playwright Electron 用户流程 |
 | `electron.vite.config.ts`、`electron-builder.yml` | 三端构建与 Windows x64 安装版、便携版打包；`electron-builder.ia32.yml` 是 32 位便携版 |
 
-分层规则和新增组件、功能、设置项、通道的步骤见 [docs/architecture.md](docs/architecture.md)。
+分层规则由 `tests/architecture.test.ts` 检查：每个文件只依赖自己所在的层或更低的层。
 
 当前只验证 Windows。macOS、Linux 未打包或验证。尚未覆盖真实网络认证、超大仓库性能、所有原生弹窗和无障碍组合。代码签名与自动更新不在本版流程中。

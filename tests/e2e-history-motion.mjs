@@ -1,4 +1,4 @@
-// Owner: T1. Motion check of the history (docs/history-plan.md, section 6.5): every scene is played twice, with normal
+// Motion check of the history: every scene is played twice, with normal
 // motion and with prefers-reduced-motion: reduce (Playwright emulateMedia), and sampled frame by frame with
 // requestAnimationFrame. A static screenshot is no evidence for motion, so the script reads, on every frame, the computed
 // transform / opacity / background / stroke-width of the elements inside a root, and the running animations
@@ -211,7 +211,7 @@ async function resetUi(page) {
   }
 }
 
-// ---- the scenes (one per row of section 6.5) -------------------------------------------------------------------------------
+// ---- the scenes -------------------------------------------------------------------------------
 // prepare(): brings the UI to the point just before the motion; trigger(): the one action that starts it.
 const scenes = (ctx) => {
   const { page, repo, git, h } = ctx

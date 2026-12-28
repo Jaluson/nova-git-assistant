@@ -1,4 +1,4 @@
-// Owner: R5. Blame: who last changed each line of a file, in blocks per commit, with a virtualised line list.
+// Blame: who last changed each line of a file, in blocks per commit, with a virtualised line list.
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { IconArrowLeft, IconClose, IconCommit, IconEyeOff, IconFileText, IconHistory, IconRewind } from '@/icons'
 import type { BlameCommit } from '@shared/ipc'
@@ -107,6 +107,8 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
 
   const groups = useMemo(() => (data ? mergeGroups(data.groups) : []), [data])
   const total = data?.lines.length ?? 0
+  /** Lines of the working tree that no commit has yet, all of them: they have no history to show. */
+  const fresh = !!range && !!data && groups.every((g) => g.start > range.to || g.start + g.count <= range.from || !!data.commits[g.hash]?.uncommitted)
   const map = useMemo(() => lineGroups(groups, total), [groups, total])
   const ratios = useMemo(() => (data ? ageRatios(data.commits) : new Map<string, number>()), [data])
   // Highlight once per result: a line's state depends on the lines before it (block comments, strings).
@@ -176,7 +178,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
   const menu = (e: MouseEvent<HTMLElement>, c: BlameCommit, lines?: { from: number; to: number }) => {
     e.preventDefault()
     shared.context(e, [
-      ...(shared.open && lines
+      ...(shared.open && lines && !c.uncommitted
         ? [
             {
               label: '查看这几行的历史',
@@ -349,6 +351,8 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
             {shared.open && (
               <button
                 className="secondary"
+                disabled={fresh}
+                {...tip(fresh ? t('尚未提交的行') : '')}
                 onClick={() =>
                   shared.open!({ kind: 'lineHistory', path: current.path, from: range.from, to: range.to, hash: current.hash })
                 }

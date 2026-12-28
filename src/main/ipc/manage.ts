@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, realpath, stat } from 'node:fs/promises'
+import { mkdir, readdir, realpath, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { app, shell } from 'electron'
 import { type Action, action, type ScanResult, type State } from '../../shared/ipc'
@@ -142,6 +142,8 @@ async function manage(a: Action): Promise<State> {
         true,
         async (signal) => {
           let path: string = chosen
+          /** The subfolder made for this clone. */
+          let made = ''
           const git = service('', signal)
           if (a.op === 'clone') {
             if ((await readdir(path)).length) {
@@ -149,9 +151,15 @@ async function manage(a: Action): Promise<State> {
               const name = cloneName(a.url)
               const child = join(path, name)
               await mkdir(child)
-              path = await realpath(child)
+              made = path = await realpath(child)
             }
-            await git.clone(a.url, path)
+            try {
+              await git.clone(a.url, path)
+            } catch (e) {
+              // Left behind, the folder would be in the way of the next try. It was made just now, so nothing else is in it.
+              if (made) await rm(made, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined)
+              throw e
+            }
           }
           if (a.op === 'init') await git.init(path)
           const root = await realpath(await git.root(path))

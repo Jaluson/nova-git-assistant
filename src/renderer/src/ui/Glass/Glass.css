@@ -213,6 +213,14 @@
     backdrop-filter: var(--lens, blur(0)) blur(8px) saturate(1.5);
     pointer-events: none;
   }
+  /* The bend is made for the size at rest: while a surface grows out of a control (motion/presence.ts) it only blurs. */
+  .float[data-morphing] {
+    /* Each frame lays out this surface alone, so that it can keep up with the display. */
+    contain: layout style;
+  }
+  .float[data-morphing]::before {
+    backdrop-filter: blur(8px) saturate(1.5);
+  }
   /* The clearest glass of all: its small print is a step stronger. */
   .float {
     --faint: var(--muted);

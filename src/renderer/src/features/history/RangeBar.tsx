@@ -1,4 +1,4 @@
-// Owner: R4. The "A … B" bar on top of a comparison: the two ends, swap, and compare with the working tree.
+// The "A … B" bar on top of a comparison: the two ends, swap, and compare with the working tree.
 import { IconClose, IconRepo, IconSwap } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
 import { tip } from '@/ui/Tooltip'

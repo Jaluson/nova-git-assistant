@@ -11,6 +11,7 @@ export const safety: Record<string, string> = {
   '工作区有未提交的已跟踪文件更改，请先提交或储藏后再撤销': 'Tracked files have uncommitted changes. Commit or stash them before undoing.',
   '上次提交已推送到远程，不能修改': 'The last commit is already on a remote and cannot be amended',
   '无效的记录编号': 'Invalid log entry id',
+  '分支已恢复，但没能恢复它的上游设置，请重新设置上游。': 'The branch is back, but its upstream setting could not be restored. Set the upstream again.',
   '找不到这条操作记录，可能已被清理': 'This log entry was not found; it may have been cleaned up',
   '已撤销：{op}': 'Undone: {op}',
   已清空操作记录: 'Operation log cleared',

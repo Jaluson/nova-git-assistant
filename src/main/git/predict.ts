@@ -1,4 +1,4 @@
-// Owner: M3. Conflict prediction in the object store, before an operation runs. Never touches a ref or the working tree.
+// Conflict prediction in the object store, before an operation runs. Never touches a ref or the working tree.
 import type { Command, Prediction } from '../../shared/ipc'
 import type { RepoCtx } from './context'
 import * as plumbing from './plumbing'

@@ -4,7 +4,7 @@ import ts from 'typescript'
 import { expect, test } from 'vitest'
 
 /**
- * The rules of docs/architecture.md, checked on every import of the renderer. A file depends only on its own layer or
+ * The layering of the renderer, checked on every import. A file depends only on its own layer or
  * a lower one; a folder of `ui/` or `features/` is used through its index.ts; features do not know each other.
  */
 const ROOT = 'src/renderer/src'

@@ -1,4 +1,4 @@
-// Owner: R7. Motion primitives of the history (plan 6.5). Only transform and opacity are animated, and every
+// Motion primitives of the history. Only transform and opacity are animated, and every
 // primitive degrades under prefers-reduced-motion: it resolves at once and creates no animation, except
 // where its doc says what it keeps instead (the enter highlight stays, as a colour change).
 import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useState } from 'react'

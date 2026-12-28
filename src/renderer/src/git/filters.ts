@@ -1,4 +1,4 @@
-// Owner: R3. The history's search and filter state, kept free of React so it can be tested alone.
+// The history's search and filter state, kept free of React so it can be tested alone.
 import { readStored } from '@/lib/persist'
 import type { Label } from '@/ui/label'
 

@@ -1,4 +1,4 @@
-// Owner: R6. How each commit of a rewrite changed (git range-diff), shown pair by pair.
+// How each commit of a rewrite changed (git range-diff), shown pair by pair.
 import { IconArrowRight, IconClose } from '@/icons'
 import { useMemo } from 'react'
 import { T, useTx } from '@/lib/i18n'

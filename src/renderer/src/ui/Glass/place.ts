@@ -227,6 +227,8 @@ export function lens(glass: HTMLElement | null) {
   let filter: Element | undefined
   let was = ''
   const fit = () => {
+    // On its way between a control and its own size: a new filter for every frame would cost the frames it is seen in.
+    if ('morphing' in el.dataset) return
     const w = el.offsetWidth
     const h = el.offsetHeight
     // A tall, wide surface is mostly middle: its rim is not worth a filter over all of it.

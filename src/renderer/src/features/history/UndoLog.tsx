@@ -1,4 +1,4 @@
-// Owner: R6. The operation log: a toolbar button and the panel it opens, with an undo for every entry, and beside it the
+// The operation log: a toolbar button and the panel it opens, with an undo for every entry, and beside it the
 // tabs that bring back discarded changes and lost commits.
 import { IconArrowRight, IconEye, IconHistory, IconTrash, IconTurnBack } from '@/icons'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { IconBranch, IconChevronDown, IconPaneLeftOpen } from '@/icons'
 import type { Prefs, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
@@ -5,11 +6,13 @@ import { keyLabel } from '@/lib/shortcuts'
 import { Button, IconButton } from '@/ui/Button'
 import type { Form } from '@/ui/Dialog'
 import { Glass } from '@/ui/Glass'
+import { triggerRect } from '@/motion/morph'
 import { lbl } from '@/ui/label'
 import { grouped, menuAt, type Options } from '@/ui/Menu'
 import { Segmented } from '@/ui/Segmented'
 import type { View } from '@/git/context'
 import { stashPrompt } from '@/git/prompts/stash'
+import { useBranchName } from './hooks/useBranchName'
 import type { GitWrite } from './hooks/useGitWrite'
 import { ProgressLine } from './StatusBar'
 import { SyncButton } from './SyncButton'
@@ -43,6 +46,8 @@ export function Toolbar(props: Props) {
   const { id, status, busy, working, view, setView, prefs, save, branchMenu, pullHint, write, prompt, menu, show } = props
   const t = useTx()
   const branch = status?.branch || t('未提交')
+  const branchButton = useRef<HTMLButtonElement>(null)
+  const name = useBranchName(branchButton, id, status?.branch)
   /** The view has a list beside its detail, which can be folded away. */
   const foldable =
     (view === 'changes' && !!(status?.changes.length || status?.operation)) ||
@@ -71,6 +76,7 @@ export function Toolbar(props: Props) {
       {status && (
         <>
           <Button
+            ref={branchButton}
             variant="ghost"
             className="branch"
             data-mark="branch"
@@ -79,12 +85,28 @@ export function Toolbar(props: Props) {
             aria-haspopup="menu"
             hint={branch}
             onClick={(e) => {
-              // Starts 6px left of the button, so the entries' text (6px padding + 10px) lines up with the branch name (10px).
+              // Starts 6px outside the button, so the entries' icons and names (6px padding + 10px) line up with the button's (10px).
+              // The menu is the control grown: it opens around the control, and its head is the control as it was.
               const at = menuAt(e, branchMenu(status))
-              menu({ ...at, x: at.x - 6, className: 'branch-menu' })
+              // Where it was as it was pressed: just now it is still coming back from giving way.
+              const box = triggerRect() ?? e.currentTarget.getBoundingClientRect()
+              menu({
+                ...at,
+                x: box.left - 6,
+                y: box.top - 6,
+                className: 'branch-menu',
+                stretch: true,
+                // The same markup and classes as the button itself, so it is drawn the same: icon, type and arrow.
+                head: (
+                  <Button variant="ghost" className="branch" icon={IconBranch} tabIndex={-1} aria-hidden="true">
+                    <span>{status.branch || <T>未提交</T>}</span>
+                    <IconChevronDown />
+                  </Button>
+                ),
+              })
             }}
           >
-            <span>{status.branch || <T>未提交</T>}</span>
+            <span>{name || <T>未提交</T>}</span>
             <IconChevronDown />
           </Button>
           <Segmented

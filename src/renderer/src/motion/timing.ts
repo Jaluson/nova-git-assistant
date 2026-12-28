@@ -18,11 +18,19 @@ export const MOTION = {
   /** The sidebar opening, and folding away; tints and row tools leaving after the pointer. */
   open: 300,
   shut: 220,
-  /** Whatever leaves. */
+  /** A control growing into its menu, and the menu drawing back into it: a large change of shape, followed by eye. */
+  grow: 520,
+  fold: 320,
+  /** Whatever else leaves. */
   exit: 160,
 } as const
 /** The one easing for things that arrive or move (--ease in tokens.css): quick start, long settle, no overshoot. */
 export const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+/**
+ * For a control growing into its menu (MOTION.grow, MOTION.fold): it sets off softly and comes to rest without a long
+ * tail, in which a box, whose edges go by whole pixels, would be seen to creep.
+ */
+export const EASE_GROW = 'cubic-bezier(0.4, 0, 0.1, 1)'
 /** For a band of light crossing a surface. */
 export const EASE_SWEEP = 'cubic-bezier(0.3, 0, 0.3, 1)'
 /** For things that leave (--ease-in in tokens.css). */

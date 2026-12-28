@@ -1,6 +1,6 @@
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { IconFetch, IconFolderOpen, IconFolderPlus } from '@/icons'
+import { IconBranch, IconBranchPlus, IconFetch, IconFolderOpen, IconFolderPlus, IconSearch } from '@/icons'
 import { defaultLangPrefs, type LangPrefs, tx, type Vars } from '@shared/i18n'
 import type { Prefs, Repo, Status } from '@shared/ipc'
 import { byRecent } from '@shared/repos'
@@ -235,21 +235,33 @@ export function App() {
     setOverview(false)
     if (rid !== (sessions.heading.current || id)) void manage({ op: 'visit', id: rid })
   }
-  function closeTab(rid: string, sure = false) {
-    const at = tabs.findIndex((r) => r.id === rid)
-    if (at < 0) return
-    if (!sure && hasUnsaved(rid))
+  const closeTab = (rid: string) => closeTabs([rid])
+  /** Closes tabs. Those with unsaved work are asked about together, before any is closed. */
+  function closeTabs(rids: string[], sure = false) {
+    const going = tabs.flatMap((r, at) => (rids.includes(r.id) ? [{ id: r.id, name: r.name, at }] : []))
+    const unsaved = sure ? [] : going.filter((r) => hasUnsaved(r.id))
+    if (unsaved.length)
       return prompt({
-        title: '关闭标签 {name}？',
-        vars: { name: tabs[at]!.name },
-        hint: '里面有一个还没执行的变基计划，关闭标签后会丢失。提交草稿会保留。',
+        ...(going.length === 1
+          ? {
+              title: '关闭标签 {name}？',
+              vars: { name: going[0]!.name },
+              hint: '里面有一个还没执行的变基计划，关闭标签后会丢失。提交草稿会保留。',
+            }
+          : {
+              title: '关闭 {count} 个标签？',
+              vars: { count: going.length, names: unsaved.map((r) => r.name).join('、') },
+              hint: '{names} 里有还没执行的变基计划，关闭标签后会丢失。提交草稿会保留。',
+            }),
         fields: [],
         confirm: '关闭标签',
         danger: true,
-        submit: () => closeTab(rid, true),
+        submit: () => closeTabs(rids, true),
       })
-    closed.current = [{ id: rid, at }, ...closed.current.filter((c) => c.id !== rid)]
-    void manage({ op: 'closeTab', id: rid })
+    for (const { id: rid, at } of going) {
+      closed.current = [{ id: rid, at }, ...closed.current.filter((c) => c.id !== rid)]
+      void manage({ op: 'closeTab', id: rid })
+    }
   }
   async function reopenTab() {
     const last = closed.current.find((c) => state?.repos.some((r) => r.id === c.id) && !state.tabs.includes(c.id))
@@ -270,7 +282,7 @@ export function App() {
     const items = grouped(
       [
         ['关闭标签', () => closeTab(r.id)],
-        ...(others.length ? ([['关闭其他标签', () => others.forEach((o) => closeTab(o.id))]] as Option[]) : []),
+        ...(others.length ? ([['关闭其他标签', () => closeTabs(others.map((o) => o.id))]] as Option[]) : []),
       ],
       [
         ...(at > 0 ? ([['向左移动', () => manage({ op: 'moveTab', id: r.id, to: at - 1 })]] as Option[]) : []),
@@ -346,10 +358,10 @@ export function App() {
       .filter((b) => !b.remote && (s.detached || b.name !== s.branch) && !s.worktrees.some((w) => !w.current && w.branch === b.name))
       .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
     return grouped(
-      others.slice(0, 12).map((b): Option => [b.name, () => ready && switchBranch(prompt, write, s, b.name)]),
+      others.slice(0, 12).map((b): Option => [b.name, () => ready && switchBranch(prompt, write, s, b.name), undefined, { icon: IconBranch }]),
       [
-        ['新建分支…', () => ready && branchPrompt(prompt, write, localNames)],
-        ...(others.length > 12 ? ([['查找其他分支…', () => setPalette(true)]] as Option[]) : []),
+        ['新建分支…', () => ready && branchPrompt(prompt, write, localNames), undefined, { icon: IconBranchPlus }],
+        ...(others.length > 12 ? ([['查找其他分支…', () => setPalette(true), undefined, { icon: IconSearch }]] as Option[]) : []),
       ],
     )
   }

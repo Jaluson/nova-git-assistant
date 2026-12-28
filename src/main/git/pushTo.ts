@@ -1,4 +1,4 @@
-// Owner: M3. Pushing a branch only up to one of its commits.
+// Pushing a branch only up to one of its commits.
 import type { Command } from '../../shared/ipc'
 import type { RepoCtx } from './context'
 import { checkName, lines } from './shared'

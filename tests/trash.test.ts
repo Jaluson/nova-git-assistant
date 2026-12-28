@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { limits } from '../src/main/git/records'
@@ -221,4 +221,38 @@ test('lost commits are those no branch, tag or stash has', async () => {
   expect(list.map((c) => [c.hash, c.subject])).toEqual([[lost, 'will be lost']])
   t.cli('tag', 'found', lost)
   expect(await t.run({ op: 'lostCommits' })).toEqual([])
+})
+
+test('a link in the place of a file is replaced, not written through, and every file comes back', async () => {
+  t.put('a.txt', 'a edited\n')
+  t.put('b.txt', 'b edited\n')
+  await t.run({ op: 'discard', files: ['a.txt', 'b.txt'] })
+  const [entry] = await log()
+  // A junction needs no rights on Windows, and Node sees it as the link it is.
+  const outside = join(t.base, 'outside')
+  mkdirSync(outside)
+  writeFileSync(join(outside, 'kept.txt'), 'outside\n')
+  rmSync(join(t.repo, 'b.txt'))
+  symlinkSync(outside, join(t.repo, 'b.txt'), 'junction')
+  expect(lstatSync(join(t.repo, 'b.txt')).isSymbolicLink()).toBe(true)
+  await t.run({ op: 'trashRestore', id: entry.id })
+  expect(t.get('a.txt').toString()).toBe('a edited\n')
+  expect(lstatSync(join(t.repo, 'b.txt')).isFile()).toBe(true)
+  expect(t.get('b.txt').toString()).toBe('b edited\n')
+  expect(existsSync(join(outside, 'kept.txt'))).toBe(true)
+  // The link was a change of its own, so it has a copy too.
+  const [newer] = await log()
+  expect(newer).toMatchObject({ op: 'trashRestore', files: ['b.txt'] })
+})
+
+test('a folder in the way of one file leaves all of them as they are', async () => {
+  t.put('a.txt', 'a edited\n')
+  t.put('b.txt', 'b edited\n')
+  await t.run({ op: 'discard', files: ['a.txt', 'b.txt'] })
+  const [entry] = await log()
+  rmSync(join(t.repo, 'b.txt'))
+  t.put('b.txt/inside.txt', 'x\n')
+  await expect(t.run({ op: 'trashRestore', id: entry.id })).rejects.toThrow('文件夹挡住了')
+  expect(t.get('a.txt').toString()).toBe('a\n')
+  expect(t.get('b.txt/inside.txt').toString()).toBe('x\n')
 })

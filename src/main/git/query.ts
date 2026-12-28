@@ -1,4 +1,4 @@
-// Owner: M1. Read-only queries for the history: contains, file and line history, blame, commit ranges, range-diff.
+// Read-only queries for the history: contains, file and line history, blame, commit ranges, range-diff.
 import type {
   Blame,
   BlameCommit,
@@ -106,10 +106,22 @@ function segments(out: string): Map<string, string> {
   return map
 }
 
+/** Where a file's history starts: HEAD, or `hash` when HEAD does not lead to it (a commit of another branch). */
+async function historyStart(ctx: RepoCtx, hash?: string): Promise<string | undefined> {
+  if (!(await ctx.hasHead())) return hash
+  if (!hash) return 'HEAD'
+  const base = (await ctx.git(['merge-base', hash, 'HEAD'], { allowOne: true })).trim()
+  return base === hash ? 'HEAD' : hash
+}
+
 export async function fileHistory(ctx: RepoCtx, c: Of<'fileHistory'>): Promise<FileCommit[]> {
   checkPath(c.path)
-  if (!(await ctx.hasHead())) return []
-  const page = ['--topo-order', `-${FILE_PAGE}`, `--skip=${c.skip}`, ...(c.follow ? ['--follow'] : []), 'HEAD', '--', c.path]
+  const start = await historyStart(ctx, c.hash)
+  if (!start) return []
+  // With --follow, --skip counts every commit walked, not only those that changed the file: the pages before are read
+  // again and cut off below.
+  const range = c.follow ? [`-${c.skip + FILE_PAGE}`, '--follow'] : [`-${FILE_PAGE}`, `--skip=${c.skip}`]
+  const page = ['--topo-order', ...range, start, '--', c.path]
   const [list, nameStatus, numstat] = await Promise.all([
     ctx.git(['log', '-z', '--decorate=short', COMMIT_FORMAT, ...page]),
     ctx.git(['log', '-z', '--format=%x01%H', '--name-status', ...page]),
@@ -117,7 +129,8 @@ export async function fileHistory(ctx: RepoCtx, c: Of<'fileHistory'>): Promise<F
   ])
   const names = segments(nameStatus)
   const stats = segments(numstat)
-  return parseCommits(list.split('\0').slice(0, -1).map(redact)).map((commit) => {
+  const commits = parseCommits(list.split('\0').slice(0, -1).map(redact)).slice(c.follow ? c.skip : 0)
+  return commits.map((commit) => {
     // Merges show no diff of their own, so they have no entry; they count as a plain change.
     const file = parseDetailFiles(names.get(commit.hash) ?? '', stats.get(commit.hash) ?? '')[0]
     return {
@@ -131,10 +144,49 @@ export async function fileHistory(ctx: RepoCtx, c: Of<'fileHistory'>): Promise<F
   })
 }
 
+/**
+ * Where lines `from`–`to` of the working tree file are in HEAD, by the `git diff -U0 HEAD` of the file: from the first to
+ * the last of them that is unchanged. Undefined when all of them are uncommitted.
+ */
+export function committedLines(diff: string, from: number, to: number): { from: number; to: number } | undefined {
+  let first: number | undefined
+  let last = 0
+  // The unchanged lines from `next` on are `shift` lines further down in HEAD.
+  let next = 1
+  let shift = 0
+  const unchangedUpTo = (end: number) => {
+    const a = Math.max(from, next)
+    const b = Math.min(to, end)
+    if (a > b) return
+    first ??= a + shift
+    last = b + shift
+  }
+  for (const m of diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const oldCount = Number(m[2] ?? 1)
+    const newCount = Number(m[4] ?? 1)
+    // A side without lines gives the line before the change instead of its first line.
+    const oldStart = Number(m[1]) + (oldCount ? 0 : 1)
+    const newStart = Number(m[3]) + (newCount ? 0 : 1)
+    unchangedUpTo(newStart - 1)
+    next = newStart + newCount
+    shift = oldStart + oldCount - next
+  }
+  unchangedUpTo(Infinity)
+  return first === undefined ? undefined : { from: first, to: last }
+}
+
 export async function lineHistory(ctx: RepoCtx, c: Of<'lineHistory'>): Promise<LineHistoryEntry[]> {
   checkPath(c.path)
-  const from = Math.min(c.from, c.to)
-  const to = Math.max(c.from, c.to)
+  let from = Math.min(c.from, c.to)
+  let to = Math.max(c.from, c.to)
+  if (!c.hash) {
+    // The lines are those of the working tree file, but the history is read from HEAD.
+    if (!(await ctx.hasHead())) return []
+    const diff = await ctx.git(['diff', ...DIFF, '-U0', '--inter-hunk-context=0', 'HEAD', '--', c.path])
+    const committed = committedLines(diff, from, to)
+    if (!committed) return []
+    ;({ from, to } = committed)
+  }
   const out = await ctx.git([
     'log',
     `-${LINE_LIMIT}`,

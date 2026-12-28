@@ -1,4 +1,4 @@
-// Owner: R6. The model behind the rebase panel and the single-step rewrites: pure functions over a plan,
+// The model behind the rebase panel and the single-step rewrites: pure functions over a plan,
 // so every action combination and every illegal one is covered by tests/rebaseModel.test.ts.
 import type { RewriteAction, RewritePlan } from '@shared/ipc'
 

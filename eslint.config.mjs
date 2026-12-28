@@ -3,7 +3,7 @@ import ts from 'typescript-eslint'
 export default [
   { files: ['**/*.{ts,tsx}'], rules: js.configs.recommended.rules },
   ...ts.configs.recommended,
-  // The interface is built from its own parts (docs/architecture.md); these are the ways around them.
+  // The interface is built from its own parts; these are the ways around them.
   {
     files: ['src/renderer/**/*.{ts,tsx}'],
     rules: {

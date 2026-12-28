@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
 /**
- * AGENTS.md: no item is marked with a coloured bar on its left. Neutral dividers and tree lines (`--line…`) are not
+ * No item is marked with a coloured bar on its left. Neutral dividers and tree lines (`--line…`) are not
  * markers. A bar drawn with a pseudo-element is not seen here and is left to review.
  */
 const ROOT = 'src/renderer/src'

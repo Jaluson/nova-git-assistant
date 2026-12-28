@@ -1,4 +1,4 @@
-// Owner: R6. The commit menu (history row, detail, palette) and its prompts.
+// The commit menu (history row, detail, palette) and its prompts.
 import type { Commit } from '@shared/ipc'
 import { nameError, newBranchError, newTagError } from '@shared/names'
 import type { Vars } from '@shared/i18n'
@@ -274,10 +274,13 @@ export function fixupCommit(shared: Shared, c: Commit, target: Commit) {
 
 /** Older commits `c` could be folded into, nearest first: its first-parent ancestors that can still be rewritten. */
 export async function fixupTargets(shared: Shared, c: Commit): Promise<Commit[]> {
-  const page = await window.nova.run(shared.id, { op: 'history', skip: 0, query: '', current: true })
+  const [parent] = c.parents
+  if (!parent) return []
+  // Read from its parent on, however far down the branch that is.
+  const page = await window.nova.run(shared.id, { op: 'history', skip: 0, query: '', refs: [parent], firstParent: true })
   const known = new Map(page.map((x) => [x.hash, x]))
   const out: Commit[] = []
-  for (let p = known.get(c.parents[0] ?? ''); p && out.length < 30; p = known.get(p.parents[0] ?? '')) {
+  for (let p = known.get(parent); p && out.length < 30; p = known.get(p.parents[0] ?? '')) {
     if (rewriteBlock(shared, p)) break
     out.push(p)
   }
@@ -565,19 +568,32 @@ export function ignoreEntry(shared: Shared, commits: Commit[]): Entry {
   }
 }
 
+/**
+ * What several picked commits (list order, newest first) are compared as. A run, where each commit is the first parent of
+ * the one above it, is one change: from just below its oldest commit. Any other picks compare the oldest with the newest.
+ */
+export function compareEnds(commits: Commit[]): { from: string; to: string; run: boolean } {
+  const oldest = commits.at(-1)!
+  const below = oldest.parents[0]
+  const run = commits.length > 1 && !!below && commits.every((c, i) => i === commits.length - 1 || c.parents[0] === commits[i + 1]!.hash)
+  return { from: run ? below : oldest.hash, to: commits[0]!.hash, run }
+}
+
 const needTwo = '请先选择两个或更多提交'
 
 export function selectionEntries(shared: Shared, commits: Commit[]): Entry[] {
   const { status, copy } = shared
   const oldest = commits[commits.length - 1]
-  const newest = commits[0]
   const blocked = commits.map((c) => rewriteBlock(shared, c)).find(Boolean) ?? ''
   const entries: Entry[] = []
-  if (shared.open && oldest && newest)
+  if (shared.open && oldest)
     entries.push({
       name: '比较',
       reason: commits.length < 2 ? needTwo : '',
-      run: () => shared.open!({ kind: 'compare', from: oldest.hash, to: newest.hash }),
+      run: () => {
+        const { from, to } = compareEnds(commits)
+        shared.open!({ kind: 'compare', from, to })
+      },
     })
   entries.push({
     name: '拣选到当前分支（从旧到新）',

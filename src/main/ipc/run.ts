@@ -148,17 +148,31 @@ export function registerRun() {
         const target = s.worktrees.find((w) => samePath(w.path, c.path))
         if (!target || target.main || target.current) throw Error('只能删除其他的工作树，请刷新后重试')
         const dirty = target.prunable ? 0 : await git.dirty(target.path)
+        // Without a branch, the worktree's HEAD may be all that keeps its commits.
+        const others = s.worktrees.filter((w) => w !== target).map((w) => w.head)
+        const named = (hash: string) => /[1-9a-f]/.test(hash)
+        const lost = !target.branch && named(target.head) ? await git.unreferenced(path, target.head, others.filter(named)) : []
+        const shown = lost.slice(0, 10)
         await confirm(
           win,
-          dirty ? '删除工作树和其中未提交的改动？' : '删除工作树？',
+          dirty ? '删除工作树和其中未提交的改动？' : lost.length ? '删除工作树和只在其中的提交？' : '删除工作树？',
           [
             target.path,
             `分支：${target.branch || '（分离 HEAD）'}`,
             dirty
               ? `有 ${dirty} 个文件的改动或未跟踪文件还没提交，删除后无法恢复。`
-              : '工作树是干净的。删除的是这个目录，分支和提交都会保留。',
+              : lost.length
+                ? '工作树里没有未提交的改动。'
+                : '工作树是干净的。删除的是这个目录，分支和提交都会保留。',
+            ...(lost.length
+              ? [
+                  `有 ${lost.length} 个提交不在任何分支、标签或远程上，删除后会丢失。要保留请先为它们新建分支：`,
+                  ...shown,
+                  ...(lost.length > shown.length ? [`另有 ${lost.length - shown.length} 个提交未列出`] : []),
+                ]
+              : []),
           ].join('\n'),
-          dirty > 0,
+          dirty > 0 || lost.length > 0,
         )
         run = { ...c, force: dirty > 0 }
       }

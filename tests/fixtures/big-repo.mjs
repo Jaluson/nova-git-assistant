@@ -1,4 +1,4 @@
-// Owner: T1. Fixtures and small harness helpers shared by the history e2e scripts and the perf script.
+// Fixtures and small harness helpers shared by the history e2e scripts and the perf script.
 //
 // - createSandbox(): an isolated user directory + Git environment inside the system temp directory.
 // - buildBigRepo(): a large synthetic repository (default 100 000 commits) written with `git fast-import`.

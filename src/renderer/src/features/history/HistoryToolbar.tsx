@@ -1,4 +1,4 @@
-// Owner: R3. The history's search box, filter panel, display and jump menu, and the active filter chips.
+// The history's search box, filter panel, display and jump menu, and the active filter chips.
 import { type ReactNode, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Glyph, IconClose, IconEye, IconLetterCase, IconRegex, IconSearch, IconSliders, IconStar } from '@/icons'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'

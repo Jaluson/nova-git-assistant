@@ -173,6 +173,8 @@
   --dur-modal: 280ms;
   --dur-open: 300ms;
   --dur-shut: 220ms;
+  --dur-grow: 520ms;
+  --dur-fold: 320ms;
   --dur-exit: 160ms;
 
   accent-color: var(--accent);

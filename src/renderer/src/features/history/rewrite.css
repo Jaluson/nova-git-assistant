@@ -1,4 +1,4 @@
-/* Owner: R6. Rewrite UI of the history: rebase panel, range-diff, operation log, prediction, split dialog, drag tips.
+/* Rewrite UI of the history: rebase panel, range-diff, operation log, prediction, split dialog, drag tips.
    Only transform and opacity animate; under reduced motion nothing moves (see the media query at the end). */
 .hx-panel-head {
   display: flex;
@@ -616,8 +616,11 @@ summary.hx-rd-line::-webkit-details-marker {
   align-items: center;
   gap: 8px;
 }
-.hx-split-group input {
+.hx-split-group textarea {
   flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 24vh;
 }
 .hx-split-n {
   display: inline-grid;

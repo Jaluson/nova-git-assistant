@@ -88,9 +88,15 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('detail'), hash }),
   /** Branches, remote branches and tags that contain a commit (at most 200 of each). Local only. */
   z.object({ op: z.literal('contains'), hash }),
-  /** Commits that changed one file, newest first, 50 per page; `follow` tracks it across renames. */
-  z.object({ op: z.literal('fileHistory'), path: text, skip: z.int().min(0), follow: z.boolean() }),
-  /** How lines `from`–`to` (1-based, inclusive) of a file at `hash` (default HEAD) came to be (`git log -L`). */
+  /**
+   * Commits that changed one file, newest first, 50 per page; `follow` tracks it across renames. Read from HEAD, or from
+   * `hash` when that commit is not in the history of HEAD.
+   */
+  z.object({ op: z.literal('fileHistory'), path: text, skip: z.int().min(0), follow: z.boolean(), hash: hash.optional() }),
+  /**
+   * How lines `from`–`to` (1-based, inclusive) of a file at `hash` (default: the working tree file, whose uncommitted
+   * lines have no history) came to be (`git log -L`).
+   */
   z.object({
     op: z.literal('lineHistory'),
     path: text,

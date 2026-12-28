@@ -1,4 +1,4 @@
-// Owner: R2. The graph part of one history row, and of the gap a day heading makes in the lines.
+// The graph part of one history row, and of the gap a day heading makes in the lines.
 import type { GraphRow } from './commitGraph'
 import { lane } from './types'
 

@@ -1,4 +1,4 @@
-// Owner: R1. Keyboard handling of the history panel: the shortcuts of group 'history' (see shortcuts.ts).
+// Keyboard handling of the history panel: the shortcuts of group 'history' (see shortcuts.ts).
 import { type RefObject, useEffect, useRef } from 'react'
 import { matches, type ShortcutId, shortcuts } from '@/lib/shortcuts'
 
