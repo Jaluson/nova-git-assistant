@@ -1,26 +1,7 @@
-import { alignGlass } from '@/ui/Glass'
-import { picturesIn } from '@/motion/enter'
 import { EASE, MOTION, reducedMotion } from '@/motion/timing'
 
 /** What is playing on a sidebar. */
 const folding = new WeakMap<HTMLElement, { anims: Animation[]; clean: () => void }>()
-
-// The first slide otherwise has to rasterize all the moving glass pictures at once. Give the compositor
-// a frame to prepare them when the pointer reaches the toggle, without retaining window-sized layers.
-let prepared = false
-export function prepareFold() {
-  if (prepared || reducedMotion()) return
-  requestAnimationFrame(() => {
-    const desk = document.querySelector<HTMLElement>('.desk')
-    if (prepared || !desk) return
-    prepared = true
-    const pictures = picturesIn(desk)
-    for (const picture of pictures) picture.style.willChange = 'transform'
-    requestAnimationFrame(() => {
-      for (const picture of pictures) picture.style.willChange = ''
-    })
-  })
-}
 
 /** Taller lists than this are searched for their visible part instead of being walked through. */
 const LONG = 60
@@ -85,7 +66,7 @@ const hasText = (el: HTMLElement) =>
 const mix = (from: number, to: number, at: number) => from + (to - from) * at
 
 /**
- * Slides the sidebar in or out as one sheet, over a picture that stays where it is, and the page beside it along with
+ * Slides the sidebar in or out as one sheet, and the page beside it along with
  * it. The page is laid out for the old and for the new width once, before anything moves; from then on everything in it
  * travels between its two places without another layout. One cut short goes on from where it had got to.
  */
@@ -98,9 +79,8 @@ export function foldSide(nav: HTMLElement, stage: HTMLElement, open: boolean) {
   folding.delete(nav)
   if (reducedMotion()) {
     nav.toggleAttribute('data-collapsed', !open)
-    return alignGlass()
+    return
   }
-  prepared = true
   const to = open ? 0 : -distance
 
   // ---- the two layouts
@@ -155,7 +135,6 @@ export function foldSide(nav: HTMLElement, stage: HTMLElement, open: boolean) {
     hold()
     measure('play')
   } else for (const part of parts) part.play = part.now
-  alignGlass()
 
   // ---- from one to the other. 0 is the sidebar gone, 1 is the sidebar in place.
   const start = 1 + from / distance
@@ -170,7 +149,6 @@ export function foldSide(nav: HTMLElement, stage: HTMLElement, open: boolean) {
     const frame = (q: number) => ({ translate: at(q).map((v) => v.toFixed(2) + 'px').join(' ') })
     effects.push([el, [frame(start), frame(end)], add ? { ...o, composite: 'add' } : o])
   }
-  for (const p of picturesIn(nav)) move(p, (q) => [distance * (1 - q), 0])
   /** How far each part is from where it is laid out, with what it is in; and the right edge everything in it is cut at. */
   const off = new Map<Part, { by: (q: number) => readonly [number, number]; edge?: Part; gone?: boolean }>()
   const still = () => [0, 0] as const
@@ -191,7 +169,7 @@ export function foldSide(nav: HTMLElement, stage: HTMLElement, open: boolean) {
     const apart = [0, 1].some((q) => by(q).some((v, i) => Math.abs(v - state.by(q)[i]!) > STILL))
     const resized = Math.abs(wide.w - narrow.w) > STILL || Math.abs(wide.h - narrow.h) > STILL
     const glass = el.matches('[data-glass]')
-    if (!apart && !resized && !glass) continue
+    if (!apart && !resized) continue
     const css = getComputedStyle(el)
     if (css.display === 'inline') continue
     if (apart) {
@@ -199,7 +177,6 @@ export function foldSide(nav: HTMLElement, stage: HTMLElement, open: boolean) {
       move(el, (q) => { const [x, y] = by(q), [ox, oy] = outer(q); return [x - ox, y - oy] }, css.translate !== 'none')
       state.by = by
     }
-    if (glass) for (const p of picturesIn(el)) move(p, (q) => { const [x, y] = state.by(q); return [-distance * q - x, -y] })
     if (!resized) continue
     const scrolls = css.overflowX !== 'visible'
     const painted = css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.backgroundImage !== 'none' || parseFloat(css.borderRightWidth) > 0
@@ -235,6 +212,5 @@ export function foldSide(nav: HTMLElement, stage: HTMLElement, open: boolean) {
     folding.delete(nav)
     anims.forEach((a) => a.cancel())
     clean()
-    alignGlass()
   }
 }

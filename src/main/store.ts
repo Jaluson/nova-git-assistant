@@ -17,7 +17,7 @@ function migrate(value: Settings): Settings {
   return {
     ...value,
     revision: REVISION,
-    prefs: { ...prefs, accent: wasDefault ? 'mist' : prefs.accent, backdrop: prefs.mica ? 'desktop' : prefs.backdrop },
+    prefs: { ...prefs, accent: wasDefault ? 'mist' : prefs.accent },
   }
 }
 export class Store {

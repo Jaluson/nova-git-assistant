@@ -22,7 +22,7 @@ vi.mock('../src/main/platform', async (original) => ({ ...(await original<object
 vi.mock('../src/main/platform/launch', () => ({}))
 vi.mock('../src/main/notify', () => ({ finished: () => undefined }))
 vi.mock('../src/main/shell', () => ({ syncShell: () => undefined, showBadge: () => undefined }))
-vi.mock('../src/main/window', () => ({ applyBackdrop: () => undefined, desktopSupported: () => false }))
+vi.mock('../src/main/window', () => ({ applyTheme: () => undefined }))
 
 import { page, setStore, setWindow, store } from '../src/main/context'
 import { Git } from '../src/main/git'

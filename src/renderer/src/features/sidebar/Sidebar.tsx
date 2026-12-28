@@ -6,7 +6,7 @@ import { readStored, writeStored } from '@/lib/persist'
 import { branchKey, groupRemoteBranches } from '@/lib/format'
 import { scrollEdges } from '@/motion/edges'
 import { useSharedIndicator } from '@/motion/indicator'
-import { grouped as groupedMenu, menuAt, type Options, submenu } from '@/ui/Menu'
+import { grouped as groupedMenu, menuAt, menuFrom, type Options, submenu } from '@/ui/Menu'
 import type { Notice } from '@/ui/Toast'
 import { lbl } from '@/ui/label'
 import { MiddleText } from '@/ui/MiddleText'
@@ -632,7 +632,7 @@ export function Sidebar({
               <T>合并</T>
             </button>
           )}
-          <button {...tip(t('更多操作'))} aria-label={t('更多操作')} aria-haspopup="menu" onClick={(e) => popup(menuAt(e, selectionOptions()))}>
+          <button {...tip(t('更多操作'))} aria-label={t('更多操作')} aria-haspopup="menu" onClick={(e) => popup(menuFrom(e, selectionOptions(), t('更多操作')))}>
             <IconMore />
           </button>
           <button className="sel-clear" aria-label={t('清空选择')} {...tip(t('清空选择（Esc）'))} onClick={() => setSelection([])}>
@@ -650,7 +650,7 @@ export function Sidebar({
             aria-label={t('添加仓库、分支、工作树或远程')}
             onClick={(e) => {
               e.preventDefault()
-              popup(menuAt(e, status ? groupedMenu(add, newItems(status)) : add))
+              popup(menuFrom(e, status ? groupedMenu(add, newItems(status)) : add, t('添加')))
             }}
           >
             <IconPlus />

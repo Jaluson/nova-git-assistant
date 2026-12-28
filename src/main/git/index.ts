@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises'
+import { copyFile, lstat, readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
   command,
@@ -29,6 +29,24 @@ export { parseDetailFiles, parseNumstat } from './shared'
 export { redact }
 
 const network = { progress: true }
+
+/** Staged changes as `staged` reads them. */
+export type Staged = { files: string; diff: string; subjects: string[] }
+/** Files whose content is never sent to an AI provider: secrets, and lock files nobody writes by hand. */
+const UNSENT = [
+  '.env*',
+  '*.env',
+  '*.pem',
+  '*.key',
+  '*.pfx',
+  '*.p12',
+  'id_rsa*',
+  'id_ed25519*',
+  '*.lock',
+  'package-lock.json',
+  'pnpm-lock.yaml',
+  'go.sum',
+]
 
 /**
  * The remote an upstream such as "origin/main" belongs to. Remote names may contain "/", so the
@@ -254,6 +272,42 @@ export class Git {
     return records(await this.run(path, ['status', '--porcelain=v1', '-z', '--untracked-files=normal'])).filter(
       (r) => /^[ MADRCUT?!]{2} /.test(r),
     ).length
+  }
+  /**
+   * What a commit would take in, for a message to be written from. Every staged file is named; the content of files
+   * that usually hold secrets, and of lock files, is left out. With `amend` the last commit's own changes count too.
+   * With nothing staged, committing stages everything first, so everything is read, from a copy of the index.
+   */
+  async staged(path: string, amend: boolean): Promise<Staged> {
+    const staged = await this.indexed(path, amend)
+    if (staged.files || amend) return staged
+    return withTemp(async (folder) => {
+      const [index] = lines(await this.run(path, ['rev-parse', '--git-path', 'index']))
+      const env = { GIT_INDEX_FILE: join(folder, 'index') }
+      await copyFile(resolve(path, index!), env.GIT_INDEX_FILE).catch((e: NodeJS.ErrnoException) => {
+        // A repository where nothing was ever staged has no index yet.
+        if (e.code !== 'ENOENT') throw e
+      })
+      await this.run(path, ['add', '-A'], { env })
+      return this.indexed(path, amend, env)
+    })
+  }
+  private async indexed(path: string, amend: boolean, env: Options['env'] = {}): Promise<Staged> {
+    let base: string[] = []
+    if (amend) {
+      const parent = await this.run(path, ['rev-parse', '--verify', 'HEAD^']).catch(async () =>
+        // The first commit has no parent: everything in it is new, compared with the empty tree.
+        this.run(path, ['mktree'], { input: '' }),
+      )
+      base = [parent.trim()]
+    }
+    const diffArgs = ['diff', '--cached', '--no-ext-diff', '--no-textconv', '--find-renames', ...base]
+    const excluded = UNSENT.map((name) => `:(top,exclude,icase,glob)**/${name}`)
+    const files = await this.run(path, [...diffArgs, '--name-status', '--'], { env })
+    // Pathspec magic is off for every other call.
+    const diff = await this.run(path, [...diffArgs, '--', ':(top)', ...excluded], { env: { ...env, GIT_LITERAL_PATHSPECS: '0' } })
+    const log = await this.run(path, ['log', '-n', '10', '--format=%s', 'HEAD', '--']).catch(() => '')
+    return { files: files.trim(), diff, subjects: lines(log) }
   }
   /** The commits (short hash and subject, newest first) that `head` leads to and no branch, tag, remote branch or `others` does. */
   async unreferenced(path: string, head: string, others: string[]): Promise<string[]> {

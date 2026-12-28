@@ -32,24 +32,39 @@
     font-size: 13px;
     inset: auto;
     margin: 0;
-    padding: 6px;
+    padding: 0;
     border: 0;
     overflow: visible;
     background: none;
-    transform-origin: 50% 0;
-  }
-  .select-list[data-side='top'] {
-    transform-origin: 50% 100%;
+    display: flex;
+    flex-direction: column;
+    /* Stays on top while it draws back into the trigger (motion/presence.ts). */
+    transition:
+      display var(--dur-fold) allow-discrete,
+      overlay var(--dur-fold) allow-discrete;
   }
   .select-list:not(:popover-open) {
     display: none;
+  }
+  .select-list .grow-face {
+    align-items: center;
+    gap: 8px;
+    padding: 0 var(--face-right) 0 var(--face-left);
+    font-size: var(--face-size);
+    font-weight: var(--face-weight);
+  }
+  .select-list .grow-face > span {
+    flex: 1;
+  }
+  .select-list .grow-face > .ic {
+    color: var(--muted);
   }
   .select-items {
     display: flex;
     flex-direction: column;
     max-height: calc(60vh - 12px);
     overflow: hidden auto;
-    border-radius: 9px;
+    padding: 6px;
   }
   .select-list [role='option'] {
     position: relative;
@@ -58,16 +73,20 @@
     align-items: center;
     gap: 8px;
     height: 30px;
-    padding: 0 14px 0 9px;
-    border-radius: 9px;
+    /* Under the words of the head: the same room on the left as the trigger has. */
+    padding: 0 9px 0 var(--face-left, 11px);
+    border-radius: calc(var(--overlay-radius) - 6px);
     white-space: nowrap;
+  }
+  .select-list [role='option'] > span {
+    flex: 1;
   }
   .select-list [role='option']:focus {
     outline: none;
   }
   /* One highlight for the list, as in a menu: it follows the focus, and pointing moves the focus (focusOnHover). */
   .select-items > .shared-indicator {
-    border-radius: 9px;
+    border-radius: calc(var(--overlay-radius) - 6px);
   }
   .select-list [role='option'] > .ic {
     width: 14px;

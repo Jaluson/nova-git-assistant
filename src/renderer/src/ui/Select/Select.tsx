@@ -2,9 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { IconCheck, IconChevronDown } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
-import { appear } from '@/motion/presence'
+import { layoutBox } from '@/motion/morph'
+import { appear, cut, disappear, stay } from '@/motion/presence'
 import { MOTION } from '@/motion/timing'
 import { FloatGlass } from '@/ui/Glass'
+import { GrowHead, type Growth, placeSurface } from '@/ui/Grow'
 import { Glide } from '@/ui/Glide'
 import './Select.css'
 
@@ -15,7 +17,7 @@ export function focusOnHover(e: { currentTarget: HTMLElement }) {
 
 export type SelectOption<T> = { value: T; label: string; tag?: string }
 /**
- * Dropdown drawn in the app's style. The list is an auto popover, so it sits in the top layer
+ * Dropdown drawn in the app's style. The list is the trigger grown (ui/Grow). It is an auto popover, so it sits in the top layer
  * above dialogs, closes on outside click or Escape (without closing the dialog) and returns
  * focus to the trigger. `onPreview` gets the highlighted value while the list is open and
  * `undefined` when it closes without a pick.
@@ -49,31 +51,54 @@ export function Select<T extends string | number>({
   const current = options.find((o) => o.value === value)
   /** The choices are only there while the list is open: a long list of rows may hold one of these each. */
   const [open, setOpen] = useState(false)
+  const [growth, setGrowth] = useState<Growth>()
+  const grown = useRef<Growth>(undefined)
+  /** The list has drawn back all the way: what held it there is still on it, and goes before it is shown again. */
+  const spent = useRef(false)
   useEffect(() => {
     const el = list.current!
     const onBefore = (e: Event) => {
       if ((e as ToggleEvent).newState !== 'open') return
       picked.current = false
-      flushSync(() => setOpen(true))
-      const r = trigger.current!.getBoundingClientRect()
-      // Each option is 30px with the 2px list gap after all but the last, in 6px of padding.
-      const height = Math.min(options.length * 32 + 10, innerHeight * 0.6)
-      const below = r.bottom + 4 + height <= innerHeight - 8
-      el.style.minWidth = r.width + 'px'
-      el.style.left = Math.min(r.left, innerWidth - r.width - 8) + 'px'
-      el.style.top = (below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)) + 'px'
-      el.dataset.side = below ? 'bottom' : 'top'
+      if (spent.current) cut(el)
+      spent.current = false
+      const control = trigger.current!
+      const box = layoutBox(control)
+      // The head is drawn as the trigger is, however its surroundings have it.
+      const look = getComputedStyle(control)
+      for (const [name, value] of [
+        ['--face-left', look.paddingLeft],
+        ['--face-right', look.paddingRight],
+        ['--face-size', look.fontSize],
+        ['--face-weight', look.fontWeight],
+      ])
+        el.style.setProperty(name!, value!)
+      el.style.minWidth = box.width + 12 + 'px'
+      grown.current = { control, box, bare: false }
+      flushSync(() => {
+        setOpen(true)
+        setGrowth(grown.current)
+      })
     }
     const onToggle = (e: Event) => {
       if ((e as ToggleEvent).newState === 'open') {
-        appear(el, 'scale(0.96)', MOTION.base, trigger.current!.getBoundingClientRect())
+        // Asked for again while it was still drawing back: it turns around.
+        if (!('leaving' in el.dataset && stay(el))) {
+          const { control, origin } = placeSurface(el, grown.current!)
+          appear(el, 'scale(0.96)', MOTION.base, origin, { control })
+        }
         el.querySelector<HTMLElement>('[aria-selected=true]')?.focus()
         return
       }
-      setOpen(false)
       if (!picked.current) preview.current?.(undefined)
       const active = document.activeElement
       if (!active || active === document.body || el.contains(active)) trigger.current?.focus()
+      // The list is this element for good, so what plays it out is not taken away with it, as a menu's is.
+      void disappear(el).then(() => {
+        if (el.matches(':popover-open')) return
+        spent.current = true
+        setOpen(false)
+      })
     }
     el.addEventListener('beforetoggle', onBefore)
     el.addEventListener('toggle', onToggle)
@@ -143,7 +168,20 @@ export function Select<T extends string | number>({
         }}
       >
         <FloatGlass />
-        <Glide className="select-items" chosen="[role=option]:focus" role="presentation">
+        {open && growth && (
+          <GrowHead growth={growth} onPress={() => list.current!.hidePopover()}>
+            <span>
+              <T>{current?.label ?? ''}</T>
+            </span>
+            {current?.tag && (
+              <small>
+                <T>{current.tag}</T>
+              </small>
+            )}
+            <IconChevronDown aria-hidden="true" data-grow-arrow="" />
+          </GrowHead>
+        )}
+        <Glide className="select-items" data-grow-body="" chosen="[role=option]:focus" role="presentation">
           {open && options.map((o) => (
             <div
               key={o.value}
@@ -155,7 +193,6 @@ export function Select<T extends string | number>({
               onFocus={() => preview.current?.(o.value)}
               onClick={() => pick(o.value)}
             >
-              <IconCheck aria-hidden="true" />
               <span>
                 <T>{o.label}</T>
               </span>
@@ -164,6 +201,7 @@ export function Select<T extends string | number>({
                   <T>{o.tag}</T>
                 </small>
               )}
+              <IconCheck aria-hidden="true" />
             </div>
           ))}
         </Glide>

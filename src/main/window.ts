@@ -1,4 +1,3 @@
-import { release } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen } from 'electron'
 import { appIcon, logger, page, setWindow, store, tasks, win } from './context'
@@ -8,29 +7,14 @@ import { request, showWindow } from './show'
 import { inTray } from './tray'
 import { stopWatching, tellUnseen } from './watchers'
 
-/**
- * Windows blurs the desktop behind a window from Windows 11 on (build 22000). Elsewhere the window keeps its opaque
- * colour, so a transparent background never shows through on an older system.
- */
-export function desktopSupported() {
-  return process.platform === 'win32' && Number(release().split('.')[2]) >= 22000
-}
-const seeThrough = () => store.value.prefs.backdrop === 'desktop' && desktopSupported()
 let leaving = false
 /** The window is closing for good, not into the tray. */
 export const quitting = (value: boolean) => (leaving = value)
-/** The blurred desktop behind the window, or the opaque colour it has before the first paint. */
-export function applyBackdrop() {
+/** The opaque colour the window has before the first paint follows the theme. */
+export function applyTheme() {
   followTheme()
   if (!win || win.isDestroyed()) return
-  if (process.platform === 'win32') {
-    try {
-      win.setBackgroundMaterial(seeThrough() ? 'acrylic' : 'none')
-    } catch {
-      // Older Windows builds have no backdrop material.
-    }
-  }
-  win.setBackgroundColor(seeThrough() ? '#00000000' : desk(store.value.prefs.theme))
+  win.setBackgroundColor(desk(store.value.prefs.theme))
 }
 /** The start screen, the menus of text fields and the system's own dialogs then have the theme of the app. */
 function followTheme() {
@@ -38,7 +22,7 @@ function followTheme() {
 }
 function desk(theme: 'system' | 'light' | 'dark') {
   const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
-  return dark ? '#262d31' : '#e3eaea'
+  return dark ? '#000000' : '#ffffff'
 }
 /** Saved window position, if it still lies on a connected display. */
 function placement() {
@@ -61,8 +45,7 @@ export function create() {
       minHeight: 510,
       frame: false,
       // Without this a dark theme flashes white until the page paints.
-      backgroundColor: seeThrough() ? '#00000000' : desk(store.value.prefs.theme),
-      ...(seeThrough() && { backgroundMaterial: 'acrylic' as const }),
+      backgroundColor: desk(store.value.prefs.theme),
       icon: appIcon,
       show: false,
       webPreferences: {
@@ -76,8 +59,8 @@ export function create() {
   )
   setRelaunch(win)
   // With the theme following the system, the window's own colour has to change along with the page's.
-  nativeTheme.on('updated', applyBackdrop)
-  win.on('closed', () => nativeTheme.off('updated', applyBackdrop))
+  nativeTheme.on('updated', applyTheme)
+  win.on('closed', () => nativeTheme.off('updated', applyTheme))
   /** The box asking about a page that hangs, while it is open. */
   let hung: AbortController | undefined
   const dropHung = () => {

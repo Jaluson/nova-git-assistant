@@ -2,17 +2,18 @@
   .segmented {
     position: relative;
     display: inline-flex;
-    /* The pressed one's ring and a neighbour under the pointer stay apart. */
-    gap: 4px;
+    /* The pressed one's ring and shadow lie within the track, and clear of its neighbour. */
+    gap: 3px;
+    padding: 3px;
     isolation: isolate;
-    border-radius: 9px;
+    border-radius: calc(var(--radius) + 2px);
     background: var(--well);
     box-shadow: var(--well-edge);
   }
   .segmented button {
-    min-height: var(--control-h);
-    padding-inline: 12px;
-    border-radius: var(--radius);
+    min-height: calc(var(--control-h) - 6px);
+    padding: 0 12px;
+    border-radius: calc(var(--radius) - 1px);
     color: var(--muted);
   }
   .segmented button:is([aria-pressed='true'], :hover, :active) {
@@ -26,11 +27,11 @@
     top: 0;
     left: 0;
     z-index: -1;
-    border-radius: var(--radius);
+    border-radius: calc(var(--radius) - 1px);
     background: color-mix(in srgb, var(--accent) 16%, var(--raised));
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
-      0 2px 6px -2px color-mix(in srgb, var(--accent) 45%, transparent);
+      0 1px 3px -1px color-mix(in srgb, var(--accent) 45%, transparent);
     transform-origin: 0 50%;
   }
   .segmented[data-disabled] {

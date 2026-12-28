@@ -3,7 +3,7 @@ import type { Action, Command, State, Status } from '@shared/ipc'
 import { branchFolders, fullTime } from '@/lib/format'
 import { T, useTx } from '@/lib/i18n'
 import { IconChevronDown, IconFolder, IconGlobe, IconMore } from '@/icons'
-import { menuAt, type Options, type Popup } from '@/ui/Menu'
+import { menuAt, menuFrom, type Options, type Popup } from '@/ui/Menu'
 import type { Form } from '@/ui/Dialog'
 import { tip } from '@/ui/Tooltip'
 
@@ -32,7 +32,7 @@ export function samePath(a: string, b: string) {
 export function RowMenu({ title, label, name, items, popup }: { title: string; label: string; name: string; items: Options; popup: SideTools['popup'] }) {
   const t = useTx()
   return (
-    <button {...tip(t(title))} aria-label={t(label, { name })} onClick={(e) => popup(menuAt(e, items))}>
+    <button {...tip(t(title))} aria-label={t(label, { name })} onClick={(e) => popup(menuFrom(e, items, name))}>
       <IconMore />
     </button>
   )
@@ -41,7 +41,7 @@ export function RowMenu({ title, label, name, items, popup }: { title: string; l
 export function HeadMenu({ label, items, popup, busy }: { label: string; items: Options; popup: SideTools['popup']; busy?: boolean }) {
   const t = useTx()
   return (
-    <button {...tip(t(label))} aria-label={t(label)} aria-haspopup="menu" aria-busy={busy} onClick={(e) => popup(menuAt(e, items))}>
+    <button {...tip(t(label))} aria-label={t(label)} aria-haspopup="menu" aria-busy={busy} onClick={(e) => popup(menuFrom(e, items, t(label)))}>
       <IconMore />
     </button>
   )

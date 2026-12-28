@@ -25,14 +25,12 @@ import { TooltipHost } from '@/ui/Tooltip'
 const query = new URLSearchParams(location.search)
 const root = document.documentElement
 type Theme = 'light' | 'dark'
-function look(theme: string, backdrop: string) {
+function look(theme: string) {
   root.dataset.theme = theme
   root.toggleAttribute('data-dark', theme === 'dark')
-  root.dataset.backdrop = backdrop
-  root.toggleAttribute('data-solid', backdrop === 'plain')
   root.dataset.accent = query.get('accent') ?? 'mist'
 }
-look(query.get('theme') ?? 'light', query.get('backdrop') ?? 'mountains')
+look(query.get('theme') ?? 'light')
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   <Panel>
@@ -44,21 +42,19 @@ const nothing = () => {}
 
 function Gallery() {
   const [theme, setTheme] = useState<Theme>(query.get('theme') === 'dark' ? 'dark' : 'light')
-  const [backdrop, setBackdrop] = useState(query.get('backdrop') ?? 'mountains')
   const [view, setView] = useState('changes')
   const [file, setFile] = useState('README.md')
   const [on, setOn] = useState(true)
   const [popup, setPopup] = useState<Popup | undefined>(query.has('menu') ? { x: 60, y: 90, items: items() } : undefined)
   const [open, setOpen] = useState(query.get('dialog') ?? '')
   const [toasts, setToasts] = useState<Toasted[]>(query.has('toast') ? [{ key: 1, message: '已提交', action: ['撤销', nothing] }, { key: 2, message: '推送被拒绝：远程有新的提交，请先拉取', tone: 'error' }] : [])
-  look(theme, backdrop)
+  look(theme)
   return (
     <LangProvider value={{ primaryLang: 'zh', secondaryLang: 'off' }}>
       <Scene light>
         <main className="gallery">
           <div className="gallery-bar">
             <Segmented label="主题" value={theme} options={[['light', '浅色'], ['dark', '深色']]} onChange={setTheme} />
-            <Segmented label="背景" value={backdrop} options={[['mountains', '山雾'], ['lake', '湖面'], ['leaves', '窗光'], ['plain', '纯色']]} onChange={setBackdrop} />
           </div>
           <Part title="按钮">
             <Button variant="primary">提交到 main</Button>

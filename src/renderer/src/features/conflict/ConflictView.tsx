@@ -172,7 +172,7 @@ export function ConflictView({
         <FileIcon path={path} />
         <PathLabel path={path} />
         <span className="ws-diff-tools" />
-        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('更多操作')} onClick={(e) => menu(e, common)}>
+        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('更多操作')} onClick={(e) => menu(e, common, t('更多操作'))}>
           <IconMore />
         </button>
       </div>
@@ -348,7 +348,7 @@ function Blocks({
             <IconFileDiff />
           </button>
         </span>
-        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('更多操作')} onClick={(e) => menu(e, options)}>
+        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('更多操作')} onClick={(e) => menu(e, options, t('更多操作'))}>
           <IconMore />
         </button>
         <button className="primary cf-save" disabled={busy || text === undefined || ask} onClick={() => void save()}>

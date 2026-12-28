@@ -15,7 +15,6 @@
     pointer-events: none;
   }
   .toast.float {
-    --floaty: calc(0.88 - 0.36 * var(--clear));
     position: relative;
     display: flex;
     align-items: center;

@@ -103,36 +103,21 @@
 .hx-popover[data-anchor='parent'] {
   position: static;
 }
-.hx-pop-panel:not(.ws-filters) {
-  position: absolute;
+/* Placed against the window by Popover (the list column would clip it), over the button it grew out of. */
+.hx-pop-panel {
+  position: fixed;
   z-index: 8;
-  top: calc(100% + 4px);
-  left: 0;
+  display: flex;
+  flex-direction: column;
   width: 280px;
   max-width: calc(100vw - 16px);
   padding: 0;
-  transform-origin: top left;
-  display: flex;
-  flex-direction: column;
 }
-/* Panels of a button are placed against the window by Popover (the list column would clip them). */
-.hx-popover:not([data-anchor='parent']) > .hx-pop-panel:not(.ws-filters) {
-  position: fixed;
+.hx-pop-panel.hx-menu-scope {
+  width: max-content;
+  min-width: 180px;
 }
-.hx-pop-panel[data-up] {
-  top: auto;
-  bottom: calc(100% + 4px);
-  transform-origin: bottom left;
-}
-/* The scope menu hangs off the search box, not the whole bar. */
-.hx-popover[data-anchor='parent'] > .hx-menu-scope {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: auto;
-  right: 40px;
-  width: 180px;
-}
-.hx-menu {
+.hx-menu .hx-pop-body {
   display: grid;
   gap: 1px;
 }
@@ -447,7 +432,7 @@
 .ws-filters {
   max-height: 60vh;
 }
-.ws-filters > .hx-pop-body {
+.ws-filters .hx-pop-body {
   display: grid;
   gap: 10px;
   padding: 14px;

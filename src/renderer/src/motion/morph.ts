@@ -58,6 +58,16 @@ if (typeof document !== 'undefined') {
 /** Where the control that was just pressed is, if one was. */
 export const triggerRect = () => (pressed && performance.now() - pressed.at < ANSWER_MS ? pressed.rect : undefined)
 
+/**
+ * The box `el` takes in the layout, in window coordinates: around the same centre as it is seen, but not made smaller by a
+ * press it is giving way to (`scale`) or by being tucked away.
+ */
+export function layoutBox(el: Element): DOMRect {
+  const r = el.getBoundingClientRect()
+  const { offsetWidth: w = r.width, offsetHeight: h = r.height } = el as HTMLElement
+  return new DOMRect(r.left + (r.width - w) / 2, r.top + (r.height - h) / 2, w, h)
+}
+
 /** A surface never starts smaller than this part of itself, or there would be no shape to follow. */
 const SMALLEST = 0.15
 /** The transform that lays `el` (at rest) over `from`. */

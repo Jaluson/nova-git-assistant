@@ -2,7 +2,7 @@ import { IconMore, IconSearch } from '@/icons'
 import { useTx } from '@/lib/i18n'
 import { keyLabel } from '@/lib/shortcuts'
 import { IconButton } from '@/ui/Button'
-import { grouped, menuAt, type Options, type Popup } from '@/ui/Menu'
+import { grouped, menuFrom, type Options, type Popup } from '@/ui/Menu'
 
 export type WindowToolsProps = { show: (dialog: string) => void; openPalette: () => void; menu: (p: Popup) => void }
 
@@ -19,13 +19,14 @@ export function WindowTools({ show, openPalette, menu, more = [] }: WindowToolsP
         aria-haspopup="menu"
         onClick={(e) =>
           menu(
-            menuAt(
+            menuFrom(
               e,
               grouped(more, [
                 ['操作日志', () => show('操作日志')],
                 ['快捷键', () => show('快捷键')],
                 ['设置', () => show('设置')],
               ]),
+              t('更多操作'),
             ),
           )
         }

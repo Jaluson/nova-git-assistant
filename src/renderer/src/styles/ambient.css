@@ -17,33 +17,6 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-lite], [data-calm]) {
-    /* The whole window: mist drifts over the scenery, seen in the gaps between the panels. */
-    &:not([data-solid], [data-backdrop='desktop']) .scene::before,
-    &:not([data-solid], [data-backdrop='desktop']) .scene::after {
-      content: '';
-      position: absolute;
-      z-index: 1;
-      inset: 35% -40% -10%;
-      background:
-        radial-gradient(28% 34% at 30% 68%, light-dark(#ffffffb0, #c4d6dc38), transparent 70%),
-        radial-gradient(22% 26% at 68% 80%, light-dark(#ffffff90, #c4d6dc2c), transparent 70%);
-      animation: amb-mist 26s ease-in-out infinite alternate;
-      transition: opacity var(--dur-open) var(--ease);
-    }
-    &:not([data-solid], [data-backdrop='desktop']) .scene::after {
-      inset: 5% -40% 30%;
-      opacity: 0.6;
-      animation-duration: 38s;
-      animation-direction: alternate-reverse;
-    }
-    /* Nearly twice the window's width each: left out while its size changes (motion/resizing.ts). */
-    &[data-resizing] .scene::before,
-    &[data-resizing] .scene::after {
-      visibility: hidden;
-      opacity: 0;
-      transition: none;
-    }
-
     /* Toolbar: what waits to be pulled or pushed stands in its button as water, higher the more there is. Drops fall
        into it for Pull, bubbles leave it for Push. Fetch listens to the remote: a ring goes out from its cloud. */
     & .bar .sync[data-op] {
@@ -259,14 +232,6 @@
 
   }
 
-  @keyframes amb-mist {
-    from {
-      translate: -18% 0;
-    }
-    to {
-      translate: 18% -4%;
-    }
-  }
   /* In, held a moment, out again, and a rest. */
   @keyframes amb-act {
     0%,

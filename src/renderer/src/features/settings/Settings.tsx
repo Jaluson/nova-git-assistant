@@ -1,6 +1,6 @@
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, useRef, useState } from 'react'
 import { useMorph } from '@/motion/morph'
-import { type Icon, IconBrush, IconCommit, IconFolderOpen, IconGlobe, IconHelp, IconMinus, IconPlus, IconRefresh, IconSwap } from '@/icons'
+import { type Icon, IconBrush, IconCommit, IconFolderOpen, IconGlobe, IconHelp, IconMinus, IconPlus, IconRefresh, IconSparkle, IconSwap } from '@/icons'
 import type { Action, Prefs, State } from '@shared/ipc'
 import { accentColors } from '@shared/accents'
 import { defaultPrefs } from '@shared/defaults'
@@ -10,9 +10,11 @@ import { Segmented } from '@/ui/Segmented'
 import { Switch } from '@/ui/Switch'
 import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
+import { AiSection } from './AiSection'
+import { SettingsGroup } from './SettingsGroup'
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
-type SectionId = 'appearance' | 'language' | 'sync' | 'git' | 'about'
+export type SectionId = 'appearance' | 'language' | 'sync' | 'git' | 'ai' | 'about'
 
 const fontMin = 12
 const fontMax = 18
@@ -29,13 +31,6 @@ const accents: [Prefs['accent'], string, string][] = [
   ['green', '绿', accentColors.green],
   ['orange', '橙', accentColors.orange],
 ]
-const backdrops: [Prefs['backdrop'], string][] = [
-  ['mountains', '山雾'],
-  ['lake', '湖面'],
-  ['leaves', '窗光'],
-  ['desktop', '透出桌面'],
-  ['plain', '纯色'],
-]
 /** Radio order for the accent group: the presets, then the custom colour. */
 const choices: Prefs['accent'][] = [...accents.map(([value]) => value), 'custom']
 const sections: [SectionId, string, Icon][] = [
@@ -43,6 +38,7 @@ const sections: [SectionId, string, Icon][] = [
   ['language', '语言', IconGlobe],
   ['sync', '同步与通知', IconRefresh],
   ['git', 'Git', IconCommit],
+  ['ai', 'AI', IconSparkle],
   ['about', '关于', IconHelp],
 ]
 /** Preferences that "restore defaults" resets: the ones this page edits. Layout widths, diff options and the language stay. */
@@ -57,7 +53,6 @@ const resettable = [
   'pullMode',
   'prune',
   'notify',
-  'backdrop',
   'edgeLight',
   'ambient',
   'closeAction',
@@ -70,18 +65,6 @@ const arrowSteps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowL
 /** Shown on the custom swatch while another accent is chosen: a hue ring, not a colour of its own. */
 const hueRing = 'conic-gradient(#ef4444, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)'
 
-/** A titled card of related rows within a section. */
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="settings-group">
-      <h4>
-        <T>{title}</T>
-      </h4>
-      <div className="settings-card">{children}</div>
-    </div>
-  )
-}
-
 export function Settings({
   state,
   prefs,
@@ -91,6 +74,7 @@ export function Settings({
   switchTheme,
   switchAccent,
   manage,
+  start,
 }: {
   state: State
   prefs: Prefs
@@ -100,6 +84,8 @@ export function Settings({
   switchTheme: (theme: Prefs['theme']) => void
   switchAccent: (accent: Prefs['accent']) => void
   manage: (a: Action) => void
+  /** The section to open with, when the dialog was asked for something in particular. */
+  start?: SectionId
 }) {
   const t = useTx()
   const morph = useMorph()
@@ -107,7 +93,7 @@ export function Settings({
   const main = useRef<HTMLDivElement>(null)
   const radios = useRef<(HTMLButtonElement | null)[]>([])
   const colorInput = useRef<HTMLInputElement>(null)
-  const [current, setCurrent] = useState<SectionId>(state.version ? 'appearance' : 'git')
+  const [current, setCurrent] = useState<SectionId>(start ?? (state.version ? 'appearance' : 'git'))
   const [confirmReset, setConfirmReset] = useState(false)
   const statusText: Record<SaveState, string> = {
     idle: '',
@@ -175,7 +161,7 @@ export function Settings({
             <h3>
               <T>外观</T>
             </h3>
-            <Group title="主题与显示">
+            <SettingsGroup title="主题与显示">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -315,8 +301,8 @@ export function Settings({
                   ]}
                 />
               </div>
-            </Group>
-            <Group title="布局与背景">
+            </SettingsGroup>
+            <SettingsGroup title="布局">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -339,37 +325,10 @@ export function Settings({
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
-                    <T>背景</T>
-                  </strong>
-                  <small>
-                    <T>
-                      {state.desktopSupported ? '玻璃后面的画面；“透出桌面”会显示虚化的桌面' : '玻璃后面的画面；“透出桌面”需要 Windows 11'}
-                    </T>
-                  </small>
-                </div>
-                <div className="backdrops" role="group" aria-label={t('背景')}>
-                  {backdrops.map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      data-picture={value}
-                      aria-pressed={prefs.backdrop === value}
-                      disabled={value === 'desktop' && !state.desktopSupported}
-                      onClick={() => save({ backdrop: value })}
-                    >
-                      <i aria-hidden="true" />
-                      <T>{label}</T>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="settings-row">
-                <div className="settings-text">
-                  <strong>
                     <T>边缘高光</T>
                   </strong>
                   <small id="edge-hint">
-                    <T>指针移动时，玻璃边缘的柔光缓慢跟随</T>
+                    <T>指针移动时，面板边缘的柔光缓慢跟随</T>
                   </small>
                 </div>
                 <Switch label={t('边缘高光')} checked={prefs.edgeLight} describedBy="edge-hint" onChange={(edgeLight) => save({ edgeLight })} />
@@ -380,13 +339,13 @@ export function Settings({
                     <T>常驻动效</T>
                   </strong>
                   <small id="ambient-hint">
-                    <T>没有操作时的装饰动画：雾气、按钮里的水位、分支心跳线、热力图和历史图谱</T>
+                    <T>没有操作时的装饰动画：按钮里的水位、分支心跳线、热力图和历史图谱</T>
                   </small>
                 </div>
                 <Switch label={t('常驻动效')} checked={prefs.ambient} describedBy="ambient-hint" onChange={(ambient) => save({ ambient })} />
               </div>
-            </Group>
-            <Group title="窗口行为">
+            </SettingsGroup>
+            <SettingsGroup title="窗口行为">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -407,7 +366,7 @@ export function Settings({
                   ]}
                 />
               </div>
-            </Group>
+            </SettingsGroup>
           </section>
 
           <section id="settings-language" hidden={current !== 'language'}>
@@ -467,7 +426,7 @@ export function Settings({
             <h3>
               <T>同步与通知</T>
             </h3>
-            <Group title="获取与拉取">
+            <SettingsGroup title="获取与拉取">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -550,8 +509,8 @@ export function Settings({
                   onChange={(prune) => save({ prune })}
                 />
               </div>
-            </Group>
-            <Group title="通知">
+            </SettingsGroup>
+            <SettingsGroup title="通知">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong id="notify-name">
@@ -568,12 +527,12 @@ export function Settings({
                   onChange={(notify) => save({ notify })}
                 />
               </div>
-            </Group>
+            </SettingsGroup>
           </section>
 
           <section id="settings-git" hidden={current !== 'git'}>
             <h3>Git</h3>
-            <Group title="程序">
+            <SettingsGroup title="程序">
               <div className="settings-row settings-git">
                 <div className="settings-text">
                   <strong>
@@ -629,8 +588,8 @@ export function Settings({
                   </button>
                 </div>
               </div>
-            </Group>
-            <Group title="历史与提交">
+            </SettingsGroup>
+            <SettingsGroup title="历史与提交">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -671,14 +630,19 @@ export function Settings({
                   onChange={(commitLint) => save({ commitLint })}
                 />
               </div>
-            </Group>
+            </SettingsGroup>
+          </section>
+
+          <section id="settings-ai" hidden={current !== 'ai'}>
+            <h3>AI</h3>
+            {current === 'ai' && <AiSection />}
           </section>
 
           <section id="settings-about" hidden={current !== 'about'}>
             <h3>
               <T>关于</T>
             </h3>
-            <Group title="版本与诊断">
+            <SettingsGroup title="版本与诊断">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -702,8 +666,8 @@ export function Settings({
                   <T>打开日志目录</T>
                 </button>
               </div>
-            </Group>
-            <Group title="重置">
+            </SettingsGroup>
+            <SettingsGroup title="重置">
               <div className="settings-row">
                 <div className="settings-text">
                   <strong>
@@ -734,7 +698,7 @@ export function Settings({
                   </button>
                 )}
               </div>
-            </Group>
+            </SettingsGroup>
           </section>
         </div>
       </div>

@@ -330,7 +330,7 @@ export function ChangeGroup({
         </button>
         {items.length > 0 && <ActionButton action={first!} />}
         {!!rest.length && (
-          <button type="button" aria-haspopup="menu" {...tip(t('更多操作'))} aria-label={t('{name}：更多操作', { name: t(title) })} onClick={(e) => context(e, rest)}>
+          <button type="button" aria-haspopup="menu" {...tip(t('更多操作'))} aria-label={t('{name}：更多操作', { name: t(title) })} onClick={(e) => context(e, rest, t(title))}>
             <IconMore />
           </button>
         )}

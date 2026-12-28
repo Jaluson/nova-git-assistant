@@ -6,9 +6,8 @@ import { keyLabel } from '@/lib/shortcuts'
 import { Button, IconButton } from '@/ui/Button'
 import type { Form } from '@/ui/Dialog'
 import { Glass } from '@/ui/Glass'
-import { triggerRect } from '@/motion/morph'
 import { lbl } from '@/ui/label'
-import { grouped, menuAt, type Options } from '@/ui/Menu'
+import { grouped, menuFrom, type Options } from '@/ui/Menu'
 import { Segmented } from '@/ui/Segmented'
 import type { View } from '@/git/context'
 import { stashPrompt } from '@/git/prompts/stash'
@@ -84,27 +83,7 @@ export function Toolbar(props: Props) {
             aria-label={t('当前分支 {name}，切换分支', { name: branch })}
             aria-haspopup="menu"
             hint={branch}
-            onClick={(e) => {
-              // Starts 6px outside the button, so the entries' icons and names (6px padding + 10px) line up with the button's (10px).
-              // The menu is the control grown: it opens around the control, and its head is the control as it was.
-              const at = menuAt(e, branchMenu(status))
-              // Where it was as it was pressed: just now it is still coming back from giving way.
-              const box = triggerRect() ?? e.currentTarget.getBoundingClientRect()
-              menu({
-                ...at,
-                x: box.left - 6,
-                y: box.top - 6,
-                className: 'branch-menu',
-                stretch: true,
-                // The same markup and classes as the button itself, so it is drawn the same: icon, type and arrow.
-                head: (
-                  <Button variant="ghost" className="branch" icon={IconBranch} tabIndex={-1} aria-hidden="true">
-                    <span>{status.branch || <T>未提交</T>}</span>
-                    <IconChevronDown />
-                  </Button>
-                ),
-              })
-            }}
+            onClick={(e) => menu({ ...menuFrom(e, branchMenu(status)), className: 'branch-menu' })}
           >
             <span>{name || <T>未提交</T>}</span>
             <IconChevronDown />

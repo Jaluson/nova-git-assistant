@@ -6,7 +6,7 @@ const { full, sizes } = require('./icon.svg.cjs')
 
 const root = join(__dirname, '../..')
 const data = (svg) => 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64')
-const picture = (file) => 'data:image/webp;base64,' + readFileSync(join(root, 'src/renderer/src/assets/bg', file)).toString('base64')
+const picture = (file) => 'data:image/webp;base64,' + readFileSync(join(__dirname, file)).toString('base64')
 
 /** The entries of an ICO file, each a PNG. */
 function ico(images) {

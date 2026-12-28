@@ -1,0 +1,84 @@
+/* A surface that is the control it grew out of (motion/presence.ts, ui/Grow/place.ts). */
+@layer ui {
+  /* The inset is how far inside the surface the control lies, so that its double is exactly over it. */
+  .grow-head {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    min-width: 0;
+    padding: var(--grow-y, 6px) var(--grow-x, 6px);
+    cursor: default;
+    white-space: nowrap;
+    /* Clips its own words while the surface is small; the surface itself is not clipped, so its shadow shows. */
+    overflow: hidden;
+  }
+  .grow-bar {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border-radius: calc(var(--overlay-radius) - 6px);
+  }
+  /* Grown leftwards, the control is at the right end. */
+  [data-grow-left] > .grow-head > .grow-bar {
+    flex-direction: row-reverse;
+  }
+  .grow-face {
+    display: flex;
+    flex: none;
+  }
+  /* Takes the room there is and asks for none: a long name does not widen the surface. */
+  .grow-title {
+    flex: 1;
+    min-width: 0;
+    contain: inline-size;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-inline: 8px;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-medium);
+  }
+  .grow-head [data-grow-arrow] {
+    rotate: 180deg;
+  }
+  /* Pointed at, the head lights up as an entry does. */
+  .grow-head[data-pointed] > .grow-bar {
+    background: var(--selected);
+  }
+  [data-grow-body] {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  /* The line under the head is the body's, so it comes and goes with it. */
+  .grow-head ~ [data-grow-body] {
+    background: linear-gradient(var(--line), var(--line)) top center / calc(100% - 32px) 1px no-repeat;
+  }
+  [data-grow-up] > .grow-head ~ [data-grow-body] {
+    background-position: bottom center;
+  }
+}
+/* While its surface is open the control is that surface's head: its own looks wait beneath it, and come back when the
+   surface has drawn back into it. In the last layer, over whatever draws the control. The words are unpainted rather
+   than recoloured, which no transition would hold back on the way back. */
+@layer app {
+  /* Grown upwards, the head is at the bottom: over whatever direction the surface's own sheet gives it. */
+  .float[data-grow-up] {
+    flex-direction: column-reverse;
+  }
+  [data-grown] {
+    opacity: 1;
+    transform: none;
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+    -webkit-text-fill-color: transparent;
+    transition: none;
+  }
+  [data-grown] > * {
+    visibility: hidden;
+    transition: none;
+  }
+}

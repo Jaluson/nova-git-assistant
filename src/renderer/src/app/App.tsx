@@ -12,7 +12,7 @@ import { flyTo } from '@/motion/fly'
 import { hastenAmbient } from '@/motion/hasten'
 import { Stage } from '@/motion/Stage'
 import { Dialog, type Form, Prompt } from '@/ui/Dialog'
-import { grouped, Menu, menuAt, type Option, type Options, type PlainOption, type Popup } from '@/ui/Menu'
+import { grouped, Menu, menuAt, menuFrom, menuOn, type Option, type Options, type PlainOption, type Popup } from '@/ui/Menu'
 import { Scene } from '@/ui/Glass'
 import { Toasts } from '@/ui/Toast'
 import { TooltipHost } from '@/ui/Tooltip'
@@ -88,6 +88,15 @@ export function App() {
     [places, setPlaces] = useState<Record<string, Place>>({})
   const close = useCallback(() => menu(undefined), [])
   const showLog = () => show('操作日志')
+  /** The settings section asked for from the page; an ordinary opening of the dialog has none. */
+  const [settingsStart, setSettingsStart] = useState<'ai'>()
+  useEffect(() => {
+    if (!modal) setSettingsStart(undefined)
+  }, [modal])
+  const setUpAi = () => {
+    setSettingsStart('ai')
+    show('设置')
+  }
   const { notices, notify, dismiss } = useNotices()
   const { ask, answerAsk } = useAsk()
   const sessions = useRepoSessions({ notify, showLog })
@@ -368,8 +377,7 @@ export function App() {
   function toggleSwitcher(e: React.MouseEvent<HTMLElement>) {
     if (switcher) return openSwitcher(undefined)
     menu(undefined)
-    const r = e.currentTarget.getBoundingClientRect()
-    openSwitcher({ left: r.left, bottom: r.bottom, width: r.width })
+    openSwitcher({ control: e.currentTarget })
   }
   const uiNow = useRef({ id, save, copy, manage })
   uiNow.current = { id, save, copy, manage }
@@ -399,7 +407,7 @@ export function App() {
           close={closeTab}
           move={(tab, to) => void manage({ op: 'moveTab', id: tab, to })}
           context={tabMenu}
-          all={(e) => menu(menuAt(e, tabs.map((tab): Option => [tab.name, () => visit(tab.id)])))}
+          all={(e) => menu(menuFrom(e, tabs.map((tab): Option => [tab.name, () => visit(tab.id)]), t('全部标签')))}
           loaded={!!state?.version}
           sidebar={width > 0}
           toggleSidebar={() => save({ left: width ? 0 : 240 })}
@@ -481,8 +489,8 @@ export function App() {
                     prompt={prompt}
                     open={openRepo}
                     add={addActions}
-                    menu={(e, items) => menu(menuAt(e, items))}
-                    more={(e, r) => menu(menuAt(e, repoMenu(r, openRepo)))}
+                    menu={(e, items) => menu(menuFrom(e, items, t('添加仓库')))}
+                    more={(e, r) => menu(menuFrom(e, repoMenu(r, openRepo), r.name))}
                     close={home ? undefined : () => setOverview(false)}
                   />
                 ),
@@ -508,6 +516,7 @@ export function App() {
                 render: () => status && prefs && (
                   <Workspace
                     commitLint={!!prefs?.commitLint}
+                    setUpAi={setUpAi}
                     id={id}
                     status={status}
                     busy={!!busy}
@@ -573,9 +582,11 @@ export function App() {
             onStar={(r) => manage({ op: 'star', id: r.id })}
             onLocate={(r) => manage({ op: 'locate', id: r.id })}
             onForget={(r) => manage({ op: 'forget', id: r.id })}
-            onMore={(r, x, y) => {
+            onMore={(r, at) => {
               openSwitcher(undefined)
-              menu({ x, y, items: repoMenu(r, (rid) => manage({ op: 'visit', id: rid })) })
+              const items = repoMenu(r, (rid) => manage({ op: 'visit', id: rid }))
+              // Grown out of its button, which is read now: the switcher is gone once the menu is drawn.
+              menu(at instanceof Element ? menuOn(at, items, r.name) : { ...at, items })
             }}
           />
         )}
@@ -637,7 +648,7 @@ export function App() {
             ) : (
               prefs &&
               state && (
-                <Settings {...{ state, prefs, error, saveState, save, switchTheme, switchAccent, manage }} />
+                <Settings {...{ state, prefs, error, saveState, save, switchTheme, switchAccent, manage }} start={settingsStart} />
               )
             )}
           </Dialog>

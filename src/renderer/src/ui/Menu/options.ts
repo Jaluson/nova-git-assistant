@@ -1,5 +1,6 @@
-import type { MouseEvent, ReactNode } from 'react'
+import type { MouseEvent } from 'react'
 import type { Icon } from '@/icons'
+import { type Growth, growthOf } from '@/ui/Grow'
 import type { Label } from '@/ui/label'
 
 /** A plain action, as also shown outside menus (the welcome page's buttons). */
@@ -25,9 +26,7 @@ export function submenu(label: Label, items: Options): Options {
  * `opener`: the button it hangs from; pressing that again puts it away.
  * `source`: what was pressed to open it; marked while it is open, so the row it acts on stands out from the others (Menu.css).
  * `className`: an extra class on the menu, for the one menu that needs its own look (Menu.css).
- * `stretch`: it opens by widening and dropping out of the control that was pressed, and draws back into it on the way out.
- * `head`: with `stretch`, the control's double, drawn at the top of the menu exactly over the control, whose own words stay
- *   hidden until the menu is gone.
+ * `grow`: the control it is grown out of and draws back into, whose double it then has at its head (ui/Grow).
  */
 export type Popup = {
   x: number
@@ -37,8 +36,7 @@ export type Popup = {
   source?: Element
   items: Options
   className?: string
-  stretch?: boolean
-  head?: ReactNode
+  grow?: Growth
 }
 export function menuAt(e: MouseEvent, items: Options): Popup {
   e.preventDefault()
@@ -47,4 +45,15 @@ export function menuAt(e: MouseEvent, items: Options): Popup {
   return e.type === 'contextmenu' && e.clientX
     ? { x: e.clientX, y: e.clientY, source, items }
     : { x: r.left, y: r.bottom + 4, above: r.top - 4, opener: e.type === 'click' ? source : undefined, source, items }
+}
+/** The menu a button opens: the button grown, named `title` beside it where the button has no words of its own. */
+export function menuOn(control: Element, items: Options, title?: string): Popup {
+  const r = control.getBoundingClientRect()
+  return { x: r.left, y: r.bottom + 4, above: r.top - 4, opener: control, source: control, items, grow: growthOf(control, title) }
+}
+/** As menuOn, for a press on that button; the right button opens the menu at the pointer, as anywhere. */
+export function menuFrom(e: MouseEvent, items: Options, title?: string): Popup {
+  if (e.type === 'contextmenu') return menuAt(e, items)
+  e.preventDefault()
+  return menuOn(e.currentTarget, items, title)
 }

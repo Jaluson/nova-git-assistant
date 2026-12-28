@@ -3,11 +3,11 @@ import { IconChevronRight, IconTrash } from '@/icons'
 import { useTx } from '@/lib/i18n'
 import { GAP } from '@/lib/place'
 import { useSharedIndicator } from '@/motion/indicator'
-import { triggerRect } from '@/motion/morph'
-import { appear, cut, disappear, stay } from '@/motion/presence'
+import { appear, cut, disappear, refit, settleNow, stay } from '@/motion/presence'
 import { MOTION } from '@/motion/timing'
 import { useOnHide } from '@/motion/Stage'
 import { FloatGlass } from '@/ui/Glass'
+import { GrowHead, placeSurface } from '@/ui/Grow'
 import { focusOnHover } from '@/ui/Select'
 import { Lbl, plainLabel } from '@/ui/label'
 import type { Options, Popup } from './options'
@@ -19,8 +19,7 @@ const SUBMENU_GRACE = 180
 function useMenuKeys() {
   const typed = useRef({ text: '', at: 0 })
   return (e: KeyboardEvent<HTMLElement>) => {
-    // The head is the control, not an entry: the arrows and type-ahead leave it out.
-    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button')).filter((b) => !b.closest('.popup-head'))
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button'))
     if (e.target === e.currentTarget && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
       buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
@@ -50,14 +49,43 @@ function Sheet({ children }: { children: ReactNode }) {
   return (
     <>
       <FloatGlass />
-      <div className="popup-items" role="none" ref={box} onFocus={place} onBlur={place}>
+      <div className="popup-items" data-grow-body role="none" ref={box} onFocus={place} onBlur={place}>
         <div className="shared-indicator" ref={mark} aria-hidden="true" />
         {children}
       </div>
     </>
   )
 }
-/** Where a menu starts from as it opens: a little smaller, towards the corner it hangs from. */
+/**
+ * Puts a menu that no control grows into by the point it was asked for, inside the window, and says from which corner
+ * of it it comes out. A side that had to give way is anchored there, so that the menu grows away from the point.
+ */
+function placeAtPoint(el: HTMLElement, popup: Popup) {
+  const s = el.style
+  Object.assign(s, { left: '0px', top: '0px', right: 'auto', bottom: 'auto', maxWidth: '', maxHeight: '' })
+  delete el.dataset.growLeft
+  delete el.dataset.growUp
+  s.removeProperty('--grow-x')
+  s.removeProperty('--grow-y')
+  const { offsetWidth: width, offsetHeight: height } = el
+  const left = Math.max(4, Math.min(innerWidth - width - 4, popup.x))
+  const above = (popup.above ?? 0) - height
+  const fits = popup.y + height <= innerHeight - 4
+  const top = !fits && above >= 4 ? above : Math.max(4, Math.min(innerHeight - height - 4, popup.y))
+  const leftward = left < popup.x
+  const up = top < popup.y
+  Object.assign(s, {
+    left: leftward ? 'auto' : left + 'px',
+    right: leftward ? innerWidth - left - width + 'px' : 'auto',
+    top: up ? 'auto' : top + 'px',
+    bottom: up ? innerHeight - top - height + 'px' : 'auto',
+    visibility: '',
+  })
+  el.toggleAttribute('data-grow-left', leftward)
+  el.toggleAttribute('data-grow-up', up)
+  return new DOMRect(leftward ? left + width : left, up ? top + height : top, 0, 0)
+}
+/** Where a menu starts from where nothing may grow (less motion asked for): it only fades in. */
 const FROM = 'scale(0.94)'
 /** The entries of one menu panel. `sub` handles those that open a submenu. */
 function MenuEntries({
@@ -148,14 +176,19 @@ function Submenu({
     }
     current.current = el
     const turned = 'leaving' in el.dataset && stay(el)
+    // Placed against the menu as it will be, not as far as it has grown.
+    settleNow(menu.current!)
     const beside = menu.current!.getBoundingClientRect()
     const at = row().getBoundingClientRect()
     const flip = beside.right + GAP + el.offsetWidth + 4 > innerWidth
-    el.style.left = Math.max(4, flip ? beside.left - GAP - el.offsetWidth : beside.right + GAP) + 'px'
+    // To the left it is anchored by its right edge, which then stays by the menu while it grows.
+    const near = flip ? Math.max(el.offsetWidth + 4, beside.left - GAP) : beside.right + GAP
+    el.style.left = flip ? 'auto' : near + 'px'
+    el.style.right = flip ? innerWidth - near + 'px' : 'auto'
     el.style.top = Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, at.top - 4)) + 'px'
-    el.style.transformOrigin = flip ? 'right top' : 'left top'
+    el.toggleAttribute('data-grow-left', flip)
     el.style.visibility = ''
-    if (!turned) appear(el, FROM, MOTION.base, at)
+    if (!turned) appear(el, FROM, MOTION.base, new DOMRect(near, at.top, 0, at.height), {})
     if (shown.focus) el.querySelector('button')?.focus()
     return () => {
       current.current = null
@@ -229,9 +262,9 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     if (leaving.current) return
     const exit = (leaving.current = {})
     clearTimeout(hovering.current)
-    // The mark goes as the menu does, and before the action runs: a row on its way out leaves without it. A control the
-    // menu draws back into keeps it until the menu is gone, or its words would be seen twice.
-    if (!popup.stretch) popup.source?.removeAttribute('data-menu-target')
+    // The mark goes as the menu does, and before the action runs: a row on its way out leaves without it. A menu that
+    // draws back into its button keeps it until it is gone, so that the row stays for it to draw back into.
+    if (!popup.grow) popup.source?.removeAttribute('data-menu-target')
     if (subRef.current) void disappear(subRef.current)
     void disappear(ref.current!).then(() => {
       // Used again meanwhile: the menu that opened in its place stays.
@@ -251,6 +284,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   // Placement is measured from the rendered menu, so large fonts, compact density and long
   // labels cannot push it off screen. It opens away from the nearest edge.
   const placed = useRef<Popup>(undefined)
+  const source = useRef<Parameters<typeof appear>>(undefined)
   useLayoutEffect(() => {
     const el = ref.current!
     const before = placed.current
@@ -265,22 +299,16 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
       stay(el)
       el.focus()
     }
-    // offsetWidth and offsetHeight ignore the scale of the opening animation.
-    const { offsetWidth: width, offsetHeight: height } = el
-    const left = Math.max(4, Math.min(innerWidth - width - 4, popup.x))
-    const above = (popup.above ?? 0) - height
-    const fits = popup.y + height <= innerHeight - 4
-    const top = !fits && above >= 4 ? above : Math.max(4, Math.min(innerHeight - height - 4, popup.y))
-    el.style.left = left + 'px'
-    el.style.top = top + 'px'
-    el.style.transformOrigin = `${left < popup.x ? 'right' : 'left'} ${top < popup.y ? 'bottom' : 'top'}`
-    el.style.visibility = ''
+    // New entries may give it another size while it is still growing: it goes on towards that one.
+    refit(el, () => {
+      if (popup.grow) {
+        const { control, origin } = placeSurface(el, popup.grow)
+        source.current = [el, FROM, MOTION.base, origin, { control }]
+      } else source.current = [el, FROM, MOTION.base, placeAtPoint(el, popup), {}]
+    })
   }, [popup])
   // Labels may fill in after opening: only a menu in another place comes in anew.
-  useLayoutEffect(
-    () => appear(ref.current!, FROM, MOTION.base, triggerRect(), popup.stretch),
-    [popup.x, popup.y],
-  )
+  useLayoutEffect(() => appear(...source.current!), [popup.x, popup.y])
   useEffect(() => {
     const el = ref.current!
     const prev = document.activeElement
@@ -339,20 +367,16 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
           keys(e)
         }}
       >
-        {popup.head && (
-          <div
-            className="popup-head"
+        {popup.grow && (
+          <GrowHead
+            growth={popup.grow}
+            onPress={() => leave(close)}
             // Pointed at like an entry, it takes the highlight from them: back to the menu itself, as when it opened.
-            onPointerMove={(e) => {
-              e.currentTarget.dataset.pointed = ''
+            onPoint={() => {
               closeSub()
               if (document.activeElement !== ref.current) ref.current?.focus({ preventScroll: true })
             }}
-            onPointerLeave={(e) => delete e.currentTarget.dataset.pointed}
-            onClick={() => leave(close)}
-          >
-            {popup.head}
-          </div>
+          />
         )}
         <Sheet>
           <MenuEntries items={popup.items} run={run} sub={{ open: open?.index, hover, show }} />

@@ -5,7 +5,6 @@ import { keyLabel } from '@/lib/shortcuts'
 import { IconButton } from '@/ui/Button'
 import { errorText } from '@/git/session'
 import { Logo } from '@/features/welcome'
-import { prepareFold } from './foldSide'
 import { api } from './bridge'
 import { TabStrip } from './TabStrip'
 import { WindowTools, type WindowToolsProps } from './WindowTools'
@@ -30,7 +29,7 @@ export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwit
   return (
     <header className="title">
       <Logo />
-      <IconButton icon={IconPaneLeft} label={t('切换侧栏')} shortcut={keyLabel('sidebar')} pressed={sidebar && !bare} disabled={bare} onPointerEnter={prepareFold} onClick={toggleSidebar} />
+      <IconButton icon={IconPaneLeft} label={t('切换侧栏')} shortcut={keyLabel('sidebar')} pressed={sidebar && !bare} disabled={bare} onClick={toggleSidebar} />
       <TabStrip {...tabs} />
       <IconButton
         icon={IconPlus}

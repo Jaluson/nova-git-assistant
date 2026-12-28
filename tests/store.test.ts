@@ -46,12 +46,15 @@ test('a preference update carries only the fields sent; old configs gain the new
     pullMode: 'ff',
     prune: false,
     notify: true,
-    mica: false,
-    backdrop: 'mountains',
     edgeLight: true,
     ambient: true,
     closeAction: 'ask',
   })
+})
+test('a profile that still names a background loads, and the choice is dropped', () => {
+  const profile = new Store('nova.json').value
+  const old = { ...profile, prefs: { ...profile.prefs, mica: true, backdrop: 'lake', transparency: 80 } }
+  expect(JSON.parse(JSON.stringify(config.parse(old).prefs))).toEqual(profile.prefs)
 })
 test('saved language choices survive loading a profile with the new defaults', () => {
   const profile = new Store('nova.json').value
@@ -73,7 +76,7 @@ test('the old default accent becomes the new one once; a later choice of it stay
     await writeFile(file, old)
     const first = new Store(file)
     await first.load()
-    expect(first.value.prefs).toMatchObject({ accent: 'mist', backdrop: 'desktop' })
+    expect(first.value.prefs).toMatchObject({ accent: 'mist' })
     // The file it replaced is kept as the backup.
     expect(await readFile(file + '.bak', 'utf8')).toBe(old)
     expect(JSON.parse(await readFile(file, 'utf8')).prefs.accent).toBe('mist')

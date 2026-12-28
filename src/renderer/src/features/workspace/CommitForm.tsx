@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { Glyph, IconChevronDown, IconChevronUp, IconClose, IconMore, IconPencil } from '@/icons'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Glyph, IconChevronDown, IconClose, IconMore, IconPencil, IconSparkle } from '@/icons'
 import { createPortal, flushSync } from 'react-dom'
 import type { Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -11,15 +11,26 @@ import { expectAbove } from '@/motion/list'
 import { useMorph } from '@/motion/morph'
 import { duration } from '@/motion/timing'
 import type { Form } from '@/ui/Dialog'
-import { grouped, Menu, menuAt, type Option, type Popup } from '@/ui/Menu'
+import { grouped, Menu, menuFrom, type Option, type Popup } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import type { Write } from '@/git/context'
+import { errorText } from '@/git/session'
+import { DECLINED } from '@shared/ask'
 import { addCoAuthor, applyType, type Person, suggestTypes } from '@/git/commitMessage'
 import { CommitAssist } from './CommitAssist'
 import { MANY } from './ChangeGroup'
 
 const commitHash = (output: string) => /^\[[^\]]*? ([0-9a-f]{7,})\]/m.exec(output)?.[1]
 const types = ['feat', 'fix', 'docs', 'refactor', 'perf', 'test', 'chore']
+/** A message as Git reads it: the first line is the summary, what follows it the body. */
+const parts = (text: string) => {
+  const [summary = '', ...rest] = text.split('\n')
+  return { summary, body: rest.join('\n').trim() }
+}
+/** With the blank line that sets the body apart from the summary. */
+const compose = (summary: string, body: string) => (body ? summary + '\n\n' + body : summary)
+/** A message as it is committed. */
+const normal = (text: string) => compose(parts(text).summary.trim(), parts(text).body)
 
 export function CommitForm({
   id,
@@ -30,6 +41,7 @@ export function CommitForm({
   toConflict,
   committed,
   commitLint,
+  setUpAi,
   prompt,
   cleanPanel,
   hiddenFiles,
@@ -46,6 +58,8 @@ export function CommitForm({
   write: Write
   /** Conventional-commit hints (the commitLint preference). */
   commitLint?: boolean
+  /** Opens the AI settings. */
+  setUpAi: () => void
   prompt: (f: Form) => void
   /** The clean tree replaces the diff. Fold an unused form into its actions. */
   cleanPanel?: (actions: ReactNode) => ReactNode
@@ -57,13 +71,15 @@ export function CommitForm({
   const morph = useMorph()
   const tp = useTxPrimary()
   const draftKey = 'draft:' + id
-  const [summary, setSummary] = useState(() => readStored(draftKey, { summary: '', body: '' }).summary ?? '')
-  const [body, setBody] = useState(() => readStored(draftKey, { summary: '', body: '' }).body ?? '')
+  const [text, setText] = useState(() => {
+    const draft = readStored(draftKey, { summary: '', body: '' })
+    return compose(draft.summary ?? '', draft.body ?? '')
+  })
+  const { summary, body } = parts(text)
+  /** Replaces the first line; the rest stays. */
+  const setSummary = (line: string) => setText((now) => [line, ...now.split('\n').slice(1)].join('\n'))
   // A saved draft opens on its own unless the user explicitly folded it in this clean tree.
   const [drafting, setDrafting] = useState<boolean>()
-  const [expanded, setExpanded] = useState(false)
-  const bodyRef = useRef<HTMLTextAreaElement>(null)
-  const bodyId = useId()
   const [amend, setAmend] = useState(false)
   const [prefill, setPrefill] = useState<string>()
   const [done, setDone] = useState(false)
@@ -72,7 +88,7 @@ export function CommitForm({
   const sending = useRef(false)
   const [menu, showMenu] = useState<Popup>()
   const [who, setWho] = useState({ name: '', email: '' })
-  const summaryRef = useRef<HTMLInputElement>(null)
+  const messageRef = useRef<HTMLTextAreaElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const count = status.changes.filter(isStaged).length
   const conflict = conflicts > 0
@@ -81,12 +97,12 @@ export function CommitForm({
   const pushed = !!status.upstream && status.ahead === 0
   const hasCommit = !!status.head && status.head !== '(initial)'
   const canAmend = hasCommit && !pushed
-  const message = summary.trim() + (body.trim() ? '\n\n' + body.trim() : '')
+  const message = normal(text)
   const disabled = busy || conflict || !status.identity || !summary.trim() || (!amend && !count && !everything.length) || (amend && !canAmend)
   const length = [...summary.trim()].length
   const remote = status.upstream?.split('/')[0] || status.remotes[0]?.name
   const clean = !!cleanPanel
-  const hasDraft = !!(summary || body)
+  const hasDraft = !!text
   useEffect(() => {
     if (!clean) setDrafting(undefined)
   }, [clean])
@@ -100,20 +116,18 @@ export function CommitForm({
     setAmend(next)
     if (!next) {
       if (prefill !== undefined && message === prefill) {
-        setSummary('')
-        setBody('')
+        setText('')
       }
       setPrefill(undefined)
       return
     }
-    if (summary.trim() || body.trim() || !status.head) return
+    if (text.trim() || !status.head) return
     try {
       const detail = await window.nova.run(id, { op: 'detail', hash: status.head })
       if (request !== prefillRequest.current) return
-      const [first, ...rest] = detail.message.split('\n')
-      setSummary((s) => s || first)
-      setBody((b) => b || rest.join('\n').trim())
-      setPrefill(detail.message.trim())
+      const last = detail.message.trim()
+      setText((now) => now || last)
+      setPrefill(normal(last))
     } catch {
       // Prefill is a convenience; the user can still type the message.
     }
@@ -135,12 +149,12 @@ export function CommitForm({
       setPending(false)
     }
     if (output === null) return
+    stopWriting()
+    setWritten(undefined)
     if (status.head) expectAbove(id, status.head)
     committed(commitHash(output), subject, amend)
     writeStored('recent-messages', [subject, ...readStored<string[]>('recent-messages', []).filter((m) => m !== subject)].slice(0, 8))
-    setSummary((s) => (s.trim() + (body.trim() ? '\n\n' + body.trim() : '') === sent ? '' : s))
-    setBody('')
-    setExpanded(false)
+    setText((now) => (normal(now) === sent ? '' : now))
     setDrafting(undefined)
     prefillRequest.current++
     setAmend(false)
@@ -152,11 +166,7 @@ export function CommitForm({
   }
   const latest = useRef(message)
   latest.current = message
-  const addAuthor = (person: Person) => {
-    const [first = '', ...rest] = addCoAuthor(latest.current, person).split('\n')
-    setSummary(first)
-    setBody(rest.join('\n').replace(/^\n+/, ''))
-  }
+  const addAuthor = (person: Person) => setText(addCoAuthor(latest.current, person))
   /** Recent authors in a menu, which opens at once and fills in when they are read; anyone else by name and email. */
   async function pickAuthor(at: Popup) {
     const other: Option = [
@@ -187,6 +197,47 @@ export function CommitForm({
     if (document.querySelector('.popup[role="menu"][data-leaving]')) return
     showMenu((now) => (now === first ? { ...first, items: grouped(people, [other]) } : now))
   }
+  /** The message a model is writing, by the name the main process knows it under. */
+  const job = useRef('')
+  const [writing, setWriting] = useState(false)
+  /** What to say about the last answer; `before` is what it replaced. */
+  const [written, setWritten] = useState<{ before?: string; truncated?: boolean; error?: string }>()
+  const typed = useRef(text)
+  typed.current = text
+  const stopWriting = () => {
+    if (!job.current) return
+    void window.nova.ai({ op: 'cancel', job: job.current }).catch(() => undefined)
+    job.current = ''
+    setWriting(false)
+  }
+  const stop = useRef(stopWriting)
+  stop.current = stopWriting
+  useEffect(() => () => stop.current(), [])
+  async function generate() {
+    if (writing) return stopWriting()
+    const name = crypto.randomUUID()
+    job.current = name
+    setWriting(true)
+    setWritten(undefined)
+    try {
+      const reply = await window.nova.ai({ op: 'commit', repo: id, amend, lint: !!commitLint, job: name })
+      // Stopped, or another one asked for since.
+      if (job.current !== name) return
+      if (reply.needsSetup) setUpAi()
+      if (!reply.draft) return
+      const before = typed.current
+      setText(normal(reply.draft.message))
+      setWritten({ before, truncated: reply.draft.truncated })
+    } catch (e) {
+      const error = errorText(e)
+      if (job.current === name && error !== DECLINED) setWritten({ error })
+    } finally {
+      if (job.current === name) {
+        job.current = ''
+        setWriting(false)
+      }
+    }
+  }
   const keys = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
@@ -197,7 +248,7 @@ export function CommitForm({
   const typeChoices = () => [...new Set([...(commitLint ? suggestTypes(status.changes.filter(isStaged).map((c) => c.path)) : []), ...types])]
   /** What helps to write the message. The authors open in place of this menu, which is gone by then: its place is kept. */
   const options = (e: React.MouseEvent) => {
-    const at = menuAt(e, [])
+    const at = menuFrom(e, [], t('更多提交选项'))
     const recent = readStored<string[]>('recent-messages', [])
     const items: Option[] = [['提交类型', typeChoices().map((name): Option => [name, () => setSummary(applyType(summary, name))])]]
     if (recent.length) items.push(['最近的提交信息', recent.map((m): Option => [m, () => setSummary(m)])])
@@ -233,7 +284,7 @@ export function CommitForm({
         if (edit) void toggleAmend(true)
         else setDrafting(true)
       })
-      summaryRef.current?.focus()
+      messageRef.current?.focus()
     }
     return cleanPanel(
       <div className="ws-clean-actions">
@@ -293,14 +344,16 @@ export function CommitForm({
           </button>
         </div>
       )}
-      <div className="field-box ws-summary-field">
-        <input
-          ref={summaryRef}
-          value={summary}
-          aria-label={t('提交摘要')}
-          placeholder={amend ? tp('修改后的提交摘要') : tp('提交摘要（必填）')}
-          maxLength={4096}
-          onChange={(e) => setSummary(e.target.value)}
+      {/* The whole message in one field: the first line is the summary, what follows it the body. */}
+      <div className="field-box ws-message">
+        <textarea
+          ref={messageRef}
+          value={text}
+          aria-label={t('提交信息')}
+          placeholder={amend ? tp('修改后的提交信息') : tp('提交信息（第一行为摘要，必填）')}
+          maxLength={4095}
+          rows={1}
+          onChange={(e) => setText(e.target.value)}
           onKeyDown={keys}
         />
         {length > 50 && (
@@ -313,43 +366,27 @@ export function CommitForm({
             {length}/50
           </span>
         )}
-        {!body && (
-          <button
-            type="button"
-            className="ws-body-toggle"
-            aria-expanded={expanded}
-            aria-controls={bodyId}
-            onClick={() => {
-              flushSync(() => setExpanded(!expanded))
-              if (!expanded) bodyRef.current?.focus()
-            }}
-          >
-            <T>详细描述</T>
-            {expanded ? <IconChevronUp /> : <IconChevronDown />}
-          </button>
-        )}
       </div>
-      <textarea
-        ref={bodyRef}
-        id={bodyId}
-        hidden={!expanded && !body}
-        value={body}
-        aria-label={t('详细描述')}
-        placeholder={tp('详细描述（可选）')}
-        maxLength={4096}
-        rows={1}
-        onChange={(e) => {
-          setExpanded(true)
-          setBody(e.target.value)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && !body && !e.nativeEvent.isComposing) {
-            setExpanded(false)
-            summaryRef.current?.focus()
-          } else keys(e)
-        }}
-      />
       <CommitAssist status={status} message={message} amend={amend} lint={!!commitLint} />
+      {written && (
+        <div ref={morph} className="ws-ai-note" data-error={!!written.error || undefined} role="status">
+          <span className="selectable">
+            <T>{written.error ?? (written.truncated ? '改动较大，说明只根据部分内容生成，请检查' : '说明由 AI 生成，请检查后再提交')}</T>
+          </span>
+          {written.before !== undefined && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setText(written.before!)
+                setWritten(undefined)
+              }}
+            >
+              <T>撤销</T>
+            </button>
+          )}
+        </div>
+      )}
       <div className="ws-row ws-form-foot">
         {(hasCommit || amend) && (
           <label
@@ -369,6 +406,16 @@ export function CommitForm({
             <T>修改上次提交</T>
           </label>
         )}
+        <button
+          type="button"
+          className="ws-tool"
+          aria-label={writing ? t('停止生成') : t('生成说明')}
+          {...tip(writing ? t('停止生成') : count || amend || everything.length ? t('生成说明') : why ? t(why) : t('生成说明'))}
+          disabled={!writing && (busy || pending || (!count && !amend && !everything.length))}
+          onClick={() => void generate()}
+        >
+          {writing ? <span className="spinner" aria-hidden="true" /> : <IconSparkle />}
+        </button>
         <button type="button" className="ws-tool" aria-haspopup="menu" {...tip(t('更多提交选项'))} aria-label={t('更多提交选项')} onClick={options}>
           <IconMore />
         </button>
@@ -428,7 +475,7 @@ export function CommitForm({
                   disabled={disabled}
                   {...tip(t('更多提交方式'))}
                   aria-label={t('更多提交方式')}
-                  onClick={(e) => showMenu(menuAt(e, [['提交并推送', () => void submit(true)]]))}
+                  onClick={(e) => showMenu(menuFrom(e, [['提交并推送', () => void submit(true)]], t('更多提交方式')))}
                 >
                   <IconChevronDown />
                 </button>

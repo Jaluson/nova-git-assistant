@@ -4,11 +4,13 @@ import { Glyph, IconClose, IconEye, IconLetterCase, IconRegex, IconSearch, IconS
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { sparkle } from '@/motion/celebrate'
 import { useOnHide } from '@/motion/Stage'
+import { layoutBox } from '@/motion/morph'
+import { GrowHead, type Growth, growthOf, placeSurface } from '@/ui/Grow'
 import { Select } from '@/ui/Select'
 import { Lbl, plainLabel } from '@/ui/label'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass } from '@/ui/Glass'
-import { useLinger } from '@/motion/presence'
+import { refit, useLinger } from '@/motion/presence'
 import {
   type ActiveFilter,
   blank,
@@ -138,7 +140,6 @@ export function HistoryToolbar({
               text={[t(scopeNames[input.scope]), input.regex && '.*', input.caseSensitive && 'Aa'].filter(Boolean).join(' · ')}
               pressed={input.scope !== 'message' || input.regex || input.caseSensitive}
               role="menu"
-              parent
               panelClass="hx-menu hx-menu-scope"
             >
               {SCOPES.map((scope) => (
@@ -325,7 +326,7 @@ function Popover({
   text?: string
   pressed?: boolean
   badge?: number
-  /** The panel is placed against the enclosing search bar instead of the button. */
+  /** The panel spans the enclosing search bar, leftwards from the button. */
   parent?: boolean
   panelClass?: string
   role?: 'dialog' | 'menu'
@@ -335,7 +336,16 @@ function Popover({
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useId()
-  const drawn = useLinger(panel, open, 'translateY(-6px) scale(0.985)')
+  const [growth, setGrowth] = useState<Growth>()
+  // The panel is the button grown (ui/Grow).
+  const place = (el: HTMLDivElement | HTMLElement) => {
+    if (!growth) return
+    const bar = parent && root.current?.closest('.hx-tb')?.getBoundingClientRect()
+    // As wide as the search bar, short of its margin, and ending a little beyond the button it came out of.
+    if (bar) el.style.width = Math.max(240, layoutBox(growth.control).right + 6 - bar.left - 8) + 'px'
+    return placeSurface(el, growth, { leftward: parent })
+  }
+  const drawn = useLinger(panel, open, 'translateY(-6px) scale(0.985)', undefined, place)
   // What it held, for as long as it takes to leave.
   const last = useRef(children)
   if (open) last.current = children
@@ -368,28 +378,9 @@ function Popover({
     if (!open || !el) return
     const focusable = el.querySelector<HTMLElement>('[aria-checked="true"], [data-autofocus], input, button')
     focusable?.focus({ preventScroll: true })
-    if (parent) return
-    // Placed against the window (position: fixed), so that the narrow list column does not clip it: under the button,
-    // shifted sideways to stay inside the window, or above it when there is no room below.
-    const place = () => {
-      const base = root.current!.getBoundingClientRect()
-      el.style.left = Math.max(8, Math.min(base.left, innerWidth - 8 - el.offsetWidth)) + 'px'
-      const room = innerHeight - base.bottom - 12
-      if (room < el.offsetHeight && base.top > room) {
-        el.dataset.up = ''
-        el.style.top = ''
-        el.style.bottom = innerHeight - base.top + 4 + 'px'
-        el.style.maxHeight = Math.max(160, base.top - 12) + 'px'
-      } else {
-        delete el.dataset.up
-        el.style.bottom = ''
-        el.style.top = base.bottom + 4 + 'px'
-        el.style.maxHeight = Math.max(160, room) + 'px'
-      }
-    }
-    place()
-    addEventListener('resize', place)
-    return () => removeEventListener('resize', place)
+    const again = () => refit(el, () => place(el))
+    addEventListener('resize', again)
+    return () => removeEventListener('resize', again)
   }, [open, parent])
   const arrows = (e: React.KeyboardEvent) => {
     if (role !== 'menu' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
@@ -412,7 +403,10 @@ function Popover({
         aria-controls={open ? id : undefined}
         aria-label={label}
         {...tip(title)}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) setGrowth(growthOf(trigger.current!, label))
+          setOpen(!open)
+        }}
       >
         {icon}
         {text && <span className="hx-tool-text">{text}</span>}
@@ -429,7 +423,10 @@ function Popover({
           onKeyDown={arrows}
         >
           <FloatGlass />
-          <div className="hx-pop-body">{open ? children : last.current}</div>
+          {growth && <GrowHead growth={growth} onPress={() => setOpen(false)} />}
+          <div className="hx-pop-grow" data-grow-body>
+            <div className="hx-pop-body">{open ? children : last.current}</div>
+          </div>
         </div>
       )}
     </span>

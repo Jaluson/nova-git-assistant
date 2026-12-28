@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, session } from 'electron'
 import { visitRepo } from '../shared/repos'
 import { appId, logger, setLogger, setStore, store, tasks, win } from './context'
+import { registerAi } from './ipc/ai'
 import { registerManage } from './ipc/manage'
 import { registerRun } from './ipc/run'
 import { registerWindow } from './ipc/window'
@@ -50,6 +51,7 @@ else {
       registerWindow()
       registerManage()
       registerRun()
+      registerAi()
       create()
       createTray()
       syncShell()

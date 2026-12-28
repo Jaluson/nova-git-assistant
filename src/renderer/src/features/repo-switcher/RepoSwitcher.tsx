@@ -6,6 +6,7 @@ import { useFlip } from '@/motion/flip'
 import { usePresence } from '@/motion/presence'
 import { MiddleText } from '@/ui/MiddleText'
 import { FloatGlass } from '@/ui/Glass'
+import { GrowHead, growthOf, placeSurface } from '@/ui/Grow'
 import { tip } from '@/ui/Tooltip'
 import { arrange, duplicateNames, isError, parentFolder, type RepoInfo, type RepoInfoState, summarize } from '@/git/repoList'
 
@@ -17,7 +18,8 @@ export type SwitcherAction = {
   keys?: string
   run: () => void
 }
-export type SwitcherAnchor = { left: number; bottom: number; width: number }
+/** What was pressed to open the switcher, which it then grows out of. */
+export type SwitcherAnchor = { control: Element }
 type Props = {
   anchor: SwitcherAnchor
   repos: Repo[]
@@ -32,8 +34,8 @@ type Props = {
   onStar: (repo: Repo) => void
   onLocate: (repo: Repo) => void
   onForget: (repo: Repo) => void
-  /** Opens the secondary action menu of a repository at a point. */
-  onMore: (repo: Repo, x: number, y: number) => void
+  /** Opens the secondary action menu of a repository: at a point, or out of the button that was pressed for it. */
+  onMore: (repo: Repo, at: Element | { x: number; y: number }) => void
 }
 
 /** Last known summaries, shown at once on reopening while fresh ones load. Never trusted as current. */
@@ -185,7 +187,13 @@ export function RepoSwitcher(p: Props) {
         ? { error: '目录已移动或删除' }
         : (infos[r.id] ?? known(r.id))
 
-  const leave = usePresence(root, 'translateY(-6px) scale(0.985)')
+  const [growth] = useState(() => growthOf(p.anchor.control, t('切换仓库')))
+  const leave = usePresence(root, 'translateY(-6px) scale(0.985)', undefined, true, (el) => {
+    const source = placeSurface(el, growth)
+    // Held, or summaries read later would widen it under the pointer.
+    el.style.width = el.offsetWidth + 'px'
+    return source
+  })
   useFlip(list, { exits: false })
   function dismiss() {
     leave(() => props.current.close())
@@ -251,16 +259,9 @@ export function RepoSwitcher(p: Props) {
   function more(r: Repo, e: MouseEvent<HTMLElement>) {
     e.preventDefault()
     e.stopPropagation()
-    if (e.type === 'contextmenu' && e.clientX) p.onMore(r, e.clientX, e.clientY)
-    else {
-      const b = e.currentTarget.getBoundingClientRect()
-      p.onMore(r, b.left, b.bottom + 4)
-    }
+    p.onMore(r, e.type === 'contextmenu' && e.clientX ? { x: e.clientX, y: e.clientY } : e.currentTarget)
   }
 
-  const width = Math.min(innerWidth - 16, 420)
-  const left = Math.max(8, Math.min(p.anchor.left, innerWidth - Math.max(300, width) - 8))
-  const top = p.anchor.bottom + 4
   let index = 0
   return (
     <div
@@ -268,154 +269,157 @@ export function RepoSwitcher(p: Props) {
       className="switcher float"
       role="dialog"
       aria-label={t('切换仓库')}
-      style={{ left, top, maxHeight: Math.max(240, innerHeight - top - 12), minWidth: Math.min(300, innerWidth - 16) }}
+      style={{ minWidth: Math.min(300, innerWidth - 16) }}
       onKeyDown={onKeyDown}
     >
       <FloatGlass />
-      {searchable && (
-        <label className="field-box sw-search">
-          <IconSearch aria-hidden="true" />
-          <input
-            ref={input}
-            value={query}
-            placeholder={tp('搜索仓库名称或路径')}
-            aria-label={t('搜索仓库')}
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={200}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-      )}
-      <div className="sw-list" ref={list} role="menu" aria-label={t('仓库')}>
-        {!p.repos.length && (
-          <div className="sw-empty">
-            <T>还没有仓库。打开、初始化或克隆一个，即可开始使用。</T>
-          </div>
+      <GrowHead growth={growth} onPress={dismiss} />
+      <div className="sw-body" data-grow-body>
+        {searchable && (
+          <label className="field-box sw-search">
+            <IconSearch aria-hidden="true" />
+            <input
+              ref={input}
+              value={query}
+              placeholder={tp('搜索仓库名称或路径')}
+              aria-label={t('搜索仓库')}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={200}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
         )}
-        {!!p.repos.length && !sections.length && (
-          <div className="sw-empty">
-            <T>未匹配到仓库</T>
-          </div>
-        )}
-        {sections.map((s) => (
-          <div key={s.key} role="group" aria-label={t(s.title)}>
-            <div className="sw-title" aria-hidden="true">
-              <T>{s.title}</T>
-              <span className="badge">{s.repos.length}</span>
+        <div className="sw-list" ref={list} role="menu" aria-label={t('仓库')}>
+          {!p.repos.length && (
+            <div className="sw-empty">
+              <T>还没有仓库。打开、初始化或克隆一个，即可开始使用。</T>
             </div>
-            {s.repos.map((r) => {
-              const info = infoOf(r)
-              const isCurrent = r.id === p.current?.id
-              const broken = isError(info)
-              const n = ++index
-              return (
-                <div
-                  key={r.id}
-                  className="sw-row"
-                  data-id={r.id}
-                  data-broken={broken || undefined}
-                  onContextMenu={(e) => more(r, e)}
-                >
-                  <button
-                    data-nav
-                    role="menuitemradio"
-                    aria-checked={isCurrent}
-                    className="sw-main"
-                    {...tip(n <= 9 ? `${r.path}\n${t('按 {n} 切换', { n })}` : r.path)}
-                    onClick={() => choose(r)}
+          )}
+          {!!p.repos.length && !sections.length && (
+            <div className="sw-empty">
+              <T>未匹配到仓库</T>
+            </div>
+          )}
+          {sections.map((s) => (
+            <div key={s.key} role="group" aria-label={t(s.title)}>
+              <div className="sw-title" aria-hidden="true">
+                <T>{s.title}</T>
+                <span className="badge">{s.repos.length}</span>
+              </div>
+              {s.repos.map((r) => {
+                const info = infoOf(r)
+                const isCurrent = r.id === p.current?.id
+                const broken = isError(info)
+                const n = ++index
+                return (
+                  <div
+                    key={r.id}
+                    className="sw-row"
+                    data-id={r.id}
+                    data-broken={broken || undefined}
+                    onContextMenu={(e) => more(r, e)}
                   >
-                    <span className="sw-mark" data-icon-slot aria-hidden="true">
-                      {isCurrent ? <IconCheck /> : <IconRepo />}
-                    </span>
-                    <span className="sw-text">
-                      <span className="sw-name">
-                        <MiddleText text={r.name} of={r.id} />
-                        {dup.has(r.name) && <small>{parentFolder(r.path)}</small>}
+                    <button
+                      data-nav
+                      role="menuitemradio"
+                      aria-checked={isCurrent}
+                      className="sw-main"
+                      {...tip(n <= 9 ? `${r.path}\n${t('按 {n} 切换', { n })}` : r.path)}
+                      onClick={() => choose(r)}
+                    >
+                      <span className="sw-mark" data-icon-slot aria-hidden="true">
+                        {isCurrent ? <IconCheck /> : <IconRepo />}
                       </span>
-                      <Meta info={info} current={isCurrent} />
-                    </span>
-                    {!!info && !isError(info) && info.changes > 0 && (
-                      <span className="badge accent" {...tip(t('{count} 个未提交改动', { count: info.changes }))}>
-                        {info.changes}
+                      <span className="sw-text">
+                        <span className="sw-name">
+                          <MiddleText text={r.name} of={r.id} />
+                          {dup.has(r.name) && <small>{parentFolder(r.path)}</small>}
+                        </span>
+                        <Meta info={info} current={isCurrent} />
+                      </span>
+                      {!!info && !isError(info) && info.changes > 0 && (
+                        <span className="badge accent" {...tip(t('{count} 个未提交改动', { count: info.changes }))}>
+                          {info.changes}
+                        </span>
+                      )}
+                    </button>
+                    {broken && !isCurrent && (
+                      <span className="sw-fix">
+                        <button
+                          onClick={() => {
+                            memory.delete(r.id)
+                            dismiss()
+                            p.onLocate(r)
+                          }}
+                        >
+                          <T>重新定位</T>
+                        </button>
+                        <button
+                          className="danger"
+                          {...tip(t('仅从列表移除，不删除文件'))}
+                          onClick={() => {
+                            memory.delete(r.id)
+                            p.onForget(r)
+                          }}
+                        >
+                          <T>移除</T>
+                        </button>
                       </span>
                     )}
-                  </button>
-                  {broken && !isCurrent && (
-                    <span className="sw-fix">
-                      <button
-                        onClick={() => {
-                          memory.delete(r.id)
-                          dismiss()
-                          p.onLocate(r)
-                        }}
-                      >
-                        <T>重新定位</T>
-                      </button>
-                      <button
-                        className="danger"
-                        {...tip(t('仅从列表移除，不删除文件'))}
-                        onClick={() => {
-                          memory.delete(r.id)
-                          p.onForget(r)
-                        }}
-                      >
-                        <T>移除</T>
-                      </button>
-                    </span>
-                  )}
-                  <button
-                    className="sw-star"
-                    role="menuitemcheckbox"
-                    aria-checked={r.star}
-                    {...tip(r.star ? t('取消收藏') : t('收藏（置顶）'))}
-                    aria-label={t(r.star ? '取消收藏 {name}' : '收藏 {name}', { name: r.name })}
-                    data-on={r.star || undefined}
-                    onClick={() => p.onStar(r)}
-                  >
-                    <IconStar />
-                  </button>
-                  <button
-                    className="sw-more"
-                    role="menuitem"
-                    aria-haspopup="menu"
-                    {...tip(t('更多操作'))}
-                    aria-label={t('{name} 更多操作', { name: r.name })}
-                    onClick={(e) => more(r, e)}
-                  >
-                    <IconMore />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-        ))}
-      </div>
-      <hr />
-      <div className="sw-actions" role="group" aria-label={t('添加仓库')}>
-        {p.actions.map(({ label, icon: Icon, keys, run }) => (
-          <button
-            key={label}
-            data-nav
-            role="menuitem"
-            onClick={() => {
-              dismiss()
-              run()
-            }}
-          >
-            <Icon />
-            <span>
-              <T>{label}</T>
-            </span>
-            {keys && <kbd>{keys}</kbd>}
-          </button>
-        ))}
-      </div>
-      {!!p.repos.length && (
-        <div className="sw-hint" aria-hidden="true">
-          {t('↑↓ 选择 · Enter 打开 · 1–9 快速切换 · Esc 关闭')}
+                    <button
+                      className="sw-star"
+                      role="menuitemcheckbox"
+                      aria-checked={r.star}
+                      {...tip(r.star ? t('取消收藏') : t('收藏（置顶）'))}
+                      aria-label={t(r.star ? '取消收藏 {name}' : '收藏 {name}', { name: r.name })}
+                      data-on={r.star || undefined}
+                      onClick={() => p.onStar(r)}
+                    >
+                      <IconStar />
+                    </button>
+                    <button
+                      className="sw-more"
+                      role="menuitem"
+                      aria-haspopup="menu"
+                      {...tip(t('更多操作'))}
+                      aria-label={t('{name} 更多操作', { name: r.name })}
+                      onClick={(e) => more(r, e)}
+                    >
+                      <IconMore />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
         </div>
-      )}
+        <hr />
+        <div className="sw-actions" role="group" aria-label={t('添加仓库')}>
+          {p.actions.map(({ label, icon: Icon, keys, run }) => (
+            <button
+              key={label}
+              data-nav
+              role="menuitem"
+              onClick={() => {
+                dismiss()
+                run()
+              }}
+            >
+              <Icon />
+              <span>
+                <T>{label}</T>
+              </span>
+              {keys && <kbd>{keys}</kbd>}
+            </button>
+          ))}
+        </div>
+        {!!p.repos.length && (
+          <div className="sw-hint" aria-hidden="true">
+            {t('↑↓ 选择 · Enter 打开 · 1–9 快速切换 · Esc 关闭')}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

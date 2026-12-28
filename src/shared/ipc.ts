@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { AiReply, AiRequest } from './ai'
 import { defaultLangPrefs } from './defaults'
 
 const text = z
@@ -676,10 +677,6 @@ const preferenceFields = {
   prune: z.boolean(),
   /** System notification when a long task ends while the window is in the background. */
   notify: z.boolean(),
-  /** Written by versions before the glass theme and read once (see migrate in store.ts); `backdrop` took its place. */
-  mica: z.boolean(),
-  /** What lies behind the glass: a picture, the desktop itself (Windows 11), or a plain colour. */
-  backdrop: z.enum(['mountains', 'lake', 'leaves', 'desktop', 'plain']),
   /** A soft light on the edges of the glass that trails the pointer. */
   edgeLight: z.boolean(),
   /** Movement that runs while nothing is being done: mist, water in the buttons, the heatmap, the history graph. */
@@ -696,6 +693,7 @@ const preferenceFields = {
   /** Hints for Conventional Commits subjects in the commit form. */
   commitLint: z.boolean(),
 }
+const retired = z.unknown().transform(() => undefined).optional()
 /** Stored preferences. Fields added after the first release default, so older config files still load. */
 export const preferences = z.strictObject({
   ...preferenceFields,
@@ -711,8 +709,10 @@ export const preferences = z.strictObject({
   pullMode: preferenceFields.pullMode.default('ff'),
   prune: preferenceFields.prune.default(false),
   notify: preferenceFields.notify.default(true),
-  mica: preferenceFields.mica.default(false),
-  backdrop: preferenceFields.backdrop.default('mountains'),
+  // What chose the background in earlier versions: still read, or those files would not load, and dropped.
+  mica: retired,
+  backdrop: retired,
+  transparency: retired,
   edgeLight: preferenceFields.edgeLight.default(true),
   ambient: preferenceFields.ambient.default(true),
   closeAction: preferenceFields.closeAction.default('ask'),
@@ -800,7 +800,6 @@ export type State = Settings & {
   /** Version of the bundled app, shown in the settings "about" section. */
   appVersion: string
   /** Whether this system can blur the desktop behind the window (Windows 11). */
-  desktopSupported: boolean
   version: string
   warning: string
   /** Id of the open repository, or '' when there is none. */
@@ -839,6 +838,8 @@ export interface API {
   isMaximized: () => Promise<boolean>
   onMaximized: (fn: (maximized: boolean) => void) => () => void
   manage: (a: Action) => Promise<State>
+  /** AI providers and the messages they write (see ai.ts). */
+  ai: (request: AiRequest) => Promise<AiReply>
   run: <C extends Command>(id: string, c: C) => Promise<Result<C>>
   cancel: (id: string) => Promise<void>
   /**

@@ -10,10 +10,6 @@
 .ws-diff.cf > .ws-bar {
   gap: 12px;
 }
-/* Nothing can be committed yet: the room goes to the conflicts. */
-.ws-detail:has(.cf) .ws-form textarea {
-  display: none;
-}
 .cf-ask {
   display: flex;
   align-items: center;

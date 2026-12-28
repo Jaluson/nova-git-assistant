@@ -97,7 +97,7 @@ try {
   done(`连切 20 次，逐帧检查 ${seen[0]} 帧，没有串数据`)
 
   await open('alpha')
-  const summary = page.getByLabel('提交摘要').filter({ visible: true })
+  const summary = page.getByLabel('提交信息', { exact: true }).filter({ visible: true })
   await summary.fill('draft of alpha')
   await open('delta')
   assert.equal(await summary.inputValue(), '')

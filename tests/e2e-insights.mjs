@@ -67,7 +67,7 @@ await withApp(
     await page.keyboard.press('F5')
     await until(async () => !(await change('a.txt').count()), 'a.txt 已提交')
     await change('.gitignore').dblclick()
-    await page.getByRole('textbox', { name: '提交摘要' }).fill('with help')
+    await page.getByRole('textbox', { name: '提交信息', exact: true }).fill('with help')
     const add = page.getByRole('button', { name: '更多提交选项' })
     const authors = async () => {
       await add.click()
@@ -76,11 +76,13 @@ await withApp(
     await authors()
     const ada = menu('Ada <ada@example.invalid>')
     await ada.waitFor()
-    // At the bottom of the window the menu opens upwards instead of covering its button.
-    const [top, list] = [await add.boundingBox(), await page.getByRole('menu').boundingBox()]
-    assert.ok(list.y + list.height <= top.y, '菜单在按钮上方')
+    // At the bottom of the window the menu grows upwards out of its button, whose double stays where the button is.
+    await page.locator('.popup[data-morphing]').waitFor({ state: 'detached' })
+    const [at, face, list] = [await add.boundingBox(), await page.locator('.popup .grow-face').boundingBox(), await page.getByRole('menu').boundingBox()]
+    assert.ok(Math.abs(face.x - at.x) < 1 && Math.abs(face.y - at.y) < 1, '菜单里的按钮在原位')
+    assert.ok(list.y < at.y && list.y + list.height <= at.y + at.height + 8, '菜单向上展开')
     await ada.click()
-    await page.getByRole('textbox', { name: '详细描述' }).waitFor()
+    await until(async () => (await page.getByRole('textbox', { name: '提交信息', exact: true }).inputValue()).includes('Co-authored-by: Ada'), '协作者已写入')
     await authors()
     await menu(/^其他人/).click()
     const other = page.getByRole('dialog', { name: '添加协作者' })

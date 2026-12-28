@@ -17,38 +17,27 @@
     display: flex;
     flex-direction: column;
   }
-  dialog.float {
-    --floaty: calc(0.86 - 0.36 * var(--clear));
+  dialog:focus {
+    outline: none;
   }
-  /* The page goes out of focus, so the question in front is the one thing to read. */
+  /* The page steps back, so the question in front is the one thing to read. */
   dialog::backdrop {
-    background: light-dark(linear-gradient(#e8efee59, #d9e4e578), linear-gradient(#0a0f1259, #0a0f128c));
-    backdrop-filter: blur(var(--backdrop-blur, 6px));
+    background: light-dark(#0000001f, #00000099);
   }
   /* The viewer: only what is looked at and the way out are left to read. */
   dialog[data-viewer] {
-    --backdrop-blur: 18px;
     width: 92vw;
     height: 88vh;
     max-height: 88vh;
   }
   dialog[data-viewer]::backdrop {
-    background: light-dark(#0a0f124d, #0a0f1266);
+    background: light-dark(#0000004d, #00000066);
   }
   dialog[open]::backdrop {
     animation: fade-in var(--dur-modal) var(--ease);
   }
   dialog[data-leaving]::backdrop {
     animation: fade-out var(--dur-exit) var(--ease-in) forwards;
-  }
-  /* Where nothing shows through (see ui/Glass), nothing is blurred either. */
-  :root:is([data-solid], [data-lite]) dialog::backdrop {
-    backdrop-filter: none;
-  }
-  @media (forced-colors: active) {
-    dialog::backdrop {
-      backdrop-filter: none;
-    }
   }
   .strip {
     display: flex;

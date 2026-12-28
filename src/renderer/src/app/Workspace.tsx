@@ -14,7 +14,7 @@ import { useFoldPanes, useMorph, useMorphLayout } from '@/motion/morph'
 import { Stage } from '@/motion/Stage'
 import type { Form } from '@/ui/Dialog'
 import type { Notice } from '@/ui/Toast'
-import { Menu, menuAt, type Option, type Popup } from '@/ui/Menu'
+import { Menu, menuAt, menuFrom, type Option, type Popup } from '@/ui/Menu'
 import { ClearButton, EmptyState } from '@/ui/EmptyState'
 import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
@@ -42,6 +42,8 @@ type Props = {
   busy: boolean
   /** Conventional-commit hints in the commit form (the commitLint preference). */
   commitLint?: boolean
+  /** Opens the AI settings, when a message was asked for with no provider set up. */
+  setUpAi: () => void
   write: Write
   manage: Manage
   middle: number
@@ -63,7 +65,7 @@ type ActiveMenu = Popup & { status: Status; busy: boolean }
 const operations: Record<string, string> = { merge: '合并', 'cherry-pick': '拣选', revert: '还原', rebase: '变基' }
 
 export function Workspace(props: Props) {
-  const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, tagRemotes, prompt, notify, commitLint } =
+  const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, tagRemotes, prompt, notify, commitLint, setUpAi } =
     props
   const t = useTx()
   const tp = useTxPrimary()
@@ -103,11 +105,11 @@ export function Workspace(props: Props) {
   /** The width a folded list keeps its content at, so nothing in it is laid out anew or loses its scroll place. */
   const openWidth = useLastOpen(width, 360)
   const close = useCallback(() => show(undefined), [])
-  const context: Context = (e, actions) => {
+  const context: Context = (e, actions, title) => {
     const items = actions.flatMap((a): Option[] =>
       a === '-' || Array.isArray(a) ? [a] : a.disabled ? [] : [a.danger ? [a.label, a.run, 'danger'] : [a.label, a.run]],
     )
-    const popup = menuAt(e, items)
+    const popup = title ? menuFrom(e, items, title) : menuAt(e, items)
     if (popup.items.length) {
       e.currentTarget.focus()
       show({ ...popup, status, busy })
@@ -523,6 +525,7 @@ export function Workspace(props: Props) {
           hiddenFiles={staged.length ? staged.length - shownStaged.length : work.length - shownWork.length}
           clearFilter={() => setFilter('')}
           commitLint={commitLint}
+          setUpAi={setUpAi}
           prompt={prompt}
           id={id}
           status={status}

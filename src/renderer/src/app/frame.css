@@ -1,11 +1,11 @@
-/* The window: tabs, toolbar, sidebar, page, status bar. Sheets of glass with the landscape between them; no rules. */
+/* The window: tabs, toolbar, sidebar, page, status bar. Sheets of glass with the ground between them; no rules. */
 #root {
   overflow: hidden;
 }
 
 /* ---- tabs ---- */
 .title {
-  /* Over the landscape, which is positioned. */
+  /* Over the scene, which is positioned. */
   position: relative;
   display: flex;
   flex: none;
@@ -274,23 +274,22 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   flex: 1 1 8px;
   min-width: 8px;
 }
-/* The branch button, here or as the head of its own menu (Menu.css), is drawn by these alone. */
-:is(.bar, .popup-head) .branch {
+.bar .branch {
   max-width: min(240px, 22cqw);
   padding-inline: 10px 8px;
   font-weight: var(--fw-medium);
 }
-:is(.bar, .popup-head) .branch > span {
+.bar .branch > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The current branch, here and in the menu. */
-:is(.bar, .popup-head) .branch > svg:first-child {
+/* The current branch. */
+.bar .branch > svg:first-child {
   color: var(--accent-strong);
 }
-:is(.bar, .popup-head) .branch > svg:last-child {
+.bar .branch > svg:last-child {
   width: 13px;
   height: 13px;
   color: var(--faint);
@@ -302,47 +301,22 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .bar .branch > [data-ghost] {
   position: absolute;
 }
-/* While its menu is open the branch is that menu's head (Menu.css): its own words wait beneath it, and come back when
-   the menu has drawn back into it. */
-.bar .branch[data-menu-target] {
-  background: none;
-  border-color: transparent;
-  box-shadow: none;
-}
-.bar .branch[data-menu-target] > * {
-  opacity: 0;
-  transition: none;
-}
-/* The head takes the menu's ground: no pill of its own, and the width of the menu, so the top of the menu is the control
-   grown and not a small pill sitting in it. Its words, icon and arrow are the button's (above). */
-.popup .popup-head > .branch {
-  width: 100%;
-  max-width: none;
-  justify-content: flex-start;
-  background: none;
-  border-color: transparent;
-  box-shadow: none;
-}
-.popup .popup-head > .branch:is(:hover, :active, :focus-visible) {
-  background: none;
-}
-/* Pointed at (Menu.tsx), it lights up as the entries do (.shared-indicator), and only while none of them has the focus. */
-.popup:focus > .popup-head[data-pointed] > .branch {
-  background-color: var(--selected);
-}
-/* Turned over for as long as the menu is open; motion/presence.ts takes it there and back. */
-.popup .popup-head > .branch > svg:last-child {
-  rotate: 180deg;
-}
 /* On glass already: the views need no well of their own. */
 .bar .segmented {
+  gap: 4px;
   margin: 0 4px;
+  padding: 0;
   background: none;
   box-shadow: none;
 }
+/* With no track around them they keep the full height of a control. */
 .bar .segmented button {
   gap: 6px;
   min-width: 76px;
+  min-height: var(--control-h);
+}
+.bar .segmented :is(button, .segmented-thumb) {
+  border-radius: var(--radius);
 }
 .bar .segmented button[aria-pressed='true'] {
   font-weight: var(--fw-strong);
@@ -605,10 +579,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   height: 24px;
   padding: 0 3px;
   border-radius: 9px;
-  box-shadow: var(--hairline), 0 1px 2px light-dark(#24343c14, #00000038);
-}
-.island > .g > .g-tint {
-  --t: calc(var(--thin) + 0.24);
+  box-shadow: var(--hairline), 0 1px 2px light-dark(#00000014, #00000038);
 }
 .island > :not(.g, [hidden], [popover]) {
   position: relative;

@@ -18,6 +18,7 @@ import { recovery } from './en/recovery'
 import { tools } from './en/tools'
 import { insights } from './en/insights'
 import { glass } from './en/glass'
+import { ai } from './en/ai'
 
 export const en: Record<string, string> = {
   // components
@@ -625,7 +626,7 @@ export const en: Record<string, string> = {
   '语言': 'Language',
   '同步与通知': 'Sync & notifications',
   '主题与显示': 'Theme & display',
-  '布局与背景': 'Layout & backdrop',
+  布局: 'Layout',
   '窗口行为': 'Window behavior',
   '获取与拉取': 'Fetch & pull',
   '程序': 'Programs',
@@ -733,14 +734,12 @@ export const en: Record<string, string> = {
   '设置提交者': 'Set committer',
   '姓名': 'Name',
   '邮箱': 'Email',
-  '提交摘要': 'Summary',
-  '修改后的提交摘要': 'Edited commit summary',
-  '提交摘要（必填）': 'Summary (required)',
+  '提交信息': 'Commit message',
+  '修改后的提交信息': 'Edited commit message',
+  '提交信息（第一行为摘要，必填）': 'Message, first line is the summary (required)',
   '摘要建议不超过 50 个字符，最多 72 个': 'Keep the summary under 50 characters; 72 at most',
   '最近的提交信息': 'Recent commit messages',
   '提交类型': 'Commit type',
-  '详细描述': 'Body',
-  '详细描述（可选）': 'Body (optional)',
   '还没有提交': 'No commits yet',
   '最新提交已推送到上游，修改它需要强制推送，因此不提供': 'The latest commit is already pushed. Amending it would need a force push, so it is not offered.',
   '用当前暂存内容和新信息替换最近一次提交': 'Replace the last commit with the staged changes and new details',
@@ -1238,4 +1237,5 @@ export const en: Record<string, string> = {
   ...rewriteUi,
   ...motion,
   ...glass,
+  ...ai,
 }

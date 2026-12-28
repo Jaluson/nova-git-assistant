@@ -11,7 +11,7 @@
     font-weight: var(--fw-strong);
     line-height: 1;
     color: var(--fg);
-    background: light-dark(var(--accent-soft), #1a212540);
+    background: light-dark(var(--accent-soft), #ffffff0a);
   }
   .group > summary {
     display: flex;

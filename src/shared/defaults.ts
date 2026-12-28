@@ -24,8 +24,6 @@ export const defaultPrefs: Prefs = {
   pullMode: 'ff',
   prune: false,
   notify: true,
-  mica: false,
-  backdrop: 'mountains',
   edgeLight: true,
   ambient: true,
   closeAction: 'ask',

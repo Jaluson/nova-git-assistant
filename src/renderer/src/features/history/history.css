@@ -74,14 +74,6 @@
   min-width: 15px;
   font-size: var(--fs-2xs);
 }
-.ws-filters {
-  position: absolute;
-  z-index: 6;
-  top: calc(100% - 2px);
-  left: 8px;
-  right: 8px;
-  padding: 0;
-}
 .ws-filters label:not(.hx-check) {
   display: grid;
   gap: 4px;

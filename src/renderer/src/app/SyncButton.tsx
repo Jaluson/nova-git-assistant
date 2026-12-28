@@ -4,7 +4,7 @@ import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { Button, IconButton } from '@/ui/Button'
 import type { Form } from '@/ui/Dialog'
-import { menuAt, type Option, type Popup } from '@/ui/Menu'
+import { menuFrom, type Option, type Popup } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import { remotePrompt } from '@/git/prompts/remote'
 import type { GitWrite } from './hooks/useGitWrite'
@@ -56,7 +56,7 @@ export function SyncButton({
   const count = op === plan.op ? plan.count : 0
   const run = (what: SyncOp, remote: string) => void write({ op: what, remote })
   const choices = (what: SyncOp): Option[] => names.map((name): Option => [name, () => run(what, name)])
-  const main = (e: MouseEvent<HTMLElement>) => (plan.remote ? run(plan.op, plan.remote) : menu(menuAt(e, choices(plan.op))))
+  const main = (e: MouseEvent<HTMLElement>) => (plan.remote ? run(plan.op, plan.remote) : menu(menuFrom(e, choices(plan.op), t(ops[plan.op].label))))
   const hints: Record<SyncOp, string> = {
     fetch: t('获取远程更新，不修改工作区'),
     pull: t(pullHint),
@@ -103,7 +103,13 @@ export function SyncButton({
         aria-haspopup="menu"
         disabled={!!busy}
         onClick={(e) =>
-          menu(menuAt(e, order.map((what): Option => (names.length > 1 ? [ops[what].label, choices(what)] : [ops[what].label, () => run(what, names[0]!)]))))
+          menu(
+            menuFrom(
+              e,
+              order.map((what): Option => (names.length > 1 ? [ops[what].label, choices(what)] : [ops[what].label, () => run(what, names[0]!)])),
+              t('更多同步操作'),
+            ),
+          )
         }
       />
     </div>

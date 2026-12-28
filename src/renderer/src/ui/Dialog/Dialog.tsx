@@ -35,17 +35,20 @@ export function Dialog({
   useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
-    // Elements with tabindex -1 (such as hidden pointer overlays) are not the dialog's first focus.
-    el.querySelector<HTMLElement>('[data-autofocus], input:not([tabindex="-1"]), textarea, select, .primary')?.focus()
+    // With nothing to type in or to confirm, the dialog itself takes the focus: left to the browser it goes to the close
+    // button, which then opens with a ring and a hint. Elements with tabindex -1 (hidden pointer overlays) are passed by.
+    ;(el.querySelector<HTMLElement>('[data-autofocus], input:not([tabindex="-1"]), textarea, select, .primary') ?? el).focus()
     return () => el.close()
   }, [])
-  const leave = usePresence(ref, 'translateY(10px) scale(0.97)', MOTION.modal)
+  // In the middle, where it is read, and not grown out of what was pressed: that is often a menu already gone.
+  const leave = usePresence(ref, 'translateY(8px) scale(0.98)', MOTION.modal, false)
   return (
     <Leave.Provider value={leave}>
       <dialog
         aria-label={t(title, vars)}
         ref={ref}
         className="float"
+        tabIndex={-1}
         data-viewer={viewer || undefined}
         onCancel={(e) => {
           e.preventDefault()

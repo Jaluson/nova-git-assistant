@@ -384,7 +384,7 @@ export function CommitDetail({
               >
                 <IconArrowDown />
               </button>
-              <button {...tip(t('更多提交操作'))} aria-label={t('提交操作')} onClick={(e) => context(e, commitActions(shared, commit))}>
+              <button {...tip(t('更多提交操作'))} aria-label={t('提交操作')} onClick={(e) => context(e, commitActions(shared, commit), t('提交操作'))}>
                 <IconMore />
               </button>
             </div>

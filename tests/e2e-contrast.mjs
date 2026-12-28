@@ -43,11 +43,19 @@ const texts = (page) =>
       if (el.closest(':disabled, [aria-disabled=true], [inert], .sr-only') || (modal && !modal.contains(el))) continue
       const range = document.createRange()
       range.selectNodeContents(node)
-      const box = range.getBoundingClientRect()
+      // Only the part that is drawn: what a scroller or an ellipsis cuts off would be measured against its neighbours.
+      let { left, top, right, bottom } = range.getBoundingClientRect()
+      for (let at = el; at && at !== document.body; at = at.parentElement) {
+        const style = getComputedStyle(at)
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+        const clip = at.getBoundingClientRect()
+        ;[left, top, right, bottom] = [Math.max(left, clip.left), Math.max(top, clip.top), Math.min(right, clip.right), Math.min(bottom, clip.bottom)]
+      }
+      const box = new DOMRect(left, top, right - left, bottom - top)
       const x = box.x + box.width / 2
       const y = box.y + box.height / 2
       const hit = document.elementFromPoint(x, y)
-      if (box.width < 2 || !hit || !(el.contains(hit) || hit.contains(el))) continue
+      if (right - left < 2 || bottom - top < 2 || !hit || !(el.contains(hit) || hit.contains(el))) continue
       let opacity = 1
       for (let at = el; at; at = at.parentElement) opacity *= Number(getComputedStyle(at).opacity)
       const [r, g, b, a] = rgba(getComputedStyle(el).color)
@@ -84,8 +92,8 @@ const measure = (app, png, list, width) =>
     [png.toString('base64'), list, width],
   )
 
-async function check(theme, backdrop) {
-  const profile = join(sb.base, `profile-${theme}-${backdrop}`)
+async function check(theme) {
+  const profile = join(sb.base, `profile-${theme}`)
   mkdirSync(profile)
   seedProfile(profile, {
     revision: 2,
@@ -94,7 +102,7 @@ async function check(theme, backdrop) {
     active: 'demo',
     tabs: ['demo'],
     repos: [{ id: 'demo', name: 'demo', path: repo, star: true }],
-    prefs: { theme, backdrop, closeAction: 'quit' },
+    prefs: { theme, closeAction: 'quit' },
   })
   const launch = (dir) => electron.launch({ args: [`--user-data-dir=${dir}`, '.'], env: { ...sb.env, NOVA_USER_DATA: dir }, timeout: 30000 })
   let app = await launch(profile)
@@ -149,7 +157,7 @@ async function check(theme, backdrop) {
     await closeApp(app)
     const empty = profile + '-empty'
     mkdirSync(empty)
-    seedProfile(empty, { revision: 2, width: 1440, height: 900, active: '', tabs: [], repos: [], prefs: { theme, backdrop, closeAction: 'quit' } })
+    seedProfile(empty, { revision: 2, width: 1440, height: 900, active: '', tabs: [], repos: [], prefs: { theme, closeAction: 'quit' } })
     app = await launch(empty)
     page = await app.firstWindow()
     page.setDefaultTimeout(12000)
@@ -158,14 +166,14 @@ async function check(theme, backdrop) {
   } finally {
     await closeApp(app)
   }
-  console.log(`${low.size ? 'FAIL' : 'ok  '} ${theme} ${backdrop}：${count} 处文字，最低 ${least}`)
+  console.log(`${low.size ? 'FAIL' : 'ok  '} ${theme}：${count} 处文字，最低 ${least}`)
   for (const line of low.values()) console.log('     ' + line)
   return low.size
 }
 
 try {
   assert.ok(sb.base)
-  const all = ['light', 'dark'].flatMap((theme) => ['mountains', 'lake', 'leaves', 'plain'].map((backdrop) => [theme, backdrop]))
+  const all = [['light'], ['dark']]
   let failed = 0
   // Three windows at a time.
   await Promise.all([0, 1, 2].map(async () => {

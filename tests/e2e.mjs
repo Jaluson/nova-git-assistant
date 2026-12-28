@@ -184,7 +184,7 @@ try {
   assert.equal(await page.evaluate(() => window.__alive), true)
   assert.equal(await page.locator('.bar').evaluate((el) => getComputedStyle(el).userSelect), 'none')
   assert.equal(
-    await page.getByLabel('提交摘要').filter({ visible: true }).evaluate((el) => getComputedStyle(el).userSelect),
+    await page.getByLabel('提交信息', { exact: true }).filter({ visible: true }).evaluate((el) => getComputedStyle(el).userSelect),
     'text',
   )
   // Ctrl+A never highlights the whole window: outside fields it selects nothing,
@@ -197,28 +197,26 @@ try {
   await page.keyboard.press('Control+A')
   const diffText = await selected()
   assert.ok(diffText.includes('ready = true') && !diffText.includes('@@'), diffText)
-  await page.getByLabel('提交摘要').filter({ visible: true }).fill('abc')
+  await page.getByLabel('提交信息', { exact: true }).filter({ visible: true }).fill('abc')
   await page.keyboard.press('Control+A')
   assert.deepEqual(
-    await page.getByLabel('提交摘要').filter({ visible: true }).evaluate((el) => [el.selectionStart, el.selectionEnd]),
+    await page.getByLabel('提交信息', { exact: true }).filter({ visible: true }).evaluate((el) => [el.selectionStart, el.selectionEnd]),
     [0, 3],
   )
-  await page.getByLabel('提交摘要').filter({ visible: true }).fill('')
-  const bodyField = page.getByRole('textbox', { name: '详细描述', exact: true })
-  assert.equal(await bodyField.count(), 0)
-  await button('详细描述').click()
-  assert.ok(await bodyField.evaluate((el) => el === document.activeElement))
-  await page.keyboard.press('Escape')
-  assert.equal(await bodyField.count(), 0)
-  assert.ok(await page.getByLabel('提交摘要').evaluate((el) => el === document.activeElement))
+  await page.getByLabel('提交信息', { exact: true }).filter({ visible: true }).fill('')
+  // Enter starts a new line, for the body; it does not commit.
+  const field = page.getByLabel('提交信息', { exact: true }).filter({ visible: true })
+  await field.fill('abc')
+  await field.press('Enter')
+  assert.equal(await field.inputValue(), 'abc\n')
+  await field.fill('')
   await page.keyboard.press('Control+,')
   await button('跟随系统').click()
-  // The landscape is the default backdrop; under it the window has these colours, seen while it loads.
-  assert.equal(await page.locator('[data-picture=mountains]').getAttribute('aria-pressed'), 'true')
+  // A white board in the light theme, a black one in the dark, seen while it loads.
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme })
-    const bg = await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor)
-    assert.equal(bg, colorScheme === 'dark' ? 'rgb(38, 45, 49)' : 'rgb(227, 234, 234)')
+    const bg = await page.locator('.scene').evaluate((el) => getComputedStyle(el).backgroundColor)
+    assert.equal(bg, colorScheme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
   }
   await button('浅色').click()
   await page.locator('html[data-theme=light]').waitFor()
@@ -349,7 +347,7 @@ try {
   await button('全部取消暂存').click()
   await button('全部暂存').click()
   await button('全部取消暂存').waitFor()
-  const summary = page.getByLabel('提交摘要').filter({ visible: true })
+  const summary = page.getByLabel('提交信息', { exact: true }).filter({ visible: true })
   await summary.fill('启用工作区')
   await page.keyboard.press('Control+Enter')
   await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
@@ -373,20 +371,16 @@ try {
   assert.equal(await summary.count(), 0)
   await button('写提交草稿').click()
   assert.ok(await summary.evaluate((el) => el === document.activeElement))
-  await summary.fill('下一步')
-  await button('详细描述').click()
-  await bodyField.fill('补充说明')
+  await summary.fill('下一步\n\n补充说明')
   await page.locator('.ws-form').getByRole('button', { name: '收起' }).click()
   await button('继续写草稿').click()
-  assert.equal(await summary.inputValue(), '下一步')
-  assert.equal(await bodyField.inputValue(), '补充说明')
-  await bodyField.fill('')
+  assert.equal(await summary.inputValue(), '下一步\n\n补充说明')
   await summary.fill('')
   await page.locator('.ws-form').getByRole('button', { name: '收起' }).click()
   // Amend prefills the last message and replaces the commit.
   await button('修改上次提交').click()
   assert.ok(await page.getByLabel('修改上次提交').isChecked())
-  await page.waitForFunction(() => document.querySelector('[aria-label="提交摘要"]').value === '启用工作区')
+  await page.waitForFunction(() => document.querySelector('[aria-label="提交信息"]').value === '启用工作区')
   await summary.fill('启用工作区并补充说明')
   await page.getByRole('button', { name: '修改提交', exact: true }).click()
   await page.locator('.toast').getByText(/已修改提交/).waitFor()
@@ -579,7 +573,7 @@ try {
   await page.keyboard.press('F5')
   await button('全部暂存').first().click()
   await button('全部取消暂存').waitFor()
-  await page.getByLabel('提交摘要').filter({ visible: true }).fill('后台提交')
+  await page.getByLabel('提交信息', { exact: true }).filter({ visible: true }).fill('后台提交')
   await page.keyboard.press('Control+Enter')
   await page.locator('.repo-row .tree').getByText('demo 工作台').click()
   await page.locator('.tab[data-open]').getByText('demo 工作台').waitFor()
@@ -771,7 +765,7 @@ try {
   assert.ok(await conflict.evaluate((el) => el.scrollWidth <= el.clientWidth))
   // Nothing can be committed until it is resolved, so the form is folded to one line that says so.
   await page.locator('.ws-form-folded').filter({ visible: true }).waitFor()
-  assert.equal(await page.getByLabel('提交摘要').filter({ visible: true }).count(), 0)
+  assert.equal(await page.getByLabel('提交信息', { exact: true }).filter({ visible: true }).count(), 0)
   assert.deepEqual(errors, [])
   console.log('Electron UI OK:', exe || 'development binary')
   passed = true

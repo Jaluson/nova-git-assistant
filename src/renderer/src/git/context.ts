@@ -10,7 +10,8 @@ export type Action = {
   disabled?: boolean
   danger?: boolean
 }
-export type Context = (event: MouseEvent<HTMLElement>, actions: (Action | Option)[]) => void
+/** Opens the menu of `actions`: at the pointer, or with `title` grown out of the button that was pressed for it. */
+export type Context = (event: MouseEvent<HTMLElement>, actions: (Action | Option)[], title?: string) => void
 /** An action that copies; running it resolves to false when the text did not reach the clipboard. */
 export type CopyingAction = Omit<Action, 'run'> & { run: () => Promise<boolean> }
 export type Copy = (text: string, label: string) => CopyingAction
@@ -39,4 +40,4 @@ export type Layout = (list: ReactNode, detail: ReactNode, options?: { of?: 'chan
 /** Runs a Git command in the open repository; null when it failed or was cancelled. */
 export type Write = (c: Command) => Promise<string | null>
 export type Manage = (a: ManageAction) => void
-export type Menu = (event: MouseEvent<HTMLElement>, actions: Option[]) => void
+export type Menu = (event: MouseEvent<HTMLElement>, actions: Option[], title?: string) => void

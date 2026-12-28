@@ -250,7 +250,7 @@ export function WorkspaceDiff({
             <Glyph name={split ? 'columns' : 'rows'} />
           </button>
         </span>
-        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('差异更多操作')} onClick={(e) => menu(e, actions)}>
+        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('差异更多操作')} onClick={(e) => menu(e, actions, t('更多操作'))}>
           <IconMore />
         </button>
       </div>

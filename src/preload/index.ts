@@ -19,6 +19,7 @@ const api: API = {
     }
   },
   manage: (a) => ipcRenderer.invoke('manage', a),
+  ai: (request) => ipcRenderer.invoke('ai', request),
   run: (id, c) => ipcRenderer.invoke('git', id, c),
   cancel: (id) => ipcRenderer.invoke('cancel', id),
   cancelTask: (task) => ipcRenderer.invoke('cancelTask', task),

@@ -22,7 +22,7 @@ import {
 } from '../repositories'
 import { scanRepos } from '../scan'
 import { showBadge, syncShell } from '../shell'
-import { applyBackdrop, desktopSupported } from '../window'
+import { applyTheme } from '../window'
 import { handle } from './channel'
 
 /** Folders the last scan found; `addMany` adds only these, never a path the window made up. */
@@ -32,7 +32,7 @@ async function manage(a: Action): Promise<State> {
   if (a.op === 'prefs') {
     await store.update((v) => Object.assign(v.prefs, a.prefs))
     setMainLang(store.value.prefs)
-    applyBackdrop()
+    applyTheme()
     showBadge()
   }
   if (a.op === 'openLogs') {
@@ -295,7 +295,6 @@ async function manage(a: Action): Promise<State> {
     missing: await missingRepos(),
     version,
     appVersion: app.getVersion(),
-    desktopSupported: desktopSupported(),
     warning: [warning, store.warning].filter(Boolean).join('\n'),
   }
 }

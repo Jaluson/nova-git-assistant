@@ -1,6 +1,5 @@
 @layer ui {
   .ui-tip {
-    --floaty: calc(0.9 - 0.4 * var(--clear));
     inset: auto;
     display: flex;
     align-items: center;

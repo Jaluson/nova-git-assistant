@@ -14,7 +14,7 @@
   .art-clear {
     fill: light-dark(#fbfdfd, #48555c);
     fill-opacity: 0.86;
-    stroke: light-dark(#6f8d9559, #dbe9ee40);
+    stroke: light-dark(#6f8d9559, #ffffff40);
   }
   .art-line {
     stroke: var(--accent);
