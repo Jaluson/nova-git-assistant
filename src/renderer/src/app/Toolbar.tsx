@@ -78,7 +78,11 @@ export function Toolbar(props: Props) {
             aria-label={t('当前分支 {name}，切换分支', { name: branch })}
             aria-haspopup="menu"
             hint={branch}
-            onClick={(e) => menu(menuAt(e, branchMenu(status)))}
+            onClick={(e) => {
+              // Starts 6px left of the button, so the entries' text (6px padding + 10px) lines up with the branch name (10px).
+              const at = menuAt(e, branchMenu(status))
+              menu({ ...at, x: at.x - 6, className: 'branch-menu' })
+            }}
           >
             <span>{status.branch || <T>未提交</T>}</span>
             <IconChevronDown />

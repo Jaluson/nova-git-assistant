@@ -30,7 +30,7 @@
 }
 .ws-diff-tools {
   display: flex;
-  gap: 2px;
+  gap: var(--sp-2);
   margin-left: auto;
 }
 .ws-diff .ws-bar .ws-tool {

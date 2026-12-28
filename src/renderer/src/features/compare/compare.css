@@ -2,7 +2,7 @@
 .cmp-pick {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-4);
   min-width: 0;
 }
 .cmp-pick > button svg {

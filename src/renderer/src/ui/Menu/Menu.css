@@ -84,6 +84,19 @@
   .popup button.danger > .ic {
     color: var(--red);
   }
+  /* The branch switcher: a short list of names, so it stays narrow and its names wrap rather than widen it. The
+     new-branch entry sits after the separator and reads as an action, in the accent colour. */
+  .popup.branch-menu {
+    min-width: 200px;
+    max-width: 260px;
+  }
+  .popup.branch-menu button {
+    min-height: 28px;
+  }
+  .popup.branch-menu hr + [role='none'] > button {
+    color: var(--accent-strong);
+    font-weight: var(--fw-medium);
+  }
   @media (forced-colors: active) {
     .popup button:focus {
       outline: 1px solid Highlight;

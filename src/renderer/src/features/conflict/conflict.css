@@ -6,6 +6,10 @@
   flex: none;
   min-height: 26px;
 }
+/* The header carries the file, its count, the step tools and the save: the tools are set apart from the button. */
+.ws-diff.cf > .ws-bar {
+  gap: 12px;
+}
 /* Nothing can be committed yet: the room goes to the conflicts. */
 .ws-detail:has(.cf) .ws-form textarea {
   display: none;

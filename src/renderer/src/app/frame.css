@@ -99,7 +99,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   gap: 7px;
   min-width: 0;
   height: 32px;
-  padding: 0 26px 0 13px;
+  padding: 0 30px 0 14px;
   border-radius: 10px;
   color: var(--muted);
   --tap: 1;
@@ -147,6 +147,19 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   border-radius: 50%;
   background: var(--lane-2);
 }
+/* A tab that is not open keeps its unsaved mark where the close button will be, so the name runs clear of both and
+   they never sit side by side; pointing at the tab swaps the dot for the ×. The open tab keeps its × in view, so its
+   mark stays beside the name. */
+.tab:not([data-open]) .tab-dot {
+  position: absolute;
+  top: 50%;
+  right: 15.5px;
+  translate: 0 -50%;
+  transition: opacity var(--dur-base) ease-out;
+}
+.tab:not([data-open]):is(:hover, :has(:focus-visible)) .tab-dot {
+  opacity: 0;
+}
 .tab-ahead {
   flex: none;
   color: var(--accent-strong);
@@ -167,7 +180,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 .tab .tab-close {
   position: absolute;
-  right: 6px;
+  right: 8px;
   width: 20px;
   min-height: 20px;
   padding: 0;
@@ -239,7 +252,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
   height: max(44px, var(--control-h) + 14px);
   margin: 0 var(--gutter);
   padding: 0 7px;

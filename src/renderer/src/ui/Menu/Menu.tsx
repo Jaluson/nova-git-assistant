@@ -312,7 +312,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     <>
       <div
         data-list
-        className="popup float"
+        className={popup.className ? `popup float ${popup.className}` : 'popup float'}
         role="menu"
         ref={ref}
         style={{ left: popup.x, top: popup.y, visibility: 'hidden' }}
