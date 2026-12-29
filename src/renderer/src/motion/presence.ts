@@ -50,11 +50,26 @@ const FOLD_EASE = 'cubic-bezier(0.9, 0, 0.6, 1)'
 const REACH = { first: 50, last: 200 }
 /** How small a surface that comes out of a point starts: this much of its width, and this high (px). */
 const SEED = { width: 0.5, height: 28 }
+/**
+ * How much longer (ms) the entries are held than the box takes to grow. Ends due together can fall a frame apart, and
+ * let go while the box is a fraction short, the list shows a scrollbar for that frame, which wraps the words.
+ */
+const OUTLAST = 100
 /** How far (px) what a surface came out of may have moved and still be drawn back into. */
 const HOME = 4
 /** The stretch is over (unless it is on its way out): the glass may be fitted to its size again (ui/Glass). */
 const settle = (el: HTMLElement) => {
   if (!('leaving' in el.dataset)) delete el.dataset.morphing
+}
+/**
+ * The width and height of an element to the fraction, untouched by transforms: `offsetWidth` rounds to whole pixels,
+ * and what is held a hair narrower than its words wraps them. Rounded up to the 1/64 px that layout counts in, since
+ * the style gives three decimals, which layout would cut down to the step below.
+ */
+function sizeOf(el: Element) {
+  const style = getComputedStyle(el)
+  const up = (length: string) => Math.ceil(parseFloat(length) * 64) / 64
+  return { width: up(style.width), height: up(style.height) }
 }
 /**
  * The box of a surface as it starts and as it ends. It grows away from the corner it is anchored at (`data-grow-left`,
@@ -63,8 +78,7 @@ const settle = (el: HTMLElement) => {
  */
 function boxes(el: HTMLElement, origin: DOMRect, control: Element | undefined): Keyframe[] {
   const to = el.getBoundingClientRect()
-  const w = el.offsetWidth
-  const h = el.offsetHeight
+  const { width: w, height: h } = sizeOf(el)
   const beside = Math.max(0, 'growLeft' in el.dataset ? to.right - origin.right : origin.left - to.left)
   const above = Math.max(0, 'growUp' in el.dataset ? to.bottom - origin.bottom : origin.top - to.top)
   let ow = origin.width + 2 * beside
@@ -100,7 +114,7 @@ function stretch(el: HTMLElement, origin: DOMRect, control: Element | undefined)
     ? [...body.querySelectorAll<HTMLElement>(':scope > :not(.shared-indicator)')].map((row) => {
         const down = row.offsetTop / (body.clientHeight || 1)
         const far = up ? 1 - down - row.offsetHeight / (body.clientHeight || 1) : down
-        return { row, width: row.offsetWidth, height: row.offsetHeight, far: Math.max(0, Math.min(1, far)) }
+        return { row, ...sizeOf(row), far: Math.max(0, Math.min(1, far)) }
       })
     : []
   const short = !!body && body.scrollHeight <= body.clientHeight + 1
@@ -110,7 +124,8 @@ function stretch(el: HTMLElement, origin: DOMRect, control: Element | undefined)
   if (arrow) steps.push(arrow.animate([{ rotate: '0deg' }, { rotate: '180deg' }], step))
   const rest: Animation[] = []
   // The same for the whole of the way, there and back.
-  const hold = (on: Element, frame: Keyframe) => rest.push(on.animate([frame, frame], { ...step, easing: 'linear' }))
+  const hold = (on: Element, frame: Keyframe) =>
+    rest.push(on.animate([frame, frame], { ...step, duration: duration + OUTLAST, easing: 'linear' }))
   const shown = (on: Element, delay: number) =>
     rest.push(on.animate(FADE, { delay: delay * pace, duration: MOTION.base * pace, easing: 'linear', fill: 'backwards' }))
   if (body) {
