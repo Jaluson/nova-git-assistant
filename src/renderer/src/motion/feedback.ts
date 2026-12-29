@@ -1,3 +1,4 @@
+import { sleepWhenUnwatched } from './asleep'
 import { still, watchFrames } from './budget'
 import { boxOf, playOut, topLayerOf } from './ghost'
 import { EASE, MOTION, reducedMotion } from './timing'
@@ -157,6 +158,27 @@ function followPointer() {
   }
 }
 
+/**
+ * When the user asks for less motion while something is on its way, that thing is taken to its end at once rather than
+ * played out. Looping animations have no end: the stylesheet stops those under the same query.
+ */
+function settleWhenReduced() {
+  const query = matchMedia('(prefers-reduced-motion: reduce)')
+  const settle = () => {
+    if (!query.matches) return
+    for (const a of document.getAnimations()) {
+      if (a.effect?.getTiming().iterations === Infinity) continue
+      try {
+        a.finish()
+      } catch {
+        // Not finishable (a playback rate of 0, say): it ends on its own.
+      }
+    }
+  }
+  query.addEventListener('change', settle)
+  return () => query.removeEventListener('change', settle)
+}
+
 /** Installs what is described above; returns how to take it away. */
 export function installFeedback() {
   const press = (e: PointerEvent) => {
@@ -175,7 +197,11 @@ export function installFeedback() {
   document.addEventListener('keydown', key, true)
   const unfollow = followPointer()
   const unmark = dragMarks()
+  const unwatch = sleepWhenUnwatched()
+  const unsettle = settleWhenReduced()
   return () => {
+    unsettle()
+    unwatch()
     unmark()
     unfollow()
     document.removeEventListener('pointerdown', press, true)

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AiReply, AiRequest } from './ai'
+import type { AiProgress, AiReply, AiRequest } from './ai'
 import { defaultLangPrefs } from './defaults'
 
 const text = z
@@ -449,6 +449,10 @@ export type Summary = {
 export type Commit = {
   hash: string
   parents: string[]
+  /** History of one path only: the nearest earlier commits that changed it, for the graph to join rows by. */
+  graphParents?: string[]
+  /** History of one path only: the newest such commit on the current branch, whose line takes that branch's color. */
+  graphHead?: boolean
   author: string
   date: string
   committer: string
@@ -840,6 +844,8 @@ export interface API {
   manage: (a: Action) => Promise<State>
   /** AI providers and the messages they write (see ai.ts). */
   ai: (request: AiRequest) => Promise<AiReply>
+  /** How the `commit` jobs of `ai` are getting on; returns how to stop listening. */
+  onAiProgress(fn: (progress: AiProgress) => void): () => void
   run: <C extends Command>(id: string, c: C) => Promise<Result<C>>
   cancel: (id: string) => Promise<void>
   /**

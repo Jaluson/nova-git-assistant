@@ -75,7 +75,16 @@
     border: 1.5px solid color-mix(in srgb, currentColor 24%, transparent);
     border-top-color: currentColor;
     border-radius: 50%;
-    animation: spin 800ms linear infinite;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .spinner {
+      animation: spin 900ms linear infinite;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: breathe 1.6s ease-in-out infinite;
+    }
   }
   @keyframes shimmer {
     from {

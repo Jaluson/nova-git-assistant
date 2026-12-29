@@ -1,7 +1,7 @@
 // The AI providers, for the settings page and the commit form. Keys and tokens stay on this side.
 import { join } from 'node:path'
 import { app, net, safeStorage, shell } from 'electron'
-import { aiRequest, type AiReply, type AiRequest } from '../../shared/ai'
+import { aiRequest, type AiReply, type AiRequest, type AiSent } from '../../shared/ai'
 import { route, vendorAt } from '../../shared/aiVendors'
 import { CHATGPT_API, refresh, revoke, type Session, signIn, SignInError } from '../ai/chatgpt'
 import { codexComplete, codexModels, codexSignedIn, locateCodex } from '../ai/codex'
@@ -10,6 +10,7 @@ import { AiConfig, type StoredProvider } from '../ai/config'
 import { describe, discover } from '../ai/discover'
 import { complete, type Endpoint, type Fetcher, listModels } from '../ai/http'
 import { repository, store, win } from '../context'
+import type { Staged } from '../git'
 import { confirm } from '../platform'
 import { service } from '../repositories'
 import { handle } from './channel'
@@ -85,7 +86,7 @@ async function job<T>(name: string, fn: (signal: AbortSignal) => Promise<T>) {
   try {
     return await fn(controller.signal)
   } finally {
-    jobs.delete(name)
+    if (jobs.get(name) === controller) jobs.delete(name)
   }
 }
 
@@ -111,10 +112,26 @@ async function signInToChatGpt(signal: AbortSignal) {
   await refreshModels(provider(id)).catch(() => undefined)
 }
 
-async function writeMessage(a: Extract<AiRequest, { op: 'commit' }>, signal: AbortSignal): Promise<AiReply> {
+function sentInfo(chosen: StoredProvider, model: string, staged: Staged, truncated: boolean): AiSent {
+  const files = staged.files.split(/\r?\n/).filter(Boolean).length
+  const included = staged.diff.match(/^diff --git /gm)?.length ?? 0
+  return { provider: chosen.name, model, files, hidden: Math.max(0, files - included), truncated }
+}
+
+async function writeMessage(a: Extract<AiRequest, { op: 'commit' }>, name: string, signal: AbortSignal): Promise<AiReply> {
   const use = config.use
   const chosen = use && config.find(use.provider)
   if (!use || !chosen || (chosen.api !== 'codex-cli' && !use.model)) return { state: config.state(), needsSetup: true }
+  const sendProgress = (phase: 'reading' | 'waiting' | 'writing', sent?: AiSent, text?: string) => {
+    if (jobs.get(name)?.signal !== signal || signal.aborted || win.isDestroyed() || win.webContents.isDestroyed()) return false
+    try {
+      win.webContents.send('ai-progress', { job: name, phase, ...(text !== undefined && { text }), ...(sent && { sent }) })
+      return true
+    } catch {
+      return false
+    }
+  }
+  sendProgress('reading')
   const staged = await service(a.repo, signal).staged(repository(a.repo).path, a.amend)
   if (!staged.files) throw Error('没有可提交的更改')
   if (!chosen.agreed) {
@@ -126,27 +143,80 @@ async function writeMessage(a: Extract<AiRequest, { op: 'commit' }>, signal: Abo
   }
   const lang = store.value.prefs.primaryLang
   const { system, prompt, truncated } = commitPrompt(staged, { lint: a.lint, chinese: lang === 'zh' })
+  const sent = sentInfo(chosen, use.model, staged, truncated)
   signal.throwIfAborted()
   // Counted from here: the time the user spends on the question above is not the provider's.
   const deep = use.effort === 'high' || use.effort === 'xhigh' || use.effort === 'max'
   const late = AbortSignal.timeout(deep ? DEEP_TIMEOUT : TIMEOUT)
   const limit = AbortSignal.any([signal, late])
-  const viaHttp = async () => {
-    const to = await endpoint(chosen)
-    const question = { model: use.model, system, prompt, effort: use.effort }
-    return complete(fetcher, { ...to, ...route(to.api, to.baseUrl, use.model) }, question, limit)
+  let rawAnswer = ''
+  let sentText = ''
+  let lastPhase: 'reading' | 'waiting' | 'writing' = 'reading'
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const filtered = () => {
+    let text = rawAnswer.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+    const lower = text.toLowerCase()
+    const partial = ['<think', '<thin', '<thi', '<th', '<t', '<'].find((tag) => lower.endsWith(tag))
+    if (partial) text = text.slice(0, -partial.length)
+    return Array.from(text).slice(0, 16_000).join('')
   }
+  const flush = () => {
+    if (timer) clearTimeout(timer)
+    timer = undefined
+    const text = filtered()
+    if (lastPhase !== 'writing' || text !== sentText) {
+      if (sendProgress('writing', sent, text)) {
+        lastPhase = 'writing'
+        sentText = text
+      }
+    }
+  }
+  const onDelta = (delta: string) => {
+    rawAnswer += delta
+    if (!timer) timer = setTimeout(flush, 60)
+  }
+  if (sendProgress('waiting', sent)) lastPhase = 'waiting'
   let answer: string
   try {
     answer =
       chosen.api === 'codex-cli'
         ? await codexComplete(codexProgram(), use.model, use.effort, `${system}\n\n${prompt}`, limit)
-        : await viaHttp()
+        : await (async () => {
+            const to = await endpoint(chosen)
+            return complete(
+              fetcher,
+              { ...to, ...route(to.api, to.baseUrl, use.model) },
+              { model: use.model, system, prompt, effort: use.effort },
+              limit,
+              onDelta,
+            )
+          })()
   } catch (e) {
+    // What had not been sent on yet, so that the unfinished draft is all that came.
+    if (chosen.api !== 'codex-cli' && rawAnswer) flush()
     if (late.aborted && !signal.aborted) throw Error('等待 AI 供应商超时', { cause: e })
     throw e
+  } finally {
+    if (timer) clearTimeout(timer)
+    timer = undefined
   }
+  if (chosen.api === 'codex-cli') sendProgress('writing', sent)
+  else flush()
   return { state: config.state(), draft: { message: tidy(answer), truncated } }
+}
+
+async function previewMessage(a: Extract<AiRequest, { op: 'preview' }>): Promise<AiReply> {
+  const use = config.use
+  const chosen = use && config.find(use.provider)
+  if (!use || !chosen || (chosen.api !== 'codex-cli' && !use.model)) return { state: config.state(), needsSetup: true }
+  const staged = await service(a.repo, new AbortController().signal).staged(repository(a.repo).path, a.amend)
+  if (!staged.files) throw Error('没有可提交的更改')
+  const lang = store.value.prefs.primaryLang
+  const { system, prompt, truncated } = commitPrompt(staged, { lint: a.lint, chinese: lang === 'zh' })
+  return {
+    state: config.state(),
+    preview: { ...sentInfo(chosen, use.model, staged, truncated), prompt: `${system}\n\n${prompt}` },
+  }
 }
 
 async function ai(a: AiRequest): Promise<AiReply> {
@@ -185,7 +255,9 @@ async function ai(a: AiRequest): Promise<AiReply> {
     case 'test':
       return state({ tested: await refreshModels(provider(a.id)) })
     case 'commit':
-      return job(a.job, (signal) => writeMessage(a, signal))
+      return job(a.job, (signal) => writeMessage(a, a.job, signal))
+    case 'preview':
+      return previewMessage(a)
     case 'cancel':
       jobs.get(a.job)?.abort()
       return state()

@@ -641,11 +641,6 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .sync-percent {
   min-width: 4.5ch;
 }
-/* What is at work glows softly; its words say what it is. */
-.statusbar .outcome.busy .spinner,
-.tab .spinner {
-  filter: drop-shadow(0 0 3px var(--accent));
-}
 /* While something is dragged, the tools that play no part in it step back. */
 .statusbar,
 .bar {

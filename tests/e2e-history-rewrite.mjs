@@ -235,7 +235,7 @@ await phase('panel', {}, async ({ page, git, h }) => {
       await select.selectOption(at[0])
     } else {
       await select.click()
-      await page.locator(`[role=option][data-value="${action}"]`).click()
+      await page.locator(`[role=option][data-value="${action}"]`).last().click()
     }
   }
   await setAction('local b', 'fixup')

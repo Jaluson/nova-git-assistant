@@ -5,7 +5,7 @@ import { T, useTx } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
 import { tracker } from '@/motion/gesture'
 import { usePresence } from '@/motion/presence'
-import { catchSettling, settleFrom } from '@/motion/spring'
+import { catchSettling, ELASTIC_EASE, settleFrom } from '@/motion/spring'
 import { EASE_IN, MOTION, reducedMotion } from '@/motion/timing'
 import { FloatGlass } from '@/ui/Glass'
 import { tip } from '@/ui/Tooltip'
@@ -43,24 +43,53 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
   // Held apart: the pointer moving away must not restart the timer of a toast the keyboard is in.
   const [hovered, hover] = useState(false)
   const [focused, focus] = useState(false)
-  const paused = hovered || focused
+  // A window out of sight holds the timer too: a notice that goes by unseen has done nothing.
+  const [seen, setSeen] = useState(() => !document.hidden)
+  useEffect(() => {
+    const sync = () => setSeen(!document.hidden)
+    document.addEventListener('visibilitychange', sync)
+    return () => document.removeEventListener('visibilitychange', sync)
+  }, [])
+  const paused = hovered || focused || !seen
   const root = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLElement>(null)
   const t = useTx()
   const closer = useRef(close)
   closer.current = close
   // Plays the exit, then removes the toast. The first dismissal wins (timer, close button or action).
-  const leave = usePresence(root, 'translateY(10px) scale(0.92)', MOTION.base, false)
+  // A small thing that pops in: it overshoots a little, while its words only fade.
+  const leave = usePresence(root, 'translateY(14px) scale(.9,.76)', MOTION.elastic, false, undefined, ELASTIC_EASE)
   const dismiss = useRef(() => {})
   dismiss.current = () => leave(() => closer.current())
   // Pushed out by newer toasts: the same exit as a dismissal.
   useEffect(() => {
     if (retiring) dismiss.current()
   }, [retiring])
+  // The time the notice has to live, and what of it is left: a pause keeps what is left, and the time goes on from there.
+  const span = notice.tone ? 9000 : notice.action ? 8000 : 3200
+  const left = useRef(span)
+  useEffect(() => {
+    left.current = span
+  }, [notice, span])
   useEffect(() => {
     if (paused) return
-    const timer = setTimeout(() => dismiss.current(), notice.tone ? 9000 : notice.action ? 8000 : 3200)
-    return () => clearTimeout(timer)
-  }, [notice, paused])
+    const started = performance.now()
+    const timer = setTimeout(() => dismiss.current(), left.current)
+    // Empties with the time left. Not drawn at all when motion is reduced.
+    if (bar.current) bar.current.style.scale = ''
+    const run = bar.current?.animate([{ transform: `scaleX(${left.current / span})` }, { transform: 'scaleX(0)' }], {
+      duration: left.current,
+      easing: 'linear',
+      fill: 'forwards',
+    })
+    return () => {
+      clearTimeout(timer)
+      left.current = Math.max(0, left.current - (performance.now() - started))
+      // Held, the bar goes on showing what is left.
+      run?.cancel()
+      if (bar.current) bar.current.style.scale = `${left.current / span} 1`
+    }
+  }, [notice, paused, span])
   const swipe = useRef<{ x: number; dx: number }>(undefined)
   const [pointer] = useState(tracker)
   function release(at: number, keep: boolean) {
@@ -130,6 +159,7 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
       <button type="button" aria-label={t('关闭提示')} {...tip(t('关闭提示'))} onClick={() => dismiss.current()}>
         <IconClose />
       </button>
+      {!reducedMotion() && <i className="toast-timer" ref={bar} aria-hidden="true" />}
     </div>
   )
 }

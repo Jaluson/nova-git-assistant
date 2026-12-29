@@ -1,7 +1,7 @@
 import type { Commit } from '@shared/ipc'
 
 /** The part of a commit the graph needs. `refs` is the `%D` decoration, used to name and color branches. */
-export type GraphInput = Pick<Commit, 'hash' | 'parents'> & { refs?: string }
+export type GraphInput = Pick<Commit, 'hash' | 'parents' | 'graphParents' | 'graphHead'> & { refs?: string }
 
 /** One row of a graph layout. */
 export type GraphRow = {
@@ -65,18 +65,21 @@ export function commitGraph(commits: GraphInput[]) {
   const lanes: (string | undefined)[] = []
   const keys: string[] = []
   const laneColors: number[] = []
-  const keyOf = (index: number) => branchName(commits[index].refs) ?? commits[index].hash
-  function reserve(hash: string, index: number) {
+  const named = (index: number) => (commits[index].graphHead ? HEAD_KEY : branchName(commits[index].refs))
+  /** Branch of the last line that stopped short of its parent (a search result, say); none yet at the top. */
+  let broken: string | undefined
+  function reserve(hash: string, key: string) {
     const hole = lanes.indexOf(undefined)
     const lane = hole < 0 ? lanes.length : hole
     lanes[lane] = hash
-    keys[lane] = keyOf(index)
+    keys[lane] = key
     laneColors[lane] = colorOf(keys[lane])
     return lane
   }
-  const rows = commits.map(({ hash, parents }, index): GraphRow => {
+  const rows = commits.map(({ hash, parents: real, graphParents: parents = real }, index): GraphRow => {
     const incoming = lanes.indexOf(hash)
-    const lane = incoming < 0 ? reserve(hash, index) : incoming
+    // A row nothing leads to, and no ref names, goes on in the color of the line that broke off above it.
+    const lane = incoming < 0 ? reserve(hash, named(index) ?? broken ?? (index ? hash : HEAD_KEY)) : incoming
     lanes[lane] = undefined
     const through: number[] = []
     for (let i = 0; i < lanes.length; i++) if (lanes[i]) through.push(i)
@@ -94,10 +97,11 @@ export function commitGraph(commits: GraphInput[]) {
         if (targets.length === 0) {
           lanes[lane] = parent
           target = lane
-        } else target = reserve(parent, position)
+        } else target = reserve(parent, named(position) ?? parent)
       }
       targets.push(target)
     }
+    if (external && !targets.length) broken = keys[lane]
     return { lane, incoming: incoming >= 0, through, targets, external, colors: laneColors.slice(0, lanes.length) }
   })
   return { rows, width: lanes.length }

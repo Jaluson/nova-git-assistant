@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Glyph, IconChevronDown, IconClose, IconMore, IconPencil, IconSparkle } from '@/icons'
+import { Glyph, IconAlert, IconChevronDown, IconClose, IconMore, IconPencil, IconSparkle } from '@/icons'
 import { createPortal, flushSync } from 'react-dom'
 import type { Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -8,16 +8,19 @@ import { readStored, writeStored } from '@/lib/persist'
 import { isStaged } from '@/lib/format'
 import { keyLabel } from '@/lib/shortcuts'
 import { expectAbove } from '@/motion/list'
-import { useMorph } from '@/motion/morph'
+import { useMorph, useMorphLayout } from '@/motion/morph'
 import { duration } from '@/motion/timing'
 import type { Form } from '@/ui/Dialog'
+import { Dialog } from '@/ui/Dialog'
 import { grouped, Menu, menuFrom, type Option, type Popup } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import type { Write } from '@/git/context'
 import { errorText } from '@/git/session'
-import { DECLINED } from '@shared/ask'
+import type { AiReply } from '@shared/ai'
 import { addCoAuthor, applyType, type Person, suggestTypes } from '@/git/commitMessage'
 import { CommitAssist } from './CommitAssist'
+import { AiDraft, type AcceptedDraft } from './AiDraft'
+import { useCommitDraft } from './useCommitDraft'
 import { MANY } from './ChangeGroup'
 
 const commitHash = (output: string) => /^\[[^\]]*? ([0-9a-f]{7,})\]/m.exec(output)?.[1]
@@ -88,6 +91,9 @@ export function CommitForm({
   const sending = useRef(false)
   const [menu, showMenu] = useState<Popup>()
   const [who, setWho] = useState({ name: '', email: '' })
+  /** The draft could not be kept on this computer: said once, and gone again when a save works. */
+  const [draftLost, setDraftLost] = useState(false)
+  const [preview, setPreview] = useState<{ result?: NonNullable<AiReply['preview']>; error?: string }>()
   const messageRef = useRef<HTMLTextAreaElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const count = status.changes.filter(isStaged).length
@@ -108,7 +114,7 @@ export function CommitForm({
   }, [clean])
   // The draft survives switching repositories and restarting; it is not written while an amend text is being edited.
   useEffect(() => {
-    if (!amend) writeStored(draftKey, { summary, body })
+    if (!amend) setDraftLost(!writeStored(draftKey, { summary, body }))
   }, [draftKey, summary, body, amend])
   const prefillRequest = useRef(0)
   async function toggleAmend(next: boolean) {
@@ -149,8 +155,8 @@ export function CommitForm({
       setPending(false)
     }
     if (output === null) return
-    stopWriting()
-    setWritten(undefined)
+    commitDraft.clear()
+    setAccepted(undefined)
     if (status.head) expectAbove(id, status.head)
     committed(commitHash(output), subject, amend)
     writeStored('recent-messages', [subject, ...readStored<string[]>('recent-messages', []).filter((m) => m !== subject)].slice(0, 8))
@@ -197,45 +203,71 @@ export function CommitForm({
     if (document.querySelector('.popup[role="menu"][data-leaving]')) return
     showMenu((now) => (now === first ? { ...first, items: grouped(people, [other]) } : now))
   }
-  /** The message a model is writing, by the name the main process knows it under. */
-  const job = useRef('')
-  const [writing, setWriting] = useState(false)
-  /** What to say about the last answer; `before` is what it replaced. */
-  const [written, setWritten] = useState<{ before?: string; truncated?: boolean; error?: string }>()
+  const footRef = useRef<HTMLDivElement>(null)
+  const commitDraft = useCommitDraft()
   const typed = useRef(text)
   typed.current = text
-  const stopWriting = () => {
-    if (!job.current) return
-    void window.nova.ai({ op: 'cancel', job: job.current }).catch(() => undefined)
-    job.current = ''
-    setWriting(false)
+  const [accepted, setAccepted] = useState<AcceptedDraft>()
+  const appliedJob = useRef('')
+  /** What the draft being shown was written from: the staged files, where HEAD was, and whether it amends. */
+  const basis = useRef('')
+  const writtenFrom = [amend, status.head, ...status.changes.filter(isStaged).map((c) => JSON.stringify(c))].join('\n')
+  useEffect(() => {
+    const run = commitDraft.state
+    if (run.status !== 'review' || run.initialText || typed.current || appliedJob.current === run.job) return
+    const adopted = normal(run.text)
+    appliedJob.current = run.job
+    setText(adopted)
+    setAccepted({ job: run.job, previous: '', text: adopted })
+  }, [commitDraft.state])
+  const writing = commitDraft.running
+  // The sparkle button stretches into the stop capsule and back, from the size it had.
+  useMorphLayout(footRef, '.ws-ai-generate', String(writing))
+  const generate = () => {
+    if (writing) {
+      commitDraft.stop()
+      return
+    }
+    setAccepted(undefined)
+    basis.current = writtenFrom
+    void commitDraft.start({ repo: id, amend, lint: !!commitLint, text, host: footRef.current, needsSetup: setUpAi })
   }
-  const stop = useRef(stopWriting)
-  stop.current = stopWriting
-  useEffect(() => () => stop.current(), [])
-  async function generate() {
-    if (writing) return stopWriting()
-    const name = crypto.randomUUID()
-    job.current = name
-    setWriting(true)
-    setWritten(undefined)
+  const adoptDraft = () => {
+    if (commitDraft.state.status !== 'review') return
+    const adopted = normal(commitDraft.state.text)
+    setAccepted({ job: commitDraft.state.job, previous: text, text: adopted })
+    setText(adopted)
+    // The button that was pressed goes away: the hand goes on in the message.
+    messageRef.current?.focus()
+  }
+  const ignoreDraft = () => {
+    setAccepted(undefined)
+    commitDraft.clear()
+    messageRef.current?.focus()
+  }
+  const undoDraft = () => {
+    if (!accepted || text !== accepted.text) return
+    setText(accepted.previous)
+    setAccepted(undefined)
+    commitDraft.clear()
+    messageRef.current?.focus()
+  }
+  const regenerate = () => {
+    setAccepted(undefined)
+    commitDraft.clear()
+    basis.current = writtenFrom
+    void commitDraft.start({ repo: id, amend, lint: !!commitLint, text, host: footRef.current, needsSetup: setUpAi })
+  }
+  async function previewSent() {
     try {
-      const reply = await window.nova.ai({ op: 'commit', repo: id, amend, lint: !!commitLint, job: name })
-      // Stopped, or another one asked for since.
-      if (job.current !== name) return
-      if (reply.needsSetup) setUpAi()
-      if (!reply.draft) return
-      const before = typed.current
-      setText(normal(reply.draft.message))
-      setWritten({ before, truncated: reply.draft.truncated })
-    } catch (e) {
-      const error = errorText(e)
-      if (job.current === name && error !== DECLINED) setWritten({ error })
-    } finally {
-      if (job.current === name) {
-        job.current = ''
-        setWriting(false)
+      const reply = await window.nova.ai({ op: 'preview', repo: id, amend, lint: !!commitLint })
+      if (reply.needsSetup) {
+        setUpAi()
+        return
       }
+      setPreview(reply.preview ? { result: reply.preview } : { error: '模型没有给出内容' })
+    } catch (cause) {
+      setPreview({ error: errorText(cause) })
     }
   }
   const keys = (e: React.KeyboardEvent) => {
@@ -253,6 +285,7 @@ export function CommitForm({
     const items: Option[] = [['提交类型', typeChoices().map((name): Option => [name, () => setSummary(applyType(summary, name))])]]
     if (recent.length) items.push(['最近的提交信息', recent.map((m): Option => [m, () => setSummary(m)])])
     items.push(['添加协作者…', () => void pickAuthor(at)])
+    items.push(['查看将发送的内容…', () => void previewSent()])
     showMenu({ ...at, items })
   }
   /** A blank summary already has a placeholder, and the amend preview explains what it includes. */
@@ -300,6 +333,9 @@ export function CommitForm({
       </div>,
     )
   }
+  // Checked as the identity is typed, the way a dialog's fields are: a bad one says so beside it.
+  const nameBad = /[<>]/.test(who.name)
+  const mailBad = !!who.email.trim() && !/^\S+@\S+$/.test(who.email.trim())
   const form = (
     <form
       className="ws-form"
@@ -324,20 +360,36 @@ export function CommitForm({
             placeholder={tp('姓名')}
             value={who.name}
             maxLength={200}
+            aria-invalid={nameBad || undefined}
+            aria-describedby={nameBad ? 'identity-name-error' : undefined}
             onChange={(e) => setWho({ ...who, name: e.target.value })}
           />
+          {nameBad && (
+            <span id="identity-name-error" className="field-error" role="alert">
+              <IconAlert aria-hidden="true" />
+              <T>姓名含有无效字符</T>
+            </span>
+          )}
           <input
             aria-label={t('邮箱')}
             type="email"
             placeholder={tp('邮箱')}
             value={who.email}
             maxLength={200}
+            aria-invalid={mailBad || undefined}
+            aria-describedby={mailBad ? 'identity-email-error' : undefined}
             onChange={(e) => setWho({ ...who, email: e.target.value })}
           />
+          {mailBad && (
+            <span id="identity-email-error" className="field-error" role="alert">
+              <IconAlert aria-hidden="true" />
+              <T>例如 name@example.com</T>
+            </span>
+          )}
           <button
             type="button"
             className="secondary"
-            disabled={busy || !who.name.trim() || !/^\S+@\S+$/.test(who.email.trim())}
+            disabled={busy || nameBad || !who.name.trim() || mailBad || !/^\S+@\S+$/.test(who.email.trim())}
             onClick={() => void write({ op: 'setIdentity', name: who.name.trim(), email: who.email.trim() })}
           >
             <T>保存</T>
@@ -367,27 +419,31 @@ export function CommitForm({
           </span>
         )}
       </div>
-      <CommitAssist status={status} message={message} amend={amend} lint={!!commitLint} />
-      {written && (
-        <div ref={morph} className="ws-ai-note" data-error={!!written.error || undefined} role="status">
-          <span className="selectable">
-            <T>{written.error ?? (written.truncated ? '改动较大，说明只根据部分内容生成，请检查' : '说明由 AI 生成，请检查后再提交')}</T>
-          </span>
-          {written.before !== undefined && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setText(written.before!)
-                setWritten(undefined)
-              }}
-            >
-              <T>撤销</T>
-            </button>
-          )}
-        </div>
+      {draftLost && (
+        <span className="field-error" role="alert">
+          <IconAlert aria-hidden="true" />
+          <T>草稿没能保存到本地，关闭后可能丢失</T>
+        </span>
       )}
-      <div className="ws-row ws-form-foot">
+      <CommitAssist status={status} message={message} amend={amend} lint={!!commitLint} />
+      <AiDraft
+        draft={commitDraft.state}
+        currentText={text}
+        accepted={accepted}
+        onAdopt={adoptDraft}
+        onIgnore={ignoreDraft}
+        onUndo={undoDraft}
+        stale={basis.current !== writtenFrom}
+        onCopy={async () => {
+          if (!navigator.clipboard || commitDraft.state.status === 'idle') return false
+          return navigator.clipboard.writeText(commitDraft.state.text).then(
+            () => true,
+            () => false,
+          )
+        }}
+        onRegenerate={regenerate}
+      />
+      <div ref={footRef} className="ws-row ws-form-foot">
         {(hasCommit || amend) && (
           <label
             className="ws-check"
@@ -408,13 +464,18 @@ export function CommitForm({
         )}
         <button
           type="button"
-          className="ws-tool"
+          className="ws-tool ws-ai-generate"
           aria-label={writing ? t('停止生成') : t('生成说明')}
           {...tip(writing ? t('停止生成') : count || amend || everything.length ? t('生成说明') : why ? t(why) : t('生成说明'))}
           disabled={!writing && (busy || pending || (!count && !amend && !everything.length))}
-          onClick={() => void generate()}
+          onClick={generate}
         >
-          {writing ? <span className="spinner" aria-hidden="true" /> : <IconSparkle />}
+          {writing ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              <span>{t('停止 · {seconds}s', { seconds: Math.floor(commitDraft.state.status === 'idle' ? 0 : commitDraft.state.elapsedSeconds) })}</span>
+            </>
+          ) : <IconSparkle />}
         </button>
         <button type="button" className="ws-tool" aria-haspopup="menu" {...tip(t('更多提交选项'))} aria-label={t('更多提交选项')} onClick={options}>
           <IconMore />
@@ -496,6 +557,26 @@ export function CommitForm({
     <>
       {cleanPanel?.(null)}
       {form}
+      {preview && (
+        <Dialog title="查看将发送的内容" close={() => setPreview(undefined)}>
+          <div className="pad ws-ai-preview-pad">
+            {preview.error ? (
+              <p className="ws-ai-preview-error" role="status">{preview.error}</p>
+            ) : preview.result ? (
+              <div className="ws-ai-preview">
+                <dl>
+                  <div><dt><T>供应商</T></dt><dd>{preview.result.provider}</dd></div>
+                  <div><dt><T>模型</T></dt><dd>{preview.result.model}</dd></div>
+                  <div><dt><T>文件数</T></dt><dd>{preview.result.files}</dd></div>
+                  <div><dt><T>内容隐藏的文件数</T></dt><dd>{preview.result.hidden}</dd></div>
+                </dl>
+                <strong><T>将发送的内容</T></strong>
+                <pre className="selectable">{preview.result.prompt}</pre>
+              </div>
+            ) : null}
+          </div>
+        </Dialog>
+      )}
     </>
   )
 }

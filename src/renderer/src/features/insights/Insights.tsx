@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { branchKey, dateText, fullTime } from '@/lib/format'
@@ -10,13 +10,14 @@ import { Pulse } from '@/ui/Pulse'
 import { useBeats } from '@/git/useBeats'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass, Glass } from '@/ui/Glass'
+import { Segmented } from '@/ui/Segmented'
 import { sinkReplaced, useFadeAway } from '@/motion/presence'
 import { NoCommitsArt } from '@/art'
 import { blank, type Filters } from '@/git/filters'
 import { useRead } from '@/git/useRead'
 import { FileIcon } from '@/git/FileIcon'
 import { PathLabel } from '@/git/PathLabel'
-import { type Day, monthMarks, weeksOf } from './activity'
+import { type Day, type LevelRange, type Month, levelRanges, monthMarks, monthsCsv, monthsOf, weeksOf } from './activity'
 import { useLivingWave } from './wave'
 
 /** Where a click leads: the history with these filters, limited to a branch, or at a commit. */
@@ -25,16 +26,25 @@ export type InsightTarget = { filters?: Filters; branch?: string; hash?: string 
 const day = (date: string) => new Date(date + 'T12:00:00')
 
 /** A year of commits, one cell a day, darker with more commits. One tab stop; the arrow keys move between days. */
-function Activity({ days, open }: { days: { date: string; count: number; hash: string }[]; open: (d: Day) => void }) {
+function Heat({
+  weeks,
+  scale,
+  amount,
+  open,
+}: {
+  weeks: Day[][]
+  scale: LevelRange[]
+  amount: (r: LevelRange) => string
+  open: (d: Day) => void
+}) {
   const t = useTx()
-  const weeks = useMemo(() => weeksOf(days), [days])
   const marks = useMemo(() => monthMarks(weeks), [weeks])
   const [at, setAt] = useState<[number, number]>(() => [weeks.length - 1, weeks.at(-1)!.length - 1])
-  const [tip, setTip] = useState<{ day: Day; x: number; y: number }>()
+  const [hint, setHint] = useState<{ day: Day; x: number; y: number }>()
   const grid = useRef<HTMLDivElement>(null)
   const sea = useRef<HTMLCanvasElement>(null)
   useLivingWave(sea, grid, weeks)
-  const drawnTip = useFadeAway(tip)
+  const drawnTip = useFadeAway(hint)
   const card = useRef<HTMLDivElement>(null)
   const hold = useCallback((el: HTMLDivElement | null) => {
     card.current = el
@@ -55,7 +65,7 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
   const show = (cell: HTMLElement, d: Day) => {
     const box = cell.closest('.in-activity')!.getBoundingClientRect()
     const r = cell.getBoundingClientRect()
-    setTip({ day: d, x: r.left - box.left + r.width / 2, y: r.top - box.top })
+    setHint({ day: d, x: r.left - box.left + r.width / 2, y: r.top - box.top })
   }
   const move = (e: KeyboardEvent) => {
     const [dw, dd] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] ?? []
@@ -67,8 +77,7 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
     grid.current!.querySelector<HTMLElement>(`[data-at="${w}-${d}"]`)?.focus()
   }
   return (
-    <div className="in-activity" data-glass="thick">
-      <Glass />
+    <>
       <div className="in-weekdays" aria-hidden="true">
         {[0, 2, 4].map((d) => (
           <span key={d} style={{ gridRow: d + 1 }}>
@@ -76,7 +85,7 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
           </span>
         ))}
       </div>
-      <div className="in-weeks" onScroll={() => setTip(undefined)}>
+      <div className="in-weeks" onScroll={() => setHint(undefined)}>
         <div className="in-months" aria-hidden="true">
           {marks.map((m) => (
             <span key={m.week} style={{ gridColumn: m.week + 1 }}>
@@ -92,8 +101,8 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
             role="group"
             aria-label={t('近一年每天的提交数')}
             onKeyDown={move}
-            onMouseLeave={() => setTip(undefined)}
-            onBlur={() => setTip(undefined)}
+            onMouseLeave={() => setHint(undefined)}
+            onBlur={() => setHint(undefined)}
           >
             {weeks.map((week, w) =>
               week.map((d, i) => (
@@ -117,10 +126,10 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
           </div>
         </div>
       </div>
-      <div className="in-scale" aria-hidden="true">
+      <div className="in-scale" role="group" aria-label={t('颜色表示每天的提交数')}>
         <T>少</T>
-        {[0, 1, 2, 3, 4].map((level) => (
-          <i key={level} data-level={level} />
+        {scale.map((r) => (
+          <i key={r.level} data-level={r.level} role="img" aria-label={amount(r)} {...tip(amount(r))} />
         ))}
         <T>多</T>
       </div>
@@ -137,11 +146,120 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
           <span>{text(drawnTip.shown.day)}</span>
         </div>
       )}
+    </>
+  )
+}
+
+/** The same year by month: the commits of each and the days with any, for those who read numbers rather than colours. */
+function Months({ months }: { months: Month[] }) {
+  return (
+    <table className="in-monthly">
+      <caption>
+        <T>按月汇总</T>
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">
+            <T>月份</T>
+          </th>
+          <th scope="col">
+            <T>提交数</T>
+          </th>
+          <th scope="col">
+            <T>活跃天数</T>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {months.map((m) => (
+          <tr key={m.month}>
+            <th scope="row">{dateText(day(m.month + '-01'), { year: 'numeric', month: 'short' })}</th>
+            <td>{m.commits}</td>
+            <td>{m.active}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** How long the copy button says it copied. */
+const COPIED_MS = 1400
+
+/** Copies the monthly table as CSV; the button says so for a moment. */
+function CopyCsv({ csv }: { csv: string }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(csv)
+    } catch {
+      return
+    }
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), COPIED_MS)
+  }
+  return (
+    <button type="button" className="secondary" aria-live="polite" onClick={copy}>
+      {copied ? <T>已复制</T> : <T>复制为 CSV</T>}
+    </button>
+  )
+}
+
+/** The year of commits, as a chart or, on request, a table by month. */
+function Activity({ days, open }: { days: { date: string; count: number; hash: string }[]; open: (d: Day) => void }) {
+  const t = useTx()
+  const weeks = useMemo(() => weeksOf(days), [days])
+  const months = useMemo(() => monthsOf(weeks), [weeks])
+  const scale = useMemo(() => levelRanges(days.map((d) => d.count)), [days])
+  const [view, setView] = useState<'chart' | 'table'>('chart')
+  const amount = (r: LevelRange) =>
+    r.from === r.to
+      ? t('{count} 次提交', { count: r.from })
+      : r.to === Infinity
+        ? t('{count} 次及以上', { count: r.from })
+        : t('{from}–{to} 次提交', { from: r.from, to: r.to })
+  const csv = useMemo(() => monthsCsv(months, [t('月份'), t('提交数'), t('活跃天数')]), [months, t])
+  return (
+    <div className="in-activity" data-glass="thick">
+      <Glass />
+      <div className="in-bar">
+        <span className="in-basis">
+          <T>按提交者日期统计，本地时区</T>
+        </span>
+        {view === 'table' && <CopyCsv csv={csv} />}
+        <Segmented
+          label={t('活跃度的显示方式')}
+          value={view}
+          onChange={(next) => setView(next)}
+          options={[
+            ['chart', '图表'],
+            ['table', '表格'],
+          ]}
+        />
+      </div>
+      {view === 'chart' ? <Heat weeks={weeks} scale={scale} amount={amount} open={open} /> : <Months months={months} />}
     </div>
   )
 }
 
-function Table<R>({ title, note, rows, empty, row }: { title: string; note: string; rows: R[]; empty: string; row: (r: R) => ReactNode }) {
+function Table<R>({
+  title,
+  note,
+  rows,
+  id,
+  empty,
+  row,
+}: {
+  title: string
+  note: string
+  rows: R[]
+  id: (r: R) => string
+  empty: string
+  row: (r: R) => ReactNode
+}) {
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, 10)
   return (
@@ -155,8 +273,8 @@ function Table<R>({ title, note, rows, empty, row }: { title: string; note: stri
       </h3>
       {rows.length ? (
         <ul>
-          {shown.map((r, i) => (
-            <li key={i}>{row(r)}</li>
+          {shown.map((r) => (
+            <li key={id(r)}>{row(r)}</li>
           ))}
         </ul>
       ) : (
@@ -215,12 +333,20 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           </small>
         )}
       </p>
-      <Activity days={data.days} open={(d) => open({ hash: d.hash })} />
+      {data.total ? (
+        <Activity days={data.days} open={(d) => open({ hash: d.hash })} />
+      ) : (
+        <section className="in-quiet" data-glass="thick">
+          <Glass />
+          <T>近一年没有提交，活跃度暂不显示。</T>
+        </section>
+      )}
       <div className="in-tables">
         <Table
           title="常改的文件"
           note="近 90 天"
           rows={data.files}
+          id={(f) => f.path}
           empty="近 90 天没有改动。"
           row={(f) => (
             <button
@@ -230,7 +356,8 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
             >
               <FileIcon path={f.path} />
               <PathLabel path={f.path} />
-              <b>{f.count}</b>
+              <b>{t('{count} 次提交', { count: f.count })}</b>
+              <i className="in-heat" aria-hidden="true" />
             </button>
           )}
         />
@@ -238,6 +365,7 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           title="贡献者"
           note="近一年"
           rows={data.authors}
+          id={(a) => a.name}
           empty="近一年没有提交。"
           row={(a) => (
             <button
@@ -249,7 +377,7 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
               <small>
                 <Ago date={a.last} />
               </small>
-              <b>{a.count}</b>
+              <b>{t('{count} 次提交', { count: a.count })}</b>
             </button>
           )}
         />
@@ -257,6 +385,7 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           title="近期分支"
           note="本地分支"
           rows={branches}
+          id={(b) => b.name}
           empty="没有本地分支。"
           row={(b) => (
             <button

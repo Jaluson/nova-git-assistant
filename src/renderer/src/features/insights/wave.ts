@@ -7,7 +7,7 @@ import { ambientLoop, pointerCalm } from '@/motion/ambient'
  * Only height moves: a colour says how many commits a day has, so it is never changed.
  * The blocks are drawn on a canvas under their buttons, which stay where they are: a button rising with the wave would
  * slip out from under the pointer and back, and its card with it. With less motion, or while frames are being lost, the
- * buttons show their own colours and nothing is drawn.
+ * buttons show their own colours and nothing is drawn. Out of sight, no frame is asked for at all.
  */
 
 /** How high (px) the pointed day stands; the swell reaches about two thirds of it. */
@@ -29,15 +29,13 @@ export function useLivingWave(
     const field = grid.current
     const pen = sheet?.getContext('2d')
     if (!sheet || !field || !pen) return
-    // The legend under the grid wears the colour of each level, in the theme of the moment.
+    // The legend under the grid wears the colour of each level, in the theme of the moment. A level with no commits in
+    // range is not in the legend, and no day has it either.
     const panel = field.closest('.in-activity')!
-    const swatches = [0, 1, 2, 3, 4].map((level) => panel.querySelector(`.in-scale [data-level="${level}"]`)!)
+    const swatches = [0, 1, 2, 3, 4].map((level) => panel.querySelector<HTMLElement>(`.in-scale [data-level="${level}"]`))
     let cells: { el: HTMLElement; week: number; day: number; x: number; y: number; w: number; h: number }[] = []
     let laid = ''
     const calm = pointerCalm(REACH)
-    let seen = true
-    const sight = new IntersectionObserver(([entry]) => (seen = entry!.isIntersecting))
-    sight.observe(field)
 
     const measure = () => {
       const size = `${field.offsetWidth}x${field.offsetHeight}x${field.childElementCount}@${devicePixelRatio}`
@@ -72,7 +70,7 @@ export function useLivingWave(
       calm.follow(pointed ? { x: pointed.x + pointed.w / 2, y: pointed.y + pointed.h / 2 } : undefined, passed)
 
       const t = now / 1000
-      const tints = swatches.map((s) => getComputedStyle(s).backgroundColor)
+      const tints = swatches.map((s) => (s ? getComputedStyle(s).backgroundColor : 'transparent'))
       pen.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
       pen.clearRect(0, 0, sheet.width, sheet.height)
       // Down each week in turn, so that a raised block stands before the one above it.
@@ -109,18 +107,26 @@ export function useLivingWave(
       }
     }
 
-    const stop = ambientLoop(
-      draw,
-      () => {
-        delete field.dataset.live
-        pen.clearRect(0, 0, sheet.width, sheet.height)
-      },
-      // The swell is slow: about 30 frames a second carry it, about 60 while a day is pointed at.
-      () => (!seen ? Infinity : calm.force > 0.01 ? 15 : 30),
-    )
+    const rest = () => {
+      delete field.dataset.live
+      pen.clearRect(0, 0, sheet.width, sheet.height)
+    }
+    // The swell is slow: about 30 frames a second carry it, about 60 while a day is pointed at.
+    const gap = () => (calm.force > 0.01 ? 15 : 30)
+    // The loop runs only while the heatmap can be seen: scrolled out of view or hidden, it is stopped, and started again
+    // when it comes back. The calm it had keeps its place meanwhile.
+    let stop: (() => void) | undefined
+    const sight = new IntersectionObserver(([entry]) => {
+      if (entry!.isIntersecting) stop ??= ambientLoop(draw, rest, gap)
+      else {
+        stop?.()
+        stop = undefined
+      }
+    })
+    sight.observe(field)
     return () => {
-      stop()
       sight.disconnect()
+      stop?.()
     }
   }, [canvas, grid, days])
 }

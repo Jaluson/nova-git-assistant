@@ -375,7 +375,8 @@ test('history filters, diff context and whitespace, and file contents for previe
   await commit('Tweak file')
   cli(repo, '-c', 'user.name=Other', '-c', 'user.email=other@example.invalid', 'commit', '--allow-empty', '-m', 'Other work')
   expect((await run({ op: 'history', query: '', skip: 0, author: 'other' })).map((c) => c.subject)).toEqual(['Other work'])
-  expect((await run({ op: 'history', query: '', skip: 0, path: 'long.txt' })).map((c) => c.subject)).toEqual(['Add long file'])
+  const touched = await run({ op: 'history', query: '', skip: 0, path: 'long.txt' })
+  expect(touched).toMatchObject([{ subject: 'Add long file', graphParents: [], graphHead: true }])
   expect((await run({ op: 'history', query: 'TWEAK', skip: 0, days: 1 })).map((c) => c.subject)).toEqual(['Tweak file'])
   await expect(run({ op: 'history', query: '', skip: 0, path: '../outside' })).rejects.toThrow()
   const [latest] = await run({ op: 'history', query: '', skip: 0 })
@@ -494,4 +495,18 @@ test('a commit any remote already has is not amended', async () => {
   const head = cli(repo, 'rev-parse', 'HEAD')
   await expect(run({ op: 'commit', message: 'reworded', amend: true })).rejects.toThrow(/已推送/)
   expect(cli(repo, 'rev-parse', 'HEAD')).toBe(head)
+})
+
+test('the contents of secret files are not sent to an AI provider', async () => {
+  const secret = ['.env', '.npmrc', 'credentials', 'conf/secrets.yaml', 'conf/key.p8', 'infra/prod.tfvars']
+  mkdirSync(join(repo, 'conf'))
+  mkdirSync(join(repo, 'infra'))
+  for (const file of secret) writeFileSync(join(repo, file), 'hidden-value\n')
+  writeFileSync(join(repo, 'secrets.ts'), 'visible-value\n')
+  cli(repo, 'add', '-A')
+  const { diff, files } = await git.staged(repo, false)
+  expect(diff).not.toContain('hidden-value')
+  expect(diff).toContain('visible-value')
+  // The names still go: the message may have to say that such a file changed.
+  for (const file of secret) expect(files).toContain(file)
 })

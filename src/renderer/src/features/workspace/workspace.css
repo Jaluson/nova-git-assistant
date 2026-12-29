@@ -268,15 +268,134 @@
 }
 /* What the last generated message needs to be told, above the commit button. */
 .ws-ai-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow: clip;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--well);
   color: var(--muted);
   font-size: var(--fs-sm);
 }
 .ws-ai-note[data-error] {
   color: var(--st-del);
+}
+.ws-ai-flow {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 36%;
+  height: 2px;
+  opacity: 0.7;
+  background: linear-gradient(90deg, transparent, var(--accent), color-mix(in srgb, var(--accent) 40%, #fff), var(--accent), transparent);
+  pointer-events: none;
+}
+.ws-ai-stage-row,
+.ws-ai-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.ws-ai-stage-row {
+  justify-content: space-between;
+}
+.ws-ai-text {
+  max-height: 24vh;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: calc(var(--radius) - 2px);
+  color: var(--fg);
+  background: color-mix(in srgb, var(--well) 70%, var(--lift));
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ws-ai-incomplete {
+  color: var(--st-del);
+}
+.ws-ai-error {
+  color: var(--st-del);
+}
+.ws-ai-generate {
+  flex: none;
+  min-width: 0;
+  max-inline-size: min(9.25rem, 100%);
+  overflow: hidden;
+  white-space: nowrap;
+  justify-content: center;
+}
+.ws-ai-preview {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.ws-ai-preview dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.ws-ai-preview dl > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 0.4fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.ws-ai-preview dt {
+  color: var(--muted);
+}
+.ws-ai-preview dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ws-ai-preview pre {
+  max-height: min(58vh, 42rem);
+  overflow: auto;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--well);
+  font: var(--fs-code) / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ws-ai-preview-error {
+  color: var(--st-del);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ws-ai-flow {
+    animation: ws-ai-flow 1.9s ease-in-out infinite;
+  }
+  @keyframes ws-ai-flow {
+    0% {
+      transform: translateX(-110%);
+      opacity: 0;
+    }
+    20%,
+    80% {
+      opacity: 0.85;
+    }
+    100% {
+      transform: translateX(290%);
+      opacity: 0;
+    }
+  }
+}
+.ws-ai-preview-pad {
+  max-height: calc(100dvh - 80px);
+}
+.ws-ai-preview pre {
+  margin: 0;
+}
+.ws-ai-preview dd {
+  margin: 0;
+}
+@container workspace (width < 26rem) {
+  .ws-ai-preview dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 .ws-form-foot {
   gap: 4px 12px;

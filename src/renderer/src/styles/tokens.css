@@ -162,13 +162,29 @@
   /* What floats also has a line around it, and the only real shadow. */
   --shadow-pop: 0 0 0 1px light-dark(#00000021, #ffffff2b), 0 4px 12px -4px light-dark(#0000001f, #00000080), 0 20px 44px -16px light-dark(#00000040, #000000);
 
+  /* A control that is off. */
+  --off-opacity: 0.48;
+  /* Above the page: notices, then popups, then the light of a press. */
+  --z-toast: 900;
+  --z-popup: 1000;
+  --z-fx: 1100;
+
+  /* Glass. `thin` lets the light of the board through the bars; `float` is what floats, over a live blur. Text keeps
+     4.5:1 on both whatever lies behind (tests/contrast.test.ts). */
+  --glass-thin: light-dark(#ffffffb8, #0e0e0ebf);
+  --glass-float: light-dark(#ffffffd1, #1a1a1adb);
+  --glass-blur: blur(20px) saturate(1.5);
+
   /* Mirrors MOTION in motion/timing.ts; what each is for is written there. */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* The elastic spring of motion/spring.ts, for small controls only. */
+  --ease-elastic: linear(0,0.0285,0.10102,0.20079,0.31445,0.43183,0.5455,0.65043,0.74352,0.82321,0.88913,0.94174,0.98211,1.01164,1.03191,1.04453,1.05107,1.05293,1.0514,1.04755,1.04226,1.03624,1.03003,1.02401,1.01846,1.01354,1.00933,1.00585,1.00307,1.00093,0.99937,0.9983,0.99764,0.9973,1);
   --dur-press: 100ms;
   --dur-fast: 140ms;
   --dur-base: 200ms;
   --dur-spring: 340ms;
+  --dur-elastic: 420ms;
   --dur-page: 280ms;
   --dur-modal: 280ms;
   --dur-open: 300ms;

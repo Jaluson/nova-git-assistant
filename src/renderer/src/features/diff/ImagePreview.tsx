@@ -62,6 +62,7 @@ export function ImagePreview(props: { id: string; status: Status; path: string; 
                 min={0}
                 max={100}
                 value={amount}
+                style={{ '--fill': amount / 100 } as React.CSSProperties}
                 aria-label={mode === 'swipe' ? t('滑动位置') : t('叠加透明度')}
                 aria-valuetext={amount + '%'}
                 onChange={(e) => setAmount(Number(e.target.value))}

@@ -26,9 +26,10 @@
     border-radius: 50%;
     background: linear-gradient(#fff, #f1f5f5);
     box-shadow: 0 0 0 0.5px #00000026, 0 1px 3px #00000047;
+    /* Let go, the thumb springs home. Held, it stretches at press speed (below). */
     transition:
-      transform var(--dur-spring) var(--ease),
-      width var(--dur-base) var(--ease);
+      transform var(--dur-elastic) var(--ease-elastic),
+      width var(--dur-elastic) var(--ease-elastic);
   }
   .switch[aria-checked='true'] .switch-thumb {
     transform: translateX(15px);
@@ -36,11 +37,16 @@
   /* Held, the thumb stretches towards where it would go. */
   .switch:active:not(:disabled) .switch-thumb {
     width: 20px;
+    transition-duration: var(--dur-press);
+    transition-timing-function: var(--ease);
   }
   .switch[aria-checked='true']:active:not(:disabled) .switch-thumb {
     transform: translateX(11px);
   }
   @media (prefers-reduced-motion: reduce) {
+    .switch-thumb {
+      transition-timing-function: var(--ease);
+    }
     .switch:active:not(:disabled) .switch-thumb {
       width: 16px;
     }

@@ -4,6 +4,7 @@ import type { Repo, Status, Summary } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
 import { usePresence } from '@/motion/presence'
+import { ClearButton } from '@/ui/EmptyState'
 import { MiddleText } from '@/ui/MiddleText'
 import { FloatGlass } from '@/ui/Glass'
 import { GrowHead, growthOf, placeSurface } from '@/ui/Grow'
@@ -299,6 +300,7 @@ export function RepoSwitcher(p: Props) {
           {!!p.repos.length && !sections.length && (
             <div className="sw-empty">
               <T>未匹配到仓库</T>
+              {query && <ClearButton field={input} clear={() => setQuery('')} />}
             </div>
           )}
           {sections.map((s) => (

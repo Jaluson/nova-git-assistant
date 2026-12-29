@@ -3,7 +3,7 @@
 .fx-layer,
 .fx-fly {
   position: fixed;
-  z-index: 1100;
+  z-index: var(--z-fx);
   pointer-events: none;
 }
 /* The light of a press: a ripple from where it was, cut to the control's outline; standing still with less motion. */
@@ -44,7 +44,7 @@
   --light: #ffffff47;
   --reach: 120px;
 }
-[data-spot]:hover:not(:disabled)::after {
+[data-spot]:hover:not(:disabled, [aria-disabled='true'])::after {
   opacity: 1;
 }
 /* The layers of a drawing shift with the pointer, the far ones less than the near; the words beside it stay put. */

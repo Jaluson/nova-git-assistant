@@ -9,6 +9,8 @@
    - Colours that carry a meaning are never changed.
    - Nothing moves with less motion, while frames are being lost (motion/budget.ts), or with idle motion turned off
      in settings (data-calm).
+   - Nothing runs unwatched: each loop holds where it is while the window is out of sight or left alone (data-asleep,
+     motion/asleep.ts).
    --------------------------------------------------------------------------- */
 .bar .sync .tide,
 .ws-split .aurora,
@@ -145,7 +147,7 @@
 
     /* Overview: a file's icon goes through its own movement (icons/files.css) now and then, the sooner the more often
        the file changed. Only the files at the head of the list: it can hold a hundred, and these are redrawn. */
-    & .in-table li:nth-child(-n + 24) .ws-file-icon {
+    & .in-table li:nth-child(-n + 8) .ws-file-icon {
       animation: amb-act calc(7s - 4s * var(--heat)) ease-in-out infinite;
     }
     & .in-table li:nth-child(3n + 2) .ws-file-icon {
@@ -230,6 +232,23 @@
       animation-play-state: paused;
     }
 
+  }
+  /* Unwatched: after the rules above, and at least as specific as each of them. */
+  :root[data-asleep]:not([data-lite]) {
+    & .bar .sync .tide i,
+    & .bar .sync .tide i + i,
+    & .bar .sync .tide b,
+    & .bar .sync[data-op='fetch']:not([data-running])::before,
+    & .pulse > i,
+    & .in-table li:nth-child(-n + 8) .ws-file-icon,
+    & .ws-split:has(> .aurora)::after,
+    & .ws-split .aurora i {
+      animation-play-state: paused;
+    }
+    /* The first is the entrance, which must still arrive; the drift after it waits. */
+    & :is(.ws-empty, .ov-empty, .task-none, .welcome) .art :is(.art-back, .art-front, .art-mark) {
+      animation-play-state: running, paused;
+    }
   }
 
   /* In, held a moment, out again, and a rest. */

@@ -11,6 +11,7 @@ type Place = { key: unknown; el: HTMLElement; top: number; left: number; width: 
 const places = new WeakMap<HTMLElement, Place[]>()
 /** More copies of leaving rows than this are too many to follow. */
 const LEAVING_LIMIT = 40
+const SOFT_LIMIT = 6
 
 /** Position in the scrolling content of `root` (which is positioned; the page when left out), not counting transforms. */
 export function offsetIn(el: HTMLElement, root?: Element) {
@@ -105,18 +106,20 @@ function flipItems(root: HTMLElement, items: HTMLElement[], keyOf: (el: HTMLElem
     if (from.left === p.left && from.top === p.top) continue
     moves.push([p.el, from.left - p.left, from.top - p.top, delay])
   }
+  // Read before anything moves, so that the styles are worked out once. A copy is placed against the list, so only a
+  // positioned one can hold it.
+  const holds = exits && gone.size > 0 && getComputedStyle(root).position !== 'static'
   slideAll(moves)
-  // A copy is placed against the list, so only a positioned one can hold it.
-  if (!exits || !gone.size || getComputedStyle(root).position === 'static') return
+  if (!holds) return
   // One that has already played itself out needs no second exit.
   const removed = crumbles && performance.now() < removing
   // Once: the lists of this same change all see it, later ones do not.
   if (removed) queueMicrotask(() => (removing = 0))
-  // What leaves goes a little out of focus, unless that would cost frames.
-  const soft = lite() ? {} : { filter: 'blur(3px)' }
   const leaving = [...gone.values()].filter((g) => !('leaving' in g.el.dataset)).slice(0, LEAVING_LIMIT)
   // A folder that leaves was dissolved, not removed: what it held is still there, out of it.
   const crumbling = removed ? leaving.filter((p) => p.el.tagName !== 'DETAILS').slice(0, CRUMBLING_LIMIT) : []
+  // A few that leave go a little out of focus; many at once would cost frames.
+  const soft = lite() || leaving.length > SOFT_LIMIT ? {} : { filter: 'blur(3px)' }
   // Worked out from where the list stands, read once, not from each copy as it is put in.
   const at = crumbling.length ? root.getBoundingClientRect() : undefined
   if (at) crumble(crumbling.map((p) => ({ left: at.left + p.left - root.scrollLeft, top: at.top + p.top - root.scrollTop, width: p.width, height: p.height })))

@@ -55,6 +55,8 @@ export const aiRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('use'), provider: id, model: z.string().trim().max(200), effort: effort.optional() }),
   /** Writes a commit message from the staged changes of a repository. `job` names it, for `cancel`. */
   z.object({ op: z.literal('commit'), repo: id, amend: z.boolean(), lint: z.boolean(), job: id }),
+  /** What `commit` would send, put together without sending anything. */
+  z.object({ op: z.literal('preview'), repo: id, amend: z.boolean(), lint: z.boolean() }),
   z.object({ op: z.literal('cancel'), job: id }),
 ])
 export type AiRequest = z.infer<typeof aiRequest>
@@ -85,12 +87,20 @@ export type AiFound = {
   /** Why it cannot be added. */
   reason?: string
 }
+/** What a request carries. `hidden` counts the files whose content is left out. */
+export type AiSent = { provider: string; model: string; files: number; hidden: number; truncated: boolean }
+/** How far a `commit` job is: reading the changes, waiting for the model, receiving its answer. */
+export type AiPhase = 'reading' | 'waiting' | 'writing'
+/** Sent to the page while a `commit` job runs. `text` is the whole answer so far, not the last piece of it. */
+export type AiProgress = { job: string; phase: AiPhase; text?: string; sent?: AiSent }
 export type AiReply = {
   state: AiState
   found?: AiFound[]
   /** After `test`: how many models the provider listed. */
   tested?: number
   draft?: { message: string; truncated: boolean }
-  /** `commit` with no usable provider and model: the page opens the settings. */
+  /** After `preview`. */
+  preview?: AiSent & { prompt: string }
+  /** `commit` or `preview` with no usable provider and model: the page opens the settings. */
   needsSetup?: boolean
 }

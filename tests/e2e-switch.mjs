@@ -160,7 +160,7 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       })
       await scene('工作区的选中文件和草稿保留', async () => {
         await page.keyboard.press('Control+1')
-        const summary = page.getByRole('textbox', { name: /摘要/ }).first()
+        const summary = page.getByRole('textbox', { name: '提交信息', exact: true })
         await summary.fill('half written')
         await change('f1.txt').click()
         await page.keyboard.press('Control+2')

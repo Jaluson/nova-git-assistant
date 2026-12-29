@@ -23,6 +23,10 @@ function useMenuKeys() {
     if (e.target === e.currentTarget && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
       buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
+    } else if (e.key === 'Home' || e.key === 'End') {
+      // The first entry or the last, as in any list.
+      e.preventDefault()
+      buttons[e.key === 'Home' ? 0 : buttons.length - 1]?.focus()
     } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
       // Letters typed in quick succession jump to the next label that starts with them.
       // Either language counts: the secondary line is matched too.
@@ -150,6 +154,7 @@ function Submenu({
   row,
   current,
   drop,
+  placed,
   onPointerEnter,
   onKeyDown,
   children,
@@ -160,6 +165,8 @@ function Submenu({
   row: () => HTMLElement
   current: RefObject<HTMLDivElement | null>
   drop: () => void
+  /** Told how far the entries of the menu were scrolled when this one was put beside its row. */
+  placed: (scrolled: number) => void
   onPointerEnter: () => void
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void
   children: ReactNode
@@ -180,6 +187,7 @@ function Submenu({
     settleNow(menu.current!)
     const beside = menu.current!.getBoundingClientRect()
     const at = row().getBoundingClientRect()
+    placed(row().closest('.popup-items')!.scrollTop)
     const flip = beside.right + GAP + el.offsetWidth + 4 > innerWidth
     // To the left it is anchored by its right edge, which then stays by the menu while it grows.
     const near = flip ? Math.max(el.offsetWidth + 4, beside.left - GAP) : beside.right + GAP
@@ -217,10 +225,14 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
   const t = useTx()
   const ref = useRef<HTMLDivElement>(null)
   const subRef = useRef<HTMLDivElement>(null)
+  // Read when a dismissal happens: the document listeners below are bound once per position, not again on each render.
+  const closer = useRef(close)
+  closer.current = close
   /** The exit under way. Only its own end may close the menu: one that was turned around, or gone, closes nothing. */
   const leaving = useRef<object>(undefined)
   useEffect(() => () => void (leaving.current = undefined), [])
   const hovering = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const scrolled = useRef(0)
   const keys = useMenuKeys()
   const subKeys = useMenuKeys()
   // The open submenu belongs to the menu it was opened in: new entries start with none.
@@ -319,7 +331,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
       const at = e.target as Node
       // The left button on the opener is left to its click, below.
       if (el.contains(at) || subRef.current?.contains(at) || ((e as PointerEvent).button === 0 && opener?.contains(at))) return
-      leave(close)
+      leave(() => closer.current())
     }
     // Nor may that press take the focus: `focusin` would dismiss the menu and the click then open it anew.
     // It also keeps Escape and the arrows with the menu when no click follows.
@@ -331,7 +343,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
     const again = (e: Event) => {
       if (leaving.current || !opener?.contains(e.target as Node)) return
       e.stopPropagation()
-      leave(close)
+      leave(() => closer.current())
     }
     document.addEventListener('pointerdown', off)
     document.addEventListener('focusin', off)
@@ -345,7 +357,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
       if (prev instanceof HTMLElement && document.activeElement === document.body) prev.focus()
     }
     // Keyed by position: a menu whose labels fill in after opening (repo switcher) keeps its focus.
-  }, [popup.x, popup.y, popup.opener, close])
+  }, [popup.x, popup.y, popup.opener])
   useOnHide(close)
   return (
     <>
@@ -356,12 +368,22 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
         ref={ref}
         style={{ left: popup.x, top: popup.y, visibility: 'hidden' }}
         tabIndex={-1}
-        onScrollCapture={closeSub}
+        // A growing menu reports scrolling too, as its box changes under entries that stay put, and the last report comes
+        // after the submenu has ended that growth. Only entries that did move leave the submenu behind.
+        onScrollCapture={(e) => {
+          if ((e.target as HTMLElement).scrollTop !== scrolled.current) closeSub()
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             if (open) closeSub()
             else leave(close)
-          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || (e.key.length === 1 && e.key !== ' '))
+          } else if (
+            e.key === 'ArrowUp' ||
+            e.key === 'ArrowDown' ||
+            e.key === 'Home' ||
+            e.key === 'End' ||
+            (e.key.length === 1 && e.key !== ' ')
+          )
             // The keys that move to another entry leave the submenu behind; Space and Enter act on this one.
             closeSub()
           keys(e)
@@ -393,6 +415,7 @@ export function Menu({ popup, close }: { popup: Popup; close: () => void }) {
             row={() => trigger(index)!}
             current={subRef}
             drop={() => setDrawn((list) => list.filter((sheet) => sheet.index !== index))}
+            placed={(top) => (scrolled.current = top)}
             onPointerEnter={() => clearTimeout(hovering.current)}
             onKeyDown={(e) => {
               if (e.key === 'Escape' || e.key === 'ArrowLeft') {

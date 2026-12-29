@@ -259,10 +259,16 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   border-radius: 50%;
   background: var(--lane-2);
 }
+/* Tints are dropped in this mode: a chip is set off by its border and takes the system's text colour, its icon with it. */
 @media (forced-colors: active) {
-  .chip,
-    .st {
-    forced-color-adjust: none;
+  .chip {
+    border: 1px solid CanvasText;
+  }
+  .chip[data-kind='head'] {
+    border-width: 2px;
+  }
+  .dot {
+    border: 2px solid CanvasText;
   }
 }
 

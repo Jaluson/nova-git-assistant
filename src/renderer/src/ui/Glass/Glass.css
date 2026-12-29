@@ -1,12 +1,17 @@
 @layer ui {
-  /* Nothing shows through: every sheet is a solid ground, set apart by its edge and its shadow. */
+  /* What is read lies on a solid ground. The bars let the light of the board through, and what floats is glass over a
+     live blur; both are solid again on a machine that cannot keep up, or for a user who asks for less transparency. */
   .scene {
     position: fixed;
     inset: 0;
     overflow: hidden;
     /* Only a ground: the bars above it have gaps, and a click there is theirs. */
     pointer-events: none;
-    background: var(--desk);
+    background-color: var(--desk);
+    /* The light the bars are tinted by. It stands still, so it is painted once. */
+    background-image:
+      radial-gradient(70% 55% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+      radial-gradient(55% 45% at 100% 100%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%);
   }
 
   /* ---- panels ---- */
@@ -43,8 +48,49 @@
   [data-glass='thick'] > .g > .g-tint {
     background: var(--surface);
   }
+  [data-glass='thin'] > .g > .g-tint {
+    background: var(--glass-thin);
+  }
+  /* The light catches the top of a sheet and leaves its foot in shade, as on a rounded edge of glass. */
+  [data-glass='thin'] > .g > .g-tint,
+  .fg-tint {
+    border-radius: inherit;
+    box-shadow:
+      inset 0 1px 0 light-dark(#ffffffcc, #ffffff17),
+      inset 0 -1px 0 light-dark(#0000000a, #00000040);
+  }
   .fg-tint {
     background: var(--raised);
+  }
+  /* Blur only under what comes and goes by a press. Hints and the small cards that follow the pointer stay solid: they
+     change too often to be worth it. No ancestor of a blurred sheet may fade or filter, or the blur drops out. */
+  @supports (backdrop-filter: blur(1px)) {
+    .float:not([data-fade], [data-viewer], .ui-tip) > .fg {
+      backdrop-filter: var(--glass-blur);
+    }
+    .float:not([data-fade], [data-viewer], .ui-tip) > .fg > .fg-tint {
+      background: var(--glass-float);
+    }
+  }
+  :root[data-lite] .float > .fg {
+    backdrop-filter: none;
+  }
+  :root[data-lite] .float > .fg > .fg-tint {
+    background: var(--raised);
+  }
+  :root[data-lite] [data-glass='thin'] > .g > .g-tint {
+    background: var(--panel);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .float:not([data-fade], [data-viewer], .ui-tip) > .fg {
+      backdrop-filter: none;
+    }
+    .float:not([data-fade], [data-viewer], .ui-tip) > .fg > .fg-tint {
+      background: var(--raised);
+    }
+    [data-glass='thin'] > .g > .g-tint {
+      background: var(--panel);
+    }
   }
   /* The line round a panel is its shadow's (--hairline). This ring lies just inside it and only shows the light that
      trails the pointer. */
@@ -182,6 +228,10 @@
     [data-glass],
     .float {
       border: 1px solid CanvasText;
+    }
+    /* Its glass is gone here: without a ground the list under a card shows through its words. */
+    .float {
+      background: Canvas;
     }
   }
 }

@@ -118,6 +118,8 @@
   content: '';
   display: block;
   width: attr(data-fold-width px);
+  /* A box with no height adds nothing to the scroll range. */
+  height: 1px;
 }
 .ws-fade {
   position: absolute;
@@ -564,9 +566,11 @@
 .ws-preview-stack[data-mode='onion'] .front {
   opacity: calc(var(--amount) / 100%);
 }
+/* The tints of changed lines are dropped in this mode: the sign (+ or -) carries the change, and changed words are
+   underlined. */
 @media (forced-colors: active) {
-  .ws-line[data-change] {
-    forced-color-adjust: none;
+  .ws-line mark {
+    text-decoration: underline;
   }
 }
 

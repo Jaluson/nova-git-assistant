@@ -1,6 +1,6 @@
 @layer ui {
   .popup {
-    z-index: 1000;
+    z-index: var(--z-popup);
     display: flex;
     flex-direction: column;
     /* Fits its longest label (both languages), within reason; Menu measures the rendered box to place it. */

@@ -2,7 +2,7 @@ import { watchFrames } from './budget'
 import { EASE, MOTION, reducedMotion } from './timing'
 
 /** How far (px) a view travels as it comes in. */
-const TRAVEL = 28
+const TRAVEL = 8
 const playing = new WeakMap<HTMLElement, Animation[]>()
 
 /** The side a view comes from: [1, 0] the right, [-1, 0] the left, [0, 1] below, [0, -1] above. */

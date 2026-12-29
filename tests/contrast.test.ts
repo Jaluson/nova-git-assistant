@@ -46,3 +46,31 @@ describe.each([
       expect(contrast(c('muted'), tint)).toBeGreaterThanOrEqual(4.5)
     })
 })
+
+/** `--name: light-dark(#rrggbbaa, #rrggbbaa)` → the colour and how much of it there is, per theme. */
+function glass(name: string, i: number) {
+  const m = new RegExp(`--${name}: light-dark\\((#[0-9a-f]{8}), (#[0-9a-f]{8})\\)`, 'i').exec(root)
+  if (!m) throw new Error(`--${name} is not a light-dark() pair of colours with alpha`)
+  const hex = m[i + 1]!
+  return { colour: hex.slice(0, 7), share: parseInt(hex.slice(7), 16) / 255 }
+}
+
+describe.each([
+  ['light', 0, '#000000'],
+  ['dark', 1, '#ffffff'],
+] as const)('glass contrast, %s theme', (_theme, i, worst) => {
+  const reads = (name: string, behind: string) => {
+    const { colour, share } = glass(name, i)
+    const ground = mix(colour, behind, share)
+    expect(contrast(pair('fg')[i], ground)).toBeGreaterThanOrEqual(7)
+    expect(contrast(pair('muted')[i], ground)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(pair('faint')[i], ground)).toBeGreaterThanOrEqual(4.5)
+  }
+  // What floats lies over anything: black under the light glass, white under the dark.
+  it('text on --glass-float reads over anything', () => reads('glass-float', worst))
+  // The bars lie over the board alone: at most two of its accent lights, one over the other (.scene).
+  it('text on --glass-thin reads over the lights of the board', () => {
+    const once = mix(pair('accent')[i], pair('desk')[i], 0.16)
+    reads('glass-thin', mix(pair('accent')[i], once, 0.16))
+  })
+})

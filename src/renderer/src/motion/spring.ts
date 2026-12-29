@@ -5,29 +5,43 @@ import { MOTION, reducedMotion } from './timing'
  * keyframes, so it runs off the main thread, and a change of target starts at the exact place and speed the last move
  * had reached.
  */
-const STIFFNESS = 400
-const DAMPING = 38
-const W0 = Math.sqrt(STIFFNESS)
-const ZETA = DAMPING / (2 * W0)
-const WD = W0 * Math.sqrt(1 - ZETA * ZETA)
+/** Stiffness and damping of a spring of mass 1. */
+export type SpringSpec = { k: number; c: number }
+/** What things that change place or size settle by: it barely overshoots. */
+export const SPRING: SpringSpec = { k: 400, c: 38 }
+/**
+ * For small controls only (a press let go, a thumb, a notice popping in): about 5% past the target and back. Never for
+ * opacity, colour, layout sizes, rows of a list, large surfaces or exits.
+ */
+export const ELASTIC: SpringSpec = { k: 420, c: 28 }
 /** Keyframes per move: enough that the straight lines between them cannot be seen at 160 Hz. */
 const STEPS = 34
 
 /** Distance from the target, and speed, `t` seconds after leaving `x0` at speed `v0`. */
-export function springAt(x0: number, v0: number, t: number) {
-  const decay = Math.exp(-ZETA * W0 * t)
-  const b = (v0 + ZETA * W0 * x0) / WD
-  const s = Math.sin(WD * t)
-  const c = Math.cos(WD * t)
-  return { x: decay * (x0 * c + b * s), v: decay * (v0 * c - (ZETA * W0 * b + WD * x0) * s) }
+export function springAt(x0: number, v0: number, t: number, { k, c: damping }: SpringSpec = SPRING) {
+  const w0 = Math.sqrt(k)
+  const zeta = damping / (2 * w0)
+  const wd = w0 * Math.sqrt(1 - zeta * zeta)
+  const decay = Math.exp(-zeta * w0 * t)
+  const b = (v0 + zeta * w0 * x0) / wd
+  const s = Math.sin(wd * t)
+  const c = Math.cos(wd * t)
+  return { x: decay * (x0 * c + b * s), v: decay * (v0 * c - (zeta * w0 * b + wd * x0) * s) }
 }
 /** The curve of a move that starts at rest, the same for every distance: a list of rows then needs two keyframes each. */
-export const SPRING_EASE = `linear(${Array.from({ length: STEPS + 1 }, (_, i) =>
-  i === STEPS ? 1 : +(1 - springAt(1, 0, ((i / STEPS) * MOTION.spring) / 1000).x).toFixed(5),
-).join()})`
+const curve = (spec: SpringSpec, ms: number) =>
+  `linear(${Array.from({ length: STEPS + 1 }, (_, i) =>
+    i === STEPS ? 1 : +(1 - springAt(1, 0, ((i / STEPS) * ms) / 1000, spec).x).toFixed(5),
+  ).join()})`
+export const SPRING_EASE = curve(SPRING, MOTION.spring)
+/** The elastic spring as an easing over MOTION.elastic (--ease-elastic in tokens.css). */
+export const ELASTIC_EASE = curve(ELASTIC, MOTION.elastic)
 
 type Values = Record<string, number>
-/** Numbers that travel together. `draw` turns them into the styles of the element. */
+/**
+ * Numbers that travel together. `draw` turns them into the styles of the element; `speed` (per second, nothing at rest)
+ * lets it shape what is under way, such as a ground that trails behind itself.
+ */
 export class Spring<V extends Values> {
   private to: V
   private start?: { distance: Values; speed: Values }
@@ -35,10 +49,10 @@ export class Spring<V extends Values> {
   constructor(
     private el: HTMLElement,
     values: V,
-    private draw: (values: V) => Record<string, string>,
+    private draw: (values: V, speed: Partial<V>) => Record<string, string>,
   ) {
     this.to = { ...values }
-    Object.assign(el.style, draw(values))
+    Object.assign(el.style, draw(values, {}))
   }
   /** Where the values are at this moment, and how fast they are going. */
   now(): { at: V; speed: Partial<V> } {
@@ -66,7 +80,7 @@ export class Spring<V extends Values> {
     this.to = { ...this.to, ...values }
     this.anim?.cancel()
     this.anim = this.start = undefined
-    Object.assign(this.el.style, this.draw(this.to))
+    Object.assign(this.el.style, this.draw(this.to, {}))
     if (jump || reducedMotion()) return
     const distance: Values = {}
     const start: Values = {}
@@ -77,11 +91,13 @@ export class Spring<V extends Values> {
     this.start = { distance, speed: start }
     const frames = Array.from({ length: STEPS + 1 }, (_, i) => {
       const v: Values = {}
+      const going: Values = {}
       for (const k in this.to) {
-        const s = i === STEPS ? { x: 0 } : springAt(distance[k]!, start[k]!, ((i / STEPS) * MOTION.spring) / 1000)
+        const s = i === STEPS ? { x: 0, v: 0 } : springAt(distance[k]!, start[k]!, ((i / STEPS) * MOTION.spring) / 1000)
         v[k] = this.to[k]! + s.x
+        going[k] = s.v
       }
-      return this.draw(v as V)
+      return this.draw(v as V, going as Partial<V>)
     })
     const anim = this.el.animate(frames, { duration: MOTION.spring, easing: 'linear' })
     if (rate !== 1) anim.playbackRate = rate

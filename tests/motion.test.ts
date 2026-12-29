@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { EASE, EASE_IN, MOTION } from '@/motion/timing'
-import { springAt } from '@/motion/spring'
+import { liquid } from '@/motion/indicator'
+import { ELASTIC, ELASTIC_EASE, springAt } from '@/motion/spring'
 
 const css = readFileSync('src/renderer/src/styles/tokens.css', 'utf8')
 const token = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1].trim()
 
 it('keeps to its fixed set of durations', () => {
-  expect(MOTION).toEqual({ press: 100, fast: 140, base: 200, spring: 340, page: 280, modal: 280, open: 300, shut: 220, grow: 520, fold: 320, exit: 160 })
+  expect(MOTION).toEqual({ press: 100, fast: 140, base: 200, spring: 340, elastic: 420, page: 280, modal: 280, open: 300, shut: 220, grow: 520, fold: 320, exit: 160 })
 })
 
 it('uses the same values in script and in CSS', () => {
@@ -35,4 +36,20 @@ it('has a spring that goes on from the place and speed it had', () => {
   const next = springAt(at.x, at.v, 0.0001)
   expect(next.x).toBeCloseTo(at.x, 0)
   expect(next.v / at.v).toBeCloseTo(1, 1)
+})
+
+it('has an elastic spring that goes a little past and is at rest when its time is up', () => {
+  const past = -Math.min(...Array.from({ length: 420 }, (_, i) => springAt(1, 0, i / 1000, ELASTIC).x))
+  expect(past).toBeGreaterThan(0.03)
+  expect(past).toBeLessThan(0.07)
+  expect(Math.abs(springAt(1, 0, MOTION.elastic / 1000, ELASTIC).x)).toBeLessThan(0.01)
+  expect(token('ease-elastic')).toBe(ELASTIC_EASE)
+})
+
+it('draws a moving ground out behind it, and gives it its own shape at rest', () => {
+  expect(liquid(10, 20, 1, 100, 30)).toBe('translate(10.00px, 20.00px) scale(1.0000, 1.0000)')
+  // Going right, the back stays behind: the left end moves out, and by no more than a drop would.
+  expect(liquid(10, 20, 1, 100, 30, 400, 0)).toBe('translate(-2.00px, 20.00px) scale(1.1200, 0.9200)')
+  expect(liquid(10, 20, 1, 100, 30, -100_000, 0)).toBe('translate(10.00px, 20.00px) scale(1.2400, 0.8667)')
+  expect(liquid(10, 20, 1, 100, 30, 0, 400)).toBe('translate(11.80px, 14.00px) scale(0.9640, 1.4000)')
 })

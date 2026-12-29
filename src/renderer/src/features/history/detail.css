@@ -1,7 +1,8 @@
 /* History detail column (R4): commit navigation, "contains", signature, batch bar, comparison. */
 
 /* Detail switch: the new content settles 4px into place. It is opaque throughout: it takes the place of another commit's
-   detail, and a fade would blank the column in between. Nothing moves with reduced motion. */
+   detail, and a fade would blank the column in between. Under the list the two sheets stand still and only what is on them
+   moves. Nothing moves with reduced motion. */
 @keyframes hx-detail-in {
   from {
     transform: translateY(calc(var(--heading, 1) * 4px));
@@ -10,11 +11,13 @@
 :root[data-heading-up] .hx-detail-fade {
   --heading: -1;
 }
-.hx-detail-fade {
+.ws-flow.hx-detail-fade,
+.hx-under.hx-detail-fade > .ui-panel > :not(.g) {
   animation: hx-detail-in var(--dur-base) var(--ease);
 }
 @media (prefers-reduced-motion: reduce) {
-  .hx-detail-fade {
+  .ws-flow.hx-detail-fade,
+  .hx-under.hx-detail-fade > .ui-panel > :not(.g) {
     animation: none;
   }
 }

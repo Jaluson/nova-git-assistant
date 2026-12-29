@@ -324,6 +324,18 @@ td.ov-time {
 .ov-faint {
   color: var(--faint);
 }
+/* A branch still being read: the placeholder is the height of the chip it becomes, so the row does not move. */
+.ov-loading {
+  display: flex;
+  align-items: center;
+  height: 18px;
+  max-width: 9rem;
+}
+.ov-loading .skeleton {
+  flex: 1;
+  align-content: center;
+  padding: 0;
+}
 .ov-state {
   display: flex;
   align-items: center;
@@ -495,18 +507,25 @@ dialog:has(.ov-confirm) {
     display: none;
   }
 }
-@container overview (width < 54rem) {
-  .ov-repo small {
+/* Narrow (a minimum window is about 760px wide): the sync column goes, and the branch and status columns take a share
+   of the table, so the repository name keeps the room that is left at any font size. Widths in rem scale with the font. */
+@container overview (width < 62rem) {
+  .ov-tracking {
     display: none;
   }
   .ov-branch {
-    width: 11rem;
+    width: 20%;
   }
   .ov-changes {
-    width: 5rem;
+    width: 6rem;
   }
-  .ov-tracking {
-    width: 7rem;
+  .ov-status {
+    width: 24%;
+  }
+}
+@container overview (width < 54rem) {
+  .ov-repo small {
+    display: none;
   }
   .ov-page {
     padding: 12px;

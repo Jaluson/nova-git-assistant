@@ -1,3 +1,4 @@
+import { asleep, WAKE } from './asleep'
 import { still, watchFrames } from './budget'
 
 /* What the ambient effects drawn by script share (the heatmap's swell, the history graph's pulse). The calm around the
@@ -6,16 +7,19 @@ import { still, watchFrames } from './budget'
 /**
  * Runs `draw` frame after frame, at most once every `gap()` ms, with the seconds since the last one. With less motion,
  * while frames are being lost, or with idle motion turned off in settings (`data-calm`), `rest` takes the effect away,
- * and it is looked at again a second later. Returns the way to stop, which rests it too.
+ * and it is looked at again a second later. While nobody is looking (motion/asleep.ts) the last picture stays and no
+ * frames are asked for. Returns the way to stop, which rests it too.
  */
 export function ambientLoop(draw: (passed: number, now: number) => void, rest: () => void, gap: () => number) {
   let frame = 0
   let later: ReturnType<typeof setTimeout> | undefined
   let drawn = 0
+  const wake = () => (frame = requestAnimationFrame(tick))
   const tick = (now: number) => {
+    if (asleep()) return addEventListener(WAKE, wake, { once: true })
     if (still() || document.documentElement.hasAttribute('data-calm')) {
       rest()
-      later = setTimeout(() => (frame = requestAnimationFrame(tick)), 1000)
+      later = setTimeout(wake, 1000)
       return
     }
     frame = requestAnimationFrame(tick)
@@ -29,6 +33,7 @@ export function ambientLoop(draw: (passed: number, now: number) => void, rest: (
   return () => {
     cancelAnimationFrame(frame)
     clearTimeout(later)
+    removeEventListener(WAKE, wake)
     rest()
   }
 }

@@ -56,7 +56,7 @@ export function computeLayout(list: Commit[], collapse: boolean, unfold?: Readon
   const id = ++seq
   const request: GraphRequest = {
     id,
-    commits: list.map(({ hash, parents, refs }): GraphInput => ({ hash, parents, refs })),
+    commits: list.map(({ hash, parents, graphParents, graphHead, refs }): GraphInput => ({ hash, parents, graphParents, graphHead, refs })),
     collapse,
     unfold: unfold ? [...unfold] : [],
   }

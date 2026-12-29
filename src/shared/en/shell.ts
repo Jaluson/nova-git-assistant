@@ -33,4 +33,7 @@ export const shell: Record<string, string> = {
   '包含筛选外的 {count} 个文件': 'Includes files hidden by the filter ({count})',
   '扫描文件夹，批量添加…': 'Scan a folder and add several…',
   '显示全部标签': 'Show all tags',
+  '姓名含有无效字符': 'Name contains invalid characters',
+  '姓名或邮箱含有无效字符': 'Name or email contains invalid characters',
+  '草稿没能保存到本地，关闭后可能丢失': 'The draft could not be saved on this computer and may be lost when closed',
 }

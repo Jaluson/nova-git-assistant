@@ -182,7 +182,8 @@ async function setAction(page, panel, subject, action) {
     await page.locator(`[role=option][data-value="${action}"]`).click()
   }
 }
-async function toggleDisplay(page, pattern) {
+/** Opens the display menu and returns the control in it that `pattern` names. */
+async function displayControl(page, pattern) {
   await page.getByTestId('history-display').click()
   // A checkbox is named by its label (it has no text of its own); the other kinds carry the text.
   const control = page.getByRole('checkbox', { name: pattern }).or(page.getByRole('switch', { name: pattern }))
@@ -190,7 +191,10 @@ async function toggleDisplay(page, pattern) {
   // The popover opens on the next frame.
   await control.first().waitFor({ timeout: 3000 }).catch(() => {})
   if (!(await control.count())) throw new Error(`显示控制里没有 ${pattern}`)
-  await control.first().click()
+  return control.first()
+}
+async function toggleDisplay(page, pattern) {
+  await (await displayControl(page, pattern)).click()
   await page.keyboard.press('Escape')
 }
 async function resetUi(page) {
@@ -215,6 +219,7 @@ async function resetUi(page) {
 // prepare(): brings the UI to the point just before the motion; trigger(): the one action that starts it.
 const scenes = (ctx) => {
   const { page, repo, git, h } = ctx
+  let firstParent
   const panel = () => page.getByTestId('rebase-panel')
   /** Reads the repository again and waits for the `topic` label to have gone or come. */
   const reread = async (state) => {
@@ -245,13 +250,21 @@ const scenes = (ctx) => {
       prepare: async () => {
         git('branch', '-q', '-d', 'topic')
         await reread('detached')
+        // Only rows in view move. With the details under the list, the merged commits start below it.
+        await rowOf(page, 'topic work 1').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+        // The menu is opened beforehand: getting into it takes about as long as the sampling lasts.
+        firstParent = await displayControl(page, /第一父|first.?parent/i)
       },
-      trigger: async () => toggleDisplay(page, /第一父|first.?parent/i),
+      trigger: async () => {
+        await firstParent.click()
+        await page.keyboard.press('Escape')
+      },
       after: async () => {
         await rowOf(page, 'topic work 1').waitFor({ state: 'detached' })
         await toggleDisplay(page, /第一父|first.?parent/i)
         git('branch', '-q', 'topic', h.topic2)
         await reread('visible')
+        await rowOf(page, 'topic work 1').evaluate((el) => void (el.closest('.ws-scroll').scrollTop = 0))
       },
     },
     {
@@ -396,12 +409,17 @@ async function runMode(mode) {
         await sleep(400) // let the preparation's own motion end
         const log = await sample(page, scene.roots, scene.ms, scene.trigger)
         writeFileSync(join(motionDir, `${mode}-${scene.name}.json`), JSON.stringify({ scene: scene.name, kind: scene.kind, mode, summary: summarize(log), log }, null, 1))
-        const s = judge(mode, scene, log)
-        extra(mode, scene, log)
+        let s
+        try {
+          s = judge(mode, scene, log)
+          extra(mode, scene, log)
+        } finally {
+          // Also after a failed verdict: what a scene leaves switched on would fail the ones after it.
+          await sleep(300)
+          await scene.after?.()
+        }
         results.push({ mode, scene: scene.name, ok: true, ...s })
         console.log(`ok   ${label}  frames=${s.frames} moved=${s.movedElements + s.movingAnimations} faded=${s.fadedElements + s.fadingAnimations} tinted=${s.tintedElements}`)
-        await sleep(300)
-        await scene.after?.()
       } catch (e) {
         results.push({ mode, scene: scene.name, ok: false, error: e.message })
         console.error(`FAIL ${label}\n     ${e.message.split('\n').join('\n     ')}`)

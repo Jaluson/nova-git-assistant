@@ -4,6 +4,7 @@ import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
 import { useSharedIndicator } from '@/motion/indicator'
 import { Dialog } from '@/ui/Dialog'
+import { ClearButton } from '@/ui/EmptyState'
 import { match } from '@/git/repoList'
 import { readStored, writeStored } from '@/lib/persist'
 
@@ -30,6 +31,7 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
   const [at, setAt] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const mark = useRef<HTMLSpanElement>(null)
+  const field = useRef<HTMLInputElement>(null)
   const t = useTx()
   const tp = useTxPrimary()
   useSharedIndicator(list, mark, '[role=option][aria-selected=true]')
@@ -90,6 +92,7 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
     <Dialog title="命令面板" close={close}>
       <div className="palette">
         <input
+          ref={field}
           autoFocus
           role="combobox"
           aria-expanded="true"
@@ -150,6 +153,7 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
           {!shown.length && (
             <div className="hint">
               <T>没有匹配的命令</T>
+              {typed && <ClearButton field={field} clear={() => setQuery('')} />}
             </div>
           )}
           <span className="shared-indicator" ref={mark} aria-hidden="true" />

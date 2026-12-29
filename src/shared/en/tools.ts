@@ -33,4 +33,7 @@ export const tools: Record<string, string> = {
   '此文件（{name}）': 'This file ({name})',
   '所有 {ext} 文件': 'All {ext} files',
   '整个文件夹（{dir}）': 'The whole folder ({dir})',
+  '重试读取 {name}': 'Retry reading {name}',
+  '重试全部失败项（{count}）': 'Retry all failed ({count})',
+  '重新读取这些仓库的状态': 'Re-read the status of these repositories',
 }

@@ -7,7 +7,7 @@ import './Segmented.css'
 /** One segment: value, content, and an optional tooltip. */
 export type Segment<T> = readonly [T, ReactNode, string?]
 /**
- * Segmented control with a thumb that surfaces on the pressed option. The thumb is measured
+ * Segmented control with a thumb that flows to the pressed option. The thumb is measured
  * from the pressed button, so options may have different widths and follow font-size changes.
  */
 export function Segmented<T extends string>({
@@ -26,7 +26,7 @@ export function Segmented<T extends string>({
   const ref = useRef<HTMLDivElement>(null)
   const t = useTx()
   const thumb = useRef<HTMLSpanElement>(null)
-  useSharedIndicator(ref, thumb, 'button[aria-pressed=true]', true)
+  useSharedIndicator(ref, thumb, 'button[aria-pressed=true]')
   return (
     <div
       className="segmented"

@@ -84,14 +84,23 @@
     resize: none;
     field-sizing: content;
   }
-  /* The actions sit on a band of their own, so what is asked and what to do about it read as two layers. */
+  /* The actions sit on a band of their own, so what is asked and what to do about it read as two layers. The band runs
+     edge to edge: where there is one, the body sits in the middle column and the band spans all three. */
+  .pad:has(> footer) {
+    grid-template-columns: var(--pad) minmax(0, 1fr) var(--pad);
+    column-gap: 0;
+    padding: 8px 0 0;
+  }
+  .pad:has(> footer) > :not(footer) {
+    grid-column: 2;
+  }
   .pad footer {
+    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    margin: 4px calc(-1 * var(--pad)) calc(-1 * var(--pad));
     padding: 12px var(--pad);
     border-top: 1px solid var(--line);
     border-radius: 0 0 var(--overlay-radius) var(--overlay-radius);

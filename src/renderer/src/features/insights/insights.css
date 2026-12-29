@@ -3,7 +3,10 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0;
+  /* A card's hairline is drawn outside it: room for it, or scrolling cuts it off. */
+  padding: 1px;
+  /* A scrollbar that comes and goes would move the content sideways: its room is kept from the start. */
+  scrollbar-gutter: stable;
   container: insights / inline-size;
   display: flex;
   flex-direction: column;
@@ -41,6 +44,8 @@
 .in-weeks {
   grid-column: 2;
   overflow-x: auto;
+  /* The wave's canvas reaches below the days: that is not something to scroll to. */
+  overflow-y: hidden;
   direction: rtl;
   /* Room for the focus ring. */
   padding: 0 2px 2px;
@@ -187,11 +192,13 @@
 .in-table ul {
   list-style: none;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   /* Room for the focus ring. */
   margin: -3px;
   padding: 3px;
 }
 .in-root .in-table li button {
+  position: relative;
   justify-content: flex-start;
   width: 100%;
   min-height: var(--row-h, 24px);
@@ -207,6 +214,18 @@
   margin-left: auto;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Along the foot of a file: as long as its share of the most changed one (--heat). */
+.in-heat {
+  position: absolute;
+  left: 6px;
+  bottom: 0;
+  width: calc(var(--heat) * (100% - 12px));
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0.6;
 }
 .in-table li small {
   flex: none;
@@ -225,11 +244,61 @@
 }
 
 .in-activity,
-.in-table {
+.in-table,
+.in-quiet {
   padding: 14px 16px;
 }
 .in-activity {
   flex: none;
+}
+/* The basis of the days, then the table's copy button and the switch between the chart and the table by month. */
+.in-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.in-basis {
+  flex: 1 1 auto;
+  color: var(--faint);
+}
+.in-quiet {
+  position: relative;
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+.in-monthly {
+  grid-column: 1 / -1;
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.in-monthly caption {
+  padding: 0 8px 6px;
+  color: var(--faint);
+  text-align: start;
+  caption-side: top;
+}
+.in-monthly th,
+.in-monthly td {
+  padding: 5px 8px;
+  font-weight: 400;
+  text-align: start;
+}
+.in-monthly th {
+  color: var(--faint);
+}
+.in-monthly tbody th {
+  color: var(--fg);
+}
+.in-monthly td {
+  color: var(--fg);
+}
+.in-monthly :is(th, td):not(:first-child) {
+  text-align: end;
 }
 .in-blank {
   display: grid;

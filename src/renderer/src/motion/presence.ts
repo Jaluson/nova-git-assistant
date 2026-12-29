@@ -181,7 +181,7 @@ export function cut(el: HTMLElement) {
  * switch off the live blur of its glass until the end. It grows out of `origin` (what was pressed to open it);
  * without one it starts at the transform `from`. With `grow`, it is `origin` itself that becomes the surface (stretch).
  */
-export function appear(el: HTMLElement, from: string, ms: number, origin?: DOMRect, grow?: Source) {
+export function appear(el: HTMLElement, from: string, ms: number, origin?: DOMRect, grow?: Source, easing: string = EASE) {
   const calm = reducedMotion()
   const morph = !calm && !!origin
   watchFrames()
@@ -191,17 +191,19 @@ export function appear(el: HTMLElement, from: string, ms: number, origin?: DOMRe
     shaping.delete(el)
     const opt: KeyframeAnimationOptions = {
       duration: calm ? MOTION.fast : morph ? MOTION.spring : ms,
-      easing: morph ? SPRING_EASE : EASE,
+      easing: morph ? SPRING_EASE : easing,
       fill: 'backwards',
     }
     const start = morph ? transformOnto(el, origin) : from
+    // A way that goes past its end and back is for the shape alone.
+    const fade = easing === EASE ? opt : { ...opt, easing: EASE }
     anims = calm ? [] : [el.animate([{ transform: start }, { transform: 'none' }], opt)]
     for (const kid of el.children) {
       // The words come once the shape is near its own, or they would be seen squeezed; the glass shows the shape.
       const late = morph && !kid.classList.contains('fg')
-      anims.push(kid.animate(late ? [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }] : FADE, opt))
+      anims.push(kid.animate(late ? [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }] : FADE, fade))
     }
-    anims.push(el.animate(FADE, { ...opt, pseudoElement: '::after' }))
+    anims.push(el.animate(FADE, { ...fade, pseudoElement: '::after' }))
   }
   playing.set(el, anims)
   if (morph) letThrough(el, anims[0]!, origin)
@@ -280,10 +282,10 @@ export function stay(el: HTMLElement) {
 /** Places a surface against the control it grows out of, and says what that was (ui/Grow). */
 export type Placement = (el: HTMLElement) => (Source & { origin: DOMRect }) | undefined
 /** Brings a surface in: grown out of its control when `place` names one, else out of what was pressed. */
-function enter(el: HTMLElement, from: string, ms: number, place: Placement | undefined, morph = true) {
+function enter(el: HTMLElement, from: string, ms: number, place: Placement | undefined, morph = true, easing?: string) {
   const source = place?.(el)
-  if (source) appear(el, from, ms, source.origin, source)
-  else appear(el, from, ms, morph ? triggerRect() : undefined)
+  if (source) appear(el, from, ms, source.origin, source, easing)
+  else appear(el, from, ms, morph ? triggerRect() : undefined, undefined, easing)
 }
 
 /**
@@ -357,14 +359,22 @@ export function sinkReplaced(el: HTMLElement | null) {
  * `leave(then)` plays it out and then runs `then`. The first call wins, so a click that also dismisses the surface cannot
  * close it twice.
  */
-export function usePresence(ref: RefObject<HTMLElement | null>, from: string, ms: number = MOTION.base, morph = true, place?: Placement) {
+export function usePresence(
+  ref: RefObject<HTMLElement | null>,
+  from: string,
+  ms: number = MOTION.base,
+  morph = true,
+  place?: Placement,
+  /** For the way in from `from`, when it is not the usual one: ELASTIC_EASE for a small thing that pops. */
+  easing?: string,
+) {
   const leaving = useRef(false)
   const placing = useRef(place)
   placing.current = place
   useLayoutEffect(() => {
     const el = ref.current
-    if (el) enter(el, from, ms, placing.current, morph)
-  }, [ref, from, ms, morph])
+    if (el) enter(el, from, ms, placing.current, morph, easing)
+  }, [ref, from, ms, morph, easing])
   return useCallback(
     (then: () => void) => {
       if (leaving.current) return

@@ -19,6 +19,8 @@ export function shorten(diff: string) {
 
 export function commitPrompt(staged: Staged, options: { lint: boolean; chinese: boolean }) {
   const { diff, truncated } = shorten(staged.diff)
+  const files = staged.files.slice(0, 8000)
+  const filesTruncated = staged.files.length > files.length
   const system = [
     'You write the Git commit message for the changes you are given, which are about to be committed.',
     'Answer with the message only: no quotes, no code fence, no explanation.',
@@ -35,12 +37,12 @@ export function commitPrompt(staged: Staged, options: { lint: boolean; chinese: 
     staged.subjects.join('\n') || '(none)',
     '',
     'Changed files:',
-    staged.files.slice(0, 8000),
+    files,
     '',
     'Diff:',
     diff,
   ].join('\n')
-  return { system, prompt, truncated }
+  return { system, prompt, truncated: truncated || filesTruncated }
 }
 
 /** The message out of an answer that may carry reasoning or a code fence around it. */

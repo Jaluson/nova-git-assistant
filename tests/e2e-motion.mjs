@@ -232,7 +232,7 @@ for (const reduced of [false, true]) {
 
       // ---- committing: the staged rows fade where they were, and leave nothing behind --------------------------------
       frames = watch('[data-ghost]')
-      await page.getByRole('textbox', { name: /摘要/ }).first().fill('second')
+      await page.getByRole('textbox', { name: '提交信息', exact: true }).fill('second')
       await page.keyboard.press('Control+Enter')
       await until(() => git('log', '-1', '--format=%s') === 'second', '已提交')
       frames = await frames

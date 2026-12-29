@@ -35,7 +35,17 @@ function slotOf(boxes: Drag['boxes'], middle: number) {
   const at = boxes.findIndex((b) => middle < b.left + b.width)
   return at < 0 ? boxes.length - 1 : at
 }
-type Drag = { id: string; from: number; to: number; x: number; dx: number; boxes: { left: number; width: number }[]; moving: boolean }
+type Drag = {
+  id: string
+  from: number
+  to: number
+  x: number
+  dx: number
+  boxes: { left: number; width: number }[]
+  moving: boolean
+  /** Takes away the Escape key that gives the drag up; set once it is taken for a drag. */
+  stop?: () => void
+}
 
 /** The open repositories. Tabs are pressed, closed (also with the middle button) and dragged into another order. */
 export function TabStrip({ tabs, active, marks, select, close, move, context, all }: Props) {
@@ -47,7 +57,7 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
   const [crowded, setCrowded] = useState(false)
   const shown = dropped?.of === tabs ? dropped.ids.flatMap((id) => tabs.find((r) => r.id === id) ?? []) : tabs
   const twice = duplicateNames([...tabs])
-  useSharedIndicator(strip, pill, '.tab[data-open]', true)
+  useSharedIndicator(strip, pill, '.tab[data-open]')
   // A tab that opens grows in, one that closes shrinks away, and the rest close up.
   useFlip(strip)
   const buttons = () => [...strip.current!.querySelectorAll<HTMLElement>('.tab:not([data-ghost])')]
@@ -90,6 +100,16 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
       e.currentTarget.setPointerCapture(e.pointerId)
       strip.current!.dataset.dragging = ''
       e.currentTarget.dataset.held = ''
+      // Escape gives the drag up: the tab goes back to its place, as when it is let go outside the strip.
+      const held = e.currentTarget
+      const escape = (k: globalThis.KeyboardEvent) => {
+        if (k.key !== 'Escape') return
+        k.preventDefault()
+        k.stopPropagation()
+        drop(held, false)
+      }
+      addEventListener('keydown', escape, true)
+      d.stop = () => removeEventListener('keydown', escape, true)
     }
     const own = d.boxes[d.from]!
     const end = d.boxes.at(-1)!
@@ -105,6 +125,7 @@ export function TabStrip({ tabs, active, marks, select, close, move, context, al
     const d = drag.current
     drag.current = undefined
     if (!d?.moving) return
+    d.stop?.()
     wasDragged.current = true
     const speed = keep && at !== undefined ? pointer.velocity(at) : 0
     const own = d.boxes[d.from]!

@@ -11,6 +11,8 @@ export const MOTION = {
   base: 200,
   /** The time a spring (motion/spring.ts) takes to come to rest: tabs, the selected ground, rows changing places. */
   spring: 340,
+  /** The time the elastic spring takes: small controls that give way and bounce back. */
+  elastic: 420,
   /** Switching between the main views. */
   page: 280,
   /** Dialogs and other modal surfaces. */

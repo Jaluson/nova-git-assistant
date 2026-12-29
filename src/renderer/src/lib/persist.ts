@@ -12,12 +12,17 @@ export function readStored<T>(key: string, fallback: T): T {
     return fallback
   }
 }
-/** Saves a small piece of view state (fold, filter, last fetch). Failure to save is not worth an error. */
-export function writeStored(key: string, value: unknown) {
+/**
+ * Saves a small piece of view state (fold, filter, last fetch). Returns whether it was kept: a caller that must not lose
+ * something (a commit draft) says so; for the rest, failure is not worth an error.
+ */
+export function writeStored(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value))
+    return true
   } catch {
     // Storage may be full or disabled; the value then lasts only for this session.
+    return false
   }
 }
 /** `useState` that remembers its value across restarts, under a key such as `history:<repo>`. */

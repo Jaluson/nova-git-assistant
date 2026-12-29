@@ -17,6 +17,8 @@ export async function walkMenu(page, visit) {
     }
     const parent = await text(button)
     await button.click()
+    // `all()` does not wait: a submenu not there yet would be passed over in silence.
+    await panels(page).nth(1).waitFor({ timeout: 3000 })
     for (const inner of await panels(page).nth(1).getByRole('menuitem').all()) if (await visit(inner, parent)) return true
     await page.keyboard.press('Escape')
     await panels(page).nth(1).waitFor({ state: 'detached' })

@@ -98,10 +98,8 @@ export function foldSide(nav: HTMLElement, stage: HTMLElement, open: boolean) {
   // When the rightmost column is visible, the moving lines can temporarily shorten the
   // scrollable area. Keep its natural extent so Chromium doesn't clamp the offset twice.
   const scrolled = parts.filter(({ el }) => el.matches('.ws-code') && el.scrollLeft > 0)
-  for (const { el } of scrolled) {
-    const css = getComputedStyle(el)
-    el.dataset.foldWidth = String(el.scrollWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight))
-  }
+  // Up to the end of that extent, the right padding too: none is added after what overflows a grid.
+  for (const { el } of scrolled) el.dataset.foldWidth = String(el.scrollWidth - parseFloat(getComputedStyle(el).paddingLeft))
   // Text that wraps anew above what is being read must not push it away: its first line stays where it is.
   const holds: { box: HTMLElement; line: HTMLElement; top: number }[] = []
   for (const { el } of parts) {

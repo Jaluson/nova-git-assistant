@@ -478,7 +478,7 @@ export function App() {
                     summaries={sums.summaries}
                     errors={sums.errors}
                     loading={sums.loading}
-                    reload={() => void sums.reload()}
+                    reload={sums.reload}
                     results={results}
                     running={running}
                     active={active}

@@ -37,8 +37,10 @@ export const topLayerOf = (el: Element) => el.closest('dialog[open], [popover]:p
 
 /** Plays `frames` on a ghost that is on the page, then takes it off. */
 export function playOut(ghost: HTMLElement, frames: Keyframe[], ms: number) {
-  const done = () => ghost.remove()
-  ghost.animate(frames, { duration: ms, easing: EASE_IN, fill: 'forwards' }).onfinish = done
   // Without a frame (the window hidden) the animation never ends.
-  setTimeout(done, ms * 2)
+  const late = setTimeout(() => ghost.remove(), ms * 2)
+  ghost.animate(frames, { duration: ms, easing: EASE_IN, fill: 'forwards' }).onfinish = () => {
+    clearTimeout(late)
+    ghost.remove()
+  }
 }

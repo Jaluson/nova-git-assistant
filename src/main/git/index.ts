@@ -40,8 +40,29 @@ const UNSENT = [
   '*.key',
   '*.pfx',
   '*.p12',
+  '*.p8',
+  '*.ppk',
+  '*.jks',
+  '*.keystore',
+  '*.kdbx',
   'id_rsa*',
   'id_ed25519*',
+  'id_ecdsa*',
+  'id_dsa*',
+  // Tool and cloud sign-ins. Source files that merely deal with secrets (secrets.ts) are still sent.
+  '.npmrc',
+  '.netrc',
+  '.pypirc',
+  '.git-credentials',
+  'credentials',
+  'credentials.json',
+  'credentials.y*ml',
+  'secrets.json',
+  'secrets.y*ml',
+  'secrets.toml',
+  'service-account*.json',
+  '*.tfvars',
+  '*.tfstate*',
   '*.lock',
   'package-lock.json',
   'pnpm-lock.yaml',
@@ -696,9 +717,25 @@ export class Git {
         args.push(...query.historyArgs(c))
         if (c.days) args.push(`--since=${c.days}.days.ago`)
         if (c.path) checkPath(c.path)
-        return parseCommits(
-          records(await git([...args, ...(chosen ?? ['HEAD']), '--', ...(c.path ? [c.path] : [])])).map(redact),
-        )
+        const tail = [...(chosen ?? ['HEAD']), '--', ...(c.path ? [c.path] : [])]
+        const read = async () => parseCommits(records(await git([...args, ...tail])).map(redact))
+        if (!c.path) return read()
+        // A path leaves out the commits in between, and with them the parents the graph joins rows by. --parents makes
+        // Git name the nearest ones that are listed; the commits keep their real parents for everything else.
+        const [commits, rewritten, tip] = await Promise.all([
+          read(),
+          git([...args.map((a) => (a === COMMIT_FORMAT ? '--format=%H %P' : a)).filter((a) => a !== '-z'), '--parents', ...tail]),
+          git(['log', '-1', '--format=%H', 'HEAD', '--', c.path]),
+        ])
+        const joined = new Map(lines(rewritten).map((line) => {
+          const [hash, ...parents] = line.trim().split(' ')
+          return [hash, parents]
+        }))
+        return commits.map((commit) => ({
+          ...commit,
+          graphParents: joined.get(commit.hash),
+          ...(commit.hash === tip.trim() && { graphHead: true }),
+        }))
       }
       case 'commitInfo': {
         if (c.rev.startsWith('refs/')) checkName(c.rev)

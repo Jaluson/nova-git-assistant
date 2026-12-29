@@ -13,6 +13,7 @@ import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
 import { ClearButton } from '@/ui/EmptyState'
+import { Skeleton } from '@/ui/Skeleton'
 import type { Menu } from '@/git/context'
 import { errorText } from '@/git/session'
 import { groupPrompt } from '@/git/prompts/group'
@@ -55,7 +56,8 @@ type Props = {
   summaries: Record<string, Summary>
   errors: Record<string, string>
   loading: boolean
-  reload: () => void
+  /** Re-reads the given repositories, or all of them when none is given. Resolves once they are read. */
+  reload: (ids?: readonly string[]) => Promise<unknown>
   results: Record<string, BatchResult>
   running: Record<string, string>
   /** Of those, the ones under way; a repository whose command still checks or asks is not shown as busy. */
@@ -93,6 +95,8 @@ export function Overview(p: Props) {
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const [picked, pick] = useState<Set<string>>(new Set())
+  // Repositories whose failed read is being tried again; only their own row waits.
+  const [retrying, setRetrying] = useState<Set<string>>(new Set())
   const [asking, ask] = useState<{ op: BatchOp; steps: Step[] }>()
   const hasRepos = p.state.repos.length > 0
   const missing = p.state.missing
@@ -120,6 +124,21 @@ export function Overview(p: Props) {
     const ids = new Set(p.state.repos.map((r) => r.id))
     pick((prev) => (Array.from(prev).every((id) => ids.has(id)) ? prev : new Set(Array.from(prev).filter((id) => ids.has(id)))))
   }, [p.state.repos])
+  // Repositories whose read failed and that still are on the list: what "retry" re-reads.
+  const failedIds = p.state.repos.filter((r) => p.errors[r.id] && !missing.includes(r.id)).map((r) => r.id)
+  /** Re-reads the given repositories; each row waits on its own, and nothing else does. */
+  async function reread(ids: readonly string[]) {
+    setRetrying((prev) => new Set([...prev, ...ids]))
+    try {
+      await p.reload(ids)
+    } finally {
+      setRetrying((prev) => {
+        const next = new Set(prev)
+        for (const id of ids) next.delete(id)
+        return next
+      })
+    }
+  }
   async function start(op: BatchOp, repos: Repo[]) {
     const steps = planBatch(op, repos, p.summaries, missing, p.running)
     // Fetch only reads from remotes; Pull and Push change branches, so they show their plan first.
@@ -171,7 +190,7 @@ export function Overview(p: Props) {
                   className="ov-icon"
                   aria-label={t('刷新')}
                   {...tip(t('重新读取所有仓库的状态'))}
-                  onClick={p.reload}
+                  onClick={() => void p.reload()}
                   disabled={p.loading}
                 >
                   <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
@@ -225,9 +244,12 @@ export function Overview(p: Props) {
           <div className="ov-scroll">
             {shown.length ? (
               <table className="ov-table">
+                <caption className="sr-only">
+                  <T>仓库总览</T>
+                </caption>
                 <thead>
                   <tr>
-                    <th className="ov-check">
+                    <th scope="col" className="ov-check">
                       <input
                         type="checkbox"
                         aria-label={t('全选当前列表')}
@@ -238,25 +260,25 @@ export function Overview(p: Props) {
                         onChange={() => pick(allPicked ? new Set() : new Set(shown.map((r) => r.id)))}
                       />
                     </th>
-                    <th>
+                    <th scope="col">
                       <T>仓库</T>
                     </th>
-                    <th className="ov-branch">
+                    <th scope="col" className="ov-branch">
                       <T>分支</T>
                     </th>
-                    <th className="ov-num ov-changes">
+                    <th scope="col" className="ov-num ov-changes">
                       <T>改动</T>
                     </th>
-                    <th className="ov-num ov-tracking">
+                    <th scope="col" className="ov-num ov-tracking">
                       <T>同步</T>
                     </th>
-                    <th className="ov-time">
+                    <th scope="col" className="ov-time">
                       <T>上次 Fetch</T>
                     </th>
-                    <th className="ov-status">
+                    <th scope="col" className="ov-status">
                       <T>状态</T>
                     </th>
-                    <th className="ov-open" aria-label={t('操作')} />
+                    <th scope="col" className="ov-open" aria-label={t('操作')} />
                   </tr>
                 </thead>
                 <tbody ref={rows}>
@@ -280,6 +302,8 @@ export function Overview(p: Props) {
                       }
                       open={() => p.open(r.id)}
                       retry={(op) => void start(op, [r])}
+                      retrying={retrying.has(r.id)}
+                      reread={() => void reread([r.id])}
                       locate={() => p.manage({ op: 'locate', id: r.id })}
                       more={(e) => p.more(e, r)}
                     />
@@ -287,7 +311,8 @@ export function Overview(p: Props) {
                 </tbody>
               </table>
             ) : (
-              <div className="ov-empty">
+              // Opens its room when it appears, and closes it when the list comes back.
+              <div className="ov-empty" ref={morph}>
                 {hasRepos ? (
                   <>
                     <NoResultsArt />
@@ -337,8 +362,18 @@ export function Overview(p: Props) {
             )}
           </div>
           {/* The toolbar grows below the list, keeping the checkboxes in place as selection changes. */}
-          {(selected.length > 0 || runningIds.length > 0) && (
+          {(selected.length > 0 || runningIds.length > 0 || failedIds.length > 0) && (
             <div className="ov-actions" data-mark="batch" role="toolbar" aria-label={t('批量操作')}>
+              {!!failedIds.length && (
+                <button
+                  {...tip(t('重新读取这些仓库的状态'))}
+                  disabled={failedIds.some((id) => retrying.has(id))}
+                  onClick={() => void reread(failedIds)}
+                >
+                  <IconRefresh className={failedIds.some((id) => retrying.has(id)) ? 'spin' : undefined} />
+                  <T vars={{ count: failedIds.length }}>{'重试全部失败项（{count}）'}</T>
+                </button>
+              )}
               {!!selected.length && (
                 <>
                   <span className="ov-scope" aria-live="polite">
@@ -395,6 +430,8 @@ function Row({
   toggle,
   open,
   retry,
+  retrying,
+  reread,
   locate,
   more,
 }: {
@@ -409,6 +446,9 @@ function Row({
   toggle: () => void
   open: () => void
   retry: (op: BatchOp) => void
+  /** Whether the read of this repository is being tried again. */
+  retrying: boolean
+  reread: () => void
   locate: () => void
   more: (e: MouseEvent) => void
 }) {
@@ -449,6 +489,16 @@ function Row({
       <span className="ov-state" data-tone="error" {...tip(error)}>
         <IconAlert />
         <span className="ov-msg">{error}</span>
+        <button
+          className="link"
+          disabled={retrying}
+          aria-busy={retrying || undefined}
+          aria-label={t('重试读取 {name}', { name: repo.name })}
+          onClick={reread}
+        >
+          <IconRefresh className={retrying ? 'spin' : undefined} />
+          <T>重试</T>
+        </button>
       </span>
     )
   else if (result?.state === 'ok')
@@ -499,7 +549,7 @@ function Row({
       <td className="ov-check">
         <input type="checkbox" aria-label={t('选择 {name}', { name: repo.name })} checked={picked} onChange={toggle} />
       </td>
-      <td className="ov-repo">
+      <td className="ov-repo" role="rowheader">
         <div>
           <Avatar name={repo.name} tile />
           <span className="ov-id">
@@ -545,13 +595,25 @@ function Row({
             </span>
           </span>
         ) : (
-          <span className="ov-faint">{missing || error ? '—' : <T>读取中…</T>}</span>
+          // Still being read: a placeholder the height of the branch chip, with the text kept for screen readers.
+          missing || error ? (
+            <span className="ov-faint">—</span>
+          ) : (
+            <span className="ov-loading">
+              <span className="sr-only">
+                <T>读取中…</T>
+              </span>
+              <span aria-hidden="true">
+                <Skeleton lines={1} />
+              </span>
+            </span>
+          )
         )}
       </td>
       <td className="ov-num">
         {s && (s.changes ? <span className="ov-changed">{s.changes}</span> : <span className="ov-faint">0</span>)}
       </td>
-      <td className="ov-num">
+      <td className="ov-num ov-tracking">
         {s && (s.ahead || s.behind) ? (
           <span className="ov-sync">
             {!!s.ahead && (

@@ -262,7 +262,7 @@ try {
   // Settings is a navigation on the left beside one section at a time on the right.
   const settingsNav = page.locator('.settings-nav')
   const sectionNames = await settingsNav.getByRole('button').evaluateAll((list) => list.map((b) => b.textContent.trim()))
-  assert.equal(sectionNames.length, 5)
+  assert.equal(sectionNames.length, 6)
   const navBox = await settingsNav.boundingBox()
   const mainBox = await page.locator('.settings-main').boundingBox()
   assert.ok(navBox.x + navBox.width <= mainBox.x, 'navigation is left of the section')
@@ -271,7 +271,7 @@ try {
     await entry.click()
     assert.equal(await entry.getAttribute('aria-current'), 'true', name)
     assert.equal(await page.locator('.settings section:visible').count(), 1, name)
-    assert.equal(await page.locator('.settings section:visible').getAttribute('id'), `settings-${['appearance', 'language', 'sync', 'git', 'about'][i]}`)
+    assert.equal(await page.locator('.settings section:visible').getAttribute('id'), `settings-${['appearance', 'language', 'sync', 'git', 'ai', 'about'][i]}`)
   }
   await settingsNav.getByRole('button').first().click()
   await escape()
@@ -390,7 +390,7 @@ try {
   writeFileSync(join(repo, 'index.ts'), 'export const ready = "stashed"\n')
   await page.getByText('index.ts', { exact: true }).first().waitFor()
   await page.keyboard.press('Control+Shift+S')
-  await page.getByLabel('说明').fill('半成品')
+  await page.getByRole('textbox', { name: /^说明/ }).fill('半成品')
   await button('储藏').click()
   await page.locator('strong', { hasText: '工作区干净' }).filter({ visible: true }).waitFor()
   // Clicking a stash shows what it holds before anything is restored.
@@ -602,7 +602,8 @@ try {
   )
   await switcher.getByRole('menuitemradio', { name: /tools/ }).locator('.chip').waitFor()
   await page.screenshot({ path: '.test-output/switcher.png' })
-  await trigger.click()
+  // The switcher grows out of its button and covers it, so it is closed from the keyboard.
+  await page.keyboard.press('Escape')
   await switcher.waitFor({ state: 'detached' })
   await trigger.click()
   await switcher.waitFor()

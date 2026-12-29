@@ -5,7 +5,7 @@
     font-size: var(--fs-sm);
   }
   .ui-button[aria-disabled='true']:not([data-busy]) {
-    opacity: 0.55;
+    opacity: var(--off-opacity);
   }
   .ui-button[aria-disabled='true']:active {
     scale: none;

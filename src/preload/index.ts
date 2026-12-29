@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { AiProgress } from '../shared/ai'
 import type { API, AppRequest, AskRequest, TaskInfo } from '../shared/ipc'
 /** Listens for a message from the main process; the returned function stops listening. */
 function subscribe<T>(channel: string, fn: (value: T) => void) {
@@ -20,6 +21,7 @@ const api: API = {
   },
   manage: (a) => ipcRenderer.invoke('manage', a),
   ai: (request) => ipcRenderer.invoke('ai', request),
+  onAiProgress: (fn) => subscribe<AiProgress>('ai-progress', fn),
   run: (id, c) => ipcRenderer.invoke('git', id, c),
   cancel: (id) => ipcRenderer.invoke('cancel', id),
   cancelTask: (task) => ipcRenderer.invoke('cancelTask', task),
