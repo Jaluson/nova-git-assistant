@@ -1,13 +1,13 @@
-import { IconAlert, IconBranch, IconCheck, IconChevronDown, IconClose, IconFetch, IconFolderSearch, IconMinus, IconMore, IconPlus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
+import { IconAlert, IconBranch, IconCheck, IconChevronDown, IconClose, IconFetch, IconFolder, IconFolderSearch, IconMinus, IconMore, IconPlus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
 import { type ComponentType, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { DECLINED } from '@shared/ask'
-import { type BatchOp, type Filter, groupNames, passes, planBatch, type Step } from '@shared/batch'
+import { type BatchOp, type Filter, groupNames, passes, type Step } from '@shared/batch'
+import { members, totals, type Workspace, workspaces } from '@shared/workspaces'
 import type { Action, Repo, ScanResult, State, Summary } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { Dialog, type Form } from '@/ui/Dialog'
 import { Ago } from '@/ui/Ago'
 import { Avatar } from '@/ui/Avatar'
-import type { Option } from '@/ui/Menu'
+import { blankMenu, grouped, type Option, type Options, type Popup } from '@/ui/Menu'
 import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
@@ -15,15 +15,13 @@ import { Glide } from '@/ui/Glide'
 import { ClearButton } from '@/ui/EmptyState'
 import { Skeleton } from '@/ui/Skeleton'
 import type { Menu } from '@/git/context'
-import { errorText } from '@/git/session'
 import { groupPrompt } from '@/git/prompts/group'
 import { opName } from '@/git/ops'
 import { NoResultsArt, NoRepoArt } from '@/art'
 import { useFlip } from '@/motion/flip'
 import { useMorph } from '@/motion/morph'
 import { useFullTurn } from '@/motion/turn'
-
-const api = window.nova
+import { useBatchStart } from './useBatchStart'
 
 /** The last batch outcome of one repository, shown in its row until the next batch. */
 export type BatchResult = { op: BatchOp; state: 'running' | 'ok' | 'failed' | 'skipped'; message?: string }
@@ -41,14 +39,8 @@ const batchOps: { op: BatchOp; label: string; icon: typeof IconFetch; hint: stri
   { op: 'pull', label: 'Pull', icon: IconPull, hint: '仅快进拉取；有已跟踪改动或冲突的仓库会跳过' },
   { op: 'push', label: 'Push', icon: IconPush, hint: '只推送已有上游且领先的分支，执行前在系统对话框中逐个列出确认' },
 ]
-/** Sort key: starred first, then by group (ungrouped last), then by name. */
-const order = (r: Repo) => [r.star ? 0 : 1, r.group ? 0 : 1, r.group ?? '', r.name.toLowerCase()] as const
-function compare(a: Repo, b: Repo) {
-  const x = order(a)
-  const y = order(b)
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return String(x[i]).localeCompare(String(y[i]), 'zh-CN')
-  return 0
-}
+/** Within a workspace: starred first, then by name. */
+const compare = (a: Repo, b: Repo) => Number(b.star) - Number(a.star) || a.name.localeCompare(b.name, 'zh-CN')
 
 type Props = {
   state: State
@@ -68,7 +60,13 @@ type Props = {
   manage: (a: Action) => void
   prompt: (f: Form) => void
   open: (id: string) => void
+  openWorkspace: (key: string) => void
+  /** Opens the menu of one workspace at its heading. */
+  workspaceMenu: (e: MouseEvent, ws: Workspace) => void
+  newWorkspace: () => void
   menu: Menu
+  /** Puts up a menu as it is: the one for a right click on blank space. */
+  popup: (popup: Popup) => void
   /** The ways to add a repository. */
   add: { short: string; icon: ComponentType; run: () => void }[]
   /** Opens the menu of one repository at its row or button. */
@@ -78,7 +76,7 @@ type Props = {
 }
 
 /**
- * Every registered repository on one page: branch, changes, ahead/behind and last fetch, with
+ * Every registered repository on one page, under the workspace it is in: branch, changes, ahead/behind and last fetch, with
  * filters and safe batch Fetch, Pull and Push. Pull and Push list what they will do and wait for
  * a confirmation; one repository failing never stops the others.
  */
@@ -97,25 +95,30 @@ export function Overview(p: Props) {
   const [picked, pick] = useState<Set<string>>(new Set())
   // Repositories whose failed read is being tried again; only their own row waits.
   const [retrying, setRetrying] = useState<Set<string>>(new Set())
-  const [asking, ask] = useState<{ op: BatchOp; steps: Step[] }>()
   const hasRepos = p.state.repos.length > 0
   const missing = p.state.missing
   const groups = useMemo(() => groupNames(p.state.repos), [p.state.repos])
   const failed = (id: string) => p.results[id]?.state === 'failed' || !!p.errors[id]
+  const spaces = useMemo(() => workspaces(p.state.repos), [p.state.repos])
   const scoped = useMemo(
     () =>
-      [...p.state.repos]
-        .sort(compare)
-        .filter((r) => !group || (group === '\0' ? !r.group : r.group === group))
+      spaces
+        .filter((ws) => !group || (group === '\0' ? !ws.key : ws.key === group))
+        .flatMap((ws) => ws.repos.slice().sort(compare))
         .filter((r) => {
           const q = query.trim().toLowerCase()
           return !q || r.name.toLowerCase().includes(q) || r.path.toLowerCase().includes(q) || !!r.group?.toLowerCase().includes(q)
         }),
-    [p.state.repos, group, query],
+    [spaces, group, query],
   )
   const shown = scoped.filter((r) => passes(filter, r, p.summaries[r.id], failed(r.id), missing.includes(r.id)))
   const count = (f: Filter) =>
     scoped.filter((r) => passes(f, r, p.summaries[r.id], failed(r.id), missing.includes(r.id))).length
+  /** The workspaces that have a row to show, each with those rows. */
+  const sections = spaces.flatMap((ws) => {
+    const rowsOf = shown.filter((r) => ws.repos.includes(r))
+    return rowsOf.length ? [{ ws, rows: rowsOf }] : []
+  })
   // Selections follow the list: a repository that left it, or is filtered out, is not acted on.
   const selected = shown.filter((r) => picked.has(r.id))
   const allPicked = shown.length > 0 && selected.length === shown.length
@@ -139,33 +142,29 @@ export function Overview(p: Props) {
       })
     }
   }
-  async function start(op: BatchOp, repos: Repo[]) {
-    const steps = planBatch(op, repos, p.summaries, missing, p.running)
-    // Fetch only reads from remotes; Pull and Push change branches, so they show their plan first.
-    if (op === 'fetch' || !steps.some((s) => s.command)) return p.runBatch(op, steps)
-    if (op === 'pull') return ask({ op, steps })
-    // Push: the main process lists every branch and target in one system dialog and approves them.
-    const go = steps.filter((s) => s.command)
-    let approved: string[]
-    try {
-      approved = await api.approvePush(go.map((s) => ({ id: s.repo.id, remote: (s.command as { remote: string }).remote })))
-    } catch (e) {
-      const message = errorText(e)
-      if (message !== DECLINED) p.onError(message)
-      return
-    }
-    p.runBatch(
-      op,
-      steps.map((s) => (s.command && !approved.includes(s.repo.id) ? { repo: s.repo, skip: '状态已变化，未推送' } : s)),
+  const { start, dialog } = useBatchStart({ ...p, missing })
+  /** The ways to add repositories, as the button at the head and the page's blank space offer them. */
+  const adds = (): Options => [
+    ...p.add.map(({ short, run }): Option => [short, run]),
+    '-',
+    ['扫描文件夹，批量添加…', () => p.manage({ op: 'scan' })],
+    '-',
+    ['新建工作空间…', p.newWorkspace],
+  ]
+  const blankItems = () =>
+    grouped(
+      adds(),
+      hasRepos && !p.loading ? [['刷新', () => void p.reload()]] : [],
+      selected.length ? [['取消选择', () => pick(new Set())]] : [],
+      p.close ? [['关闭总览', p.close]] : [],
     )
-  }
   return (
-    <section className="overview" aria-label={t('仓库总览')} data-glass="thick">
+    <section className="overview" aria-label={t('工作空间总览')} data-glass="thick" onContextMenu={blankMenu(p.popup, blankItems)}>
       <Glass />
       <div className="ov-page">
         <header className="ov-head ov-hero">
           <h2>
-            <T>仓库总览</T>
+            <T>工作空间总览</T>
           </h2>
           <div className="ov-adds">
             {/* With no repository yet, each way has its button in the middle of the page. */}
@@ -174,13 +173,7 @@ export function Overview(p: Props) {
                 <button
                   className="secondary"
                   aria-haspopup="menu"
-                  onClick={(e) =>
-                    p.menu(e, [
-                      ...p.add.map(({ short, run }): Option => [short, run]),
-                      '-',
-                      ['扫描文件夹，批量添加…', () => p.manage({ op: 'scan' })],
-                    ])
-                  }
+                  onClick={(e) => p.menu(e, adds())}
                 >
                   <IconPlus />
                   <T>添加仓库</T>
@@ -212,17 +205,19 @@ export function Overview(p: Props) {
                 if (!n && f !== 'all' && f !== filter) return null
                 return (
                   <button key={f} className="ov-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                    <T>{label}</T>
-                    {!!n && <span className="ov-count">{n}</span>}
+                    <span className="ov-baseline">
+                      <T>{label}</T>
+                      {!!n && <span className="ov-count">{n}</span>}
+                    </span>
                   </button>
                 )
               })}
               {!!groups.length && (
                 <Select
                   className="ov-group"
-                  label="按分组筛选"
+                  label="按工作空间筛选"
                   value={group}
-                  options={[{ value: '', label: '所有分组' }, ...groups.map((g) => ({ value: g, label: g })), { value: '\0', label: '未分组' }]}
+                  options={[{ value: '', label: '所有工作空间' }, { value: '\0', label: '默认' }, ...groups.map((g) => ({ value: g, label: g }))]}
                   onChange={setGroup}
                 />
               )}
@@ -232,8 +227,8 @@ export function Overview(p: Props) {
               <input
                 ref={search}
                 type="search"
-                aria-label={t('搜索仓库、路径或分组')}
-                placeholder={tp('搜索仓库、路径或分组')}
+                aria-label={t('搜索仓库、路径或工作空间')}
+                placeholder={tp('搜索仓库、路径或工作空间')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -245,7 +240,7 @@ export function Overview(p: Props) {
             {shown.length ? (
               <table className="ov-table">
                 <caption className="sr-only">
-                  <T>仓库总览</T>
+                  <T>工作空间总览</T>
                 </caption>
                 <thead>
                   <tr>
@@ -282,32 +277,54 @@ export function Overview(p: Props) {
                   </tr>
                 </thead>
                 <tbody ref={rows}>
-                  {shown.map((r) => (
-                    <Row
-                      key={r.id}
-                      repo={r}
-                      current={r.id === p.current}
-                      summary={p.summaries[r.id]}
-                      error={p.errors[r.id]}
-                      missing={missing.includes(r.id)}
-                      result={p.results[r.id]}
-                      running={p.active[r.id]}
-                      picked={picked.has(r.id)}
+                  {sections.flatMap(({ ws, rows: list }) => [
+                    <WorkspaceRow
+                      key={'ws:' + ws.key}
+                      ws={ws}
+                      repos={members(ws.repos, p.state.repos)}
+                      summaries={p.summaries}
+                      picked={list.filter((r) => picked.has(r.id)).length}
+                      total={list.length}
                       toggle={() =>
                         pick((prev) => {
                           const next = new Set(prev)
-                          if (!next.delete(r.id)) next.add(r.id)
+                          const all = list.every((r) => next.has(r.id))
+                          for (const r of list)
+                            if (all) next.delete(r.id)
+                            else next.add(r.id)
                           return next
                         })
                       }
-                      open={() => p.open(r.id)}
-                      retry={(op) => void start(op, [r])}
-                      retrying={retrying.has(r.id)}
-                      reread={() => void reread([r.id])}
-                      locate={() => p.manage({ op: 'locate', id: r.id })}
-                      more={(e) => p.more(e, r)}
-                    />
-                  ))}
+                      open={() => p.openWorkspace(ws.key)}
+                      more={(e) => p.workspaceMenu(e, ws)}
+                    />,
+                    ...list.map((r) => (
+                      <Row
+                        key={r.id}
+                        repo={r}
+                        current={r.id === p.current}
+                        summary={p.summaries[r.id]}
+                        error={p.errors[r.id]}
+                        missing={missing.includes(r.id)}
+                        result={p.results[r.id]}
+                        running={p.active[r.id]}
+                        picked={picked.has(r.id)}
+                        toggle={() =>
+                          pick((prev) => {
+                            const next = new Set(prev)
+                            if (!next.delete(r.id)) next.add(r.id)
+                            return next
+                          })
+                        }
+                        open={() => p.open(r.id)}
+                        retry={(op) => void start(op, [r])}
+                        retrying={retrying.has(r.id)}
+                        reread={() => void reread([r.id])}
+                        locate={() => p.manage({ op: 'locate', id: r.id })}
+                        more={(e) => p.more(e, r)}
+                      />
+                    )),
+                  ])}
                 </tbody>
               </table>
             ) : (
@@ -386,11 +403,11 @@ export function Overview(p: Props) {
                     </button>
                   ))}
                   <button
-                    {...tip(t('把选中的仓库放进一个分组；留空则移出分组'))}
+                    {...tip(t('把选中的仓库移到一个工作空间；留空则回到默认工作空间'))}
                     onClick={() => groupPrompt(p.prompt, p.manage, selected, p.state.repos)}
                   >
                     <IconTags />
-                    <T>分组…</T>
+                    <T>移到工作空间…</T>
                   </button>
                 </>
               )}
@@ -404,17 +421,108 @@ export function Overview(p: Props) {
           )}
         </div>
       </div>
-      {asking && (
-        <Confirm
-          {...asking}
-          close={() => ask(undefined)}
-          run={() => {
-            p.runBatch(asking.op, asking.steps)
-            ask(undefined)
-          }}
-        />
-      )}
+      {dialog}
     </section>
+  )
+}
+
+/** The heading of a workspace: what its repositories add up to; a click opens it. */
+function WorkspaceRow({
+  ws,
+  repos,
+  summaries,
+  picked,
+  total,
+  toggle,
+  open,
+  more,
+}: {
+  ws: Workspace
+  repos: Repo[]
+  summaries: Record<string, Summary>
+  picked: number
+  total: number
+  toggle: () => void
+  open: () => void
+  more: (e: MouseEvent) => void
+}) {
+  const t = useTx()
+  const sum = totals(repos, (id) => summaries[id])
+  const name = ws.key || t('默认')
+  return (
+    <tr className="ov-ws" onClick={(e) => !(e.target as Element).closest('button, .ov-check') && open()} onContextMenu={more}>
+      <td className="ov-check">
+        <input
+          type="checkbox"
+          aria-label={t('选择 {name}', { name })}
+          checked={picked === total}
+          ref={(el) => {
+            if (el) el.indeterminate = picked > 0 && picked < total
+          }}
+          onChange={toggle}
+        />
+      </td>
+      <th scope="rowgroup" className="ov-repo">
+        <div>
+          <IconFolder aria-hidden="true" />
+          <span className="ov-baseline">
+            <button type="button" className="ov-name" {...tip(t('打开此工作空间'))} onClick={open}>
+              <strong>{name}</strong>
+            </button>
+            <span className="ov-faint">
+              <T vars={{ count: repos.length }}>{'{count} 个仓库'}</T>
+            </span>
+          </span>
+        </div>
+      </th>
+      <td>
+        {sum.branches.length === 1 ? (
+          <span className="chip" data-kind="local">
+            <IconBranch />
+            <span>{sum.branches[0]}</span>
+          </span>
+        ) : (
+          sum.branches.length > 1 && (
+            <span className="ov-faint" {...tip(sum.branches.join('\n'))}>
+              <T vars={{ count: sum.branches.length }}>{'{count} 个分支'}</T>
+            </span>
+          )
+        )}
+      </td>
+      <td className="ov-num">{sum.changes ? <span className="ov-changed">{sum.changes}</span> : <span className="ov-faint">0</span>}</td>
+      <td className="ov-num ov-tracking">
+        <span className="ov-sync">
+          {!!sum.ahead && <span data-dir="ahead">↑{sum.ahead}</span>}
+          {!!sum.behind && <span data-dir="behind">↓{sum.behind}</span>}
+        </span>
+      </td>
+      <td className="ov-time">{!!sum.fetched && <Ago date={new Date(sum.fetched).toISOString()} />}</td>
+      <td className="ov-status">
+        {sum.conflicts ? (
+          <span className="ov-state" data-tone="error">
+            <IconAlert />
+            <T vars={{ count: sum.conflicts }}>{'{count} 个冲突'}</T>
+          </span>
+        ) : sum.changed ? (
+          <span className="ov-state">
+            <span className="dot" aria-hidden="true" />
+            <T vars={{ count: sum.changed }}>{'{count} 个仓库有改动'}</T>
+          </span>
+        ) : (
+          sum.read === repos.length && (
+            <span className="ov-state" data-tone="ok">
+              <IconCheck />
+              <T>干净</T>
+            </span>
+          )
+        )}
+      </td>
+      <td className="ov-open">
+        <button type="button" aria-label={t('{name} 更多操作', { name })} aria-haspopup="menu" onClick={more}>
+          <IconMore />
+        </button>
+      </td>
+    </tr>
   )
 }
 
@@ -570,7 +678,6 @@ function Row({
                   <T>当前</T>
                 </span>
               )}
-              {repo.group && <span className="ov-tag">{repo.group}</span>}
             </span>
             <small {...tip(repo.path)}>{repo.path}</small>
           </span>
@@ -657,15 +764,18 @@ export function ScanDialog({
   groups,
   close,
   add,
+  into = '',
 }: {
   scan: ScanResult
   groups: Repo[]
+  /** The workspace the repositories are offered to. */
+  into?: string
   close: () => void
   add: (paths: [string, ...string[]], group: string) => void
 }) {
   const fresh = scan.found.filter((f) => !f.known)
   const [picked, pick] = useState(() => new Set(fresh.map((f) => f.path)))
-  const [group, setGroup] = useState('')
+  const [group, setGroup] = useState(into)
   const names = groupNames(groups)
   const list = Array.from(picked)
   const badGroup = group.trim().length > 40
@@ -725,7 +835,7 @@ export function ScanDialog({
             </ul>
             <label className="ov-field">
               <span>
-                <T>放入分组</T> <small>
+                <T>放入工作空间</T> <small>
                   <T>（可选）</T>
                 </small>
               </span>
@@ -765,57 +875,6 @@ export function ScanDialog({
               <T vars={{ count: list.length }}>{'添加 {count} 个仓库'}</T>
             </button>
           )}
-        </footer>
-      </div>
-    </Dialog>
-  )
-}
-
-/** Lists what a batch Pull will do in each repository, and what it leaves out and why. */
-function Confirm({ op, steps, close, run }: { op: BatchOp; steps: Step[]; close: () => void; run: () => void }) {
-  const go = steps.filter((s) => s.command)
-  const skip = steps.filter((s) => !s.command)
-  const label = op === 'push' ? 'Push' : 'Pull'
-  return (
-    <Dialog title="批量 {op}" vars={{ op: label }} close={close}>
-      <div className="pad ov-confirm">
-        <p>
-          {op === 'push' ? (
-            <T vars={{ count: go.length }}>{'将把下列 {count} 个仓库的当前分支推送到各自的上游。'}</T>
-          ) : (
-            <T vars={{ count: go.length }}>{'将在下列 {count} 个仓库快进拉取上游提交，不会产生合并提交。'}</T>
-          )}
-        </p>
-        <ul className="ov-plan">
-          {go.map((s) => (
-            <li key={s.repo.id}>
-              <strong>{s.repo.name}</strong>
-              <span>{s.detail}</span>
-            </li>
-          ))}
-        </ul>
-        {!!skip.length && (
-          <details>
-            <summary>
-              <T vars={{ count: skip.length }}>{'跳过 {count} 个仓库'}</T>
-            </summary>
-            <ul className="ov-plan">
-              {skip.map((s) => (
-                <li key={s.repo.id}>
-                  <strong>{s.repo.name}</strong>
-                  <span>{s.skip}</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        <footer>
-          <button type="button" className="secondary" onClick={close}>
-            <T>取消</T>
-          </button>
-          <button type="button" className="primary" onClick={run}>
-            <T vars={{ op: label, count: go.length }}>{'{op} {count} 个仓库'}</T>
-          </button>
         </footer>
       </div>
     </Dialog>

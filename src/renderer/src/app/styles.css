@@ -1,8 +1,10 @@
 /* The sheets of the features, each beside what it styles. They are listed here rather than imported there, so that their
    order does not hang on the order of the modules. A component of ui/ imports its own sheet. */
 @import '../git/git.css' layer(git);
+@import '../git/ai.css' layer(git);
 @import '../styles/words.css' layer(git);
 @import '../features/sidebar/sidebar.css' layer(features);
+@import '../features/sidebar/incidents.css' layer(features);
 @import '../features/workspace/workspace.css' layer(features);
 @import '../features/diff/diff.css' layer(features);
 @import '../features/history/history.css' layer(features);

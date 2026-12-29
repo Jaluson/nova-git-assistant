@@ -37,6 +37,8 @@ test('a preference update carries only the fields sent; old configs gain the new
     undoKeep: 50,
     undoDays: 30,
     commitLint: false,
+    mcp: false,
+    mcpWrite: false,
     density: 'comfortable',
     wrap: false,
     split: false,

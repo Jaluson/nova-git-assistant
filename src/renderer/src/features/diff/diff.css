@@ -10,13 +10,13 @@
   overflow: hidden;
 }
 .ws-info {
-  padding: 14px 16px 12px;
+  padding: 12px 16px 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .ws-diff .ws-bar {
   gap: 8px;
-  padding-inline: 14px 8px;
+  padding-inline: 12px 8px;
 }
 .ws-diff[data-flow] {
   flex: none;
@@ -30,7 +30,7 @@
 }
 .ws-diff-tools {
   display: flex;
-  gap: var(--sp-2);
+  gap: 6px;
   margin-left: auto;
 }
 .ws-diff .ws-bar .ws-tool {
@@ -76,7 +76,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  padding: 8px 14px;
+  padding: 8px 12px;
 }
 .ws-code-frame {
   /* The room on either side of the code. */
@@ -152,7 +152,7 @@
   gap: 6px;
   width: 100cqi;
   min-height: 26px;
-  padding: 0 10px;
+  padding: 0 8px;
   font: var(--fs-sm) var(--font, inherit);
   font-family: inherit;
   color: var(--faint);
@@ -430,7 +430,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
-  padding: 14px;
+  padding: 12px;
 }
 .ws-preview figure {
   margin: 0;
@@ -472,6 +472,12 @@
 .ws-preview-none {
   color: var(--faint);
   font-size: var(--fs-sm);
+}
+/* In a narrow window the raw range of a hunk ran under the overview marks; its first line is still named. */
+@media (width < 900px) {
+  .ws-hunk-head code {
+    display: none;
+  }
 }
 @container workspace (width < 650px) {
   .ws-line .ln {
@@ -520,11 +526,11 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  padding: 8px 14px 0;
+  padding: 8px 12px 0;
 }
 .ws-preview-modes button {
   min-height: 24px;
-  padding: 0 10px;
+  padding: 0 8px;
   font-size: var(--fs-xs);
 }
 .ws-preview-modes button[aria-pressed='true'] {
@@ -546,7 +552,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  margin: 0 14px 14px;
+  margin: 0 12px 12px;
   border-radius: var(--radius);
   box-shadow: inset 0 0 0 1px var(--line);
   background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 0 25%, transparent 0 50%) 0 0 /
@@ -617,7 +623,7 @@
   align-items: center;
   gap: 8px;
   min-height: 0;
-  padding: 0 14px 14px;
+  padding: 0 12px 12px;
 }
 .ws-lightbox > img {
   flex: 1;

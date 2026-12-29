@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { bounds, isoDay, levelOf, levelRanges, monthMarks, monthsCsv, monthsOf, weeksOf } from '@/features/insights/activity'
+import { bounds, isoDay, levelOf, levelRanges, monthMarks, weeksOf } from '@/features/insights/activity'
 import { tempRepo } from './repo'
 
 describe('activity chart', () => {
@@ -43,30 +43,6 @@ describe('activity chart', () => {
     for (const n of [0, ...counts]) {
       expect(ranges.find((r) => n >= r.from && n <= r.to)?.level).toBe(levelOf(n, bounds(counts)))
     }
-  })
-  test('a month sums its commits and counts its active days, latest first', () => {
-    const months = monthsOf(
-      weeksOf(
-        [
-          { date: '2026-11-30', count: 2, hash: 'a' },
-          { date: '2026-12-01', count: 1, hash: 'b' },
-          { date: '2026-12-22', count: 3, hash: 'c' },
-        ],
-        today,
-      ),
-    )
-    expect(months).toHaveLength(13)
-    expect(months[0]).toEqual({ month: '2026-12', commits: 4, active: 2 })
-    expect(months[1]).toEqual({ month: '2026-11', commits: 2, active: 1 })
-    expect(months.at(-1)).toEqual({ month: '2025-12', commits: 0, active: 0 })
-  })
-  test('the months copy as CSV with quoted cells where needed', () => {
-    const months = [
-      { month: '2026-12', commits: 4, active: 2 },
-      { month: '2026-11', commits: 2, active: 1 },
-    ]
-    expect(monthsCsv(months, ['月份', '提交数', '活跃天数'])).toBe('月份,提交数,活跃天数\n2026-12,4,2\n2026-11,2,1')
-    expect(monthsCsv([], ['a,b', 'say "hi"'])).toBe('"a,b","say ""hi"""')
   })
 })
 

@@ -150,9 +150,9 @@ async function check(theme) {
     await look('命令面板')
     await page.keyboard.press('Escape')
     await page.locator('dialog[open]').waitFor({ state: 'detached' })
-    await page.keyboard.press('Control+W')
+    await page.keyboard.press('Control+Shift+O')
     await page.locator('.overview').waitFor()
-    await look('仓库总览')
+    await look('工作空间总览')
     // The welcome page is for an empty list of repositories.
     await closeApp(app)
     const empty = profile + '-empty'

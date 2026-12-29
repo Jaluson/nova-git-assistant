@@ -1,6 +1,6 @@
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMorph } from '@/motion/morph'
-import { IconCheck, IconChevronDown, IconChevronUp, IconClose, IconFileDiff, IconMore, IconPencil, IconSort, IconTrash, IconTurnBack, IconWarn } from '@/icons'
+import { IconCheck, IconChevronDown, IconChevronUp, IconClose, IconFileDiff, IconMore, IconPencil, IconSort, IconSparkle, IconTrash, IconTurnBack, IconWarn } from '@/icons'
 import type { Command, Conflict, Status } from '@shared/ipc'
 import { sideName } from '@shared/sides'
 import { T, useTx } from '@/lib/i18n'
@@ -14,6 +14,7 @@ import { tip } from '@/ui/Tooltip'
 import type { Menu } from '@/git/context'
 import { Ui } from '@/git/services'
 import { useRead } from '@/git/useRead'
+import { AiPanel } from '@/git/AiPanel'
 import { FileIcon } from '@/git/FileIcon'
 import { PathLabel } from '@/git/PathLabel'
 import {
@@ -251,6 +252,8 @@ function Blocks({
   const [showBase, setShowBase] = usePersisted('conflict-base', false)
   const [at, setAt] = useState(0)
   const [editing, setEditing] = useState<number>()
+  /** The conflict a merge was asked about. */
+  const [suggesting, suggest] = useState<number>()
   const top = useRef<HTMLDivElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const blocks = useMemo(() => blocksOf(segments), [segments])
@@ -463,12 +466,29 @@ function Blocks({
                     <span>
                       {!choice ? (
                         <T vars={{ n: n + 1 }}>{'第 {n} 处冲突：在上方选用一个或两个版本'}</T>
+                      ) : choice.ai ? (
+                        <span className="ai-mark">
+                          <IconSparkle aria-hidden="true" />
+                          <T>AI 建议</T>
+                        </span>
                       ) : choice.text !== undefined ? (
                         <T>手动编辑</T>
                       ) : (
                         choice.take.map(side).join(' + ')
                       )}
                     </span>
+                    <button
+                      className="ws-tool"
+                      aria-pressed={suggesting === n}
+                      {...tip(t('AI 建议怎么合并'))}
+                      aria-label={t('AI 建议第 {n} 处冲突', { n: n + 1 })}
+                      onClick={() => {
+                        setAt(n)
+                        suggest(suggesting === n ? undefined : n)
+                      }}
+                    >
+                      <IconSparkle />
+                    </button>
                     {choice?.take.length === 2 && (
                       <button className="ws-tool" {...tip(t('交换先后顺序'))} aria-label={t('交换先后顺序')} onClick={() => set(n, swap(choice))}>
                         <IconSort />
@@ -506,6 +526,42 @@ function Blocks({
                       </button>
                     )}
                   </div>
+                  {suggesting === n && (
+                    <AiPanel
+                      key={n}
+                      title="AI 建议"
+                      request={(job) => ({ op: 'resolve', repo: id, path, fingerprint: conflict.fingerprint, block: n, job })}
+                      close={() => suggest(undefined)}
+                      result={({ merge }) =>
+                        merge && (
+                          <>
+                            {!!merge.reason && <div className="selectable">{merge.reason}</div>}
+                            {merge.text ? (
+                              <div className="ai-lines">
+                                <Lines text={merge.text} />
+                              </div>
+                            ) : (
+                              <p className="cf-none">
+                                <T>（这几行会被删除）</T>
+                              </p>
+                            )}
+                            <div className="ai-actions">
+                              <button
+                                className="secondary"
+                                onClick={() => {
+                                  setEditing(undefined)
+                                  set(n, { take: [], text: withEol(merge.text, eol), ai: true })
+                                  suggest(undefined)
+                                }}
+                              >
+                                <T>采用</T>
+                              </button>
+                            </div>
+                          </>
+                        )
+                      }
+                    />
+                  )}
                   {editing === n && choice?.text !== undefined ? (
                     <Editor value={choice.text} label={t('手动编辑第 {n} 处冲突', { n: n + 1 })} change={(v) => set(n, { take: [], text: withEol(v, eol) })} />
                   ) : result ? (

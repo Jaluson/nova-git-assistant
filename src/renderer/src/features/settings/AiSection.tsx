@@ -117,6 +117,7 @@ export function AiSection() {
             </div>
             <div className="settings-actions">
               <button type="button" className="secondary" disabled={!!busy} aria-busy={busy === 'test:' + p.id} onClick={() => void test(p.id)}>
+                {busy === 'test:' + p.id && <span className="spinner" aria-hidden="true" />}
                 <T>{busy === 'test:' + p.id ? '获取中…' : '获取模型'}</T>
               </button>
               {removing === p.id ? (
@@ -141,6 +142,7 @@ export function AiSection() {
             </small>
           </div>
           <button type="button" className="secondary" disabled={!!busy && !signing} onClick={() => void signIn()}>
+            {signing && <span className="spinner" aria-hidden="true" />}
             <T>{signing ? '取消登录' : '用 ChatGPT 账号登录'}</T>
           </button>
         </div>
@@ -155,6 +157,7 @@ export function AiSection() {
               <T>手动添加</T>
             </button>
             <button type="button" className="primary" disabled={!!busy} aria-busy={busy === 'scan'} onClick={() => void send({ op: 'scan' }, 'scan')}>
+              {busy === 'scan' && <span className="spinner" aria-hidden="true" />}
               <T>{busy === 'scan' ? '扫描中…' : '扫描本机'}</T>
             </button>
           </div>

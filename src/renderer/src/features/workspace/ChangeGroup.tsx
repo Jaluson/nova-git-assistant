@@ -8,6 +8,7 @@ import { usePersisted } from '@/lib/persist'
 import { splitPath } from '@/lib/format'
 import { dragCard } from '@/motion/dragCard'
 import { arriveFrom, useFlipAcross } from '@/motion/flip'
+import { useFoldList } from '@/motion/morph'
 import { lbl } from '@/ui/label'
 import type { Option } from '@/ui/Menu'
 import { MiddleText } from '@/ui/MiddleText'
@@ -98,6 +99,9 @@ export function ChangeGroup({
   const anchor = useRef('')
   // Rows that stage, unstage or get discarded slide to their new place instead of jumping.
   const group = useRef<HTMLDivElement>(null)
+  // Before useFlipAcross: it has the places forgotten before they are looked at.
+  const list = useRef<HTMLDivElement>(null)
+  const { drawn, moving } = useFoldList(list, !fold)
   useFlipAcross(group)
   const dropFrom: Drag = index ? 'work' : 'index'
   const markedPaths = useMemo(() => new Set(marks), [marks])
@@ -239,7 +243,7 @@ export function ChangeGroup({
         className="ws-row ws-change"
         key={c.path}
         data-flip={c.path}
-        data-current={selected === c.path}
+        data-current={!fold && !moving && selected === c.path}
         data-marked={marked || undefined}
         data-counted={!!count || undefined}
         style={{ '--acts': buttons.length } as CSSProperties}
@@ -335,8 +339,8 @@ export function ChangeGroup({
           </button>
         )}
       </div>
-      {!fold && (
-        <div data-list>
+      {drawn && (
+        <div data-list ref={list}>
           {folders
             ? folders.map(([dir, rows]) => (
                 <div key={dir} className="ws-dirgroup">

@@ -1,4 +1,4 @@
-import { EASE, MOTION, reducedMotion } from '@/motion/timing'
+import { EASE_GROW, MOTION, reducedMotion } from '@/motion/timing'
 
 /** What is playing on a sidebar. */
 const folding = new WeakMap<HTMLElement, { anims: Animation[]; clean: () => void }>()
@@ -137,7 +137,7 @@ export function foldSide(nav: HTMLElement, stage: HTMLElement, open: boolean) {
   // ---- from one to the other. 0 is the sidebar gone, 1 is the sidebar in place.
   const start = 1 + from / distance
   const end = 1 + to / distance
-  const o: KeyframeAnimationOptions = { duration: open ? MOTION.open : MOTION.shut, easing: EASE, fill: 'both' }
+  const o: KeyframeAnimationOptions = { duration: MOTION.view, easing: EASE_GROW, fill: 'both' }
   const slide = (el: HTMLElement, a: number, b: number) => el.animate([{ transform: `translateX(${a}px)` }, { transform: `translateX(${b}px)` }], o)
   // Read styles and geometry before starting any animations. Interleaving these steps can
   // force a style recalculation for every visible line of the diff.

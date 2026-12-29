@@ -18,7 +18,7 @@
 .ws-root .ws-history .ws-commit-text {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   line-height: 1.2;
 }
 .ws-root .ws-history .ws-commit-title {
@@ -76,7 +76,7 @@
 
 /* --- density --- */
 .ws-history[data-density='comfortable'] .ws-commit {
-  gap: 10px;
+  gap: 8px;
 }
 
 @container hx-list (max-width: 620px) {
@@ -189,7 +189,7 @@
   justify-content: flex-start;
   width: 100%;
   min-height: var(--row-h);
-  padding: 0 8px 0 10px;
+  padding: 0 8px 0 8px;
   border-radius: var(--row-radius);
   transition:
     background-color var(--dur-hover) ease-out,
@@ -210,7 +210,7 @@
 }
 .hx-unmerged-more {
   display: block;
-  padding: 4px 10px;
+  padding: 4px 8px;
   color: var(--faint);
 }
 @container hx-unmerged (max-width: 500px) {
@@ -254,7 +254,7 @@
 }
 .hx-to-top > button {
   margin-right: calc(var(--scrollbar-size) + 6px);
-  background: var(--raised);
+  background: linear-gradient(var(--wash) 0 0), var(--raised);
   box-shadow: var(--lift-high);
   pointer-events: auto;
   visibility: hidden;
@@ -263,10 +263,11 @@
   transition:
     opacity var(--dur-exit) var(--ease-in),
     translate var(--dur-exit) var(--ease-in),
-    visibility var(--dur-exit);
+    visibility var(--dur-exit),
+    --wash var(--dur-hover) ease-out;
 }
 .hx-to-top > button:hover:not(:disabled) {
-  background: linear-gradient(var(--hover) 0 0), var(--raised);
+  --wash: var(--hover);
 }
 .hx-to-top[data-shown] > button {
   visibility: visible;
@@ -275,7 +276,8 @@
   transition:
     opacity var(--dur-base) var(--ease),
     translate var(--dur-base) var(--ease),
-    visibility var(--dur-base);
+    visibility var(--dur-base),
+    --wash var(--dur-hover) ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

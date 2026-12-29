@@ -8,7 +8,7 @@ import type { BatchResult } from '@/features/overview'
 import type { GitWrite } from './useGitWrite'
 
 /** The batch summary line: one template per combination, so every part translates as a whole. */
-function batchText(auto: boolean, bad: number, skipped: number): string {
+export function batchText(auto: boolean, bad: number, skipped: number): string {
   const mode = auto ? '自动' : '批量'
   if (bad && skipped) return `${mode} {op}：成功 {ok} 个，失败 {bad} 个，跳过 {skipped} 个`
   if (bad) return `${mode} {op}：成功 {ok} 个，失败 {bad} 个`

@@ -7,6 +7,7 @@ import { registerManage } from './ipc/manage'
 import { registerRun } from './ipc/run'
 import { registerWindow } from './ipc/window'
 import { mt, setMainLang } from './lang'
+import { syncMcp } from './mcp'
 import { createLogger } from './logging'
 import { usePortableData } from './platform/portable'
 import { syncShell } from './shell'
@@ -54,6 +55,7 @@ else {
       registerAi()
       create()
       createTray()
+      void syncMcp().catch((e) => void logger.write('main', String(e)))
       syncShell()
       app.on('activate', () => {
         if (!BrowserWindow.getAllWindows().length) create()

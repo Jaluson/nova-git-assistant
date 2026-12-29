@@ -28,7 +28,7 @@
     left: 0;
     z-index: -1;
     border-radius: calc(var(--radius) - 1px);
-    background: color-mix(in srgb, var(--accent) 16%, var(--raised));
+    background: color-mix(in srgb, var(--accent-wash) 16%, var(--raised));
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
       0 1px 3px -1px color-mix(in srgb, var(--accent) 45%, transparent);

@@ -52,6 +52,8 @@ export function Dialog({
         data-viewer={viewer || undefined}
         onCancel={(e) => {
           e.preventDefault()
+          // A dialog opened over this one is not this one's to close.
+          if (e.target !== e.currentTarget) return
           leave(close)
         }}
         onPointerDown={(e) => {

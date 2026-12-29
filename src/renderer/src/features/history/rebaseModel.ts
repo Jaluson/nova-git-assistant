@@ -84,6 +84,20 @@ export function squashTogether(m: Model, hashes: readonly string[]): Model {
   return { ...m, steps }
 }
 
+/**
+ * `m` in the order, with the actions and messages, that `plan` gives. A plan that does not name exactly the commits of
+ * `m` changes nothing: it was made for another range.
+ */
+export function applyPlan(m: Model, plan: readonly { hash: string; action: RewriteAction; message?: string }[]): Model {
+  const own = new Map(m.steps.map((s) => [s.hash, s]))
+  const steps = plan.flatMap((p) => {
+    const step = own.get(p.hash)
+    own.delete(p.hash)
+    return step ? [{ ...step, action: p.action, message: p.message }] : []
+  })
+  return steps.length === m.steps.length && plan.length === steps.length ? { ...m, steps } : m
+}
+
 /** The step a `squash` or `fixup` at `index` folds into: the nearest earlier step that is neither dropped nor folded. */
 export function foldTarget(m: Model, index: number): number {
   const step = m.steps[index]

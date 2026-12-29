@@ -1,11 +1,22 @@
 /* History detail column (R4): commit navigation, "contains", signature, batch bar, comparison. */
 
-/* Detail switch: the new content settles 4px into place. It is opaque throughout: it takes the place of another commit's
-   detail, and a fade would blank the column in between. Under the list the two sheets stand still and only what is on them
-   moves. Nothing moves with reduced motion. */
+/* The comparisons opened over the detail come in as the other panels do (blame.css). */
+:is(.hx-detail-compare, .hx-rd) {
+  animation: hx-blame-in var(--dur-view) var(--ease) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.hx-detail-compare, .hx-rd) {
+    animation: none;
+  }
+}
+
+/* Detail switch: the new content comes into place, from half there: it takes the place of another commit's detail, and a
+   fade from nothing would blank the column in between. Under the list the two sheets stand still and only what is on them
+   moves, one after the other. Nothing moves with reduced motion. */
 @keyframes hx-detail-in {
   from {
-    transform: translateY(calc(var(--heading, 1) * 4px));
+    opacity: 0.5;
+    transform: translateY(calc(var(--heading, 1) * 14px)) scale(0.99);
   }
 }
 :root[data-heading-up] .hx-detail-fade {
@@ -13,7 +24,10 @@
 }
 .ws-flow.hx-detail-fade,
 .hx-under.hx-detail-fade > .ui-panel > :not(.g) {
-  animation: hx-detail-in var(--dur-base) var(--ease);
+  animation: hx-detail-in var(--dur-settle) var(--ease) backwards;
+}
+.hx-under.hx-detail-fade > .ui-panel + .ui-panel > :not(.g) {
+  animation-delay: 70ms;
 }
 @media (prefers-reduced-motion: reduce) {
   .ws-flow.hx-detail-fade,
@@ -42,6 +56,13 @@
     grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
   }
 }
+/* Short as well: one above the other would leave two slivers, so they stay side by side. */
+@media (height <= 720px) {
+  .hx-under {
+    grid-template-columns: minmax(180px, 42%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
 /* Enlarges a panel over the list. */
 .ws-root .hx-full {
   position: absolute;
@@ -61,7 +82,7 @@
 .ws-root .hx-detail-containshead {
   gap: 4px;
   min-height: 22px;
-  padding: 0;
+  padding: 0 8px;
   color: inherit;
   font-size: inherit;
 }
@@ -125,7 +146,7 @@
   color: var(--faint);
 }
 .hx-detail-note {
-  padding: 4px 10px;
+  padding: 4px 8px;
 }
 
 /* Signature. */
@@ -164,7 +185,6 @@
   pointer-events: auto;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 4px;
   max-width: calc(100% - 16px);
   padding: 4px 6px;
@@ -178,6 +198,16 @@
 .hx-detail-batch button svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
+}
+@container list-pane (width < 600px) {
+  .hx-detail-batch button {
+    gap: 0;
+    padding-inline: 8px;
+    font-size: 0;
+  }
+  .hx-detail-batch button .bi-sub {
+    display: none;
+  }
 }
 .hx-detail-count {
   padding: 0 8px;
@@ -207,7 +237,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 6px 8px;
 }
 .hx-detail-end {
   display: inline-flex;
@@ -244,7 +274,7 @@
   padding: 12px;
 }
 .hx-detail-commits {
-  padding: 6px 10px;
+  padding: 6px 8px;
 }
 .hx-detail-commits summary {
   display: flex;
@@ -286,14 +316,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   color: var(--muted);
 }
 .hx-detail-diffpane {
   margin-top: 8px;
 }
 .hx-detail-diffhead {
-  padding: 6px 10px;
+  padding: 6px 8px;
   font-weight: 600;
 }
 .hx-detail-diff {
@@ -304,7 +334,7 @@
   cursor: default;
 }
 .hx-detail-hunkhead {
-  padding: 2px 10px;
+  padding: 2px 8px;
   color: var(--faint);
   white-space: pre;
 }
@@ -312,7 +342,7 @@
   display: grid;
   grid-template-columns: 4ch 4ch 2ch 1fr;
   gap: 0 6px;
-  padding: 0 10px;
+  padding: 0 8px;
   white-space: pre;
   cursor: text;
 }

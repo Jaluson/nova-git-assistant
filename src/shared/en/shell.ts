@@ -11,6 +11,8 @@ export const shell: Record<string, string> = {
   上下: 'Top and bottom',
   左右: 'Side by side',
   列表高度: 'List height',
+  查看工作区: 'Show the working tree',
+  提交信息框高度: 'Commit message box height',
   类型: 'Type',
   '当前分支 {name}，切换分支': 'Current branch {name}, switch branch',
   '查找其他分支…': 'Find another branch…',

@@ -11,7 +11,7 @@ export type PlainOption = [Label, () => void]
  * dimmed and marked disabled, and choosing it explains why. An `icon` is drawn before the label: in a menu where one
  * entry has one, all have.
  */
-export type Option = PlainOption | [Label, () => void, ('danger' | 'muted')?, { icon?: Icon }?] | [Label, Option[]] | '-'
+export type Option = PlainOption | [Label, () => void, ('danger' | 'muted')?, { icon?: Icon }?] | [Label, Option[], undefined?, { icon?: Icon }?] | '-'
 export type Options = Option[]
 /** Joins groups of entries with separators; an empty group leaves no trace. */
 export function grouped(...groups: Options[]): Options {
@@ -45,6 +45,23 @@ export function menuAt(e: MouseEvent, items: Options): Popup {
   return e.type === 'contextmenu' && e.clientX
     ? { x: e.clientX, y: e.clientY, source, items }
     : { x: r.left, y: r.bottom + 4, above: r.top - 4, opener: e.type === 'click' ? source : undefined, source, items }
+}
+/** What keeps a right click to itself: a press there is not one on blank space. */
+const TAKEN = 'button, a, input, textarea, select, label, summary, dialog, .selectable, [contenteditable="true"]'
+/**
+ * The right-click handler for the blank part of an area. It does nothing on a control or on text to copy, nor where
+ * something inside has a menu of its own. Unlike menuAt, nothing is marked: the menu is about the whole area.
+ */
+export function blankMenu(show: (popup: Popup) => void, items: () => Options) {
+  return (e: MouseEvent) => {
+    const at = e.target as Element
+    // What is drawn elsewhere (a portal) sends its events through here as well.
+    if (e.defaultPrevented || !e.currentTarget.contains(at) || at.closest(TAKEN)) return
+    const list = items()
+    if (!list.length) return
+    e.preventDefault()
+    show({ x: e.clientX, y: e.clientY, items: list })
+  }
 }
 /** The menu a button opens: the button grown, named `title` beside it where the button has no words of its own. */
 export function menuOn(control: Element, items: Options, title?: string): Popup {

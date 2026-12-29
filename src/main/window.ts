@@ -22,7 +22,7 @@ function followTheme() {
 }
 function desk(theme: 'system' | 'light' | 'dark') {
   const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
-  return dark ? '#000000' : '#ffffff'
+  return dark ? '#141518' : '#eceef2'
 }
 /** Saved window position, if it still lies on a connected display. */
 function placement() {

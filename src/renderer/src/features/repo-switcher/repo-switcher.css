@@ -22,7 +22,7 @@
 .sw-search {
   gap: 8px;
   height: var(--control-h);
-  padding: 0 10px;
+  padding: 0 8px;
   margin-bottom: 4px;
   color: var(--muted);
 }
@@ -67,7 +67,7 @@
   min-width: 0;
   min-height: calc(var(--row-h) + 16px);
   justify-content: flex-start;
-  gap: 10px;
+  gap: 8px;
   padding: 4px 8px;
   text-align: left;
   background: none;
@@ -211,7 +211,7 @@
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 14px 12px;
+  padding: 12px 12px;
   color: var(--muted);
   text-align: center;
   line-height: 1.5;
@@ -222,7 +222,7 @@
 }
 .sw-actions button {
   justify-content: flex-start;
-  gap: 10px;
+  gap: 8px;
   min-height: var(--row-h);
   padding: 4px 8px;
   border-radius: var(--row-radius);

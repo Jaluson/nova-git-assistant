@@ -1,7 +1,8 @@
 import { type CSSProperties, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { IconCheck, IconClose, IconCommit, IconCopy, Glyph, IconSearch, IconWarn } from '@/icons'
+import { IconCheck, IconCommit, IconCopy, Glyph, IconSearch, IconWarn } from '@/icons'
 import { createPortal } from 'react-dom'
 import type { Change, LineCount, Status } from '@shared/ipc'
+import { operations } from '@/features/sidebar'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { isStaged } from '@/lib/format'
 import { usePersisted, writeStored } from '@/lib/persist'
@@ -14,7 +15,7 @@ import { useFoldPanes, useMorph, useMorphLayout } from '@/motion/morph'
 import { Stage } from '@/motion/Stage'
 import type { Form } from '@/ui/Dialog'
 import type { Notice } from '@/ui/Toast'
-import { Menu, menuAt, menuFrom, type Option, type Popup } from '@/ui/Menu'
+import { blankMenu, grouped, Menu, menuAt, menuFrom, type Option, type Options, type Popup } from '@/ui/Menu'
 import { ClearButton, EmptyState } from '@/ui/EmptyState'
 import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
@@ -46,6 +47,8 @@ type Props = {
   setUpAi: () => void
   write: Write
   manage: Manage
+  /** Reads the repository again, as the toolbar's button does. */
+  refresh: () => void
   middle: number
   resize: (width: number) => void
   view: View
@@ -55,6 +58,8 @@ type Props = {
   setHistoryScope?: (names?: string[]) => void
   /** A commit the history selects when it receives (or already shows) this object. */
   historyReveal?: { hash: string }
+  /** A conflicted file to select, when it receives this object. */
+  changeReveal?: { path: string }
   /** What the remotes were last found to have of the tags (the sidebar and the history share one answer). */
   tagRemotes: TagRemotes
   prompt: (f: Form) => void
@@ -62,10 +67,9 @@ type Props = {
   problem: (e: unknown) => void
 }
 type ActiveMenu = Popup & { status: Status; busy: boolean }
-const operations: Record<string, string> = { merge: '合并', 'cherry-pick': '拣选', revert: '还原', rebase: '变基' }
 
 export function Workspace(props: Props) {
-  const { id, status, busy, write, manage, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, tagRemotes, prompt, notify, commitLint, setUpAi } =
+  const { id, status, busy, write, manage, refresh, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, changeReveal, tagRemotes, prompt, notify, commitLint, setUpAi } =
     props
   const t = useTx()
   const tp = useTxPrimary()
@@ -115,6 +119,8 @@ export function Workspace(props: Props) {
       show({ ...popup, status, busy })
     }
   }
+  /** A right click on blank space in a view; `items` are what concerns that view as a whole. */
+  const onBlank = (items: () => Options) => blankMenu((popup) => show({ ...popup, status, busy }), items)
   function copy(text: string, label: string): CopyingAction {
     return {
       label,
@@ -311,6 +317,12 @@ export function Workspace(props: Props) {
     root.current?.querySelector('.ws-change[data-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [selected])
   useEffect(() => {
+    if (!changeReveal || !status.changes.some((c) => c.conflict && c.path === changeReveal.path)) return
+    setFilter('')
+    scrollTo.current = true
+    select({ path: changeReveal.path, index: false })
+  }, [changeReveal])
+  useEffect(() => {
     const onNav = (e: Event) => {
       const { kind, step: by } = (e as CustomEvent<{ kind: string; step: number }>).detail
       if (kind === 'file') step.current?.(by)
@@ -333,10 +345,7 @@ export function Workspace(props: Props) {
         {...{ title, items, index, conflict, busy, write, manage, id, copy, context, tree }}
         sides={status.sides}
         stash={(files) => stashPrompt(prompt, write, false, files)}
-        recover={() => {
-          setView('history')
-          askRecovery('trash')
-        }}
+        recover={recover}
         dragging={setDragging}
         inspect={(panel) => {
           setHistoryPanel({ panel })
@@ -350,12 +359,35 @@ export function Workspace(props: Props) {
       />
     )
   }
+  const recover = () => {
+    setView('history')
+    askRecovery('trash')
+  }
+  /** The blank space of the changes view: what can be done with all of the changes at once. */
+  const changesItems = (): Options => {
+    const stage: Options = []
+    // As the headings of the lists do: the files listed, so a filter narrows what is acted on.
+    if (!busy && shownWork.length && shownWork.length <= MANY)
+      stage.push(['全部暂存', () => void write({ op: 'stage', files: shownWork.map((c) => c.path) })])
+    if (!busy && !conflicts.length && shownStaged.length && shownStaged.length <= MANY)
+      stage.push(['全部取消暂存', () => void write({ op: 'unstage', files: shownStaged.map((c) => c.path) })])
+    const whole: Options = []
+    if (!busy && !conflicts.length && status.changes.length)
+      whole.push(['储藏全部更改…', () => stashPrompt(prompt, write, true)])
+    whole.push(['找回丢弃的更改…', recover])
+    return grouped(
+      stage,
+      whole,
+      status.changes.length ? [[tree ? '切换为平铺列表' : '按文件夹分组', () => setTree(!tree)]] : [],
+      [['刷新', refresh]],
+    )
+  }
   const operation = operations[status.operation]
   const clean = !status.changes.length && !status.operation
   /** The checked-out branch; its tip is the last commit. */
   const tip = status.branches.find((b) => !b.remote && b.name === status.branch)
   const cleanPanel = (actions: ReactNode) => (
-    <div className="ws-sheet" data-glass="thick">
+    <div className="ws-sheet" data-glass="thick" onContextMenu={onBlank(changesItems)}>
       <Glass />
       <div className="ws-clean">
         <Onboarding status={status} staged={0} />
@@ -385,12 +417,12 @@ export function Workspace(props: Props) {
   const changesView = () =>
     layout(
       <>
-        <div className="ws-scroll" ref={scrollEdges} data-edges data-tree>
+        <div className="ws-scroll" ref={scrollEdges} data-edges data-tree onContextMenu={onBlank(changesItems)}>
           {!clean && <Onboarding status={status} staged={staged.length} />}
           {/* The guide folds by itself, so it stays out of what is measured. Copies of rows that leave go into the flip
               root, beside the list: the ground must not take one of them for the chosen row. */}
           <div data-flip-root ref={flipRoot}>
-            <Glide chosen=".ws-change[data-current='true']">
+            <Glide className="ws-list" chosen=".ws-change[data-current='true']">
               {status.changes.length > MANY && (
                 <div ref={morph} className="ws-banner" role="status">
                   <IconWarn aria-hidden="true" />
@@ -399,35 +431,6 @@ export function Workspace(props: Props) {
                       {'改动文件多达 {count} 个：为保持流畅，批量暂存和丢弃已停用，列表分页显示。请检查 .gitignore 是否漏掉了生成目录。'}
                     </T>
                   </span>
-                </div>
-              )}
-              {(operation || !!conflicts.length) && (
-                <div ref={morph} className="ws-conflict" role="alert">
-                  <IconWarn aria-hidden="true" />
-                  <div>
-                    <strong>{operation ? <T vars={{ op: operation }}>{'正在{op}'}</T> : <T>存在冲突</T>}</strong>
-                    <small>
-                      {conflicts.length ? (
-                        <T vars={{ count: conflicts.length }}>
-                          {'还有 {count} 个文件存在冲突。选择文件逐处解决，或右键整个采用一方。'}
-                        </T>
-                      ) : (
-                        <T vars={{ op: operation ?? '' }}>{'冲突已全部解决，点“继续{op}”完成。'}</T>
-                      )}
-                    </small>
-                  </div>
-                  {operation && !conflicts.length && (
-                    <button className="primary" disabled={busy} onClick={() => void write({ op: 'continue' })}>
-                      <IconCheck />
-                      <T vars={{ op: operation }}>{'继续{op}'}</T>
-                    </button>
-                  )}
-                  {operation && (
-                    <button className="secondary" disabled={busy} onClick={() => void write({ op: 'abort' })}>
-                      <IconClose />
-                      <T vars={{ op: operation }}>{'中止{op}'}</T>
-                    </button>
-                  )}
                 </div>
               )}
               {filterable && (
@@ -497,8 +500,14 @@ export function Workspace(props: Props) {
                       <T>冲突已全部解决</T>
                     </strong>
                     <span>
-                      <T vars={{ op: operation ?? '' }}>{'检查左侧的文件，没有问题就点上方的“继续{op}”。'}</T>
+                      <T vars={{ op: operation ?? '' }}>{'检查左侧的文件，没有问题就点“继续{op}”。'}</T>
                     </span>
+                    {operation && (
+                      <button className="primary" disabled={busy} onClick={() => void write({ op: 'continue' })}>
+                        <IconCheck />
+                        <T vars={{ op: operation }}>{'继续{op}'}</T>
+                      </button>
+                    )}
                   </>
                 ) : (
                   <>
@@ -544,7 +553,7 @@ export function Workspace(props: Props) {
     )
   const historyView = () => (
     <HistoryView
-      {...{ id, status, layout, context, copy, write, prompt, tagRemotes }}
+      {...{ id, status, layout, context, copy, write, prompt, tagRemotes, onBlank, refresh }}
       worktree={(from) => worktreePrompt(prompt, write, (path) => manage({ op: 'openWorktree', id, path }), status, '', '', from)}
       scope={historyScope}
       setScope={setHistoryScope}
@@ -557,7 +566,6 @@ export function Workspace(props: Props) {
   return (
     <div className="ws-root" ref={root}>
       <Stage
-        sideways
         show={view}
         layers={[
           { name: 'changes', keep: true, render: changesView },

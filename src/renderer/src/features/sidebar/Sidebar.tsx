@@ -1,12 +1,13 @@
 import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { IconBranch, IconCheck, IconChevronDown, IconClose, IconFolder, IconFolderTree, IconMore, IconPlus, IconRepo, IconSearch, IconStar, IconWarn } from '@/icons'
+import { IconBranch, IconCheck, IconChevronDown, IconClose, IconFolderTree, IconMore, IconPlus, IconRepo, IconSearch, IconStar, IconWarn } from '@/icons'
 import type { Repo, Status } from '@shared/ipc'
+import { parentRepo, workspaceOf } from '@shared/workspaces'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { readStored, writeStored } from '@/lib/persist'
 import { branchKey, groupRemoteBranches } from '@/lib/format'
 import { scrollEdges } from '@/motion/edges'
 import { useSharedIndicator } from '@/motion/indicator'
-import { grouped as groupedMenu, menuAt, menuFrom, type Options, submenu } from '@/ui/Menu'
+import { blankMenu, grouped as groupedMenu, menuAt, menuFrom, type Options, submenu } from '@/ui/Menu'
 import type { Notice } from '@/ui/Toast'
 import { lbl } from '@/ui/label'
 import { MiddleText } from '@/ui/MiddleText'
@@ -16,7 +17,6 @@ import { ClearButton } from '@/ui/EmptyState'
 import { type TagRemotes } from '@/git/useTagRemotes'
 import type { Stash } from '@/git/context'
 import { groupPrompt } from '@/git/prompts/group'
-import { groupSections } from '@/git/repoList'
 import { branchPrompt, switchBranch } from '@/git/prompts/branch'
 import { worktreePrompt } from '@/git/prompts/worktree'
 import { remotePrompt } from '@/git/prompts/remote'
@@ -24,7 +24,8 @@ import { SkeletonRows } from '@/ui/Skeleton'
 import { branchMenu } from './branchMenu'
 import { BranchBeats, BranchPulse } from './BranchPulse'
 import { ClosedRepo } from './ClosedRepo'
-import { BRANCH_LIMIT, branchTip, folderRows, HeadMenu, RowMenu, samePath, type SideTools, Track } from './kit'
+import { TroubleDot } from './Incidents'
+import { BRANCH_LIMIT, branchTip, folderRows, HeadMenu, RowMenu, type SideTools, Track } from './kit'
 import { RemotesSection } from './RemotesSection'
 import { useRepoRefs } from './repoRefs'
 import { StashSection } from './StashSection'
@@ -48,6 +49,8 @@ type Props = SideTools & {
   notify: (note: Notice) => void
   /** Drop handlers of a branch row, for commits dragged from the history. */
   commitDrop: (branch: string) => HTMLAttributes<HTMLElement>
+  /** How much waits in each repository. */
+  counts?: Record<string, number>
   /** The view of what a stash holds. */
   stashView: (stash: Stash, close: () => void) => ReactNode
 }
@@ -71,6 +74,7 @@ export function Sidebar({
   notify,
   commitDrop,
   stashView,
+  counts = {},
 }: Props) {
   const side: SideTools = { state, manage, write, popup, prompt, copy }
   const [query, search] = useState('')
@@ -81,13 +85,12 @@ export function Sidebar({
   const [selection, setSelection] = useState<string[]>([])
   const [anchor, setAnchor] = useState('')
   const [stash, viewStash] = useState<Stash>()
-  const [folded, setFolded] = useState<string[]>(() => readStored('repo-groups-folded', [] as string[]))
   const current = state.active
   const repoItems = (r: Repo): Options => {
     const live = r.id === current && status ? status : undefined
     const settings: Options = [
       [r.star ? '取消收藏' : '收藏', () => manage({ op: 'star', id: r.id })],
-      ['设置分组…', () => groupPrompt(prompt, manage, [r], state.repos)],
+      ['移到工作空间…', () => groupPrompt(prompt, manage, [r], state.repos)],
     ]
     if (live)
       settings.push(
@@ -111,13 +114,12 @@ export function Sidebar({
   }
   // A linked worktree that has an entry in the list nests under the repository it belongs to; its
   // folder is one row of that repository's worktrees. One without its repository listed stays a row of its own.
-  const parentOf = (r: Repo) =>
-    r.worktreeOf
-      ? state.repos.find((x) => x.id !== r.id && !x.worktreeOf && samePath(x.path, r.worktreeOf!))
-      : undefined
+  const parentOf = (r: Repo) => parentRepo(r, state.repos)
   const kidsOf = (r: Repo) => state.repos.filter((x) => parentOf(x)?.id === r.id)
-  const roots = state.repos.filter((r) => !parentOf(r))
   const openEntry = state.repos.find((r) => r.id === current)
+  /** The tree holds the repositories of the workspace on screen. */
+  const space = openEntry ? workspaceOf(openEntry, state.repos) : ''
+  const roots = state.repos.filter((r) => !parentOf(r) && workspaceOf(r, state.repos) === space)
   /** The tree node holding the open repository: itself, or the repository it is a worktree of. */
   const liveRoot = openEntry && (parentOf(openEntry) ?? openEntry)
   const liveId = liveRoot?.id
@@ -153,9 +155,6 @@ export function Sidebar({
       nameHit(r) ||
       (r.id === liveId ? branchHit(status?.branches.map((b) => b.name)) : branchHit(lazy.data[r.id]?.refs?.branches.map((b) => b.name))),
   )
-  // With groups, starred and grouped repositories get foldable sections; otherwise one flat list.
-  const sections = groupSections(repos, '')
-  const grouped = sections.some((x) => x.key.startsWith('g:'))
   // Double-clicking a branch of a repository that is not open opens that repository, then checks the branch out
   // once its status has been read: the check for uncommitted changes needs it. Leaving the repository drops the request.
   const [pending, setPending] = useState<{ id: string; name: string }>()
@@ -532,12 +531,12 @@ export function Sidebar({
     if (branch && next?.active === r.id) setPending({ id: r.id, name: branch })
   }
   /** One repository of the tree: a fold toggle, the repository row, and below it, when open, its sections. */
-  const repoRow = (r: Repo, nested: boolean) => {
+  const repoRow = (r: Repo) => {
     const open = isOpen(r.id)
     const gone = state.missing.includes(r.id)
     return (
       <div key={r.id} className="repo-node" data-node data-live={r.id === liveId || undefined}>
-        <div className={'repo-row' + (nested ? ' in-folder' : '')} data-open={open || undefined}>
+        <div className="repo-row" data-open={open || undefined}>
           <button
             className="repo-toggle"
             // A search holds the open repository open: the left arrow then steps out instead of folding it.
@@ -569,9 +568,10 @@ export function Sidebar({
               onDoubleClick={() => manage({ op: 'open', id: r.id })}
             >
               {r.star ? <IconStar className="star" fill="currentColor" /> : r.worktreeOf ? <IconFolderTree /> : <IconRepo />}
-              <span>{r.name}</span>
+              <span data-name-of={r.id}>{r.name}</span>
               {gone && <IconWarn className="repo-missing" aria-label={t('目录已移动或删除')} />}
             </button>
+            {!!counts[r.id] && <TroubleDot row={r.id} count={counts[r.id]!} />}
             <RowMenu title="仓库操作" label="{name} 仓库操作" name={r.name} items={repoItems(r)} popup={popup} />
           </div>
         </div>
@@ -618,6 +618,7 @@ export function Sidebar({
             boxRef.current?.scrollTo({ top: 0 })
           }}
         />
+        {!!counts[''] && <TroubleDot row="" count={counts['']!} />}
       </div>
       {liveKeys.length > 1 && (
         <div className="sel-bar" role="toolbar" aria-label={t('已选 {count} 个分支', { count: liveKeys.length })}>
@@ -640,7 +641,15 @@ export function Sidebar({
           </button>
         </div>
       )}
-      <div className="side-scroll" ref={boxRef} data-edges data-tree>
+      <div
+        className="side-scroll"
+        ref={boxRef}
+        data-edges
+        data-tree
+        onContextMenu={blankMenu(popup, () =>
+          groupedMenu(add, status ? newItems(status) : [], liveKeys.length ? [['取消选择', () => setSelection([])]] : []),
+        )}
+      >
       <Group
         name="仓库"
         count={roots.length}
@@ -658,34 +667,8 @@ export function Sidebar({
         }
       >
         <span className="shared-indicator tree-indicator" ref={markRef} aria-hidden="true" />
-        {grouped
-          ? sections.map((sec) => (
-              <details
-                key={sec.key}
-                className="folder repo-group"
-                open={!!needle || !folded.includes(sec.key)}
-                onToggle={(e) => {
-                  if (needle) return
-                  const open = e.currentTarget.open
-                  setFolded((prev) => {
-                    const next = open ? prev.filter((k) => k !== sec.key) : [...new Set([...prev, sec.key])]
-                    writeStored('repo-groups-folded', next)
-                    return next
-                  })
-                }}
-              >
-                <summary>
-                  <IconChevronDown aria-hidden="true" />
-                  {sec.key === 'star' ? <IconStar aria-hidden="true" /> : <IconFolder aria-hidden="true" />}
-                  <span>
-                    <T>{sec.title}</T>
-                  </span>
-                  <small>{sec.repos.length}</small>
-                </summary>
-                {sec.repos.map((r) => repoRow(r, true))}
-              </details>
-            ))
-          : sections.flatMap((sec) => sec.repos).map((r) => repoRow(r, false))}
+        {/* Starred ones first. */}
+        {[...repos].sort((a, b) => Number(b.star) - Number(a.star)).map(repoRow)}
         {!repos.length && (
           <div className="hint">
             <T>{query ? '未匹配到仓库' : '暂无仓库'}</T>

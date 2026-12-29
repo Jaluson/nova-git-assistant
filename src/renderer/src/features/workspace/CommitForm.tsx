@@ -1,27 +1,28 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Glyph, IconAlert, IconChevronDown, IconClose, IconMore, IconPencil, IconSparkle } from '@/icons'
+import { Glyph, IconAlert, IconChevronDown, IconClose, IconHistory, IconMore, IconPencil, IconPlus, IconSparkle, IconTag } from '@/icons'
 import { createPortal, flushSync } from 'react-dom'
 import type { Status } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { Glass } from '@/ui/Glass'
-import { readStored, writeStored } from '@/lib/persist'
+import { readStored, usePersisted, writeStored } from '@/lib/persist'
 import { isStaged } from '@/lib/format'
 import { keyLabel } from '@/lib/shortcuts'
 import { expectAbove } from '@/motion/list'
 import { useMorph, useMorphLayout } from '@/motion/morph'
 import { duration } from '@/motion/timing'
 import type { Form } from '@/ui/Dialog'
-import { Dialog } from '@/ui/Dialog'
+import { AiPreview, type Previewed } from '@/git/AiPreview'
 import { grouped, Menu, menuFrom, type Option, type Popup } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import type { Write } from '@/git/context'
 import { errorText } from '@/git/session'
-import type { AiReply } from '@shared/ai'
 import { addCoAuthor, applyType, type Person, suggestTypes } from '@/git/commitMessage'
+import { AiPanel } from '@/git/AiPanel'
 import { CommitAssist } from './CommitAssist'
 import { AiDraft, type AcceptedDraft } from './AiDraft'
 import { useCommitDraft } from './useCommitDraft'
 import { MANY } from './ChangeGroup'
+import { MessageGrip } from './MessageGrip'
 
 const commitHash = (output: string) => /^\[[^\]]*? ([0-9a-f]{7,})\]/m.exec(output)?.[1]
 const types = ['feat', 'fix', 'docs', 'refactor', 'perf', 'test', 'chore']
@@ -93,8 +94,10 @@ export function CommitForm({
   const [who, setWho] = useState({ name: '', email: '' })
   /** The draft could not be kept on this computer: said once, and gone again when a save works. */
   const [draftLost, setDraftLost] = useState(false)
-  const [preview, setPreview] = useState<{ result?: NonNullable<AiReply['preview']>; error?: string }>()
+  const [preview, setPreview] = useState<Previewed>()
   const messageRef = useRef<HTMLTextAreaElement>(null)
+  /** Set by hand with the grip; 0 grows with the text. */
+  const [fieldHeight, setFieldHeight] = usePersisted('ws-message-height', 0)
   const nameRef = useRef<HTMLInputElement>(null)
   const count = status.changes.filter(isStaged).length
   const conflict = conflicts > 0
@@ -157,6 +160,7 @@ export function CommitForm({
     if (output === null) return
     commitDraft.clear()
     setAccepted(undefined)
+    setReview(undefined)
     if (status.head) expectAbove(id, status.head)
     committed(commitHash(output), subject, amend)
     writeStored('recent-messages', [subject, ...readStored<string[]>('recent-messages', []).filter((m) => m !== subject)].slice(0, 8))
@@ -220,6 +224,8 @@ export function CommitForm({
     setText(adopted)
     setAccepted({ job: run.job, previous: '', text: adopted })
   }, [commitDraft.state])
+  /** The changes a review was asked about, and which request it is. */
+  const [review, setReview] = useState<{ of: string; n: number }>()
   const writing = commitDraft.running
   // The sparkle button stretches into the stop capsule and back, from the size it had.
   useMorphLayout(footRef, '.ws-ai-generate', String(writing))
@@ -260,7 +266,7 @@ export function CommitForm({
   }
   async function previewSent() {
     try {
-      const reply = await window.nova.ai({ op: 'preview', repo: id, amend, lint: !!commitLint })
+      const reply = await window.nova.ai({ op: 'commit', repo: id, amend, lint: !!commitLint, job: crypto.randomUUID(), dry: true })
       if (reply.needsSetup) {
         setUpAi()
         return
@@ -282,10 +288,11 @@ export function CommitForm({
   const options = (e: React.MouseEvent) => {
     const at = menuFrom(e, [], t('更多提交选项'))
     const recent = readStored<string[]>('recent-messages', [])
-    const items: Option[] = [['提交类型', typeChoices().map((name): Option => [name, () => setSummary(applyType(summary, name))])]]
-    if (recent.length) items.push(['最近的提交信息', recent.map((m): Option => [m, () => setSummary(m)])])
-    items.push(['添加协作者…', () => void pickAuthor(at)])
-    items.push(['查看将发送的内容…', () => void previewSent()])
+    const types = typeChoices().map((name): Option => [name, () => setSummary(applyType(summary, name))])
+    const items: Option[] = [['提交类型', types, undefined, { icon: IconTag }]]
+    if (recent.length) items.push(['最近的提交信息', recent.map((m): Option => [m, () => setSummary(m)]), undefined, { icon: IconHistory }])
+    items.push(['添加协作者…', () => void pickAuthor(at), undefined, { icon: IconPlus }])
+    items.push(['查看将发送的内容…', () => void previewSent(), undefined, { icon: IconSparkle }])
     showMenu({ ...at, items })
   }
   /** A blank summary already has a placeholder, and the amend preview explains what it includes. */
@@ -346,6 +353,7 @@ export function CommitForm({
       }}
     >
       <Glass />
+      <MessageGrip field={messageRef} height={fieldHeight} setHeight={setFieldHeight} />
       {!status.identity && (
         <div className="ws-identity" role="group" aria-label={t('设置提交者')}>
           <strong>
@@ -405,6 +413,8 @@ export function CommitForm({
           placeholder={amend ? tp('修改后的提交信息') : tp('提交信息（第一行为摘要，必填）')}
           maxLength={4095}
           rows={1}
+          data-sized={fieldHeight ? true : undefined}
+          style={fieldHeight ? { height: fieldHeight } : undefined}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={keys}
         />
@@ -443,6 +453,21 @@ export function CommitForm({
         }}
         onRegenerate={regenerate}
       />
+      {review && (
+        <>
+          <AiPanel
+            key={review.n}
+            title="AI 审查改动"
+            request={(job) => ({ op: 'review', repo: id, amend, job })}
+            close={() => setReview(undefined)}
+          />
+          {review.of !== writtenFrom && (
+            <small className="ws-ai-error">
+              <T>暂存的内容在审查后变了，请重新审查</T>
+            </small>
+          )}
+        </>
+      )}
       <div ref={footRef} className="ws-row ws-form-foot">
         {(hasCommit || amend) && (
           <label
@@ -464,7 +489,7 @@ export function CommitForm({
         )}
         <button
           type="button"
-          className="ws-tool ws-ai-generate"
+          className="secondary ws-tool ws-ai-tool ws-ai-generate"
           aria-label={writing ? t('停止生成') : t('生成说明')}
           {...tip(writing ? t('停止生成') : count || amend || everything.length ? t('生成说明') : why ? t(why) : t('生成说明'))}
           disabled={!writing && (busy || pending || (!count && !amend && !everything.length))}
@@ -473,11 +498,34 @@ export function CommitForm({
           {writing ? (
             <>
               <span className="spinner" aria-hidden="true" />
-              <span>{t('停止 · {seconds}s', { seconds: Math.floor(commitDraft.state.status === 'idle' ? 0 : commitDraft.state.elapsedSeconds) })}</span>
+              <span>
+                <T>停止</T>
+              </span>
+              <span className="ws-ai-seconds">{Math.floor(commitDraft.state.status === 'idle' ? 0 : commitDraft.state.elapsedSeconds)}s</span>
             </>
-          ) : <IconSparkle />}
+          ) : (
+            <>
+              <IconSparkle />
+              <span>
+                <T>生成</T>
+              </span>
+            </>
+          )}
         </button>
-        <button type="button" className="ws-tool" aria-haspopup="menu" {...tip(t('更多提交选项'))} aria-label={t('更多提交选项')} onClick={options}>
+        <button
+          type="button"
+          className="secondary ws-tool ws-ai-tool"
+          {...tip(t('AI 审查将提交的改动'))}
+          aria-label={t('AI 审查将提交的改动')}
+          disabled={busy || pending || (!count && !amend && !everything.length)}
+          onClick={() => setReview((now) => ({ of: writtenFrom, n: (now?.n ?? 0) + 1 }))}
+        >
+          <IconSparkle />
+          <span>
+            <T>审查</T>
+          </span>
+        </button>
+        <button type="button" className="secondary ws-tool ws-form-more" aria-haspopup="menu" {...tip(t('更多提交选项'))} aria-label={t('更多提交选项')} onClick={options}>
           <IconMore />
         </button>
         {!!hiddenFiles && (count > 0 || everything.length > 0) && (
@@ -557,26 +605,7 @@ export function CommitForm({
     <>
       {cleanPanel?.(null)}
       {form}
-      {preview && (
-        <Dialog title="查看将发送的内容" close={() => setPreview(undefined)}>
-          <div className="pad ws-ai-preview-pad">
-            {preview.error ? (
-              <p className="ws-ai-preview-error" role="status">{preview.error}</p>
-            ) : preview.result ? (
-              <div className="ws-ai-preview">
-                <dl>
-                  <div><dt><T>供应商</T></dt><dd>{preview.result.provider}</dd></div>
-                  <div><dt><T>模型</T></dt><dd>{preview.result.model}</dd></div>
-                  <div><dt><T>文件数</T></dt><dd>{preview.result.files}</dd></div>
-                  <div><dt><T>内容隐藏的文件数</T></dt><dd>{preview.result.hidden}</dd></div>
-                </dl>
-                <strong><T>将发送的内容</T></strong>
-                <pre className="selectable">{preview.result.prompt}</pre>
-              </div>
-            ) : null}
-          </div>
-        </Dialog>
-      )}
+      {preview && <AiPreview shown={preview} close={() => setPreview(undefined)} />}
     </>
   )
 }

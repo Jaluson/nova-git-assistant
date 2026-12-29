@@ -112,6 +112,9 @@ function flight(i: number): Keyframe[] {
   })
 }
 
+/** Sent to the water of a marked control (motion/tide.ts); who takes it cancels it, and marks the success itself. */
+export const SPILL = 'nova:spill'
+
 /** The controls success is marked on; each carries its name as `data-mark`. */
 export type Mark = 'commit' | 'push' | 'branch' | 'batch' | 'tab'
 
@@ -123,6 +126,8 @@ export function celebrate(mark: Mark) {
   if (document.hidden) return
   const anchor = [...document.querySelectorAll(`[data-mark="${mark}"]`)].find((el) => el.getBoundingClientRect().width > 0)
   if (!anchor || typeof anchor.animate !== 'function') return
+  // A push brims over instead of bursting.
+  if (anchor.querySelector('.tide')?.dispatchEvent(new CustomEvent(SPILL, { cancelable: true })) === false) return
   const r = anchor.getBoundingClientRect()
   stopEffects()
   const on = (layer = sheet())

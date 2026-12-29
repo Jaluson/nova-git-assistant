@@ -54,8 +54,6 @@ export const recovery: Record<string, string> = {
   保留这个版本: 'Keep this version',
   删除文件: 'Delete the file',
   '已在别处处理好，标记为已解决': 'Settled elsewhere, mark as resolved',
-  '还有 {count} 个文件存在冲突。选择文件逐处解决，或右键整个采用一方。':
-    '{count} files still have conflicts. Select a file to settle them one by one, or right-click to take one side.',
   // Why a file is resolved as a whole, and errors
   '这个文件已没有冲突，请刷新': 'This file has no conflict any more; please refresh',
   两边都删除或移走了这个文件: 'Both sides deleted or moved this file',

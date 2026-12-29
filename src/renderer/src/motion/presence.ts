@@ -104,7 +104,7 @@ function boxes(el: HTMLElement, origin: DOMRect, control: Element | undefined): 
  * nothing, and a scale would squeeze what is in it. The first of what it returns is the box.
  */
 function stretch(el: HTMLElement, origin: DOMRect, control: Element | undefined): Animation[] {
-  const duration = control ? MOTION.grow : MOTION.spring
+  const duration = control ? MOTION.grow : MOTION.base
   const pace = duration / MOTION.grow
   const step: KeyframeAnimationOptions = { duration, easing: EASE_GROW, fill: 'backwards' }
   const body = el.querySelector<HTMLElement>(':scope > [data-grow-body]')
@@ -149,10 +149,9 @@ function stretch(el: HTMLElement, origin: DOMRect, control: Element | undefined)
   const early: Keyframe[] = [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1 }]
   const glass = el.querySelector(':scope > .fg')
   if (glass) rest.push(glass.animate(early, { ...step, easing: 'linear' }))
-  rest.push(el.animate(early, { ...step, easing: 'linear', pseudoElement: '::before' }))
   // Its shadow comes up over the whole of the growth.
   rest.push(el.animate(FADE, { ...step, easing: 'ease-in-out', pseudoElement: '::after' }))
-  shaping.set(el, { steps, origin, control, out: control ? MOTION.fold : MOTION.shut })
+  shaping.set(el, { steps, origin, control, out: control ? MOTION.fold : MOTION.exit })
   el.dataset.morphing = ''
   void steps[0]!.finished.then(() => settle(el), () => {})
   return [...steps, ...rest]
@@ -249,7 +248,7 @@ export function disappear(el: HTMLElement): Promise<unknown> {
     // Its parts, not the whole: an opacity on the whole would switch off the blur of its glass at once.
     const gone: KeyframeAnimationOptions = { duration: MOTION.exit, fill: 'forwards' }
     const fades = [...el.children].map((kid) => kid.animate([{ opacity: 1 }, { opacity: 0 }], gone))
-    for (const pseudoElement of ['::before', '::after']) fades.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { ...gone, pseudoElement }))
+    fades.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { ...gone, pseudoElement: '::after' }))
     faded.set(el, { fades, came })
     return over(fades, MOTION.exit)
   }

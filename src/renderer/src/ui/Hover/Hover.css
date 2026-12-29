@@ -1,0 +1,39 @@
+@layer ui {
+  /* What hovering shows lets the pointer through until its ring is full. */
+  .hover-surface {
+    pointer-events: none;
+  }
+  .hover-surface:has(> .hover-ring[data-full]):not([data-leaving]) {
+    pointer-events: auto;
+  }
+  .float > svg.hover-ring {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke-width: 2;
+    transform: rotate(-90deg);
+  }
+  /* In a hint it follows the words, level with their first line. */
+  .float > svg.hover-ring[data-inline] {
+    position: static;
+    flex: none;
+    align-self: flex-start;
+    width: 12px;
+    height: 1lh;
+  }
+  .hover-ring circle {
+    stroke: var(--hover);
+  }
+  .hover-ring circle + circle {
+    stroke: var(--accent);
+    stroke-dasharray: 1;
+    animation: draw linear backwards;
+  }
+  /* Full is a closed ring: a dash as long as the circle can still leave a seam where it starts. */
+  .hover-ring[data-full] circle + circle {
+    stroke-dasharray: none;
+  }
+}

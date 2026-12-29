@@ -28,9 +28,9 @@
   .popup-items button {
     width: 100%;
     min-height: 30px;
-    padding: 4px 10px;
+    padding: 4px 8px;
     justify-content: flex-start;
-    gap: 10px;
+    gap: 8px;
     /* The corner of the menu less its padding, so that the two run side by side. */
     border-radius: calc(var(--overlay-radius) - 6px);
     text-align: left;
@@ -87,6 +87,11 @@
   .popup-items button.danger,
   .popup-items button.danger > .ic {
     color: var(--red);
+  }
+  /* Where the danger entry has the only icon, the icon follows the label: all labels then start on one line. */
+  .popup-items:not(:has(button:not(.danger) > .ic:not(.sub-arrow))) button.danger > .ic {
+    order: 1;
+    margin-left: auto;
   }
   /* The branch switcher: a short list of names, so it stays narrow and its names wrap rather than widen it. */
   .popup.branch-menu {

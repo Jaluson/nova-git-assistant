@@ -6,6 +6,7 @@ import type { UndoEntry } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime } from '@/lib/format'
 import { stagger } from '@/motion/list'
+import { useSwap } from '@/motion/swap'
 import { Segmented } from '@/ui/Segmented'
 import { EmptyState } from '@/ui/EmptyState'
 import { SkeletonRows } from '@/ui/Skeleton'
@@ -51,6 +52,8 @@ export function UndoLog({ shared }: { shared: Shared }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState('')
   const [tab, setTab] = useState<RecoveryTab>('log')
+  const body = useRef<HTMLDivElement>(null)
+  const shownTab = useSwap(tab, () => body.current?.children)
   /** Counts the writes made here, so the lists read again. */
   const [writes, setWrites] = useState(0)
   const [kept, setKept] = useState(0)
@@ -183,7 +186,7 @@ export function UndoLog({ shared }: { shared: Shared }) {
               aria-label={tab === 'log' ? t('清空操作记录') : t('清空丢弃的更改')}
               {...tip(tab === 'log' ? t('清空操作记录') : t('清空丢弃的更改'))}
             >
-              <IconTrash aria-hidden="true" />
+              {busy === '*' ? <span className="spinner" aria-hidden="true" /> : <IconTrash aria-hidden="true" />}
             </button>
           )}
         </header>
@@ -192,10 +195,10 @@ export function UndoLog({ shared }: { shared: Shared }) {
             <T>{note}</T>
           </p>
         )}
-        <div className="hx-ul-scroll">
-          {!open ? null : tab === 'trash' ? (
+        <div className="hx-ul-scroll" ref={body}>
+          {!open ? null : shownTab === 'trash' ? (
             <TrashList shared={shared} version={writes} changed={() => setWrites((n) => n + 1)} count={setKept} />
-          ) : tab === 'lost' ? (
+          ) : shownTab === 'lost' ? (
             <LostList shared={shared} version={refs} close={() => panel.current?.hidePopover()} />
           ) : error ? (
             <EmptyState
@@ -263,7 +266,7 @@ export function UndoLog({ shared }: { shared: Shared }) {
                         aria-label={t(entry.step === 'redo' ? '重做 {op}' : '撤销 {op}', { op: opName(entry.op) })}
                         onClick={() => void undo(entry)}
                       >
-                        <IconTurnBack aria-hidden="true" />
+                        {busy === entry.id ? <span className="spinner" aria-hidden="true" /> : <IconTurnBack aria-hidden="true" />}
                         {/* Undoing the undo that the redo stack holds is a redo. */}
                         <T>{entry.step === 'redo' ? '重做' : '撤销'}</T>
                       </button>

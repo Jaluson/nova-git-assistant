@@ -12,6 +12,7 @@ import {
   type Output,
 } from '../../shared/ipc'
 import { buildPatch } from '../../shared/patch'
+import { upstreamRemote } from '../../shared/repos'
 import { run, redact, type Options } from './runner'
 import type { RepoCtx } from './context'
 import * as query from './query'
@@ -68,15 +69,11 @@ const UNSENT = [
   'pnpm-lock.yaml',
   'go.sum',
 ]
+const unsentName = new RegExp(`^(?:${UNSENT.map((name) => name.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')).join('|')})$`, 'i')
+/** Whether a file is one of those, by its name. */
+export const unsent = (path: string) => unsentName.test(path.slice(path.lastIndexOf('/') + 1))
 
-/**
- * The remote an upstream such as "origin/main" belongs to. Remote names may contain "/", so the
- * longest matching name wins. Without an upstream: "origin" if it exists, else the first remote.
- */
-export function upstreamRemote(upstream: string, remotes: string[]): string {
-  const owner = remotes.filter((r) => upstream.startsWith(r + '/')).sort((a, b) => b.length - a.length)[0]
-  return owner ?? (remotes.includes('origin') ? 'origin' : (remotes[0] ?? ''))
-}
+export { upstreamRemote }
 /** Largest file shown as an image preview. */
 const previewLimit = 8 * 1024 * 1024
 
@@ -233,7 +230,11 @@ function parseStatus(raw: string): Status {
 
 
 /** Writes allowed while files are in conflict: resolving them, discarded changes, and what leaves the index alone. */
-const duringConflict = new Set(['stage', 'resolveOurs', 'resolveTheirs', 'resolveText', 'trashRestore', 'trashClear', 'ignore'])
+const duringConflict = new Set([
+  ...['stage', 'resolveOurs', 'resolveTheirs', 'resolveText', 'trashRestore', 'trashClear', 'ignore', 'fetch'],
+  // Reads, which change nothing.
+  ...['tagInfo', 'remoteTags', 'mergeCandidates', 'unmergedCommits'],
+])
 
 /** Any answer of `execute`. */
 type Answer = Output[keyof Output] | string
@@ -314,21 +315,58 @@ export class Git {
     })
   }
   private async indexed(path: string, amend: boolean, env: Options['env'] = {}): Promise<Staged> {
-    let base: string[] = []
-    if (amend) {
-      const parent = await this.run(path, ['rev-parse', '--verify', 'HEAD^']).catch(async () =>
-        // The first commit has no parent: everything in it is new, compared with the empty tree.
-        this.run(path, ['mktree'], { input: '' }),
-      )
-      base = [parent.trim()]
-    }
-    const diffArgs = ['diff', '--cached', '--no-ext-diff', '--no-textconv', '--find-renames', ...base]
+    const base = amend ? [await this.before(path, 'HEAD')] : []
+    const [changes, log] = await Promise.all([
+      this.diffOf(path, ['--cached', ...base], env),
+      this.run(path, ['log', '-n', '10', '--format=%s', 'HEAD', '--']).catch(() => ''),
+    ])
+    return { ...changes, subjects: lines(log) }
+  }
+  /** What `rev` is compared with: its first parent, or the empty tree when it has none and everything in it is new. */
+  private async before(path: string, rev: string): Promise<string> {
+    const parent = await this.run(path, ['rev-parse', '--verify', `${rev}^`]).catch(async () =>
+      this.run(path, ['mktree'], { input: '' }),
+    )
+    return parent.trim()
+  }
+  /** The names of all the files a diff touches, and its content without that of the `UNSENT` ones. */
+  private async diffOf(path: string, of: string[], env: Options['env'] = {}): Promise<{ files: string; diff: string }> {
+    const args = ['diff', '--no-ext-diff', '--no-textconv', '--find-renames', ...of]
     const excluded = UNSENT.map((name) => `:(top,exclude,icase,glob)**/${name}`)
-    const files = await this.run(path, [...diffArgs, '--name-status', '--'], { env })
-    // Pathspec magic is off for every other call.
-    const diff = await this.run(path, [...diffArgs, '--', ':(top)', ...excluded], { env: { ...env, GIT_LITERAL_PATHSPECS: '0' } })
-    const log = await this.run(path, ['log', '-n', '10', '--format=%s', 'HEAD', '--']).catch(() => '')
-    return { files: files.trim(), diff, subjects: lines(log) }
+    const [files, diff] = await Promise.all([
+      this.run(path, [...args, '--name-status', '--'], { env }),
+      // Pathspec magic is off for every other call.
+      this.run(path, [...args, '--', ':(top)', ...excluded], { env: { ...env, GIT_LITERAL_PATHSPECS: '0' } }),
+    ])
+    return { files: files.trim(), diff }
+  }
+  /** The files and the diff from one tree to another; the same content is left out as in `staged`. */
+  private async changed(path: string, from: string, to: string): Promise<{ files: string; diff: string }> {
+    const { files, diff } = await this.diffOf(path, [from, to])
+    return { files, diff: redact(diff) }
+  }
+  /** What one commit changed against its first parent, and its message. */
+  async committed(path: string, hash: string): Promise<{ files: string; diff: string; message: string }> {
+    const parent = await this.before(path, hash)
+    const [changes, message] = await Promise.all([
+      this.changed(path, parent, hash),
+      this.run(path, ['log', '-n', '1', '--format=%B', hash, '--']),
+    ])
+    return { ...changes, message: redact(message.trim()) }
+  }
+  /** What `head` adds since it split from `base`: its commit messages, oldest first, and the changes. */
+  async added(path: string, base: string, head: string): Promise<{ files: string; diff: string; messages: string[] }> {
+    const commit = async (name: string) =>
+      (await this.run(path, ['rev-parse', '--verify', '--end-of-options', `${name}^{commit}`])).trim()
+    const [from, to] = await Promise.all([commit(base), commit(head)])
+    const [split, log] = await Promise.all([
+      this.run(path, ['merge-base', from, to]).catch(() => {
+        throw new Error('两边没有共同的起点')
+      }),
+      this.run(path, ['log', '--max-count=200', '--format=%B%x00', `${from}..${to}`, '--']),
+    ])
+    const messages = log.split('\0').map((m) => redact(m.trim())).filter(Boolean).reverse()
+    return { ...(await this.changed(path, split.trim(), to)), messages }
   }
   /** The commits (short hash and subject, newest first) that `head` leads to and no branch, tag, remote branch or `others` does. */
   async unreferenced(path: string, head: string, others: string[]): Promise<string[]> {

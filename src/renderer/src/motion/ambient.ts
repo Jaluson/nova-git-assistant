@@ -1,14 +1,17 @@
-import { asleep, WAKE } from './asleep'
+import { asleep, drowsy, DROWSY_GAP, WAKE } from './asleep'
 import { still, watchFrames } from './budget'
 
 /* What the ambient effects drawn by script share (the heatmap's swell, the history graph's pulse). The calm around the
    pointer is the heatmap's: everything else speeds up under it (hasten.ts). */
 
+/** Less motion, frames being lost, or idle motion turned off in settings: nothing moves on its own. */
+export const calmed = () => still() || document.documentElement.hasAttribute('data-calm')
+
 /**
  * Runs `draw` frame after frame, at most once every `gap()` ms, with the seconds since the last one. With less motion,
  * while frames are being lost, or with idle motion turned off in settings (`data-calm`), `rest` takes the effect away,
- * and it is looked at again a second later. While nobody is looking (motion/asleep.ts) the last picture stays and no
- * frames are asked for. Returns the way to stop, which rests it too.
+ * and it is looked at again a second later. Out of sight the last picture stays and no frames are asked for, and
+ * without the focus they are asked for less often (motion/asleep.ts). Returns the way to stop, which rests it too.
  */
 export function ambientLoop(draw: (passed: number, now: number) => void, rest: () => void, gap: () => number) {
   let frame = 0
@@ -17,12 +20,13 @@ export function ambientLoop(draw: (passed: number, now: number) => void, rest: (
   const wake = () => (frame = requestAnimationFrame(tick))
   const tick = (now: number) => {
     if (asleep()) return addEventListener(WAKE, wake, { once: true })
-    if (still() || document.documentElement.hasAttribute('data-calm')) {
+    if (calmed()) {
       rest()
       later = setTimeout(wake, 1000)
       return
     }
-    frame = requestAnimationFrame(tick)
+    if (drowsy()) later = setTimeout(wake, DROWSY_GAP)
+    else frame = requestAnimationFrame(tick)
     if (now - drawn < gap()) return
     const passed = Math.min(0.1, (now - drawn) / 1000)
     drawn = now

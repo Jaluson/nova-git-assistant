@@ -93,6 +93,13 @@
   border-radius: 50%;
   background: var(--accent);
 }
+/* A drop of the water thrown over the brim (tide.ts). */
+.fx-drop {
+  --water: light-dark(var(--accent), oklch(from var(--accent) 0.82 calc(c * 2) h));
+  border-radius: 50%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--water) 55%, transparent), var(--water));
+  box-shadow: 0 0 6px light-dark(transparent, color-mix(in srgb, var(--water) 60%, transparent));
+}
 .fx-crumb {
   width: 5px;
   height: 5px;
@@ -119,14 +126,14 @@
   position: fixed;
   top: -200px;
   left: 0;
-  padding: 2px 12px 12px 14px;
+  padding: 2px 12px 12px 12px;
   pointer-events: none;
 }
 .fx-drag > div {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border-radius: 9px;
   background: var(--raised);
   color: var(--fg);
@@ -210,4 +217,19 @@
   [data-spot]::after {
     display: none;
   }
+}
+/* A card drawing itself into a drop (pour.ts). */
+.fx-pour {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-fx);
+  pointer-events: none;
+  filter: url(#fx-goo);
+}
+.fx-pour > i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  background: var(--st-del);
 }

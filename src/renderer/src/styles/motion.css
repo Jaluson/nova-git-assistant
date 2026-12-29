@@ -8,7 +8,7 @@
   *,
   *::before,
   *::after {
-    transition-property: background-color, color, border-color, box-shadow, opacity, outline-color, fill,
+    transition-property: background-color, --wash, color, border-color, box-shadow, opacity, outline-color, fill,
       stroke !important;
   }
   /* Entrances keep their fade and lose the way they go. */

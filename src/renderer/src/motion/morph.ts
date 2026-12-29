@@ -1,7 +1,8 @@
-import { type RefCallback, useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { type RefCallback, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ghostOf, playOut } from './ghost'
 import { SPRING_EASE } from './spring'
-import { EASE, MOTION, reducedMotion } from './timing'
+import { EASE, EASE_GROW, MOTION, reducedMotion } from './timing'
+import { forgetPlaces } from './flip'
 
 /*
  * Shape changes: what a press opens grows out of what was pressed, a block that comes or goes opens or closes the room
@@ -152,7 +153,8 @@ function fold(el: HTMLElement, from: DOMRect, closed: boolean) {
     if (!closed) el.animate([{ opacity: 0 }, { opacity: 1 }], { id: FOLD, duration: MOTION.fast, easing: EASE })
     return
   }
-  const o = { id: FOLD, duration: closed ? MOTION.shut : MOTION.open, easing: EASE }
+  // As long either way, setting off softly: a wide sheet is followed by eye as it goes, and as it comes back.
+  const o = { id: FOLD, duration: MOTION.view, easing: EASE_GROW }
   const shape = (box: DOMRect, opacity: number): Keyframe => ({
     [size]: box[size] + 'px',
     minWidth: '0px',
@@ -238,4 +240,60 @@ export function useMorph(): RefCallback<HTMLElement> {
       })
     }
   }, [])
+}
+
+/* ------------------------------------------------------- lists only drawn open --- */
+/**
+ * For a list that is drawn only while open: it opens its room as it comes, and closes it before it goes. `drawn` says
+ * whether to draw it, `moving` that it is on its way (nothing that lies over its rows should be shown meanwhile). `box`
+ * is the list. What follows it moves with the layout, so flip.ts is told to measure anew instead of sliding it.
+ */
+export function useFoldList(box: RefObject<HTMLElement | null>, open: boolean) {
+  const [drawn, setDrawn] = useState(open)
+  const [moving, setMoving] = useState(false)
+  if (open && !drawn) setDrawn(true)
+  const was = useRef(open)
+  const running = useRef<Animation>(undefined)
+  const rest = useRef(true)
+
+  useLayoutEffect(() => {
+    if (was.current === open) return
+    was.current = open
+    const el = box.current
+    if (!el) return
+    const root = el.closest<HTMLElement>('[data-flip-root]')
+    // How far it had got, when turned round part-way.
+    const got = running.current?.playState === 'running' ? el.getBoundingClientRect().height : undefined
+    running.current?.cancel()
+    const done = () => {
+      if (root) forgetPlaces(root)
+      setMoving(false)
+      if (!open) setDrawn(false)
+    }
+    if (typeof el.animate !== 'function' || reducedMotion()) return done()
+    if (root) forgetPlaces(root)
+    el.inert = !open
+    // Only what can be seen travels: a long list would otherwise cross the window in the last instant.
+    const reach = Math.min(el.offsetHeight, innerHeight)
+    const held = { minHeight: '0px', overflow: 'clip' }
+    const shut = { ...held, height: (got ?? 0) + 'px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }
+    const full = { ...held, height: (open ? reach : (got ?? reach)) + 'px', opacity: 1 }
+    const anim = el.animate(open ? [shut, full] : [full, { ...shut, height: '0px' }], {
+      duration: MOTION.view,
+      easing: EASE_GROW,
+      fill: open ? 'none' : 'forwards',
+    })
+    running.current = anim
+    setMoving(true)
+    anim.finished.then(done, () => {})
+  }, [box, open])
+
+  // A shared ground (ui/Glide) looks again, as it does when a <details> toggles.
+  useLayoutEffect(() => {
+    if (moving === !rest.current) return
+    rest.current = !moving
+    box.current?.dispatchEvent(new Event('toggle'))
+  }, [box, moving])
+
+  return { drawn, moving }
 }

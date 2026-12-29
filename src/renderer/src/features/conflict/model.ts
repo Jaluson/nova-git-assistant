@@ -4,7 +4,7 @@ import type { ConflictSegment } from '@shared/ipc'
 export type Side = 'ours' | 'theirs'
 type Block = Extract<ConflictSegment, { kind: 'conflict' }>
 /** One settled conflict: the versions taken, in order, or a text written by hand (then none is taken). */
-export type Choice = { take: Side[]; text?: string }
+export type Choice = { take: Side[]; text?: string; ai?: boolean }
 export type Draft = {
   /** One entry per conflict, in file order. */
   choices: (Choice | undefined)[]

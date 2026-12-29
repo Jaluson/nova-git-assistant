@@ -63,7 +63,7 @@ export function groupSections(repos: readonly Repo[], rest = '最近仓库'): Se
   if (starred.length) sections.push({ key: 'star', title: '收藏', repos: starred })
   for (const g of groups) sections.push({ key: 'g:' + g, title: g, repos: others.filter((r) => r.group === g) })
   const loose = others.filter((r) => !r.group)
-  if (loose.length) sections.push({ key: 'rest', title: groups.length ? '未分组' : rest, repos: loose })
+  if (loose.length) sections.push({ key: 'rest', title: groups.length ? '默认' : rest, repos: loose })
   return sections
 }
 

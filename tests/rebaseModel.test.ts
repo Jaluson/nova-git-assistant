@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { rewritePlan, type RewriteAction } from '../src/shared/ipc'
 import {
   ACTIONS,
+  applyPlan,
   exitsOf,
   fixupInto,
   foldedInto,
@@ -304,4 +305,22 @@ describe('rows that leave', () => {
     ])
     expect(exitsOf(model(3))).toEqual([])
   })
+})
+
+test('a suggested plan is taken over only when it names the same commits', () => {
+  const model = fromCommits(BASE, HEAD, commits(3))
+  const plan = [
+    { hash: h(2), action: 'reword' as const, message: 'new' },
+    { hash: h(1), action: 'fixup' as const },
+    { hash: h(3), action: 'pick' as const },
+  ]
+  const steps = applyPlan(model, plan).steps
+  expect(steps.map((s) => [s.hash, s.action, s.message, s.subject])).toEqual([
+    [h(2), 'reword', 'new', 'commit 2'],
+    [h(1), 'fixup', undefined, 'commit 1'],
+    [h(3), 'pick', undefined, 'commit 3'],
+  ])
+  expect(applyPlan(model, plan.slice(1))).toBe(model)
+  expect(applyPlan(model, [...plan.slice(1), plan[1]!])).toBe(model)
+  expect(applyPlan(model, [...plan, { hash: h(9), action: 'pick' }])).toBe(model)
 })

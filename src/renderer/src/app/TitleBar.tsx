@@ -10,12 +10,14 @@ import { TabStrip } from './TabStrip'
 import { WindowTools, type WindowToolsProps } from './WindowTools'
 
 type Props = ComponentProps<typeof TabStrip> & WindowToolsProps & {
-  /** Sidebar and toolbar are folded away: the window-wide tools are here. */
+  /** Sidebar and toolbar are folded away. */
   bare: boolean
   /** The repository list has been read. */
   loaded: boolean
   sidebar: boolean
   toggleSidebar: () => void
+  /** How much waits in the sidebar; said on its button while it is folded away. */
+  troubles: number
   /** The list of repositories to open is showing. */
   switching: boolean
   toggleSwitcher: (e: MouseEvent<HTMLElement>) => void
@@ -23,17 +25,17 @@ type Props = ComponentProps<typeof TabStrip> & WindowToolsProps & {
   toggleOverview: () => void
   onError: (message: string) => void
 }
-/** The top of the window: the open repositories, and the window's own buttons. */
-export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwitcher, overview, toggleOverview, onError, bare, show, openPalette, menu, ...tabs }: Props) {
+/** The top of the window: the workspaces, and the window's own buttons. */
+export function TitleBar({ loaded, sidebar, toggleSidebar, troubles, switching, toggleSwitcher, overview, toggleOverview, onError, bare, show, openPalette, ...tabs }: Props) {
   const t = useTx()
   return (
     <header className="title">
       <Logo />
-      <IconButton icon={IconPaneLeft} label={t('切换侧栏')} shortcut={keyLabel('sidebar')} pressed={sidebar && !bare} disabled={bare} onClick={toggleSidebar} />
+      <IconButton icon={IconPaneLeft} label={t('切换侧栏')} shortcut={keyLabel('sidebar')} pressed={sidebar && !bare} disabled={bare} badge={sidebar || bare ? 0 : troubles} data-side-toggle onClick={toggleSidebar} />
       <TabStrip {...tabs} />
       <IconButton
         icon={IconPlus}
-        label={t('切换或添加仓库')}
+        label={t('切换或添加仓库、新建工作空间')}
         data-switcher-trigger
         aria-haspopup="dialog"
         aria-expanded={switching}
@@ -41,12 +43,10 @@ export function TitleBar({ loaded, sidebar, toggleSidebar, switching, toggleSwit
         onClick={toggleSwitcher}
       />
       <div className="spacer" />
-      <div className="title-tools" data-on={bare || undefined}>
-        <WindowTools show={show} openPalette={openPalette} menu={menu} />
-      </div>
+      <WindowTools show={show} openPalette={openPalette} />
       <IconButton
         icon={IconGrid}
-        label={t('仓库总览')}
+        label={t('工作空间总览')}
         shortcut={keyLabel('overview')}
         pressed={overview}
         disabled={!loaded}

@@ -42,7 +42,7 @@ export function HeadMenu({ label, items, popup, busy }: { label: string; items: 
   const t = useTx()
   return (
     <button {...tip(t(label))} aria-label={t(label)} aria-haspopup="menu" aria-busy={busy} onClick={(e) => popup(menuFrom(e, items, t(label)))}>
-      <IconMore />
+      {busy ? <span className="spinner" aria-hidden="true" /> : <IconMore />}
     </button>
   )
 }

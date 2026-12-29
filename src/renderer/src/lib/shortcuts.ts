@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 /** The sections of the shortcut panel, in its order. */
-export const shortcutGroups = { general: '通用', views: '视图与标签', changes: '提交与差异', history: '提交历史' } as const
+export const shortcutGroups = { general: '通用', views: '视图与工作空间', changes: '提交与差异', history: '提交历史' } as const
 export type ShortcutGroup = keyof typeof shortcutGroups
 
 /** Single source for every keyboard shortcut: the panel, button titles and the handler read it. */
@@ -15,12 +15,10 @@ export const shortcuts = {
   stash: { keys: ['Ctrl+Shift+S'], label: '储藏全部更改', group: 'changes' },
   newBranch: { keys: ['Ctrl+Shift+N'], label: '新建分支', group: 'changes' },
   sidebar: { keys: ['Ctrl+B'], label: '显示或隐藏侧栏', group: 'general' },
-  nextTab: { keys: ['Ctrl+Tab'], label: '下一个标签', group: 'views' },
-  prevTab: { keys: ['Ctrl+Shift+Tab'], label: '上一个标签', group: 'views' },
-  closeTab: { keys: ['Ctrl+W'], label: '关闭标签', group: 'views' },
-  reopenTab: { keys: ['Ctrl+Shift+T'], label: '重新打开关闭的标签', group: 'views' },
+  nextTab: { keys: ['Ctrl+Tab'], label: '下一个工作空间', group: 'views' },
+  prevTab: { keys: ['Ctrl+Shift+Tab'], label: '上一个工作空间', group: 'views' },
   open: { keys: ['Ctrl+O'], label: '打开本地仓库', group: 'general' },
-  overview: { keys: ['Ctrl+Shift+O'], label: '仓库总览：所有仓库的状态和批量操作', group: 'general' },
+  overview: { keys: ['Ctrl+Shift+O'], label: '工作空间总览：所有仓库的状态和批量操作', group: 'general' },
   palette: { keys: ['Ctrl+K'], label: '命令面板：搜索命令、分支、标签、仓库', group: 'general' },
   settings: { keys: ['Ctrl+,'], label: '打开设置', group: 'general' },
   help: { keys: ['Ctrl+/'], label: '查看快捷键', group: 'general' },
@@ -72,6 +70,9 @@ function typing(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, .select-list'))
 }
 
+/** A dialog holds the keyboard until it begins to leave. */
+export const modalOpen = () => !!document.querySelector('dialog[open]:not([data-leaving])')
+
 /**
  * Global shortcuts. Ignored while a modal dialog is open or an IME is composing;
  * Ctrl+Enter is left to the commit form, and keys without a modifier are ignored while typing.
@@ -81,7 +82,7 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) 
   ref.current = handlers
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]')) return
+      if (e.isComposing || e.defaultPrevented || modalOpen()) return
       for (const [id, { keys }] of Object.entries(shortcuts) as [ShortcutId, (typeof shortcuts)[ShortcutId]][]) {
         if (id === 'commit' || shortcuts[id].group === 'history') continue
         const run = ref.current[id]

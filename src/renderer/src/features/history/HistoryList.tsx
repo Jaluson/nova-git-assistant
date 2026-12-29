@@ -39,6 +39,7 @@ import { GraphCell, GraphFoldCell, GraphGap, rowColor } from './GraphCell'
 import { useGraphLife } from './graphLife'
 import { commitActions, selectionActions } from './commitActions'
 import { HoverCard } from './HoverCard'
+import { useReach } from '@/ui/Hover'
 
 /** Identity of a day bucket: its text and values, so two months of the same name stay apart. */
 const dayKey = (p: Phrase) => p.text + JSON.stringify(p.vars ?? {})
@@ -282,7 +283,9 @@ export function HistoryList({
   const drawnCard = useFadeAway(card)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const resting = useRef<string>(undefined)
-  const rest = (row: HTMLElement | null | undefined) => {
+  const hovering = useReach()
+  /** Puts up the card of `row` after a moment, in place of the one there is. */
+  const show = (row: HTMLElement | null | undefined) => {
     const hash = row?.dataset.hash
     if (hash === resting.current) return
     resting.current = hash
@@ -295,8 +298,17 @@ export function HistoryList({
       if (commit && row.isConnected) setCard({ commit, anchor: row.getBoundingClientRect(), host: row.closest('.ws-root') ?? document.body })
     }, HOVER_MS)
   }
+  /** The pointer is on `row`, or on none. */
+  const rest = (row: HTMLElement | null | undefined) =>
+    row?.dataset.hash === resting.current ? hovering.stay() : hovering.move(() => show(row))
+  /** Takes the card away, also one the pointer could still move into. */
+  const dismiss = () => {
+    hovering.reset()
+    show(null)
+  }
   useOnHide(() => {
     clearTimeout(timer.current)
+    hovering.reset()
     resting.current = undefined
     setCard(undefined)
   })
@@ -304,15 +316,16 @@ export function HistoryList({
   useEffect(() => {
     const scroller = root.current?.closest<HTMLElement>('.ws-scroll')
     if (!scroller) return
-    const hide = () => rest(null)
+    const hide = () => dismiss()
     scroller.addEventListener('scroll', hide, { passive: true })
     return () => scroller.removeEventListener('scroll', hide)
   })
   const rowOf = (target: EventTarget) => (target as Element).closest<HTMLElement>('.ws-commit')
   // The lane under the pointer is highlighted by a data attribute (no re-render per pointer move).
   const hover = (e: React.PointerEvent<HTMLDivElement>) => {
-    // On the way from one row to the next, across the gap between them, nothing changes.
-    if (e.target === e.currentTarget) return
+    // On the way from one row to the next, across the gap between them, nothing changes. The card is drawn elsewhere,
+    // but its events still arrive here.
+    if (e.target === e.currentTarget || !e.currentTarget.contains(e.target as Node)) return
     const row = rowOf(e.target)
     const lc = row?.dataset.lc
     if (lc === undefined) delete e.currentTarget.dataset.hl
@@ -448,13 +461,13 @@ export function HistoryList({
         delete e.currentTarget.dataset.hl
         rest(null)
       }}
-      onDragStart={() => rest(null)}
+      onDragStart={(e) => e.currentTarget.contains(e.target as Node) && dismiss()}
       onFocus={(e) => {
         const row = rowOf(e.target)
         if (row?.matches(':focus-visible')) rest(row)
       }}
       onBlur={() => rest(null)}
-      onKeyDown={() => card && rest(null)}
+      onKeyDown={() => card && dismiss()}
     >
       <div ref={indicator} className="shared-indicator hx-list-indicator" aria-hidden="true" />
       {wip && (
@@ -513,6 +526,8 @@ export function HistoryList({
             anchor={drawnCard.shown.anchor}
             shared={shared}
             leaving={drawnCard.leaving}
+            reach={hovering}
+            onLeave={() => rest(null)}
           />,
           drawnCard.shown.host,
         )}

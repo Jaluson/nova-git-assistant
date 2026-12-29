@@ -1,16 +1,32 @@
-// The AI providers, for the settings page and the commit form. Keys and tokens stay on this side.
+// The AI providers, and what they are asked. Keys and tokens stay on this side.
 import { join } from 'node:path'
 import { app, net, safeStorage, shell } from 'electron'
-import { aiRequest, type AiReply, type AiRequest, type AiSent } from '../../shared/ai'
+import { aiRequest, type AiPhase, type AiReply, type AiRequest, type AiSent, type Effort } from '../../shared/ai'
+import type { Conflict, Detail } from '../../shared/ipc'
 import { route, vendorAt } from '../../shared/aiVendors'
+import { pool } from '../../shared/batch'
 import { CHATGPT_API, refresh, revoke, type Session, signIn, SignInError } from '../ai/chatgpt'
 import { codexComplete, codexModels, codexSignedIn, locateCodex } from '../ai/codex'
 import { commitPrompt, tidy } from '../ai/commit'
 import { AiConfig, type StoredProvider } from '../ai/config'
 import { describe, discover } from '../ai/discover'
 import { complete, type Endpoint, type Fetcher, listModels } from '../ai/http'
+import {
+  arrangePrompt,
+  diagnosePrompt,
+  explainPrompt,
+  mergePrompt,
+  parseArrange,
+  parseMerge,
+  parseSplit,
+  plain,
+  reviewPrompt,
+  scrub,
+  splitPrompt,
+  summaryPrompt,
+} from '../ai/prompts'
 import { repository, store, win } from '../context'
-import type { Staged } from '../git'
+import { unsent } from '../git'
 import { confirm } from '../platform'
 import { service } from '../repositories'
 import { handle } from './channel'
@@ -112,17 +128,18 @@ async function signInToChatGpt(signal: AbortSignal) {
   await refreshModels(provider(id)).catch(() => undefined)
 }
 
-function sentInfo(chosen: StoredProvider, model: string, staged: Staged, truncated: boolean): AiSent {
-  const files = staged.files.split(/\r?\n/).filter(Boolean).length
-  const included = staged.diff.match(/^diff --git /gm)?.length ?? 0
-  return { provider: chosen.name, model, files, hidden: Math.max(0, files - included), truncated }
+type Use = { provider: StoredProvider; model: string; effort?: Effort | undefined }
+/** The provider and model to ask, or undefined when the settings do not name usable ones. */
+function chosenUse(): Use | undefined {
+  const use = config.use
+  const provider = use && config.find(use.provider)
+  if (!use || !provider || (provider.api !== 'codex-cli' && !use.model)) return undefined
+  return { provider, model: use.model, effort: use.effort }
 }
 
-async function writeMessage(a: Extract<AiRequest, { op: 'commit' }>, name: string, signal: AbortSignal): Promise<AiReply> {
-  const use = config.use
-  const chosen = use && config.find(use.provider)
-  if (!use || !chosen || (chosen.api !== 'codex-cli' && !use.model)) return { state: config.state(), needsSetup: true }
-  const sendProgress = (phase: 'reading' | 'waiting' | 'writing', sent?: AiSent, text?: string) => {
+/** Tells the page how far a job is; false once the job is over or there is no page. */
+function reporter(name: string, signal: AbortSignal) {
+  return (phase: AiPhase, sent?: AiSent, text?: string) => {
     if (jobs.get(name)?.signal !== signal || signal.aborted || win.isDestroyed() || win.webContents.isDestroyed()) return false
     try {
       win.webContents.send('ai-progress', { job: name, phase, ...(text !== undefined && { text }), ...(sent && { sent }) })
@@ -131,27 +148,40 @@ async function writeMessage(a: Extract<AiRequest, { op: 'commit' }>, name: strin
       return false
     }
   }
-  sendProgress('reading')
-  const staged = await service(a.repo, signal).staged(repository(a.repo).path, a.amend)
-  if (!staged.files) throw Error('没有可提交的更改')
-  if (!chosen.agreed) {
-    const to = chosen.baseUrl ?? 'Codex → ChatGPT'
-    const note = vendorAt(chosen.baseUrl)?.note
-    const detail = [chosen.name, to, '只发送要提交的改动、文件名和最近几条提交标题；密钥和锁文件的内容不会发送。', ...(note ? [note] : [])]
-    await confirm(win, '把要提交的改动发给这个 AI 供应商？', detail.join('\n'))
-    await config.agree(chosen.id)
-  }
-  const lang = store.value.prefs.primaryLang
-  const { system, prompt, truncated } = commitPrompt(staged, { lint: a.lint, chinese: lang === 'zh' })
-  const sent = sentInfo(chosen, use.model, staged, truncated)
+}
+
+/**
+ * Asks once per provider before anything is sent to it. `more` covers more than what is being committed; who agreed
+ * to that has agreed to the rest.
+ */
+async function consent({ provider }: Use, more: boolean) {
+  if (provider.agreedMore || (!more && provider.agreed)) return
+  const to = provider.baseUrl ?? 'Codex → ChatGPT'
+  const note = vendorAt(provider.baseUrl)?.note
+  const what = more
+    ? '会发送你让 AI 处理的内容：文件差异或冲突片段、文件名、提交说明或错误信息；密钥和锁文件的内容不会发送。'
+    : '只发送要提交的改动、文件名和最近几条提交标题；密钥和锁文件的内容不会发送。'
+  const detail = [provider.name, to, what, ...(note ? [note] : [])]
+  await confirm(win, more ? '把这些内容发给这个 AI 供应商？' : '把要提交的改动发给这个 AI 供应商？', detail.join('\n'))
+  await config.agree(provider.id, more)
+}
+
+/** Sends one question and returns the whole answer, telling the page about it as it arrives. */
+async function answerTo(
+  { provider: chosen, model, effort }: Use,
+  { system, prompt }: { system: string; prompt: string },
+  sent: AiSent,
+  signal: AbortSignal,
+  sendProgress: ReturnType<typeof reporter>,
+): Promise<string> {
   signal.throwIfAborted()
   // Counted from here: the time the user spends on the question above is not the provider's.
-  const deep = use.effort === 'high' || use.effort === 'xhigh' || use.effort === 'max'
+  const deep = effort === 'high' || effort === 'xhigh' || effort === 'max'
   const late = AbortSignal.timeout(deep ? DEEP_TIMEOUT : TIMEOUT)
   const limit = AbortSignal.any([signal, late])
   let rawAnswer = ''
   let sentText = ''
-  let lastPhase: 'reading' | 'waiting' | 'writing' = 'reading'
+  let lastPhase: AiPhase = 'reading'
   let timer: ReturnType<typeof setTimeout> | undefined
   const filtered = () => {
     let text = rawAnswer.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
@@ -180,13 +210,13 @@ async function writeMessage(a: Extract<AiRequest, { op: 'commit' }>, name: strin
   try {
     answer =
       chosen.api === 'codex-cli'
-        ? await codexComplete(codexProgram(), use.model, use.effort, `${system}\n\n${prompt}`, limit)
+        ? await codexComplete(codexProgram(), model, effort, `${system}\n\n${prompt}`, limit)
         : await (async () => {
             const to = await endpoint(chosen)
             return complete(
               fetcher,
-              { ...to, ...route(to.api, to.baseUrl, use.model) },
-              { model: use.model, system, prompt, effort: use.effort },
+              { ...to, ...route(to.api, to.baseUrl, model) },
+              { model, system, prompt, effort },
               limit,
               onDelta,
             )
@@ -202,21 +232,139 @@ async function writeMessage(a: Extract<AiRequest, { op: 'commit' }>, name: strin
   }
   if (chosen.api === 'codex-cli') sendProgress('writing', sent)
   else flush()
-  return { state: config.state(), draft: { message: tidy(answer), truncated } }
+  return answer
 }
 
-async function previewMessage(a: Extract<AiRequest, { op: 'preview' }>): Promise<AiReply> {
-  const use = config.use
-  const chosen = use && config.find(use.provider)
-  if (!use || !chosen || (chosen.api !== 'codex-cli' && !use.model)) return { state: config.state(), needsSetup: true }
-  const staged = await service(a.repo, new AbortController().signal).staged(repository(a.repo).path, a.amend)
+const chinese = () => store.value.prefs.primaryLang === 'zh'
+
+/** What one feature asks the model, and how its answer becomes the reply. */
+type Ask = {
+  system: string
+  prompt: string
+  files: number
+  hidden: number
+  truncated: boolean
+  /** Sends more than what is being committed, which has to be agreed to on its own. */
+  more: boolean
+  reply: (answer: string) => Omit<AiReply, 'state'>
+}
+
+/** The way every request goes. A `dry` one stops before anything is sent and tells what would have been. */
+async function asked(
+  a: { job: string; dry?: boolean | undefined },
+  signal: AbortSignal,
+  prepare: () => Promise<Ask>,
+): Promise<AiReply> {
+  const use = chosenUse()
+  if (!use) return { state: config.state(), needsSetup: true }
+  const sendProgress = reporter(a.job, signal)
+  sendProgress('reading')
+  const { system, prompt, more, reply, ...counts } = await prepare()
+  const sent: AiSent = { provider: use.provider.name, model: use.model, ...counts }
+  if (a.dry) return { state: config.state(), preview: { ...sent, prompt: `${system}\n\n${prompt}` } }
+  await consent(use, more)
+  const answer = await answerTo(use, { system, prompt }, sent, signal, sendProgress)
+  return { state: config.state(), ...reply(answer) }
+}
+
+/** How many files changed, and how many of them are sent by name only. */
+function counted(names: string, diff: string) {
+  const files = names.split(/\r?\n/).filter(Boolean).length
+  return { files, hidden: Math.max(0, files - (diff.match(/^diff --git /gm)?.length ?? 0)) }
+}
+
+const answerText = (truncated: boolean) => (answer: string) => ({ answer: { text: plain(answer), truncated } })
+
+async function stagedOf(a: { repo: string; amend: boolean }, signal: AbortSignal) {
+  const staged = await service(a.repo, signal).staged(repository(a.repo).path, a.amend)
   if (!staged.files) throw Error('没有可提交的更改')
-  const lang = store.value.prefs.primaryLang
-  const { system, prompt, truncated } = commitPrompt(staged, { lint: a.lint, chinese: lang === 'zh' })
-  return {
-    state: config.state(),
-    preview: { ...sentInfo(chosen, use.model, staged, truncated), prompt: `${system}\n\n${prompt}` },
-  }
+  return staged
+}
+
+async function commitAsk(a: { repo: string; amend: boolean; lint: boolean }, signal: AbortSignal): Promise<Ask> {
+  const staged = await stagedOf(a, signal)
+  const { system, prompt, truncated } = commitPrompt(staged, { lint: a.lint, chinese: chinese() })
+  const reply = (answer: string) => ({ draft: { message: tidy(answer), truncated } })
+  return { system, prompt, truncated, ...counted(staged.files, staged.diff), more: false, reply }
+}
+
+async function reviewAsk(a: Extract<AiRequest, { op: 'review' }>, signal: AbortSignal): Promise<Ask> {
+  const staged = await stagedOf(a, signal)
+  const { system, prompt, truncated } = reviewPrompt(staged, chinese())
+  return { system, prompt, truncated, ...counted(staged.files, staged.diff), more: false, reply: answerText(truncated) }
+}
+
+/** What an explanation is written from. */
+async function explained(a: Extract<AiRequest, { op: 'explain' }>, signal: AbortSignal) {
+  const git = service(a.repo, signal)
+  const { path: cwd } = repository(a.repo)
+  const { target } = a
+  if (target.kind === 'commit') return git.committed(cwd, target.hash)
+  if (unsent(target.path)) throw Error('这类文件可能含有密钥，内容不发送给 AI')
+  const { path, side, hash } = target
+  const diff = (await git.execute(cwd, { op: 'diff', path, side, ...(hash && { hash }) })) as string
+  return { files: path, diff }
+}
+
+async function explainAsk(a: Extract<AiRequest, { op: 'explain' }>, signal: AbortSignal): Promise<Ask> {
+  const input = await explained(a, signal)
+  if (!input.files || !input.diff.trim()) throw Error('没有可解释的改动')
+  const { system, prompt, truncated } = explainPrompt(input, chinese())
+  return { system, prompt, truncated, ...counted(input.files, input.diff), more: true, reply: answerText(truncated) }
+}
+
+async function resolveAsk(a: Extract<AiRequest, { op: 'resolve' }>, signal: AbortSignal): Promise<Ask> {
+  if (unsent(a.path)) throw Error('这类文件可能含有密钥，内容不发送给 AI')
+  const conflict = (await service(a.repo, signal).execute(repository(a.repo).path, { op: 'conflict', path: a.path })) as Conflict
+  if (conflict.kind !== 'text' || conflict.fingerprint !== a.fingerprint) throw Error('文件在读取后变了，请重新打开再试')
+  const { segments } = conflict
+  const places = segments.flatMap((s, i) => (s.kind === 'conflict' ? [i] : []))
+  const at = places[a.block]
+  const block = at === undefined ? undefined : segments[at]
+  if (at === undefined || block?.kind !== 'conflict') throw Error('文件在读取后变了，请重新打开再试')
+  const around = (s: (typeof segments)[number] | undefined) => (s?.kind === 'same' ? s.text : '')
+  const { system, prompt } = mergePrompt(
+    { path: a.path, before: around(segments[at - 1]), base: block.base, ours: block.ours, theirs: block.theirs, after: around(segments[at + 1]) },
+    chinese(),
+  )
+  const reply = (answer: string) => ({ merge: parseMerge(answer, block.ours, block.theirs) })
+  return { system, prompt, truncated: false, files: 1, hidden: 0, more: true, reply }
+}
+
+async function diagnoseAsk(a: Extract<AiRequest, { op: 'diagnose' }>): Promise<Ask> {
+  const places = { home: app.getPath('home'), repos: store.value.repos.map((r) => r.path) }
+  const { system, prompt, truncated } = diagnosePrompt(scrub(a.error, places), chinese())
+  return { system, prompt, truncated, files: 0, hidden: 0, more: true, reply: answerText(truncated) }
+}
+
+async function summaryAsk(a: Extract<AiRequest, { op: 'summary' }>, signal: AbortSignal): Promise<Ask> {
+  const input = await service(a.repo, signal).added(repository(a.repo).path, a.base, a.head)
+  if (!input.files) throw Error('没有可总结的改动')
+  const { system, prompt, truncated } = summaryPrompt(input, a.style, chinese())
+  return { system, prompt, truncated, ...counted(input.files, input.diff), more: true, reply: answerText(truncated) }
+}
+
+async function splitAsk(a: Extract<AiRequest, { op: 'split' }>, signal: AbortSignal): Promise<Ask> {
+  const git = service(a.repo, signal)
+  const { path: cwd } = repository(a.repo)
+  // The paths as the dialog lists them.
+  const detail = (await git.execute(cwd, { op: 'detail', hash: a.hash })) as Detail
+  const files = detail.files.map((f) => f.path)
+  if (files.length < 2) throw Error('只改了一个文件，没法按文件拆分')
+  const { diff, message } = await git.committed(cwd, a.hash)
+  const { system, prompt, truncated } = splitPrompt({ files, diff, message }, chinese())
+  const reply = (answer: string) => parseSplit(answer, files)
+  return { system, prompt, truncated, ...counted(files.join('\n'), diff), more: true, reply }
+}
+
+async function arrangeAsk(a: Extract<AiRequest, { op: 'arrange' }>, signal: AbortSignal): Promise<Ask> {
+  const git = service(a.repo, signal)
+  const { path: cwd } = repository(a.repo)
+  const commits = await pool(a.hashes, 4, async (hash) => ({ hash, ...(await git.committed(cwd, hash)) }))
+  const { system, prompt, truncated } = arrangePrompt(commits, chinese())
+  const counts = counted(commits.map((c) => c.files).join('\n'), commits.map((c) => c.diff).join('\n'))
+  const reply = (answer: string) => parseArrange(answer, a.hashes)
+  return { system, prompt, truncated, ...counts, more: true, reply }
 }
 
 async function ai(a: AiRequest): Promise<AiReply> {
@@ -255,9 +403,21 @@ async function ai(a: AiRequest): Promise<AiReply> {
     case 'test':
       return state({ tested: await refreshModels(provider(a.id)) })
     case 'commit':
-      return job(a.job, (signal) => writeMessage(a, a.job, signal))
-    case 'preview':
-      return previewMessage(a)
+      return job(a.job, (signal) => asked(a, signal, () => commitAsk(a, signal)))
+    case 'review':
+      return job(a.job, (signal) => asked(a, signal, () => reviewAsk(a, signal)))
+    case 'explain':
+      return job(a.job, (signal) => asked(a, signal, () => explainAsk(a, signal)))
+    case 'resolve':
+      return job(a.job, (signal) => asked(a, signal, () => resolveAsk(a, signal)))
+    case 'diagnose':
+      return job(a.job, (signal) => asked(a, signal, () => diagnoseAsk(a)))
+    case 'summary':
+      return job(a.job, (signal) => asked(a, signal, () => summaryAsk(a, signal)))
+    case 'split':
+      return job(a.job, (signal) => asked(a, signal, () => splitAsk(a, signal)))
+    case 'arrange':
+      return job(a.job, (signal) => asked(a, signal, () => arrangeAsk(a, signal)))
     case 'cancel':
       jobs.get(a.job)?.abort()
       return state()

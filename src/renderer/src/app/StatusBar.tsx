@@ -1,9 +1,10 @@
 import { type ReactNode } from 'react'
 import { useMorph } from '@/motion/morph'
-import { IconAlert, IconCloud, IconDone } from '@/icons'
+import { IconAlert, IconCloud, IconCommit, IconDone } from '@/icons'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
-import { fullTime } from '@/lib/format'
+import { fullTime, isStaged } from '@/lib/format'
+import { Ago } from '@/ui/Ago'
 import { Glass } from '@/ui/Glass'
 import { tip } from '@/ui/Tooltip'
 import { useProgress } from '@/git/session'
@@ -71,6 +72,8 @@ export function StatusBar({
   fetched,
   cancel,
   openLogs,
+  openCommit,
+  openChanges,
   tasks,
   progressKey = id,
 }: {
@@ -82,6 +85,9 @@ export function StatusBar({
   fetched?: number
   cancel: () => void
   openLogs: () => void
+  /** Shows the last commit in the history. */
+  openCommit: (hash: string) => void
+  openChanges: () => void
   /** The background task list button. */
   tasks?: ReactNode
   /** Whose progress the end of the bar shows: the open repository, or '' while cloning. */
@@ -90,6 +96,12 @@ export function StatusBar({
   const t = useTx()
   const morph = useMorph()
   const count = status?.changes.length ?? 0
+  const head = status?.head && status.head !== '(initial)' ? status.head : ''
+  /** The tip of the branch checked out; none while HEAD is detached. */
+  const latest = status?.branches.find((b) => !b.remote && b.name === status.branch)
+  const staged = status?.changes.filter(isStaged).length ?? 0
+  const unstaged = status?.changes.filter((c) => !c.conflict && c.y !== '.').length ?? 0
+  const conflicts = status?.changes.filter((c) => c.conflict).length ?? 0
   return (
     <footer className="statusbar">
       {status && (
@@ -116,11 +128,63 @@ export function StatusBar({
         </span>
       </div>
       )}
+      {!!head && (
+        <div className="island last-commit" data-glass="thin">
+          <Glass />
+          <button {...tip([t('在历史中查看'), latest?.subject].filter(Boolean).join('\n'))} onClick={() => openCommit(head)}>
+            <IconCommit aria-hidden="true" />
+            <code>{head.slice(0, 8)}</code>
+            {!!latest?.subject && (
+              <>
+                <span className="ref-name">{latest.subject}</span>
+                <span className="status-age">
+                  <Ago date={latest.date} />
+                </span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
       {/* Announces the count to screen readers when staging or a refresh changes it. */}
       <span className="sr-only" role="status" aria-live="polite">
         {status ? (count ? t('{count} 个文件有改动', { count }) : t('工作区干净')) : ''}
       </span>
       <div className="spacer" />
+      {status && (
+        <div className="island facts" data-glass="thin">
+          <Glass />
+          <button {...tip(t('查看工作区'))} onClick={openChanges}>
+            {count ? (
+              <>
+                {!!conflicts && (
+                  <span className="status-conflicts">
+                    <T>冲突</T> <b>{conflicts}</b>
+                  </span>
+                )}
+                <span>
+                  <T>已暂存</T> <b>{staged}</b>
+                </span>
+                <span>
+                  <T>未暂存</T> <b>{unstaged}</b>
+                </span>
+              </>
+            ) : (
+              <T>工作区干净</T>
+            )}
+          </button>
+          {!!status.remotes.length && (
+            <span className="status-fetched">
+              {fetched ? (
+                <>
+                  <T>上次获取</T> <Ago date={new Date(fetched).toISOString()} />
+                </>
+              ) : (
+                <T>尚未获取</T>
+              )}
+            </span>
+          )}
+        </div>
+      )}
       {/* Out of sight while it holds nothing (frame.css). */}
       <div className="island activity" data-glass="thin">
       <Glass />

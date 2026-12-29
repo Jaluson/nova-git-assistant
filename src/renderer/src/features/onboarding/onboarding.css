@@ -104,7 +104,6 @@
 /* high contrast: rely on system colours, keep focus and selection visible */
 @media (forced-colors: active) {
   .onboard,
-  .ws-conflict,
   .ws-banner {
     border: 1px solid CanvasText;
   }

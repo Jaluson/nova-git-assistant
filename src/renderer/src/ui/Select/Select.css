@@ -5,11 +5,11 @@
     min-width: 140px;
     min-height: var(--control-h);
     padding: 0 8px 0 11px;
-    background: var(--lift);
+    background: linear-gradient(var(--wash) 0 0), var(--lift);
     box-shadow: var(--lift-edge);
   }
   .select-trigger:is(:hover, :active):not(:disabled) {
-    background: linear-gradient(var(--hover) 0 0), var(--lift);
+    --wash: var(--hover);
   }
   .select-trigger > .ic {
     margin-left: auto;

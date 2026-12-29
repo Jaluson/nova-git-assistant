@@ -25,7 +25,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 14px;
+  gap: 0 12px;
   min-width: 0;
   margin-right: auto;
 }
@@ -63,7 +63,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
   max-width: 96rem;
   min-height: 0;
@@ -138,7 +138,7 @@
 }
 .ov-chip {
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 8px;
   color: var(--muted);
 }
 .ov-chip[aria-pressed='true'] {
@@ -147,6 +147,45 @@
 .ov-count {
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
+}
+/* Texts of two sizes side by side stand on one baseline; centred each by itself, the smaller would ride higher. */
+.ov-baseline {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  min-width: 0;
+}
+/* A workspace's heading row, set off from its repositories by its own ground. */
+.ov-table tbody tr.ov-ws {
+  background: var(--well);
+}
+.ov-table tbody tr.ov-ws:hover {
+  background: var(--hover);
+}
+/* The header's ground stands clear of the card's edges, so it takes the corners of a row. */
+.ov-table thead th:first-child {
+  border-radius: var(--row-radius) 0 0 var(--row-radius);
+}
+.ov-table thead th:last-child {
+  border-radius: 0 var(--row-radius) var(--row-radius) 0;
+}
+.ov-table tbody .ov-ws > th {
+  position: static;
+  height: calc(var(--row-h) + 8px);
+  font-size: var(--fs-md);
+  font-weight: 400;
+  color: var(--fg);
+  background: none;
+}
+.ov-table tbody .ov-ws > td {
+  height: calc(var(--row-h) + 8px);
+}
+.ov-ws .ov-repo svg,
+.ov-ws th svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
 }
 .ov-actions button {
   min-height: 24px;
@@ -163,7 +202,7 @@
   min-height: 0;
   overflow: auto;
   /* The columns stay where they are when a filter leaves too few rows to scroll. */
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
 }
 /* Fixed columns: the repository takes what the others leave. Widths follow the font size setting (rem). */
 /* The copy of a row filtered away is placed against it (motion/flip.ts). */
@@ -207,7 +246,7 @@
   display: block;
 }
 .ov-branch {
-  width: 15rem;
+  width: 12rem;
 }
 .ov-changes {
   width: 8rem;
@@ -219,7 +258,7 @@
   width: 12rem;
 }
 .ov-status {
-  width: 22%;
+  width: 18%;
 }
 .ov-table .ov-open {
   width: 40px;
@@ -244,7 +283,7 @@
 .ov-repo > div {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .ov-id {
@@ -289,15 +328,6 @@
   font-size: var(--fs-sm);
   direction: rtl;
   text-align: left;
-}
-.ov-tag {
-  flex: none;
-  padding: 0 5px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-2xs);
-  line-height: 1.6;
-  color: var(--muted);
-  background: var(--hover);
 }
 .ov-table .chip {
   max-width: 100%;
@@ -479,7 +509,7 @@ dialog:has(.ov-confirm) {
 .pad .ov-all {
   display: grid;
   grid-template-columns: auto minmax(80px, 0.6fr) minmax(0, 1.4fr);
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   min-height: 28px;
   padding: 2px 8px;

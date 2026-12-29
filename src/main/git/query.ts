@@ -21,7 +21,7 @@ const FILE_PAGE = 50
 const LINE_LIMIT = 100
 const RANGE_LIMIT = 300
 const SIGNATURE_TIMEOUT = 5000
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * Every local and remote branch, as revision arguments; `hidden` ones are left out with --exclude. Git clears the

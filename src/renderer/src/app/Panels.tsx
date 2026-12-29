@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { IconSparkle } from '@/icons'
 import { tx } from '@shared/i18n'
 import { CopyButton } from '@/ui/CopyButton'
 import { ClearButton } from '@/ui/EmptyState'
@@ -7,6 +8,7 @@ import { type ShortcutGroup, shortcutGroups, type ShortcutId, shortcuts } from '
 import { useFlip } from '@/motion/flip'
 import { tip } from '@/ui/Tooltip'
 import { type LogEntry, useLogs } from '@/git/session'
+import { AiPanel } from '@/git/AiPanel'
 
 /** Key names as they are printed on the keys, where that differs from the event's name. */
 const keyCaps: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc' }
@@ -100,6 +102,8 @@ export function LogPanel({ copy }: { copy: (text: string) => Promise<boolean> })
   const [query, setQuery] = useState('')
   const [errorsOnly, setErrorsOnly] = useState(false)
   const search = useRef<HTMLInputElement>(null)
+  /** The failure being explained. It is held here, not in the list, whose rows move as entries arrive. */
+  const [explaining, explain] = useState<LogEntry>()
   // Logs keep their Chinese source with variables; each one is rendered in the current languages.
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -128,6 +132,14 @@ export function LogPanel({ copy }: { copy: (text: string) => Promise<boolean> })
           <T>复制全部</T>
         </CopyButton>
       </div>
+      {explaining && (
+        <AiPanel
+          key={line(explaining)}
+          title="AI 解释错误"
+          request={(job) => ({ op: 'diagnose', error: plain(explaining).slice(0, 20_000), job })}
+          close={() => explain(undefined)}
+        />
+      )}
       <div className="logs selectable" tabIndex={0} aria-label={t('日志内容')}>
         {shown.length ? (
           shown.map((l, i) => (
@@ -136,7 +148,14 @@ export function LogPanel({ copy }: { copy: (text: string) => Promise<boolean> })
               <pre>
                 <T vars={l.vars}>{l.text}</T>
               </pre>
-              <CopyButton {...tip(t('复制此条'))} aria-label={t('复制此条日志')} copy={() => copy(plain(l))} />
+              <span className="log-actions">
+                {l.level === 'error' && (
+                  <button type="button" {...tip(t('AI 解释这条错误'))} aria-label={t('AI 解释这条错误')} onClick={() => explain(l)}>
+                    <IconSparkle />
+                  </button>
+                )}
+                <CopyButton {...tip(t('复制此条'))} aria-label={t('复制此条日志')} copy={() => copy(plain(l))} />
+              </span>
             </div>
           ))
         ) : (

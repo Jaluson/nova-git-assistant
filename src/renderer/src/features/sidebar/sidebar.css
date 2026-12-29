@@ -4,18 +4,10 @@
   flex: none;
 }
 
-/* Repository groups in the sidebar reuse the branch folder look. */
-.repo-group > summary svg:nth-child(2) {
-  color: var(--ghost);
-}
-
 /* A repository of the sidebar tree: fold toggle and repository row; when open, its sections follow in .repo-body. */
 .repo-row {
   display: flex;
   align-items: center;
-}
-.repo-row.in-folder {
-  margin-left: var(--indent);
 }
 .repo-row > .tree {
   flex: 1;
@@ -53,9 +45,6 @@
 }
 .repo-body {
   margin-left: var(--indent);
-}
-.repo-row.in-folder + .repo-body {
-  margin-left: calc(2 * var(--indent));
 }
 .group-wrap.sub > .group > [data-list] {
   margin-left: var(--indent);
@@ -164,9 +153,9 @@
   block-size: 0;
   overflow: clip;
   transition:
-    block-size var(--dur-base) var(--ease),
-    padding var(--dur-base) var(--ease),
-    content-visibility var(--dur-base) allow-discrete;
+    block-size var(--dur-view) var(--ease-grow),
+    padding var(--dur-view) var(--ease-grow),
+    content-visibility var(--dur-view) allow-discrete;
 }
 .folder[open]::details-content {
   block-size: auto;
@@ -513,5 +502,5 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 8px 10px;
+  padding: 0 8px 8px;
 }

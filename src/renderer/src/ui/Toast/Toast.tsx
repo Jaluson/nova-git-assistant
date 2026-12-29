@@ -18,6 +18,8 @@ export type Notice = {
   action?: [string, () => void]
   /** Errors stay longer and are announced assertively. */
   tone?: 'error'
+  /** Called, with the card, instead of the usual way out when the time is up or newer ones push it out. */
+  expire?: (card: HTMLElement) => void
 }
 export type Toasted = Notice & { key: number }
 /** A notice swiped, or flicked, further than this (px) from its place is thrown away. */
@@ -25,21 +27,21 @@ const AWAY = 90
 /** At most this many toasts show; the oldest ones fade out when a newer one arrives. */
 const MAX_TOASTS = 3
 /** Up to three notices stacked; each pauses its timer while hovered or focused. */
-export function Toasts({ items, close }: { items: Toasted[]; close: (key: number) => void }) {
+export function Toasts({ items, close, top, label = '通知' }: { items: Toasted[]; close: (key: number) => void; top?: boolean; label?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const t = useTx()
   // A toast that appears or leaves slides the others into place rather than letting them jump.
   useFlip(box)
   const overflow = Math.max(0, items.length - MAX_TOASTS)
   return (
-    <div className="toasts" ref={box} role="region" aria-label={t('通知')}>
+    <div className="toasts" data-top={top || undefined} ref={box} role="region" aria-label={t(label)}>
       {items.map((n, i) => (
-        <Toast key={n.key} notice={n} retiring={i < overflow} close={() => close(n.key)} />
+        <Toast key={n.key} notice={n} top={top} retiring={i < overflow} close={() => close(n.key)} />
       ))}
     </div>
   )
 }
-function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean; close: () => void }) {
+function Toast({ notice, top, retiring, close }: { notice: Notice; top?: boolean; retiring: boolean; close: () => void }) {
   // Held apart: the pointer moving away must not restart the timer of a toast the keyboard is in.
   const [hovered, hover] = useState(false)
   const [focused, focus] = useState(false)
@@ -58,12 +60,14 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
   closer.current = close
   // Plays the exit, then removes the toast. The first dismissal wins (timer, close button or action).
   // A small thing that pops in: it overshoots a little, while its words only fade.
-  const leave = usePresence(root, 'translateY(14px) scale(.9,.76)', MOTION.elastic, false, undefined, ELASTIC_EASE)
+  const leave = usePresence(root, `translateY(${top ? -14 : 14}px) scale(.9,.76)`, MOTION.elastic, false, undefined, ELASTIC_EASE)
   const dismiss = useRef(() => {})
   dismiss.current = () => leave(() => closer.current())
-  // Pushed out by newer toasts: the same exit as a dismissal.
+  const expire = useRef(() => {})
+  expire.current = () => (notice.expire ? notice.expire(root.current!) : dismiss.current())
+  // Pushed out by newer toasts: the same exit as running out of time.
   useEffect(() => {
-    if (retiring) dismiss.current()
+    if (retiring) expire.current()
   }, [retiring])
   // The time the notice has to live, and what of it is left: a pause keeps what is left, and the time goes on from there.
   const span = notice.tone ? 9000 : notice.action ? 8000 : 3200
@@ -74,7 +78,7 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
   useEffect(() => {
     if (paused) return
     const started = performance.now()
-    const timer = setTimeout(() => dismiss.current(), left.current)
+    const timer = setTimeout(() => expire.current(), left.current)
     // Empties with the time left. Not drawn at all when motion is reduced.
     if (bar.current) bar.current.style.scale = ''
     const run = bar.current?.animate([{ transform: `scaleX(${left.current / span})` }, { transform: 'scaleX(0)' }], {
@@ -149,7 +153,7 @@ function Toast({ notice, retiring, close }: { notice: Notice; retiring: boolean;
         <button
           className="toast-action"
           onClick={() => {
-            dismiss.current()
+            expire.current()
             notice.action![1]()
           }}
         >

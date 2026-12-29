@@ -83,3 +83,18 @@ export function forgetRepo(draft: Settings, id: string) {
     draft.active = next
   }
 }
+
+/** Git's refusal to read a folder that belongs to another account, which trusting the folder lifts. */
+export const UNTRUSTED = /dubious ownership|safe\.directory/i
+
+/**
+ * The remote an upstream such as "origin/main" belongs to. Remote names may contain "/", so the
+ * longest matching name wins. Without an upstream: "origin" if it exists, else the first remote.
+ */
+export function upstreamRemote(upstream: string, remotes: string[]): string {
+  const owner = remotes.filter((r) => upstream.startsWith(r + '/')).sort((a, b) => b.length - a.length)[0]
+  return owner ?? (remotes.includes('origin') ? 'origin' : (remotes[0] ?? ''))
+}
+
+/** What a failure says first: Git's own output follows a blank line and is left to the log. */
+export const headline = (message: string) => message.split('\n\n')[0]!

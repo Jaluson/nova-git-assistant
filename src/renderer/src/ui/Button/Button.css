@@ -23,6 +23,18 @@
     color: var(--muted);
     --tap: 0.94;
   }
+  .ui-count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 14px;
+    padding: 0 3px;
+    border-radius: 7px;
+    color: var(--surface);
+    background: var(--st-del);
+    font-size: 10px;
+    line-height: 14px;
+  }
   .ui-icon-button[data-size='small'] {
     width: 24px;
     height: 24px;
@@ -30,6 +42,12 @@
   }
   .ui-icon-button:hover:not(:disabled) {
     color: var(--fg);
+  }
+  .ui-icon-button[aria-disabled='true'] {
+    opacity: var(--off-opacity);
+  }
+  .ui-icon-button[aria-disabled='true']:active {
+    scale: none;
   }
   .ui-icon-button[aria-pressed='true'] {
     color: var(--accent-strong);

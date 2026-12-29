@@ -10,9 +10,9 @@ import { Ago } from '@/ui/Ago'
 import { Switch } from '@/ui/Switch'
 import { EmptyState } from '@/ui/EmptyState'
 import { tip } from '@/ui/Tooltip'
-import { FloatGlass } from '@/ui/Glass'
 import { useRead } from '@/git/useRead'
 import { useFadeAway } from '@/motion/presence'
+import { HoverSurface, useReach } from '@/ui/Hover'
 import { type Shared, short } from './types'
 import {
   addIgnore,
@@ -173,6 +173,11 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
     hoverTimer.current = window.setTimeout(() => setHover(undefined), 180)
   }
   const keepHover = () => window.clearTimeout(hoverTimer.current)
+  const reach = useReach()
+  /** The pointer came onto a line of block `gi`. An open card of that block stays where it is. */
+  const onLine = (gi: number, top: number) =>
+    hover?.gi === gi && reach.isOpen() ? reach.stay() : reach.move(() => showHover(gi, top, hover ? 60 : 320))
+  const offLine = () => reach.move(hideHover)
 
   /** `lines`: the block that was clicked, whose history the menu also offers. */
   const menu = (e: MouseEvent<HTMLElement>, c: BlameCommit, lines?: { from: number; to: number }) => {
@@ -247,9 +252,9 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
         data-selected={selected || undefined}
         onMouseEnter={() => {
           if (dragging.current) setRange(lineRange(anchor.current ?? line, line, total))
-          if (commit) showHover(gi, i * ROW_H, hover ? 60 : 320)
+          if (commit) onLine(gi, i * ROW_H)
         }}
-        onMouseLeave={hideHover}
+        onMouseLeave={offLine}
         onContextMenu={
           commit ? (e) => menu(e, commit, group && { from: group.start, to: group.start + group.count - 1 }) : undefined
         }
@@ -265,7 +270,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
               }
               onClick={() => shared.goto?.(commit.hash)}
               onFocus={() => showHover(gi, i * ROW_H, 0)}
-              onBlur={hideHover}
+              onBlur={offLine}
               onKeyDown={(e) => e.key === 'Escape' && setHover(undefined)}
             >
               {commit.uncommitted ? (
@@ -390,16 +395,17 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
             </div>
           </div>
           {card.shown && hovered && hoveredCommit && (
-            <div
-              className="hx-blame-card float"
+            <HoverSurface
+              reach={reach}
+              shows={card.shown.group.start}
+              onEnter={keepHover}
+              onLeave={offLine}
+              className="hx-blame-card"
               data-fade
               data-leaving={card.leaving || undefined}
               style={{ top: Math.max(0, Math.min(card.shown.top - scroll.top + ROW_H + 2, scroll.height - 150)) }}
-              onMouseEnter={keepHover}
-              onMouseLeave={hideHover}
               onKeyDown={(e) => e.key === 'Escape' && setHover(undefined)}
             >
-              <FloatGlass />
               <strong className="selectable">{hoveredCommit.summary}</strong>
               <span className="hx-blame-card-meta">
                 {hoveredCommit.uncommitted ? (
@@ -443,7 +449,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
                   </button>
                 )}
               </div>
-            </div>
+            </HoverSurface>
           )}
         </div>
       )}

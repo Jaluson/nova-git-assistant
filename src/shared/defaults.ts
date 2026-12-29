@@ -31,4 +31,6 @@ export const defaultPrefs: Prefs = {
   undoKeep: 50,
   undoDays: 30,
   commitLint: false,
+  mcp: false,
+  mcpWrite: false,
 }

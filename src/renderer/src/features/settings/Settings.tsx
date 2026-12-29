@@ -1,5 +1,6 @@
-import { type CSSProperties, type KeyboardEvent, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useMorph } from '@/motion/morph'
+import { useSwap } from '@/motion/swap'
 import { type Icon, IconBrush, IconCommit, IconFolderOpen, IconGlobe, IconHelp, IconMinus, IconPlus, IconRefresh, IconSparkle, IconSwap } from '@/icons'
 import type { Action, Prefs, State } from '@shared/ipc'
 import { accentColors } from '@shared/accents'
@@ -11,6 +12,7 @@ import { Switch } from '@/ui/Switch'
 import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { AiSection } from './AiSection'
+import { McpGroup } from './McpGroup'
 import { SettingsGroup } from './SettingsGroup'
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -59,6 +61,8 @@ const resettable = [
   'undoKeep',
   'undoDays',
   'commitLint',
+  'mcp',
+  'mcpWrite',
 ] as const satisfies readonly (keyof Prefs)[]
 const resetValues = () => Object.fromEntries(resettable.map((key) => [key, defaultPrefs[key]])) as Partial<Prefs>
 const arrowSteps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
@@ -102,10 +106,11 @@ export function Settings({
     failed: '保存失败，已恢复为已保存的设置',
   }
 
-  function open(id: SectionId) {
-    setCurrent(id)
-    if (main.current) main.current.scrollTop = 0
-  }
+  /** The section on screen: the one before stays while it fades out. */
+  const section = useSwap(current, () => main.current?.querySelector(':scope > section:not([hidden])')?.children)
+  useLayoutEffect(() => {
+    main.current!.scrollTop = 0
+  }, [section])
   // Arrow keys move through the accent choices and apply the one reached, as for any radio group.
   function onAccentKey(e: KeyboardEvent<HTMLDivElement>) {
     const step = arrowSteps[e.key]
@@ -136,7 +141,7 @@ export function Settings({
               type="button"
               aria-current={current === id ? 'true' : undefined}
               aria-controls={`settings-${id}`}
-              onClick={() => open(id)}
+              onClick={() => setCurrent(id)}
             >
               <Glyph aria-hidden="true" />
               <span>
@@ -157,7 +162,7 @@ export function Settings({
           </div>
         )}
         <div ref={main} className="pad settings-main">
-          <section id="settings-appearance" hidden={current !== 'appearance'}>
+          <section id="settings-appearance" hidden={section !== 'appearance'}>
             <h3>
               <T>外观</T>
             </h3>
@@ -369,7 +374,7 @@ export function Settings({
             </SettingsGroup>
           </section>
 
-          <section id="settings-language" hidden={current !== 'language'}>
+          <section id="settings-language" hidden={section !== 'language'}>
             <h3>
               <T>语言</T>
             </h3>
@@ -422,7 +427,7 @@ export function Settings({
             </div>
           </section>
 
-          <section id="settings-sync" hidden={current !== 'sync'}>
+          <section id="settings-sync" hidden={section !== 'sync'}>
             <h3>
               <T>同步与通知</T>
             </h3>
@@ -451,7 +456,7 @@ export function Settings({
                   <small id="fetch-scope-hint">
                     <T>
                       {prefs.autoFetch
-                        ? '所有仓库时按队列进行，同时最多 4 个仓库访问网络；失败会记在日志和仓库总览里'
+                        ? '所有仓库时按队列进行，同时最多 4 个仓库访问网络；失败会记在日志和工作空间总览里'
                         : '开启上方的自动 Fetch 后生效'}
                     </T>
                   </small>
@@ -530,7 +535,7 @@ export function Settings({
             </SettingsGroup>
           </section>
 
-          <section id="settings-git" hidden={current !== 'git'}>
+          <section id="settings-git" hidden={section !== 'git'}>
             <h3>Git</h3>
             <SettingsGroup title="程序">
               <div className="settings-row settings-git">
@@ -633,12 +638,13 @@ export function Settings({
             </SettingsGroup>
           </section>
 
-          <section id="settings-ai" hidden={current !== 'ai'}>
+          <section id="settings-ai" hidden={section !== 'ai'}>
             <h3>AI</h3>
-            {current === 'ai' && <AiSection />}
+            {section === 'ai' && <AiSection />}
+            <McpGroup {...{ state, prefs, save, manage }} />
           </section>
 
-          <section id="settings-about" hidden={current !== 'about'}>
+          <section id="settings-about" hidden={section !== 'about'}>
             <h3>
               <T>关于</T>
             </h3>

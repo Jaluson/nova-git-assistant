@@ -20,6 +20,8 @@ const stored = z.object({
   efforts: z.record(z.string(), z.array(effort)).optional(),
   /** The user agreed that changes may be sent to this provider. */
   agreed: z.boolean().optional(),
+  /** The same for more than what is being committed: diffs of files and commits, and conflicts. */
+  agreedMore: z.boolean().optional(),
 })
 export type StoredProvider = z.infer<typeof stored>
 const file = z.object({
@@ -179,10 +181,10 @@ export class AiConfig {
       if (v.use?.provider === id && !v.use.model && provider.api !== 'codex-cli') v.use.model = models[0] ?? ''
     })
   }
-  agree(id: string) {
+  agree(id: string, more = false) {
     return this.update((v) => {
       const provider = v.providers.find((p) => p.id === id)
-      if (provider) provider.agreed = true
+      if (provider) provider[more ? 'agreedMore' : 'agreed'] = true
     })
   }
   /** What the page is told: no key, only where it comes from. */

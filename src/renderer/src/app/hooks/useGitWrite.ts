@@ -39,9 +39,9 @@ export const pullHints = {
 /** Git commands that change a repository: one at a time in each, with notices that offer to undo them. */
 export function useGitWrite(
   sessions: RepoSessions,
-  { notify, showLog, t }: { notify: (n: Notice) => void; showLog: () => void; t: (template: string, vars?: Vars) => string },
+  { notify, t }: { notify: (n: Notice) => void; t: (template: string, vars?: Vars) => string },
 ) {
-  const { state, id, prefs, sums, fail, problem, setRunning, refresh, nameOf, current, summaryIds, cancelRead, locks, manageLock, slowRef } = sessions
+  const { state, id, prefs, sums, fail, failed, problem, setRunning, refresh, nameOf, current, summaryIds, cancelRead, locks, manageLock, slowRef } = sessions
   const log = addLog
   /** The refresh of the repository open now, which may have changed since a command began. */
   const latestRefresh = useRef(refresh)
@@ -92,14 +92,9 @@ export function useGitWrite(
       if (quiet) addLog('{repo} · {label} 失败\n{error}', 'error', { repo, label, error })
       else if (rid === current.current) problem(e)
       else {
-        // A repository in the background: a notice, not the banner that belongs to the open one.
+        // A repository in the background: said across the top like any other, and kept under that repository.
         addLog('{repo} · {label} 失败\n{error}', 'error', { repo, label, error })
-        notify({
-          message: '{repo} · {label} 失败',
-          vars: { repo, label },
-          tone: 'error',
-          action: ['查看日志', showLog],
-        })
+        failed.report(rid, error)
       }
       return { error }
     } finally {

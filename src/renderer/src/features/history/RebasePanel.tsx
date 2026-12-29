@@ -2,7 +2,8 @@
 // the new history and its conflicts, and a before/after view once it has run.
 import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMorph } from '@/motion/morph'
-import { IconChevronDown, IconChevronUp, IconClose, IconGrip, IconPlay, IconWarn } from '@/icons'
+import { IconChevronDown, IconChevronUp, IconClose, IconGrip, IconPlay, IconSparkle, IconWarn } from '@/icons'
+import { ARRANGE_LIMIT } from '@shared/ai'
 import type { Commit, RewriteAction, RewritePreview } from '@shared/ipc'
 import { REWRITE_STOPPED } from '@shared/results'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
@@ -12,8 +13,11 @@ import { Select } from '@/ui/Select'
 import { SkeletonRows } from '@/ui/Skeleton'
 import { tip } from '@/ui/Tooltip'
 import { errorText } from '@/git/session'
+import { AiPanel } from '@/git/AiPanel'
+import { subjectOf } from '@/git/commitMessage'
 import { useUnsaved } from '@/git/unsaved'
 import {
+  applyPlan,
   exitsOf,
   foldTarget,
   fromCommits,
@@ -78,11 +82,17 @@ export function RebasePanel({
   const [running, setRunning] = useState(false)
   const [done, setDone] = useState<{ before: string }>()
   const [announce, setAnnounce] = useState('')
+  const [advising, advise] = useState(false)
   const rows = useRef<HTMLOListElement>(null)
   const refocus = useRef<{ hash: string; on: 'row' | 'handle' }>(undefined)
 
   // Load the range from the parent of `from` up to HEAD.
+  /** What the plan in hand was read for. A page that was out of sight runs its effects again: the plan stays. */
+  const readFor = useRef('')
   useEffect(() => {
+    // A head that moved meanwhile makes the plan stale. After a run it has moved by design: the result stays.
+    const wanted = [from, attempt, latest.current.shared.status.head].join(':')
+    if (readFor.current === wanted || (done && loaded)) return
     let active = true
     setLoaded(undefined)
     setError('')
@@ -97,6 +107,7 @@ export function RebasePanel({
       const preset = takePreset(from)
       if (preset) m = squashTogether(m, preset)
       if (active) {
+        readFor.current = wanted
         setLoaded({ model: m, original: commits.map((c) => c.hash), commits })
         setModel(m)
       }
@@ -219,7 +230,7 @@ export function RebasePanel({
     if (e.key === 'Enter' && e.ctrlKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       void run()
-    } else if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, .select-list')) {
+    } else if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, .select-list, dialog')) {
       e.stopPropagation()
       close()
     }
@@ -264,6 +275,22 @@ export function RebasePanel({
             <T vars={{ count: loaded.commits.length }}>{'{count} 个提交，最早的在最上面'}</T>
           </small>
         )}
+        {loaded && !blocked && loaded.commits.length > 1 && (
+          <button
+            className="hx-icon"
+            aria-label={t('AI 建议整理')}
+            aria-pressed={advising}
+            disabled={loaded.commits.length > ARRANGE_LIMIT}
+            {...tip(
+              loaded.commits.length > ARRANGE_LIMIT
+                ? t('提交太多，AI 一次最多整理 {count} 个', { count: ARRANGE_LIMIT })
+                : t('AI 建议整理'),
+            )}
+            onClick={() => advise(!advising)}
+          >
+            <IconSparkle aria-hidden="true" />
+          </button>
+        )}
         <button className="hx-icon" onClick={close} aria-label={t('关闭')} {...tip(t('关闭'))}>
           <IconClose aria-hidden="true" />
         </button>
@@ -290,6 +317,50 @@ export function RebasePanel({
               <IconWarn aria-hidden="true" />
               <T>{blocked}</T>
             </p>
+          )}
+          {advising && !blocked && (
+            <AiPanel
+              key={model.head}
+              title="AI 整理建议"
+              request={(job) => ({ op: 'arrange', repo: shared.id, hashes: loaded.original, job })}
+              close={() => advise(false)}
+              result={(reply) => (
+                <>
+                  {reply.reason && <div className="ai-text selectable">{reply.reason}</div>}
+                  {reply.plan?.length ? (
+                    <>
+                      <ol className="ai-plan selectable">
+                        {reply.plan.map((p) => (
+                          <li key={p.hash}>
+                            <code>{short(p.hash)}</code>
+                            <span>
+                              <T>{ACTION_LABELS[p.action]}</T>
+                            </span>
+                            <strong>{p.message ? subjectOf(p.message) : model.steps.find((s) => s.hash === p.hash)?.subject}</strong>
+                          </li>
+                        ))}
+                      </ol>
+                      <div className="ai-actions">
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => {
+                            setModel(applyPlan(loaded.model, reply.plan!))
+                            advise(false)
+                          }}
+                        >
+                          <T>采用</T>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <small>
+                      <T>不需要整理</T>
+                    </small>
+                  )}
+                </>
+              )}
+            />
           )}
           <div className="hx-rb-preview" aria-live="polite">
             <PreviewBox
@@ -413,7 +484,7 @@ export function RebasePanel({
               disabled={!changed || !!problems.length || !!blocked || running}
               onClick={() => void run()}
             >
-              <IconPlay aria-hidden="true" />
+              {running ? <span className="spinner" aria-hidden="true" /> : <IconPlay aria-hidden="true" />}
               <T>执行整理</T>
             </button>
           </footer>

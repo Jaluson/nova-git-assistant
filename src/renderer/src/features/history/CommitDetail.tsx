@@ -1,7 +1,7 @@
 // The selected commit: message, facts, tags, files and the diff of the picked file.
 import { scrollEdges } from '@/motion/edges'
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Glyph, IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCommit, IconFolder, IconMore, IconTag } from '@/icons'
+import { Glyph, IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCommit, IconFolder, IconMore, IconSparkle, IconTag } from '@/icons'
 import type { Commit, DetailFile } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, parseRefs, splitPath } from '@/lib/format'
@@ -16,6 +16,7 @@ import { inlineCode, isPersonTrailer, parseMessage } from '@/git/commitMessage'
 import type { Context, Copy as CopyAction } from '@/git/context'
 import { FileRow, FileRows } from '@/git/FileRows'
 import { Stat, StatBar } from '@/git/Stat'
+import { AiPanel } from '@/git/AiPanel'
 import { useRead } from '@/git/useRead'
 import { tagActions } from '@/git/tagActions'
 import { remoteStates, remoteStateText } from '@/git/useTagRemotes'
@@ -177,6 +178,7 @@ function CommitTags({ commit, shared }: { commit: Commit; shared: Shared }) {
         </span>
         {!!status.remotes.length && !!data?.length && (
           <button className="secondary" disabled={checking} onClick={() => void check()}>
+            {checking && <span className="spinner" aria-hidden="true" />}
             {checking ? <T>检查中…</T> : answers ? <T>重新检查远程</T> : <T>检查远程</T>}
           </button>
         )}
@@ -312,6 +314,8 @@ export function CommitDetail({
   const [filesOpen, setFilesOpen] = useState(true)
   const [tree, setTree] = useState(false)
   const [containing, setContaining] = useState(false)
+  /** The commit an explanation was asked about. */
+  const [explaining, explain] = useState<string>()
   useEffect(() => setContaining(false), [commit.hash])
   const flow = useRef<HTMLDivElement>(null)
   useEffect(() => scrollEdges(flow.current), [])
@@ -384,22 +388,19 @@ export function CommitDetail({
               >
                 <IconArrowDown />
               </button>
+              <button
+                {...tip(t('AI 解释这次提交'))}
+                aria-label={t('AI 解释这次提交')}
+                aria-pressed={explaining === commit.hash}
+                onClick={() => explain(explaining === commit.hash ? undefined : commit.hash)}
+              >
+                <IconSparkle />
+              </button>
               <button {...tip(t('更多提交操作'))} aria-label={t('提交操作')} onClick={(e) => context(e, commitActions(shared, commit), t('提交操作'))}>
                 <IconMore />
               </button>
             </div>
           </div>
-          {!!commit.refs && (
-            <div className="ws-refs">
-              <RefChips
-                refs={parseRefs(commit.refs, status.remotes.map((r) => r.name))}
-                onTag={(name, e) => {
-                  const tag = status.tags.find((x) => x.name === name)
-                  if (tag) context(e, tagActions(status, tag, (text) => copy(text, '复制标签名').run(), shared.write, shared.tagRemotes.recheck))
-                }}
-              />
-            </div>
-          )}
           <div className="ws-facts">
             <IgnoredTag marked={ignored.has(commit.hash)} />
             <button
@@ -453,10 +454,29 @@ export function CommitDetail({
               <T>包含于</T>
               <IconChevronDown aria-hidden="true" data-open={containing || undefined} />
             </button>
+            {!!commit.refs && (
+              <div className="ws-refs">
+                <RefChips
+                  refs={parseRefs(commit.refs, status.remotes.map((r) => r.name))}
+                  onTag={(name, e) => {
+                    const tag = status.tags.find((x) => x.name === name)
+                    if (tag) context(e, tagActions(status, tag, (text) => copy(text, '复制标签名').run(), shared.write, shared.tagRemotes.recheck))
+                  }}
+                />
+              </div>
+            )}
             {data?.signature && data.signature.state !== 'none' && (
               <Signature signature={data.signature} className="hx-detail-signature selectable" />
             )}
           </div>
+          {explaining === commit.hash && (
+            <AiPanel
+              key={commit.hash}
+              title="AI 解释这次提交"
+              request={(job) => ({ op: 'explain', repo: id, job, target: { kind: 'commit', hash: commit.hash } })}
+              close={() => explain(undefined)}
+            />
+          )}
           {containing && (
             <section className="hx-detail-contains" data-testid="contains" aria-label={t('包含于')}>
               <ContainsList commit={commit} shared={shared} jump={(name, kind) => () => locate(name, kind)} />

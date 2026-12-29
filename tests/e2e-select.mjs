@@ -45,6 +45,11 @@ let app, page
 const errors = []
 const button = (name, scope = page) => scope.getByRole('button', { name, exact: true }).first()
 const row = (name) => page.locator('.sidebar .tree > button', { hasText: name }).first()
+/** An action on the selected branches, from the menu of their bar. */
+const pick = async (name) => {
+  await button('更多操作', page.locator('.sel-bar')).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}
 try {
   app = await electron.launch({ args: [`--user-data-dir=${profile}`, '.'], env, timeout: 18000 })
   page = await app.firstWindow()
@@ -96,7 +101,7 @@ try {
   // History limited to the selection, shown as a removable filter.
   await row('feat-a').click()
   await row('feat-b').click({ modifiers: ['Control'] })
-  await button('历史', bar).click()
+  await pick('查看所选分支的提交历史')
   const filters = page.locator('.ws-active-filters')
   await filters.getByText('所选 2 个').waitFor()
   await button('全部清除', filters).click()
@@ -105,7 +110,7 @@ try {
   // Batch delete: feat-c is merged and goes; feat-b is not merged and stays, and the answer says why.
   await row('feat-b').click()
   await row('feat-c').click({ modifiers: ['Control'] })
-  await button('删除', bar).click()
+  await pick('删除所选本地分支…')
   // The app's own confirm dialog: go ahead.
   const ask = page.getByRole('dialog', { name: '请确认' })
   await ask.waitFor()

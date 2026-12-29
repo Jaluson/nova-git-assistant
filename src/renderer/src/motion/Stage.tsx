@@ -1,6 +1,6 @@
 import { Activity, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HOLD_MS } from './held'
-import { enterView, type Side } from './enter'
+import { arriveView, leaveView, type Side } from './enter'
 
 export type Layer = {
   name: string
@@ -24,19 +24,16 @@ const PLACEHOLDER = '.skeleton, .hx-skeleton, .loading'
 /**
  * Lay out the requested view out of sight until it has content (HOLD_MS at most). Swap the two in one
  * paint, since even a fully opaque layer has transparent glass panels. If another request interrupts
- * the wait, keep the last view actually shown on screen. The view that takes the place then slides in (enter.ts):
- * sideways with `sideways`, for views that stand next to each other in the order given; from where `side` says, when
- * it knows where the two lie; otherwise from below.
+ * the wait, keep the last view actually shown on screen. The one left then fades away and the panels of the new one
+ * come in one by one (enter.ts), from where `side` says; without it the views stand next to each other in the order given.
  */
 export function Stage({
   show,
   layers,
-  sideways,
   side,
 }: {
   show: string
   layers: readonly Layer[]
-  sideways?: boolean
   side?: (from: string, to: string) => Side
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -48,20 +45,48 @@ export function Stage({
   const from = useRef<{ layers: readonly Layer[]; show: string }>(undefined)
   const same = from.current?.layers === layers && from.current.show === show
   from.current = { layers, show }
+  /** The side the view `b` comes from, as seen from `a`. */
+  const towards = (a: string, b: string): Side => {
+    const at = (name: string) => layers.findIndex((l) => l.name === name)
+    return side?.(a, b) ?? [at(b) > at(a) ? 1 : -1, 0]
+  }
+  /** The fade of the view being left; held through a change of mind about which comes next. */
+  const leaving = useRef<Animation[]>(undefined)
   // A view no longer offered (a closed tab) is not kept.
   for (const name of drawn.current.keys()) if (!layers.some((l) => l.name === name)) drawn.current.delete(name)
 
   useLayoutEffect(() => {
-    if (visible === show) return
+    // Swapped, or back to the view still on screen: what had begun to leave is whole again.
+    if (visible === show) {
+      leaving.current?.forEach((a) => a.cancel())
+      leaving.current = undefined
+      return
+    }
     const until = performance.now() + HOLD_MS
     let frame = 0
+    let dropped = false
+    const swap = () => {
+      const old = root.current?.querySelector<HTMLElement>(':scope > .stage-layer[data-leaving]')
+      // A stage itself out of sight has nothing to show leaving.
+      if (!old || document.hidden || !root.current!.checkVisibility({ visibilityProperty: true })) return setVisible(show)
+      leaving.current ??= leaveView(root.current!, old, towards(visible, show))
+      const [out] = leaving.current
+      if (!out) return setVisible(show)
+      out.finished.then(
+        () => dropped || setVisible(show),
+        () => {},
+      )
+    }
     const look = () => {
       const next = root.current?.querySelector(':scope > .stage-layer[data-open]')
       if (holding && next?.querySelector(PLACEHOLDER) && performance.now() < until) frame = requestAnimationFrame(look)
-      else setVisible(show)
+      else swap()
     }
     look()
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      dropped = true
+      cancelAnimationFrame(frame)
+    }
   }, [show, visible, holding])
 
   // The view last on screen. Not set before there is one, so the first does not slide in; and kept while this stage is
@@ -72,10 +97,8 @@ export function Stage({
     const last = shown.current
     shown.current = visible
     const page = root.current?.querySelector<HTMLElement>(':scope > .stage-layer[data-open]')
-    if (!last || last === visible || !page) return
-    const at = (name: string) => layers.findIndex((l) => l.name === name)
-    const beside: Side = [at(visible) > at(last) ? 1 : -1, 0]
-    enterView(root.current!, page, sideways ? beside : (side?.(last, visible) ?? [0, 1]))
+    if (!last || last === visible || !page || !root.current!.checkVisibility({ visibilityProperty: true })) return
+    arriveView(root.current!, page, towards(last, visible))
   })
 
   return (

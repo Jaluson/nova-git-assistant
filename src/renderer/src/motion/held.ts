@@ -13,12 +13,12 @@ export function pickHeld<T>(value: T, loading: boolean, last: { value: T } | und
 }
 
 /**
- * Keeps the last loaded value on screen while the next one loads, for HOLD_MS at most, so a quick read swaps one content
+ * Keeps the last loaded value on screen while the next one loads, for `limit` at most, so a quick read swaps one content
  * for the next instead of passing through an empty state. `held` says the value belongs to an earlier request: whoever
  * shows it must not let it be acted on as if it were the current one. `late` says the wait ran out: put it on the element
  * around the value as `data-late`, so that a loading placeholder shows at once instead of after a delay of its own.
  */
-export function useHeld<T>(value: T, loading: boolean): { value: T; held: boolean; late: boolean } {
+export function useHeld<T>(value: T, loading: boolean, limit = HOLD_MS): { value: T; held: boolean; late: boolean } {
   const last = useRef<{ value: T }>(undefined)
   const [expired, setExpired] = useState(false)
   if (!loading) last.current = { value }
@@ -26,7 +26,7 @@ export function useHeld<T>(value: T, loading: boolean): { value: T; held: boolea
   if (!loading && expired) setExpired(false)
   useEffect(() => {
     if (!loading) return
-    const timer = setTimeout(() => setExpired(true), HOLD_MS)
+    const timer = setTimeout(() => setExpired(true), limit)
     return () => clearTimeout(timer)
   }, [loading])
   return { ...pickHeld(value, loading, last.current, expired), late: loading && expired }

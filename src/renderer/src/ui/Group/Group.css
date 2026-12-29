@@ -36,7 +36,7 @@
   .group > summary > .ic {
     width: var(--icon-sm);
     height: var(--icon-sm);
-    transition: transform var(--dur-base) var(--ease);
+    transition: transform var(--dur-view) var(--ease-grow);
   }
   .group:not([open]) > summary > .ic {
     transform: rotate(-90deg);
@@ -46,7 +46,7 @@
   .group > summary > .group-name {
     overflow: hidden;
     white-space: nowrap;
-    padding-right: 10px;
+    padding-right: 8px;
     margin-right: -6px;
     mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent calc(100% - 2px));
   }
@@ -63,7 +63,7 @@
   }
   /* What a group holds rises into place while the group opens its room (base.css). */
   .group[open] > [data-list] {
-    animation: rise-in var(--dur-base) var(--ease);
+    animation: rise-in var(--dur-view) var(--ease);
   }
   .group-wrap {
     position: relative;

@@ -120,6 +120,13 @@ code {
    list leaves a soft trail. A transition takes the timing of the state it goes to, so the rest state holds the slow
    one. Neither is inherited, so each element reads its own state and pointing at a container does not restyle all it
    holds; pseudo-elements have neither. ---- */
+/* The tint laid over the ground of a control that stands on its own. A gradient cannot be transitioned, a registered
+   colour inside it can: the ground stays `linear-gradient(var(--wash) 0 0), …` and pointing only sets --wash. */
+@property --wash {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
 @property --dur-hover {
   syntax: '*';
   inherits: false;
@@ -130,12 +137,12 @@ code {
 }
 :where(*) {
   /* Tints under the pointer. */
-  --dur-hover: var(--dur-open);
+  --dur-hover: var(--dur-base);
   /* Tools that show with --tucked: 0 (below), and what gives way to them, which sets it too. */
-  --dur-tool: calc(var(--dur-base) + var(--tucked, 1) * (var(--dur-open) - var(--dur-base)));
+  --dur-tool: calc(var(--dur-fast) + var(--tucked, 1) * (var(--dur-base) - var(--dur-fast)));
 }
 :where(:hover) {
-  --dur-hover: var(--dur-base);
+  --dur-hover: var(--dur-fast);
 }
 :where(:active) {
   --dur-hover: var(--dur-press);
@@ -167,6 +174,7 @@ button {
   --scale-ease: var(--ease);
   transition:
     background-color var(--dur-hover) ease-out,
+    --wash var(--dur-hover) ease-out,
     color var(--dur-hover) ease-out,
     box-shadow var(--dur-hover) ease-out,
     scale var(--scale-dur) var(--scale-ease),
@@ -185,7 +193,7 @@ button:active:not(:disabled, [aria-disabled='true']) {
 button:disabled {
   --fade-wait: 150ms;
   opacity: var(--off-opacity);
-  transition-property: opacity;
+  transition-property: opacity, --wash;
   transition-duration: var(--dur-fast);
   transition-delay: var(--fade-wait);
 }
@@ -249,26 +257,26 @@ button:not(
   .ws-acts > button,
   .ws-hunk-actions > button,
   .hx-rb-nudge > button,
-  .tab-close,
   .sw-more,
   .sw-star,
   .ov-open button
 ) {
   transform: scale(calc(1 - var(--move, 1) * var(--tucked, 1) * 0.2));
+  background: linear-gradient(var(--wash) 0 0), var(--lift);
+  box-shadow: var(--lift-edge);
   transition:
     opacity var(--dur-tool) ease-out var(--fade-wait, 0s),
     transform var(--dur-tool) var(--ease),
     background-color var(--dur-hover) ease-out,
+    --wash var(--dur-hover) ease-out,
     color var(--dur-hover) ease-out,
     box-shadow var(--dur-hover) ease-out,
     scale var(--dur-press) var(--ease);
-  /* Pointed at, it rises off its row on a surface of its own. */
   &:hover:not(:disabled, [aria-disabled='true']) {
-    background: var(--lift);
-    box-shadow: var(--lift-edge);
+    --wash: var(--hover);
   }
   &:active:not(:disabled, [aria-disabled='true']) {
-    background: linear-gradient(var(--press) 0 0), var(--lift);
+    --wash: var(--press);
   }
 }
 /* Rows and labels that are no buttons take their tint the way a button does. */
@@ -292,7 +300,7 @@ button:not(
 }
 button.primary {
   min-height: var(--control-h);
-  padding-inline: 14px;
+  padding-inline: 12px;
   font-weight: var(--fw-medium);
   color: var(--accent-fg);
   background: linear-gradient(color-mix(in srgb, var(--accent) 91%, #fff), color-mix(in srgb, var(--accent) 96%, #000)) var(--accent);
@@ -323,9 +331,9 @@ button.primary:not(:disabled, [aria-disabled='true']):active {
   box-shadow: inset 0 0 0 0.5px #00000033;
 }
 button.primary:disabled {
-  color: var(--faint);
-  background: var(--well);
-  box-shadow: var(--well-edge);
+  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-wash) 22%, transparent);
+  box-shadow: none;
   opacity: 1;
   transition-property: background-color, color;
 }
@@ -348,11 +356,11 @@ button.more-rows svg {
 button.secondary {
   min-height: var(--control-h);
   padding-inline: 12px;
-  background: var(--lift);
+  background: linear-gradient(var(--wash) 0 0), var(--lift);
   box-shadow: var(--lift-edge);
 }
 button.secondary:not(:disabled, [aria-disabled='true']):is(:hover, :active) {
-  background: linear-gradient(var(--hover) 0 0), var(--lift);
+  --wash: var(--hover);
 }
 button.secondary:not(:disabled, [aria-disabled='true']):active {
   box-shadow: inset 0 0 0 0.5px var(--line-strong);
@@ -360,10 +368,24 @@ button.secondary:not(:disabled, [aria-disabled='true']):active {
 button.danger:not([role='menuitem']) {
   color: var(--red);
 }
+/* A control that stands on its own shows how far it reaches: the ground and hairline of a secondary button, at its own
+   size. A list row, a menu item, a heading that folds and the window controls are not of this kind and stay bare. Later
+   layers put their own ground over this one where a control is on (aria-pressed). */
+button:is(.ui-icon-button, .ws-tool, .ghost, .hx-icon, .hx-ul-button, .ws-view-toggle),
+:is(.ws-subject-tools, .ws-groupbar, .group-extra, .strip) > button:not(.ws-main) {
+  background: linear-gradient(var(--wash) 0 0), var(--lift);
+  box-shadow: var(--lift-edge);
+}
+:is(
+  button:is(.ui-icon-button, .ws-tool, .ghost, .hx-icon, .hx-ul-button, .ws-view-toggle),
+  :is(.ws-subject-tools, .ws-groupbar, .group-extra, .strip) > button:not(.ws-main)
+):not(:disabled, [aria-disabled='true']):is(:hover, :active) {
+  --wash: var(--hover);
+}
 /* A field is a well that takes the focus ring. `.field-box` is one drawn around a bare input and its icon or tools. */
 input,
 textarea {
-  padding: 4px 10px;
+  padding: 4px 8px;
   border: 0;
 }
 input,
@@ -559,9 +581,9 @@ details::details-content {
   overflow-clip-margin: 4px;
   opacity: 0;
   transition:
-    block-size var(--dur-open) var(--ease),
-    opacity var(--dur-base) var(--ease),
-    content-visibility var(--dur-open) allow-discrete;
+    block-size var(--dur-view) var(--ease-grow),
+    opacity var(--dur-view) var(--ease-grow),
+    content-visibility var(--dur-view) allow-discrete;
 }
 details[open]::details-content {
   block-size: auto;

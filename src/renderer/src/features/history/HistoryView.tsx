@@ -1,5 +1,5 @@
 import { scrollEdges } from '@/motion/edges'
-import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode,useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Glyph } from '@/icons'
 import type { Commit } from '@shared/ipc'
@@ -8,7 +8,9 @@ import { writeStored } from '@/lib/persist'
 import { useHeld } from '@/motion/held'
 import { morphFrom, useMorph } from '@/motion/morph'
 import { ClearButton } from '@/ui/EmptyState'
+import { grouped, type Options } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
+import { branchPrompt } from '@/git/prompts/branch'
 import { type HistoryPanel, type Layout } from '@/git/context'
 import { Ui } from '@/git/services'
 import { blank, buildActive, type Filters, looksLikeHash, regexProblem, savedFilters } from '@/git/filters'
@@ -55,9 +57,14 @@ export function HistoryView({
   request,
   refilter,
   openChanges,
+  onBlank,
+  refresh,
   ...shared
 }: Shared & {
   layout: Layout
+  /** Makes the right-click handler of blank space, with the menu those items are in. */
+  onBlank: (items: () => Options) => (e: MouseEvent) => void
+  refresh: () => void
   /** Branches the commits are limited to (not saved with the filters). */
   scope?: string[]
   setScope?: (names?: string[]) => void
@@ -333,6 +340,17 @@ export function HistoryView({
     else setJumpError(t('已加载的提交里没有这一天或更早的，请先加载更多'))
   }
   const { filtered } = listed
+  /** The blank space of the list: what concerns the history as a whole. */
+  const blankItems = (): Options =>
+    grouped(
+      status.head ? [['回到 HEAD', () => onJump({ kind: 'head' })]] : [],
+      // A repository without a commit has nothing to start a branch from.
+      status.head
+        ? [['新建分支…', () => branchPrompt(shared.prompt, shared.write, status.branches.filter((b) => !b.remote).map((b) => b.name))]]
+        : [],
+      filtered ? [['清除搜索和筛选', () => apply(blank)]] : [],
+      [['刷新', refresh]],
+    )
   /** The detail column: the selected commit, or the panel opened over it. */
   function detailColumn(): ReactNode {
     const close = closePanel
@@ -394,7 +412,15 @@ export function HistoryView({
         </div>
       )}
       <UnmergedSection shared={shown} hidden={display.hidden} selected={commit?.hash} choose={pickInList} />
-      <div className="ws-scroll hx-list-scroll" ref={scroller} tabIndex={-1} data-late={late || undefined} data-edges data-divider>
+      <div
+        className="ws-scroll hx-list-scroll"
+        ref={scroller}
+        tabIndex={-1}
+        data-late={late || undefined}
+        data-edges
+        data-divider
+        onContextMenu={onBlank(blankItems)}
+      >
         <HistoryList
           list={list}
           selected={commit?.hash}

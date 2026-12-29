@@ -696,6 +696,10 @@ const preferenceFields = {
   undoDays: z.int().min(1).max(365),
   /** Hints for Conventional Commits subjects in the commit form. */
   commitLint: z.boolean(),
+  /** Lets external agents on this computer call the app over MCP. */
+  mcp: z.boolean(),
+  /** Those agents may also change repositories, not only read them. */
+  mcpWrite: z.boolean(),
 }
 const retired = z.unknown().transform(() => undefined).optional()
 /** Stored preferences. Fields added after the first release default, so older config files still load. */
@@ -725,6 +729,8 @@ export const preferences = z.strictObject({
   undoKeep: preferenceFields.undoKeep.default(50),
   undoDays: preferenceFields.undoDays.default(30),
   commitLint: preferenceFields.commitLint.default(false),
+  mcp: preferenceFields.mcp.default(false),
+  mcpWrite: preferenceFields.mcpWrite.default(false),
 })
 /** A preference update: only the fields sent. (A partial of `preferences` would fill in its defaults.) */
 export const preferenceUpdate = z.strictObject(preferenceFields).partial()
@@ -742,6 +748,8 @@ export const config = z.object({
   git: z.string(),
   /** The program files are opened with; absent until one is chosen. */
   editor: z.string().optional(),
+  /** What an MCP client has to present; made when MCP is first allowed. */
+  mcpToken: z.string().optional(),
   repos: z.array(
     z.object({
       id: text,
@@ -770,7 +778,7 @@ export type Settings = z.infer<typeof config>
 export type Prefs = Settings['prefs']
 export type Repo = Settings['repos'][number]
 export const action = z.discriminatedUnion('op', [
-  z.object({ op: z.enum(['load', 'chooseGit', 'resetGit', 'chooseEditor', 'resetEditor', 'add', 'init', 'openLogs']) }),
+  z.object({ op: z.enum(['load', 'chooseGit', 'resetGit', 'chooseEditor', 'resetEditor', 'add', 'init', 'openLogs', 'resetMcpToken']) }),
   /** A folder dropped on the window; must be the root of a repository. */
   z.object({ op: z.literal('addPath'), path: text }),
   z.object({ op: z.literal('trash'), id: text, path: text }),
@@ -812,6 +820,8 @@ export type State = Settings & {
   tabs: string[]
   /** Repositories whose folder is gone or no longer a repository root. */
   missing: string[]
+  /** Where MCP clients connect, and why the server is not listening although it is allowed. */
+  mcp: { url: string; error: string }
   /** Result of a `scan`, only in the answer to it. */
   scan?: ScanResult
   /** Result of an `addMany`, only in the answer to it. */

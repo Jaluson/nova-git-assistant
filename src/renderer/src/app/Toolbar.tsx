@@ -1,23 +1,24 @@
 import { useRef } from 'react'
-import { IconBranch, IconChevronDown, IconPaneLeftOpen } from '@/icons'
-import type { Prefs, Status } from '@shared/ipc'
+import { IconBranch, IconChevronDown, IconPaneLeftClose, IconPaneLeftOpen, IconRefresh, IconStash } from '@/icons'
+import type { Prefs, Repo, Status } from '@shared/ipc'
+import type { BatchOp } from '@shared/batch'
+import { totals } from '@shared/workspaces'
 import { T, useTx } from '@/lib/i18n'
 import { keyLabel } from '@/lib/shortcuts'
 import { Button, IconButton } from '@/ui/Button'
 import type { Form } from '@/ui/Dialog'
 import { Glass } from '@/ui/Glass'
-import { lbl } from '@/ui/label'
-import { grouped, menuFrom, type Options } from '@/ui/Menu'
+import { menuFrom, type Popup } from '@/ui/Menu'
 import { Segmented } from '@/ui/Segmented'
 import type { View } from '@/git/context'
-import { stashPrompt } from '@/git/prompts/stash'
 import { useBranchName } from './hooks/useBranchName'
 import type { GitWrite } from './hooks/useGitWrite'
+import type { WorkspaceActions } from './hooks/useWorkspaceActions'
 import { ProgressLine } from './StatusBar'
-import { SyncButton } from './SyncButton'
-import { WindowTools, type WindowToolsProps } from './WindowTools'
+import { SyncButton, WorkspaceSync } from './SyncButton'
 
-type Props = WindowToolsProps & {
+type Props = {
+  menu: (p: Popup) => void
   id: string
   status?: Status
   /** Label of what holds the repository, or '': its commands are disabled. */
@@ -31,46 +32,40 @@ type Props = WindowToolsProps & {
   setView: (view: View) => void
   prefs?: Prefs
   save: (prefs: Partial<Prefs>) => void
-  branchMenu: (s: Status) => Options
+  /** The repositories of the workspace on screen, which the actions run in. */
+  repos: Repo[]
+  workspace: string
+  actions: WorkspaceActions
+  /** What is under way in each repository. */
+  active: Record<string, string>
+  /** Fetch, Pull or Push in all of them. */
+  syncAll: (op: BatchOp) => void
   pullHint: string
   write: GitWrite['write']
   prompt: (f: Form) => void
   refresh: () => void
-  /** The page is about no one repository: the bar folds away and the title bar holds its tools. */
+  /** The page is about no one repository: the bar folds away. */
   bare: boolean
 }
 
-/** What is done with the open repository: its branch, its views, syncing it. All that is needed less often is in one menu. */
+/** What is done with the workspace: its branch, syncing it; beside them, the views of the open repository. */
 export function Toolbar(props: Props) {
-  const { id, status, busy, working, view, setView, prefs, save, branchMenu, pullHint, write, prompt, menu, show } = props
+  const { id, status, busy, working, view, setView, prefs, save, pullHint, write, prompt, menu, repos, actions } = props
   const t = useTx()
-  const branch = status?.branch || t('未提交')
   const branchButton = useRef<HTMLButtonElement>(null)
-  const name = useBranchName(branchButton, id, status?.branch)
+  const sum = totals(repos, (rid) => actions.summaries[rid])
+  /** The branch they are all on; else that they differ. Only that and "no commit yet" are words to translate. */
+  const mixed = sum.branches.length > 1
+  const shared = mixed ? '多个分支' : (sum.branches[0] ?? status?.branch)
+  const branch = mixed ? t('多个分支') : shared || t('未提交')
+  const name = useBranchName(branchButton, props.workspace, status && shared)
   /** The view has a list beside its detail, which can be folded away. */
   const foldable =
     (view === 'changes' && !!(status?.changes.length || status?.operation)) ||
     (view === 'history' && prefs?.historyLayout !== 'bottom')
-  const unstashable = busy ? '有操作正在进行' : status?.changes.length ? '' : '工作区没有改动'
-  const stash: Options = !status
-    ? []
-    : unstashable
-      ? [[lbl('{name}（{reason}）', { name: '储藏更改', reason: unstashable }), () => {}, 'muted']]
-      : [
-          [
-            '储藏更改',
-            [
-              ['储藏已跟踪的更改…', () => stashPrompt(prompt, write, false)],
-              ['储藏全部（含未跟踪）…', () => stashPrompt(prompt, write, true)],
-            ],
-          ],
-        ]
-  const more = grouped(
-    [['刷新', props.refresh], ...stash],
-    foldable && prefs?.middle ? [['折叠列表', () => save({ middle: 0 })]] : [],
-  )
+  const unstashable = busy ? '有操作正在进行' : (actions.alone ? status?.changes.length : sum.changes) ? '' : '工作区没有改动'
   return (
-    <div className="bar" role="toolbar" aria-label={t('仓库工具栏')} data-glass="thin" data-bare={props.bare || undefined}>
+    <div className="bar" role="toolbar" aria-label={t('工作空间工具栏')} data-glass="thin" data-bare={props.bare || undefined}>
       <Glass />
       {status && (
         <>
@@ -83,9 +78,9 @@ export function Toolbar(props: Props) {
             aria-label={t('当前分支 {name}，切换分支', { name: branch })}
             aria-haspopup="menu"
             hint={branch}
-            onClick={(e) => menu({ ...menuFrom(e, branchMenu(status)), className: 'branch-menu' })}
+            onClick={(e) => void actions.branchMenu(e.currentTarget)}
           >
-            <span>{name || <T>未提交</T>}</span>
+            <span>{name === '多个分支' || !name ? <T>{name || '未提交'}</T> : name}</span>
             <IconChevronDown />
           </Button>
           <Segmented
@@ -105,15 +100,46 @@ export function Toolbar(props: Props) {
               ['insights', <T>概况</T>, t('概况 ({keys})', { keys: keyLabel('insights') })],
             ]}
           />
-          {/* Folding is in the menu; the way back shows for as long as the list is away. */}
-          {foldable && !prefs?.middle && (
-            <IconButton className="view-tool" icon={IconPaneLeftOpen} label={t('展开列表')} onClick={() => save({ middle: 360 })} />
+          {foldable && (
+            <IconButton
+              className="view-tool"
+              icon={prefs?.middle ? IconPaneLeftClose : IconPaneLeftOpen}
+              label={prefs?.middle ? t('折叠列表') : t('展开列表')}
+              onClick={() => save({ middle: prefs?.middle ? 0 : 360 })}
+            />
           )}
         </>
       )}
       <div className="spacer" />
-      {status && <SyncButton {...{ id, status, busy, working, pullHint, write, prompt, menu }} />}
-      <WindowTools show={show} openPalette={props.openPalette} menu={menu} more={more} />
+      {/* Also without a status: reading it again is the way on when reading it failed. */}
+      <IconButton icon={IconRefresh} label={t('刷新')} shortcut={keyLabel('refresh')} onClick={props.refresh} />
+      {status && (
+        <IconButton
+          icon={IconStash}
+          label={unstashable ? t('{name}（{reason}）', { name: '储藏更改', reason: unstashable }) : t('储藏更改')}
+          aria-haspopup="menu"
+          aria-disabled={!!unstashable || undefined}
+          onClick={(e) => {
+            if (unstashable) return
+            menu(
+              menuFrom(
+                e,
+                [
+                  ['储藏已跟踪的更改…', () => actions.stash(false)],
+                  ['储藏全部（含未跟踪）…', () => actions.stash(true)],
+                ],
+                t('储藏更改'),
+              ),
+            )
+          }}
+        />
+      )}
+      {status &&
+        (actions.alone ? (
+          <SyncButton {...{ id, status, busy, working, pullHint, write, prompt, menu }} />
+        ) : (
+          <WorkspaceSync key={props.workspace} {...{ repos, menu }} ahead={sum.ahead} behind={sum.behind} active={props.active} run={props.syncAll} />
+        ))}
       <ProgressLine busy={!!working} id={props.progressKey} />
     </div>
   )

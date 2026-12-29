@@ -87,12 +87,15 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       const change = (file) => page.locator('.ws-change:not([data-ghost]) .ws-main', { hasText: file }).first()
       const row = (i) => page.getByTestId('history-row').filter({ hasText: new RegExp(`work commit ${i}(?!\\d)`) }).first()
       const settle = () => page.waitForTimeout(500)
+      /** The row of the open repository in the sidebar: they are all in one workspace, so they share a tab. */
+      const chosen = (name) => page.locator('.sidebar .tree.chosen [data-name-of]', { hasText: new RegExp(`^${name}$`) })
       /**
        * Watches `selector` while `act` runs. No frame may have less than half the solid text of the poorer end state.
        * `reads`: Git is asked for something not seen yet. On a slow machine that may take longer than the old content
        * stands in for it; a loading placeholder is then right, but a frame with neither is still a failure.
+       * `through`: the old view fades out before the new one fades in, so the text may be gone for a moment, not longer.
        */
-      const smooth = async (selector, act, { reads = false, ms = 900, least } = {}) => {
+      const smooth = async (selector, act, { reads = false, ms = 900, through = false, least = through ? 0.2 : undefined } = {}) => {
         await settle()
         const running = page.evaluate(([s, t, l]) => window.watchInk(s, t, l), [selector, ms, least])
         await page.waitForTimeout(60)
@@ -102,7 +105,15 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
         const floor = Math.min(frames[0].solid, frames.at(-1).solid) / 2
         assert.ok(floor > 0, '前后都应有内容')
         const empty = frames.filter((f) => f.solid < floor && !(reads && f.loading))
-        assert.equal(empty.length, 0, `${empty.length} 帧没有实色内容（${empty[0]?.t}–${empty.at(-1)?.t} ms，下限 ${floor}，最低 ${Math.min(...frames.map((f) => f.solid))}）`)
+        if (through) {
+          let since
+          let longest = 0
+          for (const f of frames) {
+            since = empty.includes(f) ? (since ?? f.t) : undefined
+            if (since !== undefined) longest = Math.max(longest, f.t - since)
+          }
+          assert.ok(longest <= 200, `内容消失了 ${longest} ms`)
+        } else assert.equal(empty.length, 0, `${empty.length} 帧没有实色内容（${empty[0]?.t}–${empty.at(-1)?.t} ms，下限 ${floor}，最低 ${Math.min(...frames.map((f) => f.solid))}）`)
         if (!reads) assert.ok(!frames.some((f) => f.loading), '不应出现加载占位')
         return frames
       }
@@ -135,15 +146,15 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       await page.locator('.ws-diff .ws-code').first().waitFor()
 
       // ---- the three views -------------------------------------------------------------------------------------------
-      await scene('第一次打开历史', () => smooth(MAIN, () => page.locator('.bar').getByText('历史', { exact: true }).click(), { reads: true }))
-      await scene('历史回到工作区', () => smooth(MAIN, () => page.keyboard.press('Control+1')))
-      await scene('第一次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3'), { reads: true }))
-      await scene('概况到历史', () => smooth(MAIN, () => page.keyboard.press('Control+2')))
-      await scene('再次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3')))
+      await scene('第一次打开历史', () => smooth(MAIN, () => page.locator('.bar').getByText('历史', { exact: true }).click(), { reads: true, through: true }))
+      await scene('历史回到工作区', () => smooth(MAIN, () => page.keyboard.press('Control+1'), { through: true }))
+      await scene('第一次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3'), { reads: true, through: true }))
+      await scene('概况到历史', () => smooth(MAIN, () => page.keyboard.press('Control+2'), { through: true }))
+      await scene('再次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3'), { through: true }))
       await scene('连续快速切换', async () => {
         await smooth(MAIN, async () => {
           for (const k of [1, 2, 3, 1, 2]) await page.keyboard.press('Control+' + k)
-        })
+        }, { through: true })
         await page.getByTestId('history-row').first().waitFor()
         assert.equal(await page.locator('[data-leaving]').count(), 0)
       })
@@ -195,8 +206,8 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
 
       // ---- over the workspace ----------------------------------------------------------------------------------------
       const overview = page.locator('section.overview')
-      await scene('打开仓库总览', () => smooth(MAIN, () => page.keyboard.press('Control+Shift+O')))
-      await scene('关闭仓库总览', () => smooth(MAIN, () => page.keyboard.press('Control+Shift+O')))
+      await scene('打开仓库总览', () => smooth(MAIN, () => page.keyboard.press('Control+Shift+O'), { through: true }))
+      await scene('关闭仓库总览', () => smooth(MAIN, () => page.keyboard.press('Control+Shift+O'), { through: true }))
       await overview.waitFor({ state: 'detached' })
       await scene('打开和关闭分支比较', async () => {
         const open = async () => {
@@ -204,8 +215,8 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
           await page.keyboard.type('比较分支')
           await page.keyboard.press('Enter')
         }
-        await smooth(MAIN, open, { reads: true, ms: 1400 })
-        await smooth(MAIN, () => page.getByRole('button', { name: '关闭比较' }).click())
+        await smooth(MAIN, open, { reads: true, ms: 1400, through: true })
+        await smooth(MAIN, () => page.getByRole('button', { name: '关闭比较' }).click(), { through: true })
       })
 
       // ---- files and commits -----------------------------------------------------------------------------------------
@@ -241,7 +252,7 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       })
       await page.keyboard.press('Control+2')
       await row(58).click()
-      await scene('切换提交', () => smooth('.ws-detail', () => row(57).click(), { reads: true }))
+      await scene('切换提交', () => smooth('.ws-detail', () => row(57).click(), { reads: true, least: 0.49 }))
       await scene('搜索历史', async () => {
         await smooth('.hx-list-scroll', () => page.getByTestId('history-search').fill('commit 5'), { reads: true, ms: 1300 })
         await smooth('.hx-list-scroll', () => page.getByTestId('history-search').fill(''), { ms: 1300 })
@@ -260,12 +271,12 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
         await page.keyboard.press('Control+K')
         await page.keyboard.type('切换仓库 ' + name)
         await page.keyboard.press('Enter')
-        await page.locator('.tab[data-open] strong', { hasText: new RegExp(`^${name}$`) }).waitFor()
+        await chosen(name).waitFor()
       }
       await scene('打开和切换仓库', async () => {
-        const opened = await smooth(MAIN, () => openFolder('other'), { ms: 1500 })
-        const back = await smooth(MAIN, toRepo('work'), { ms: 1500 })
-        const again = await smooth(MAIN, toRepo('other'), { ms: 1500 })
+        const opened = await smooth(MAIN, () => openFolder('other'), { ms: 1500, through: true })
+        const back = await smooth(MAIN, toRepo('work'), { ms: 1500, through: true })
+        const again = await smooth(MAIN, toRepo('other'), { ms: 1500, through: true })
         for (const frames of [opened, back, again]) {
           assert.ok(frames.every((f) => f.side > 0), '侧栏的分支区不应消失')
           assert.ok(frames.every((f) => f.branch), '顶栏的分支按钮不应消失')
@@ -273,11 +284,11 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       })
       await scene('连续打开两个仓库时，停在最后一个', async () => {
         await openFolder('third')
-        await page.locator('.tab[data-open] strong', { hasText: 'third' }).waitFor()
+        await chosen('third').waitFor()
         await settle()
         const restore = await slow('status', 250)
         const name = (repo) => page.locator('.repo-row .tree > button:first-child', { hasText: new RegExp(`^${repo}$`) })
-        const open = () => page.locator('.tab[data-open] strong').innerText()
+        const open = () => page.locator('.sidebar .tree.chosen [data-name-of]').innerText()
         const reads = () => app.evaluate(() => ({ begun: 0, open: 0, ...globalThis.__reads }))
         const { begun } = await reads()
         await name('work').click()
@@ -291,17 +302,18 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
         await restore()
         assert.equal(await open(), 'other')
       })
-      await scene('已打开的标签读得再慢也立即显示', async () => {
+      await scene('读过的仓库读得再慢也立即显示', async () => {
         const restore = await slow('status', 1200)
-        await smooth(MAIN, toRepo('work'))
+        await smooth(MAIN, toRepo('work'), { through: true })
         await restore()
         await change('f0.txt').waitFor()
       })
       await scene('状态读得慢的仓库仍能打开', async () => {
-        // Without its tab nothing is known about it any more.
+        // A window that was loaded again has read nothing of the repositories that are not on screen.
         await toRepo('other')()
-        await page.locator('.tab', { hasText: 'work' }).click({ button: 'middle' })
-        await page.locator('.tab', { hasText: 'work' }).waitFor({ state: 'detached' })
+        await page.reload()
+        await chosen('other').waitFor()
+        await page.evaluate(WATCH)
         await settle()
         const restore = await slow('status', 1200)
         const running = page.evaluate(([s, t]) => window.watchInk(s, t), [MAIN, 2200])

@@ -7,7 +7,7 @@
     width: max-content;
     max-width: min(420px, 90vw);
     margin: 0;
-    padding: 5px 10px;
+    padding: 5px 8px;
     border: 0;
     overflow: visible;
     border-radius: 9px;
@@ -16,7 +16,6 @@
     white-space: pre-line;
     overflow-wrap: anywhere;
     background: none;
-    pointer-events: none;
   }
   .ui-tip kbd {
     flex: none;

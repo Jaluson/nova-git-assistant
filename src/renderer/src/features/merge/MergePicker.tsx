@@ -139,7 +139,8 @@ function PickerBody({ id, status, branch, position, submit, skip, close }: Picke
         <button type="button" className="secondary" data-autofocus onClick={() => leave(close)}>
           {position && position.total > 1 ? <T>全部取消</T> : <T>取消</T>}
         </button>
-        <button type="button" className="primary" disabled={busy || !data || (!whole && picked.length === 0)} onClick={go}>
+        <button type="button" className="primary" disabled={busy || !data || (!whole && picked.length === 0)} onClick={go} aria-busy={busy || undefined}>
+          {busy && <span className="spinner" aria-hidden="true" />}
           {whole ? <T>整个分支合并</T> : <T vars={{ count: picked.length }}>{'合并 {count} 个提交'}</T>}
         </button>
       </footer>

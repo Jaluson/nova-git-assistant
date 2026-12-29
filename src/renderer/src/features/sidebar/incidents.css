@@ -1,0 +1,204 @@
+/* The sheet a row's count grows into: the count stays in its corner, the rest unfolds beside and below it. */
+.incidents {
+  position: fixed;
+  /* Under the menus it opens. */
+  z-index: calc(var(--z-popup) - 1);
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  overflow: clip;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--st-del) 45%, transparent),
+    0 12px 32px rgb(0 0 0 / 0.18);
+}
+.incidents:focus {
+  outline: none;
+}
+/* Laid out at the sheet's full width all along, so nothing rewraps while the sheet grows. */
+.incidents > * {
+  flex: none;
+  width: 300px;
+}
+.incidents > .inc-body {
+  flex: 0 1 auto;
+}
+.inc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px 4px 8px;
+}
+.inc-head > strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.inc-count {
+  flex: none;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  color: var(--surface);
+  background: var(--st-del);
+  font-size: var(--fs-xs);
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.inc-op small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.inc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 8px 8px;
+  font-size: var(--fs-sm);
+}
+.inc-repo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.incidents .inc-name {
+  justify-content: flex-start;
+  min-height: 24px;
+  padding: 0 6px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.inc-op {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 2px 2px 6px;
+}
+.inc-op > span {
+  flex: 1 1 100px;
+  min-width: 0;
+  display: grid;
+}
+.inc-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--row-radius);
+}
+.inc-row:hover {
+  background: var(--hover);
+}
+.incidents .inc-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 6px;
+  text-align: left;
+}
+.inc-row > button:first-child > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--st-mod);
+}
+.incidents .inc-more {
+  flex: none;
+  width: 24px;
+  min-height: 24px;
+  padding: 0;
+  color: var(--muted);
+}
+.inc-rest {
+  padding-left: 6px;
+  color: var(--muted);
+}
+.inc-error {
+  display: grid;
+  gap: 4px;
+  padding: 0 2px 0 6px;
+}
+.inc-said {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.inc-said > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding-top: 2px;
+  color: var(--st-del);
+}
+.inc-said > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.inc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+@media (forced-colors: active) {
+  .incidents {
+    border: 1px solid CanvasText;
+  }
+}
+/* On a repository's row, or beside the search box: where the drop sinks in. It stays put while the row's menu comes. */
+.sidebar .tree button.repo-count,
+.sidebar .search > .repo-count {
+  position: static;
+  flex: none;
+  width: auto;
+  min-width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0 5px;
+  border-radius: 10px;
+  color: var(--surface);
+  background: var(--st-del);
+  font-size: var(--fs-xs);
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  transition: scale var(--dur-spring) var(--ease);
+}
+.sidebar .tree:has(> .repo-count) {
+  padding-right: var(--sp-2);
+}
+/* The row's menu comes up beside the count, not over it. */
+.sidebar .tree:has(> .repo-count) > button:last-child:not(.repo-count) {
+  right: calc(var(--tool-inset) + 20px + var(--sp-2));
+}
+.sidebar .search {
+  gap: 6px;
+}
+@starting-style {
+  .sidebar .tree button.repo-count,
+  .sidebar .search > .repo-count {
+    scale: 0;
+  }
+}

@@ -1,9 +1,10 @@
-import { type ReactNode, useState } from 'react'
-import { IconClose, IconCommit, IconSwap } from '@/icons'
+import { type ReactNode, useRef, useState } from 'react'
+import { IconClose, IconCommit, IconSparkle, IconSwap } from '@/icons'
 import type { Commit, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, relativeTime } from '@/lib/format'
 import { useHeld } from '@/motion/held'
+import { useSwap } from '@/motion/swap'
 import { Select, type SelectOption } from '@/ui/Select'
 import { Segmented } from '@/ui/Segmented'
 import { tip } from '@/ui/Tooltip'
@@ -11,6 +12,7 @@ import { Glass } from '@/ui/Glass'
 import { Glide } from '@/ui/Glide'
 import { Panel } from '@/ui/Panel'
 import { useRead } from '@/git/useRead'
+import { AiPanel } from '@/git/AiPanel'
 import { IgnoredTag } from '@/git/IgnoredTag'
 import { useIgnored } from '@/git/ignoredMerge'
 import type { Menu } from '@/git/context'
@@ -65,11 +67,20 @@ export function Compare({
   const t = useTx()
   const ignored = useIgnored(id)
   const [tab, setTab] = useState<'files' | 'commits'>('files')
+  const column = useRef<HTMLDivElement>(null)
+  const shownTab = useSwap(tab, () => column.current?.querySelectorAll(':scope > :is(.cmp-files, .cmp-lists, .hint)'))
   const [chosen, choose] = useState<string>()
   const [picked, setPicked] = useState<string>()
+  /** The comparison a summary was asked for. Another one has to be asked for again: nothing is sent by picking a branch. */
+  const [summed, sum] = useState('')
+  const [style, setStyle] = useState<'pr' | 'changelog'>('pr')
   const multi = heads.length > 1
   // The shown head: the one picked in the list, or the first one when that was removed.
   const head = picked && heads.includes(picked) ? picked : heads[0]
+  const comparison = JSON.stringify([base, head])
+  // Another comparison drops the question, so coming back to this one sends nothing by itself.
+  if (summed && summed !== comparison) sum('')
+  const summing = summed === comparison
   const same = heads.every((h) => h === base)
   const { data, message, failed, loading } = useRead(id, status, { op: 'compare', base: same ? 'HEAD' : base, head }, 'rows')
   const targets = compareTargets(status)
@@ -119,7 +130,7 @@ export function Compare({
     message ?? (
       data && (
         <div className="cmp-body">
-          <div className="cmp-side" data-glass="thick">
+          <div className="cmp-side" data-glass="thick" ref={column}>
             <Glass />
             {multi && (
               <Glide chosen="[aria-pressed='true']">
@@ -168,7 +179,7 @@ export function Compare({
                 ['commits', <T vars={{ count: data.ahead.length + data.behind.length }}>{'提交 {count}'}</T>],
               ]}
             />
-            {tab === 'files' ? (
+            {shownTab === 'files' ? (
               files.length ? (
                 <Glide className="cmp-files" chosen="[aria-current]">
                   <ul aria-label={t('改动的文件')}>
@@ -262,10 +273,38 @@ export function Compare({
             </>
           )}
         </div>
+        <button
+          {...tip(t('AI 生成分支摘要'))}
+          aria-label={t('AI 生成分支摘要')}
+          aria-pressed={summing}
+          disabled={same || !files.length}
+          onClick={() => sum(summing ? '' : comparison)}
+        >
+          <IconSparkle />
+        </button>
         <button {...tip(t('关闭比较'))} aria-label={t('关闭比较')} onClick={close}>
           <IconClose />
         </button>
       </header>
+      {summing && !same && !!files.length && (
+        <div className="cmp-summary">
+          <Segmented
+            label={t('摘要类型')}
+            value={style}
+            onChange={setStyle}
+            options={[
+              ['pr', <T>PR 描述</T>],
+              ['changelog', <T>更新日志</T>],
+            ]}
+          />
+          <AiPanel
+            key={style + comparison}
+            title="AI 分支摘要"
+            request={(job) => ({ op: 'summary', repo: id, base, head, style, job })}
+            close={() => sum('')}
+          />
+        </div>
+      )}
       {same ? (
         <div className="ov-empty" data-glass="thick">
           <Glass />

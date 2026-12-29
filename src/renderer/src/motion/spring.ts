@@ -1,19 +1,19 @@
 import { MOTION, reducedMotion } from './timing'
 
 /*
- * One damped spring (stiffness 400, damping 38, mass 1) worked out in closed form. Its path is handed to the browser as
+ * One damped spring (stiffness 200, damping 27, mass 1) worked out in closed form. Its path is handed to the browser as
  * keyframes, so it runs off the main thread, and a change of target starts at the exact place and speed the last move
  * had reached.
  */
 /** Stiffness and damping of a spring of mass 1. */
 export type SpringSpec = { k: number; c: number }
 /** What things that change place or size settle by: it barely overshoots. */
-export const SPRING: SpringSpec = { k: 400, c: 38 }
+export const SPRING: SpringSpec = { k: 200, c: 27 }
 /**
  * For small controls only (a press let go, a thumb, a notice popping in): about 5% past the target and back. Never for
  * opacity, colour, layout sizes, rows of a list, large surfaces or exits.
  */
-export const ELASTIC: SpringSpec = { k: 420, c: 28 }
+export const ELASTIC: SpringSpec = { k: 236.25, c: 21 }
 /** Keyframes per move: enough that the straight lines between them cannot be seen at 160 Hz. */
 const STEPS = 34
 

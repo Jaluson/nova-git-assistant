@@ -8,6 +8,7 @@ import { opName } from '@/git/ops'
 import { addLog, clearProgress, errorText, reportProgress } from '@/git/session'
 import { watchedTabs } from '@shared/repos'
 import { api } from '../bridge'
+import { useFailures } from './useFailures'
 import { useSummaries } from './useSummaries'
 
 const none: never[] = []
@@ -29,7 +30,7 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
     [snaps, setSnaps] = useState<Record<string, Snap>>({}),
     /** What was read last of each repository, in full or as a summary; tabs in the background are marked from it. */
     [work, setWork] = useState<Record<string, Work>>({}),
-    [error, fail] = useState(''),
+    [error, setError] = useState(''),
     /** Label of the repository action (add, clone, switch…) in progress; these run one at a time. */
     [managing, setManaging] = useState(''),
     /** Label of the Git task running in each repository, by repository id. */
@@ -50,6 +51,11 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
       // The one on screen is read in full, which may be newer.
       if (rid !== current.current) keepWork(rid, { dirty: s.changes > 0, ahead: s.ahead })
     })
+  const failed = useFailures()
+  const fail = useCallback((message: string, read = false) => {
+    setError(message)
+    if (message) failed.report(current.current, message, read)
+  }, [])
   const stateRef = useRef(state)
   stateRef.current = state
   const snapsRef = useRef(snaps)
@@ -83,10 +89,10 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
     current = useRef(id)
   current.current = id
   const nameOf = (rid: string) => stateRef.current?.repos.find((r) => r.id === rid)?.name ?? rid
-  const problem = useCallback((e: unknown) => {
+  const problem = useCallback((e: unknown, read = false) => {
     const msg = errorText(e)
     if (msg === DECLINED) return
-    fail(msg)
+    fail(msg, read)
     addLog(msg, 'error')
   }, [])
   /** Set by useGitWrite: what to do when reading a status was slow. */
@@ -124,12 +130,13 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
         slowRef.current(id, performance.now() - started, s)
         if (token === serial.current) {
           stale.current.delete(id)
+          failed.settleReads(id)
           keepSnap(id, { status: s, fetched })
         }
       } catch (e) {
         if (token === serial.current) {
           keepSnap(id, undefined)
-          problem(e)
+          problem(e, true)
         }
       } finally {
         if (token === serial.current) {
@@ -245,7 +252,8 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
       // The open repository stays on screen until the status of the next one is there.
       const opens = !!stateRef.current && !!list.version && !!list.active && list.active !== current.current
       const first = opens ? await (ahead?.id === list.active ? ahead.status : readAhead(list.active)) : undefined
-      set(list)
+      // Preferences changed while this was under way are newer in the window than in this answer.
+      set((s) => (s && a.op !== 'prefs' && a.op !== 'load' ? { ...list, prefs: s.prefs } : list))
       if (first) keepSnap(first.id, first)
       if (scan) setScanned(scan)
       // A repository that was made and opened; one given up at the folder dialog opens nothing. Marked once it is drawn.
@@ -305,7 +313,7 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
     void manage({ op: 'load' })
   }, [])
   return {
-    state, set, id, prefs, status, busy, sums, work,
+    state, set, id, prefs, status, busy, sums, work, failed,
     fetched: snap?.fetched,
     error, fail, problem, managing, running, setRunning, loading, load, startFailed, scanned, setScanned,
     refresh, manage, nameOf, current, heading, stateRef, summaryIds, cancelRead, locks, manageLock, slowRef,

@@ -1,13 +1,15 @@
 // Dialogs of the rewrite menu that need more than a form: splitting a commit by files, and picking the
 // commit another one is folded into. They are opened through `requestDialog` and drawn by one `RewriteHost`.
 import { useContext, useId, useMemo, useState, useSyncExternalStore } from 'react'
-import { IconClose, IconPlus } from '@/icons'
+import { IconClose, IconPlus, IconSparkle } from '@/icons'
 import type { Commit, DetailFile } from '@shared/ipc'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { Dialog, Leave } from '@/ui/Dialog'
 import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { useRead } from '@/git/useRead'
+import { AiPanel } from '@/git/AiPanel'
+import { subjectOf } from '@/git/commitMessage'
 import { PathLabel } from '@/git/PathLabel'
 import { type Shared, short } from './types'
 
@@ -79,6 +81,7 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
   const problem = splitError(messages.map((m) => ({ message: m })), assigned)
   const [touched, touch] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [advising, advise] = useState(false)
   const leave = useContext(Leave)
   const head = shared.status.head
 
@@ -88,6 +91,12 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
     setMessages((m) => m.filter((_, i) => i !== g))
     // Files of the removed group go to the one before it; later groups shift down.
     setAssign(() => assigned.map((a) => (a === g ? Math.max(0, g - 1) : a > g ? a - 1 : a)))
+  }
+  /** Takes over the suggested commits; a file none of them names stays with the first. */
+  const adopt = (groups: { message: string; files: string[] }[]) => {
+    setEdited(groups.map((g) => g.message))
+    setAssign(files.map((f) => Math.max(0, groups.findIndex((g) => g.files.includes(f.path)))))
+    advise(false)
   }
   async function submit() {
     touch(true)
@@ -161,6 +170,41 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
                   <T>再加一个提交</T>
                 </button>
               </fieldset>
+              <div className="ai-actions">
+                <button type="button" className="secondary" disabled={files.length < 2} onClick={() => advise(true)}>
+                  <IconSparkle aria-hidden="true" />
+                  <T>AI 建议分组</T>
+                </button>
+              </div>
+              {advising && (
+                <AiPanel
+                  title="AI 拆分建议"
+                  request={(job) => ({ op: 'split', repo: shared.id, hash: commit.hash, job })}
+                  close={() => advise(false)}
+                  result={(reply) => (
+                    <>
+                      {reply.reason && <div className="ai-text selectable">{reply.reason}</div>}
+                      {!!reply.groups?.length && (
+                        <>
+                          <ol className="ai-plan selectable">
+                            {reply.groups.map((g, i) => (
+                              <li key={i}>
+                                <strong>{subjectOf(g.message)}</strong>
+                                <small>{g.files.join('、')}</small>
+                              </li>
+                            ))}
+                          </ol>
+                          <div className="ai-actions">
+                            <button type="button" className="secondary" onClick={() => adopt(reply.groups!)}>
+                              <T>采用</T>
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
+                />
+              )}
               <ul className="hx-split-files" aria-label={t('文件分组')}>
                 {files.map((f, i) => (
                   <li key={f.path}>
@@ -185,7 +229,8 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
           <button type="button" className="secondary" onClick={() => leave(close)}>
             <T>取消</T>
           </button>
-          <button className="primary" disabled={!data || busy || (touched && !!problem)}>
+          <button className="primary" disabled={!data || busy || (touched && !!problem)} aria-busy={busy || undefined}>
+            {busy && <span className="spinner" aria-hidden="true" />}
             <T>拆分</T>
           </button>
         </footer>

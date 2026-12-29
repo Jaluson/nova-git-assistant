@@ -10,7 +10,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   height: 46px;
   padding-left: var(--gutter);
   -webkit-app-region: drag;
@@ -29,30 +29,6 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 .title .spacer {
   min-width: 40px;
-}
-/* On a page about no one repository there is nothing for the toolbar to hold: it folds away, and the tools come up
-   beside the window's own buttons. */
-.title-tools {
-  display: flex;
-  gap: 4px;
-  width: 0;
-  overflow: clip;
-  /* Room for a focus ring. */
-  overflow-clip-margin: 4px;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    width var(--dur-open) var(--ease),
-    opacity var(--dur-fast) ease-out,
-    visibility var(--dur-open);
-}
-.title-tools > button {
-  flex: none;
-}
-.title-tools[data-on] {
-  width: auto;
-  opacity: 1;
-  visibility: visible;
 }
 .tabs {
   position: relative;
@@ -99,7 +75,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   gap: 7px;
   min-width: 0;
   height: 32px;
-  padding: 0 30px 0 14px;
+  padding: 0 12px;
   border-radius: 10px;
   color: var(--muted);
   --tap: 1;
@@ -147,25 +123,17 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   border-radius: 50%;
   background: var(--lane-2);
 }
-/* A tab that is not open keeps its unsaved mark where the close button will be, so the name runs clear of both and
-   they never sit side by side; pointing at the tab swaps the dot for the ×. The open tab keeps its × in view, so its
-   mark stays beside the name. */
-.tab:not([data-open]) .tab-dot {
-  position: absolute;
-  top: 50%;
-  right: 15.5px;
-  translate: 0 -50%;
-  transition: opacity var(--dur-base) ease-out;
-}
-.tab:not([data-open]):is(:hover, :has(:focus-visible)) .tab-dot {
-  opacity: 0;
-}
 .tab-ahead {
   flex: none;
   color: var(--accent-strong);
   font-size: var(--fs-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--fw-medium);
+}
+.tab-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 .tab .spinner {
   flex: none;
@@ -177,48 +145,6 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   width: 13px;
   height: 13px;
   color: var(--st-mod);
-}
-.tab .tab-close {
-  position: absolute;
-  right: 8px;
-  width: 20px;
-  min-height: 20px;
-  padding: 0;
-  border-radius: 6px;
-  color: var(--faint);
-  opacity: 0;
-}
-.tab:is(:hover, [data-open], :has(:focus-visible)) .tab-close {
-  --tucked: 0;
-  opacity: 1;
-}
-.tab-close svg {
-  width: 12px;
-  height: 12px;
-}
-.tabs[data-dragging],
-.tabs[data-dragging] * {
-  cursor: grabbing;
-}
-/* While one is dragged the others make room, and it carries its own ground. */
-.tabs[data-dragging] .tab-pill {
-  visibility: hidden;
-}
-.tabs[data-dragging] .tab:not([data-held]) {
-  transition: transform var(--dur-base) var(--ease);
-}
-/* Picked up, it comes a little towards the eye. */
-.tab[data-held] {
-  scale: 1.03;
-  z-index: 1;
-  background: var(--lift);
-  box-shadow: var(--lift-high);
-  transition: scale var(--dur-press) var(--ease);
-}
-@media (prefers-reduced-motion: reduce) {
-  .tab[data-held] {
-    scale: none;
-  }
 }
 .window-controls {
   display: flex;
@@ -276,7 +202,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 .bar .branch {
   max-width: min(240px, 22cqw);
-  padding-inline: 10px 8px;
+  padding-inline: 8px 8px;
   font-weight: var(--fw-medium);
 }
 .bar .branch > span {
@@ -305,18 +231,10 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .bar .segmented {
   gap: 4px;
   margin: 0 4px;
-  padding: 0;
-  background: none;
-  box-shadow: none;
 }
-/* With no track around them they keep the full height of a control. */
 .bar .segmented button {
   gap: 6px;
   min-width: 76px;
-  min-height: var(--control-h);
-}
-.bar .segmented :is(button, .segmented-thumb) {
-  border-radius: var(--radius);
 }
 .bar .segmented button[aria-pressed='true'] {
   font-weight: var(--fw-strong);
@@ -407,30 +325,6 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   }
 }
 
-/* ---- an error of the open repository ---- */
-.alert {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  margin: var(--gutter) var(--gutter) 0;
-  padding: 7px 8px 7px 14px;
-  border: 0;
-  border-radius: var(--panel-radius);
-  color: var(--st-del);
-  background: color-mix(in srgb, var(--st-del) 9%, var(--surface));
-  box-shadow: var(--shadow-panel);
-  animation: rise-in var(--dur-base) var(--ease);
-}
-.alert > span {
-  flex: 1;
-  max-height: 82px;
-  overflow: auto;
-  color: var(--fg);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 /* ---- sidebar and page ---- */
 .desk {
   /* Keep the sliding nav below the toolbar and above the status bar when it leaves the flex layout. */
@@ -515,6 +409,38 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 
 /* ---- the panes of a view ---- */
+/* The list and the commit form are veils on the dark board; what stays put inside the list is opaque (tokens.css). */
+.ws-panes > .ws-pane {
+  --surface: var(--surface-list);
+  --cover: var(--cover-list);
+  --cover-solid: rgb(from var(--cover-list) r g b);
+}
+.ws-panes > .ws-pane > .g > .g-tint {
+  background: var(--veil-list);
+}
+/* What sticks over a veil is frosted, or it would show as a solid block on the lit board. */
+.ws-panes > .ws-pane .ws-day,
+.overview .ov-table thead th {
+  background: light-dark(var(--cover), #23252bb3);
+  backdrop-filter: blur(16px);
+}
+:root[data-lite] :is(.ws-panes > .ws-pane .ws-day, .overview .ov-table thead th) {
+  background: var(--cover);
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ws-panes > .ws-pane .ws-day,
+  .overview .ov-table thead th {
+    background: var(--cover);
+    backdrop-filter: none;
+  }
+}
+.ws-form {
+  --surface: var(--surface-form);
+}
+.ws-form > .g > .g-tint {
+  background: var(--veil-form);
+}
 .ws-panes > :is(.ws-pane, .ws-detail) {
   overflow: visible;
 }
@@ -524,6 +450,12 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 .ws-panes[data-stacked] > .ws-pane {
   max-width: none;
+}
+/* A short window: the list keeps its search and a few rows. */
+@media (height < 640px) {
+  .ws-panes[data-stacked]:not([data-full]) > .ws-pane {
+    min-height: min(200px, 55%);
+  }
 }
 .ws-body,
 .ws-detail[data-glass] {
@@ -581,6 +513,13 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   border-radius: 9px;
   box-shadow: var(--hairline), 0 1px 2px light-dark(#00000014, #00000038);
 }
+/* What only tells lies flat on the board; the ground is kept for what is running (.activity). */
+.statusbar > .island:not(.activity) {
+  box-shadow: none;
+}
+.statusbar > .island:not(.activity) > .g {
+  display: none;
+}
 .island > :not(.g, [hidden], [popover]) {
   position: relative;
   display: flex;
@@ -602,6 +541,38 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .island > .upstream {
   flex: 0 1 auto;
   min-width: 0;
+}
+.statusbar > .last-commit {
+  flex: 0 1 auto;
+}
+.island.last-commit > button {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(560px, 36vw);
+}
+.last-commit code {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.status-age,
+.status-fetched {
+  color: var(--faint);
+}
+.island.facts b {
+  color: var(--fg);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+.island .status-conflicts,
+.island .status-conflicts b {
+  color: var(--st-del);
+}
+/* A narrow window keeps what can be acted on. */
+@media (width < 1000px) {
+  .status-age,
+  .island > .status-fetched {
+    display: none;
+  }
 }
 .statusbar .ref-name {
   min-width: 0;
@@ -708,7 +679,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 /* A toggle in the title bar says its state to a screen reader; the panel it opens says it to the eye. */
 .title > button[aria-pressed='true']:not(:hover) {
-  background: none;
+  background: var(--lift);
 }
 .title > .logo img {
   display: block;

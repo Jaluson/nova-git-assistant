@@ -10,8 +10,13 @@
     background-color: var(--desk);
     /* The light the bars are tinted by. It stands still, so it is painted once. */
     background-image:
-      radial-gradient(70% 55% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
-      radial-gradient(55% 45% at 100% 100%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%);
+      radial-gradient(70% 55% at 0% 0%, light-dark(color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 14%, transparent)), transparent 70%),
+      radial-gradient(55% 45% at 100% 100%, light-dark(color-mix(in srgb, var(--accent) 9%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)), transparent 70%),
+      /* A wide daylight from the head; on the dark board also from the far corner, for the veils to let through. */
+      radial-gradient(80% 60% at 30% 0%, light-dark(#ffffffb3, #c3d0e626), transparent 70%),
+      /* Low on the left, behind the sidebar and the list. */
+      radial-gradient(45% 55% at 16% 66%, light-dark(transparent, color-mix(in srgb, var(--accent) 13%, transparent)), transparent 70%),
+      radial-gradient(60% 60% at 100% 100%, light-dark(transparent, #c3d0e621), transparent 70%);
   }
 
   /* ---- panels ---- */
@@ -50,6 +55,15 @@
   }
   [data-glass='thin'] > .g > .g-tint {
     background: var(--glass-thin);
+  }
+  /* The light on the top edge of a solid sheet, on the dark board. */
+  [data-glass='thick'] > .g > .g-tint {
+    border-radius: inherit;
+    box-shadow: inset 0 1px 0 light-dark(transparent, #ffffff1a);
+  }
+  /* The pages of the other views are veils too; only the sheets of code stay solid. */
+  [data-glass='thick']:is(.overview, .cmp-side, .ov-empty, .in-activity, .in-table, .in-quiet, .in-blank, .welcome, .loading) > .g > .g-tint {
+    background: var(--veil-list);
   }
   /* The light catches the top of a sheet and leaves its foot in shade, as on a rounded edge of glass. */
   [data-glass='thin'] > .g > .g-tint,

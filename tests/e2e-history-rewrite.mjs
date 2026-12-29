@@ -262,7 +262,7 @@ await phase('panel', {}, async ({ page, git, h }) => {
   await page.screenshot({ path: out('history-rewrite-range-diff.png') })
 })
 
-// ---- phase C: a conflict stops in the middle of a rebase and is aborted in the workspace -------------------------------
+// ---- phase C: a conflict stops in the middle of a rebase and is aborted from the sidebar -------------------------------
 await phase('conflict', {}, async ({ page, repo, git, h }) => {
   const head = git('rev-parse', 'HEAD')
   await contextClick(page, rowByHash(page, h.u1), DROP)
@@ -282,9 +282,10 @@ await phase('conflict', {}, async ({ page, repo, git, h }) => {
   await until(() => conflicted().length > 0, '变基停下时有未合并的文件', 20000)
   const unmerged = conflicted()
   assert.deepEqual(unmerged, ['a.txt', 'a2.txt'], '实际冲突的文件与预测一致')
-  // The workspace offers the abort.
+  // The abort is in the sheet that the count on the repository's row grows into.
   await page.keyboard.press('Control+1')
-  await page.getByRole('button', { name: /^中止/ }).first().click()
+  await page.locator('[data-trouble]').first().click()
+  await page.locator('.incidents').getByRole('button', { name: '中止变基', exact: true }).click()
   await confirmMain(page, { optional: true, wait: 3000 })
   await until(() => !existsSync(join(repo, '.git', 'rebase-merge')) && !existsSync(join(repo, '.git', 'rebase-apply')), '中止后变基结束', 15000)
   assert.equal(git('rev-parse', 'HEAD'), head, '中止后回到原来的 HEAD')

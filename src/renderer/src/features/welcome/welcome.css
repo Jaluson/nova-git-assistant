@@ -43,18 +43,18 @@
 .welcome-cards {
   display: grid;
   align-content: start;
-  gap: 10px;
+  gap: 8px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .welcome-cards button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 10px;
+  column-gap: 8px;
   /* Cards are as tall as the longest one; the rows stay at the top so the titles line up across. */
   align-content: start;
   align-items: start;
   justify-items: start;
-  padding: 14px;
+  padding: 12px;
   text-align: left;
   white-space: normal;
   row-gap: 2px;
@@ -79,6 +79,9 @@
   color: var(--faint);
   font-size: var(--fs-sm);
   line-height: 1.4;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .welcome-cards kbd {
   grid-row: 1;
@@ -86,7 +89,7 @@
 }
 .welcome section > h2 {
   margin: 0 0 4px;
-  padding: 0 10px;
+  padding: 0 8px;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
@@ -116,11 +119,11 @@
 }
 .welcome-state {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   padding: 8px 12px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--st-del) 9%, transparent);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
 }
 .welcome-state > svg {
   color: var(--st-del);
@@ -160,9 +163,20 @@ body[data-dropping] .start {
 .start > .loading {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 20px;
+  gap: 8px;
+  padding: 12px 20px;
 }
 .welcome-head h1 {
   margin-top: 8px;
+}
+/* A short window: the drawing gives up its room so the whole card, its footer too, is in sight. */
+@media (height < 640px) {
+  .welcome-head > :first-child {
+    height: 112px;
+    width: auto;
+  }
+  .welcome {
+    gap: 8px;
+    padding-top: 12px;
+  }
 }

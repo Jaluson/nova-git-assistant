@@ -8,6 +8,7 @@ import { activeRepo, closeTab, forgetRepo, moveTab, openTabs, visitRepo } from '
 import { logger, repository, store, tasks, win } from '../context'
 import { redact } from '../git'
 import { mt, setMainLang } from '../lang'
+import { mcpState, resetMcpToken, syncMcp } from '../mcp'
 import { ask, choose, confirm, reveal, revealItem, samePath } from '../platform'
 import { checkEditor, findEditor, openEditor, openTerminal } from '../platform/launch'
 import {
@@ -35,6 +36,8 @@ async function manage(a: Action): Promise<State> {
     applyTheme()
     showBadge()
   }
+  if (a.op === 'resetMcpToken') await resetMcpToken()
+  if (a.op === 'load' || a.op === 'prefs') await syncMcp()
   if (a.op === 'openLogs') {
     await mkdir(logger.directory, { recursive: true })
     await reveal(logger.directory)
@@ -293,6 +296,7 @@ async function manage(a: Action): Promise<State> {
     active: activeRepo(store.value)?.id ?? '',
     tabs: openTabs(store.value).map((r) => r.id),
     missing: await missingRepos(),
+    mcp: mcpState(),
     version,
     appVersion: app.getVersion(),
     warning: [warning, store.warning].filter(Boolean).join('\n'),

@@ -17,6 +17,8 @@ const part = process.argv[2] ? Number(process.argv[2]) : 0
 if (!Number.isInteger(part) || part < 0 || part > PARTS) throw new Error(`没有第 ${process.argv[2]} 部分，共 ${PARTS} 部分`)
 /** The file list of the commit open in the history. */
 const COMMIT_FILES = '.ws-root :has(> .ws-file[aria-pressed])'
+/** The open repository's row in the sidebar; tabs name workspaces. */
+const chosen = (name) => page.locator('.sidebar .tree.chosen [data-name-of]', { hasText: new RegExp(`^${name}$`) })
 /** Whether this run walks part `n`. */
 const on = (n) => !part || part === n
 /** Output file of this run; the parts do not overwrite each other's. */
@@ -145,9 +147,14 @@ const button = (name, scope = page) => scope.getByRole('button', { name, exact: 
 async function idle() {
   await page.waitForTimeout(150)
   await page
-    .waitForFunction(() => !document.querySelector('.spin, [aria-busy="true"]') && document.getAnimations().every((a) => a.playState === 'finished'), null, {
-      timeout: 15000,
-    })
+    .waitForFunction(
+      () =>
+        !document.querySelector('.spin, [aria-busy="true"]') &&
+        // Ambient decoration repeats for as long as it is switched on, which the walk through the settings does.
+        document.getAnimations().every((a) => a.playState === 'finished' || a.effect?.getTiming().iterations === Infinity),
+      null,
+      { timeout: 15000 },
+    )
     .catch(async () => {
       // Still busy after 15 seconds: say what is, since a mark or an animation that never ends slows every later step.
       const what = await page.evaluate(() => [
@@ -158,8 +165,9 @@ async function idle() {
     })
 }
 async function alive(context) {
+  // The title bar is on every page; the toolbar folds away on the overview.
   const ok = await page
-    .locator('.bar')
+    .locator('header.title')
     .first()
     .isVisible()
     .catch(() => false)
@@ -173,14 +181,15 @@ async function alive(context) {
   if (extra > 0) throw new Error(`窗口在「${context}」之后多出 ${extra}px，可以被滚动`)
 }
 async function takeAlert(context) {
-  const alert = page.locator('.alert[role=alert]')
+  // A failure is said across the top; the close button there drops it before it reaches the sidebar.
+  const alert = page.locator('.toasts[data-top] .toast').first()
   // innerText() waits for the element, so with no alert showing it would burn the whole default timeout on every step.
   if (!(await alert.count())) return
   const text = ((await alert.innerText().catch(() => '')) || '').trim()
   if (text) {
     gitErrors.push(`${context}: ${text.replace(/\s+/g, ' ').slice(0, 220)}`)
     // Dismiss so the next step starts clean.
-    const close = alert.getByRole('button', { name: '关闭错误' })
+    const close = alert.getByRole('button', { name: '关闭提示' })
     if (await close.count()) await close.click().catch(() => {})
   }
 }
@@ -371,13 +380,13 @@ async function home() {
   if (await compare.isVisible().catch(() => false)) await compare.click().catch(() => {})
   if (!(await page.locator('.sidebar').isVisible())) await page.keyboard.press('Control+B')
   await idle()
-  if (await page.locator('.tab[data-open] strong', { hasText: /^repo$/ }).count()) return
+  if (await chosen('repo').count()) return
   await page.keyboard.press('Control+K')
   const palette = page.getByRole('dialog', { name: '命令面板' })
   // The palette lists 50 commands at most; typing keeps the repository entry among them once branches pile up.
   await palette.locator('input').fill('切换仓库 repo')
   await palette.getByRole('option', { name: /^切换仓库 repo\b/ }).filter({ hasNotText: 'repo-' }).first().click()
-  await page.locator('.tab[data-open] strong', { hasText: /^repo$/ }).waitFor()
+  await chosen('repo').waitFor()
   await idle()
 }
 
@@ -432,7 +441,7 @@ try {
   await app.evaluate(({ dialog }) => {
     dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
   })
-  await page.locator('.tab[data-open] strong', { hasText: /^repo$/ }).waitFor()
+  await chosen('repo').waitFor()
   const onboarding = page.getByRole('button', { name: '关闭新手引导' })
   if (await onboarding.isVisible().catch(() => false)) await onboarding.click()
   await idle()
@@ -512,7 +521,7 @@ try {
     const showOverview = async () => {
       if (!(await page.locator('section.overview').count())) {
         await page.keyboard.press('Control+K')
-        await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: /^仓库总览/ }).click()
+        await page.getByRole('dialog', { name: '命令面板' }).getByRole('option', { name: /^工作空间总览/ }).click()
       }
       await page.locator('section.overview').waitFor()
     }
@@ -593,7 +602,7 @@ try {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] })
     }, merging)
     await page.keyboard.press('Control+O')
-    await page.locator('.tab[data-open] strong', { hasText: /^merging$/ }).waitFor()
+    await chosen('merging').waitFor()
     await app.evaluate(({ dialog }) => {
       dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
     })
@@ -601,7 +610,7 @@ try {
     // The workspace view shows the conflicts; the palette may have left the history view open.
     await page.keyboard.press('Control+1')
     await idle()
-    await page.getByRole('alert').filter({ hasText: '冲突' }).first().waitFor()
+    await page.locator('[data-trouble]').first().waitFor()
     // Each side on its own file first: the group menu's "mark all resolved" would clear both.
     for (const [file, side] of [['c.txt', /^整个文件使用：.*（当前）/], ['gone.txt', /^整个文件使用：.*（并入）/]])
       await step(`冲突 ${file} → ${side.source}`, async () => {

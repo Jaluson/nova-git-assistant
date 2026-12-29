@@ -13,7 +13,9 @@ const WATCH = `window.watchMotion = (selector, ms) => {
         const style = getComputedStyle(el)
         const { m41: x, m42: y } = new DOMMatrixReadOnly(style.transform)
         const { top, bottom, right } = el.getBoundingClientRect()
-        frames.push({ x: Math.round(x), y: Math.round(y), opacity: Number(style.opacity), top: Math.round(top), bottom: Math.round(bottom), right })
+        // What changes width is cut on its right while it is played: the edge that shows.
+        const cut = Number(/^inset\\(\\S+ (-?[\\d.]+)px/.exec(style.clipPath)?.[1] ?? 0)
+        frames.push({ x: Math.round(x), y: Math.round(y), opacity: Number(style.opacity), top: Math.round(top), bottom: Math.round(bottom), right: right - cut })
       }
       performance.now() < end ? requestAnimationFrame(look) : done(frames)
     }
@@ -86,7 +88,7 @@ for (const reduced of [false, true]) {
       const panel = await nav.boundingBox()
       await toggle.hover()
       await page.locator('.ui-tip', { hasText: '切换侧栏' }).waitFor()
-      const pinned = ['.ws-sheet .ws-diff > .ws-bar > button:last-child', '.ws-form-go .ws-split', '.ws-hunk-head code']
+      const pinned = ['.ws-sheet .ws-diff > .ws-bar > button:last-child', '.ws-form-go .ws-split > .primary:first-child', '.ws-hunk-head code']
       for (const closing of [true, false]) {
         const sliding = watch('.nav', 600)
         const controls = pinned.map((selector) => watch(selector, 600))
@@ -255,14 +257,14 @@ for (const reduced of [false, true]) {
       await page.keyboard.press('Control+2')
       assert.equal((await frames).length, 0, '再次打开历史不应重复高亮')
 
-      // ---- switching views: the one coming in slides from the side it stands on, and nothing is left shifted ----------
+      // ---- switching views: after the old one has left, the new one slides from the side it stands on -----------------
       for (const [key, side, name] of [['1', -1, '回到工作区'], ['2', 1, '打开历史']]) {
         const sliding = page.evaluate(() => new Promise((done) => {
           const offsets = []
-          const end = performance.now() + 600
+          const end = performance.now() + 1200
           const look = () => {
             const layer = document.querySelector('.ws-root > .stage > .stage-layer[data-open]:not([data-pending])')
-            offsets.push(parseFloat(getComputedStyle(layer).translate) || 0)
+            offsets.push(layer ? parseFloat(getComputedStyle(layer).translate) || 0 : 0)
             if (performance.now() < end) requestAnimationFrame(look)
             else done(offsets)
           }

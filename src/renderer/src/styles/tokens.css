@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   Nova design tokens: quiet panels on a white board, or on a black one. Every colour goes through light-dark() so the
+   Nova design tokens: white panels on a cool grey board, or graphite ones on a darker one. Every colour goes through light-dark() so the
    theme switch (data-theme on <html>) only has to change color-scheme.
    --------------------------------------------------------------------------- */
 @font-face {
@@ -72,36 +72,43 @@
   --scrollbar-size: 12px;
   --scrollbar-end: 6px;
 
-  /* Grounds, all solid and neutral (see ui/Glass for the panels): a white board, and a black one. */
-  --desk: light-dark(#ffffff, #000000);
-  --surface: light-dark(#ffffff, #121212);
-  --panel: light-dark(#ffffff, #0e0e0e);
-  --raised: light-dark(#ffffff, #1a1a1a);
+  /* Grounds, all neutral (see ui/Glass for the panels): a cool grey board under white sheets, and a graphite one. On the dark one the sheets
+     around the code are a thin veil of white, so the light of the board comes through them. */
+  --desk: light-dark(#eceef2, #141518);
+  --surface: light-dark(#ffffff, #1a1b1f);
+  --panel: light-dark(#ffffff, #1f2024);
+  --raised: light-dark(#ffffff, #2a2c31);
   /* Under what stays put while a list scrolls beneath it. */
-  --cover: light-dark(#fffffff5, #121212f5);
+  --cover: light-dark(#fffffff5, #1a1b1ff5);
   /* The same, letting nothing through: for a column the code moves under. */
   --cover-solid: rgb(from var(--cover) r g b);
-  --line: light-dark(#00000014, #ffffff17);
-  --line-strong: light-dark(#0000002b, #ffffff30);
+  /* What the veils come to over the bare board: the ground of what must stay opaque inside them. */
+  --surface-list: light-dark(#ffffff, #212328);
+  --cover-list: light-dark(#fffffff5, #212328f5);
+  --surface-form: light-dark(#ffffff, #26272b);
+  --veil-list: light-dark(#ffffff, #ffffff09);
+  --veil-form: light-dark(#ffffff, #ffffff0d);
+  --line: light-dark(#1b253316, #ffffff14);
+  --line-strong: light-dark(#1b25332e, #ffffff30);
   /* Text on --desk, --surface and --panel: --fg 9:1 or more, --muted 5.5:1, --faint 4.5:1 (tests/contrast.test.ts). */
-  --fg: light-dark(#171717, #ececec);
-  --muted: light-dark(#3f3f3f, #c8c8c8);
-  --faint: light-dark(#595959, #a8a8a8);
+  --fg: light-dark(#16181d, #e6e7ea);
+  --muted: light-dark(#3b3f47, #cdcfd5);
+  --faint: light-dark(#565a63, #b9bcc3);
   /* Decorative only (icons, rules), never body text. */
-  --ghost: light-dark(#8f8f8f, #7c7c7c);
+  --ghost: light-dark(#8a8f99, #7a7e86);
   /* Translucent, so it reads on every ground: a shade on the light theme, where white would not show. Weaker than
      --selected. */
-  --hover: light-dark(#0000000a, #ffffff12);
-  --press: light-dark(#00000014, #ffffff1f);
+  --hover: light-dark(#1b25330b, #ffffff12);
+  --press: light-dark(#1b253316, #ffffff1f);
   /* Fields: a shallow well in the glass. */
-  --well: light-dark(#ffffff, #ffffff08);
+  --well: light-dark(#f5f6f8, #ffffff08);
   --well-focus: light-dark(#ffffff, #ffffff0d);
-  --well-edge: inset 0 0 0 1px light-dark(#00000026, #ffffff26), inset 0 1px 2px light-dark(#00000008, #00000000);
+  --well-edge: inset 0 0 0 1px light-dark(#1b25331c, #ffffff26), inset 0 1px 2px light-dark(#1b253308, #00000000);
   /* Raised controls: secondary buttons, the pill of the open tab. */
-  --lift: light-dark(linear-gradient(#ffffff, #ffffff), linear-gradient(#222222, #1c1c1c));
-  --lift-edge: inset 0 0.5px 0 light-dark(#ffffff, #ffffff14), 0 0 0 1px light-dark(#00000024, #ffffff26), 0 1px 2px light-dark(#0000000f, #00000000);
+  --lift: light-dark(linear-gradient(#ffffff, #f7f8fa), linear-gradient(#34363c, #2e3035));
+  --lift-edge: inset 0 0.5px 0 light-dark(#ffffff, #ffffff14), 0 0 0 1px light-dark(#1b25331c, #ffffff26), 0 1px 2px light-dark(#1b253314, #00000000);
   /* One row or tab raised off the others: the held tab, and the row a menu is about. */
-  --lift-high: var(--lift-edge), 0 8px 18px -8px light-dark(#00000040, #000000cc);
+  --lift-high: var(--lift-edge), 0 8px 18px -8px light-dark(#1b253338, #000000cc);
   --lift-ground: light-dark(#ffffff, #ffffff12);
 
   /* The one accent: primary action, focus and the open item. Mist unless settings say otherwise. */
@@ -109,9 +116,11 @@
   --accent-strong: light-dark(#2c4c5a, #b8d5e0);
   --accent-fg: light-dark(#ffffff, #17252c);
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
-  /* The open item: a muted tint while the list has the focus, paler once it does not. */
-  --selected: color-mix(in srgb, var(--accent) 20%, transparent);
-  --selected-idle: color-mix(in srgb, var(--accent) 15%, transparent);
+  /* What tints are mixed from. Thinned over white the accent alone comes out grey, so there it takes twice the chroma. */
+  --accent-wash: light-dark(oklch(from var(--accent) l calc(c * 2) h), var(--accent));
+  /* The open item: a tint while the list has the focus, paler once it does not. */
+  --selected: light-dark(color-mix(in srgb, var(--accent-wash) 14%, transparent), color-mix(in srgb, var(--accent-wash) 20%, transparent));
+  --selected-idle: light-dark(color-mix(in srgb, var(--accent-wash) 11%, transparent), color-mix(in srgb, var(--accent-wash) 15%, transparent));
   --focus: var(--accent);
 
   /* Semantic status colours: muted, and always next to a letter, an icon or a word. */
@@ -156,11 +165,11 @@
   --syn-prop: light-dark(#30549c, #bccdf5);
 
   /* The one line around a panel. */
-  --hairline: 0 0 0 1px light-dark(#0000001a, #ffffff24);
+  --hairline: 0 0 0 1px light-dark(#1b253317, #ffffff1c);
   /* Shadows are the light's: a contact line and a wide, faint fall. */
-  --shadow-panel: var(--hairline), 0 1px 3px light-dark(#0000000a, #00000000);
+  --shadow-panel: var(--hairline), 0 1px 2px light-dark(#1b25330a, #00000000), 0 8px 24px -14px light-dark(#1b253330, #00000000);
   /* What floats also has a line around it, and the only real shadow. */
-  --shadow-pop: 0 0 0 1px light-dark(#00000021, #ffffff2b), 0 4px 12px -4px light-dark(#0000001f, #00000080), 0 20px 44px -16px light-dark(#00000040, #000000);
+  --shadow-pop: 0 0 0 1px light-dark(#1b25331c, #ffffff2b), 0 4px 12px -4px light-dark(#1b25331f, #00000080), 0 20px 44px -16px light-dark(#1b253347, #000000);
 
   /* A control that is off. */
   --off-opacity: 0.48;
@@ -171,27 +180,32 @@
 
   /* Glass. `thin` lets the light of the board through the bars; `float` is what floats, over a live blur. Text keeps
      4.5:1 on both whatever lies behind (tests/contrast.test.ts). */
-  --glass-thin: light-dark(#ffffffb8, #0e0e0ebf);
-  --glass-float: light-dark(#ffffffd1, #1a1a1adb);
+  --glass-thin: light-dark(#ffffffb8, #ffffff06);
+  --glass-float: light-dark(#ffffffd1, #2a2c31e8);
   --glass-blur: blur(20px) saturate(1.5);
 
   /* Mirrors MOTION in motion/timing.ts; what each is for is written there. */
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: cubic-bezier(0.25, 0.85, 0.25, 1);
+  /* EASE_GROW: a room opening or closing. */
+  --ease-grow: cubic-bezier(0.4, 0, 0.1, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   /* The elastic spring of motion/spring.ts, for small controls only. */
   --ease-elastic: linear(0,0.0285,0.10102,0.20079,0.31445,0.43183,0.5455,0.65043,0.74352,0.82321,0.88913,0.94174,0.98211,1.01164,1.03191,1.04453,1.05107,1.05293,1.0514,1.04755,1.04226,1.03624,1.03003,1.02401,1.01846,1.01354,1.00933,1.00585,1.00307,1.00093,0.99937,0.9983,0.99764,0.9973,1);
   --dur-press: 100ms;
-  --dur-fast: 140ms;
-  --dur-base: 200ms;
-  --dur-spring: 340ms;
-  --dur-elastic: 420ms;
-  --dur-page: 280ms;
-  --dur-modal: 280ms;
-  --dur-open: 300ms;
-  --dur-shut: 220ms;
-  --dur-grow: 520ms;
+  --dur-fast: 180ms;
+  --dur-base: 300ms;
+  --dur-spring: 480ms;
+  --dur-elastic: 560ms;
+  --dur-page: 420ms;
+  --dur-leave: 200ms;
+  --dur-view: 560ms;
+  --dur-settle: 420ms;
+  --dur-modal: 300ms;
+  --dur-open: 460ms;
+  --dur-shut: 360ms;
+  --dur-grow: 420ms;
   --dur-fold: 320ms;
-  --dur-exit: 160ms;
+  --dur-exit: 240ms;
 
   accent-color: var(--accent);
   color: var(--fg);

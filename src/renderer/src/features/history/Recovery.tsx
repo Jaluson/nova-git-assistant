@@ -133,8 +133,8 @@ function TrashItem({ shared, entry, busy, restore }: { shared: Shared; entry: Tr
         )}
       </ul>
       <div className="hx-ul-actions">
-        <button className="secondary" disabled={busy} onClick={() => restore()}>
-          <IconTurnBack aria-hidden="true" />
+        <button className="secondary" disabled={busy} aria-busy={busy || undefined} onClick={() => restore()}>
+          {busy ? <span className="spinner" aria-hidden="true" /> : <IconTurnBack aria-hidden="true" />}
           {entry.files.length > 1 ? <T>全部恢复</T> : <T>恢复</T>}
         </button>
       </div>

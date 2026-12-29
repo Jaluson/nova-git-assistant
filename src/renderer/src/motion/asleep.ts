@@ -1,70 +1,94 @@
 /*
- * Holds what moves by itself while nobody is looking: at once when the window is out of sight, a little after it loses
- * the focus, and after a while without any input. <html> then carries `data-asleep`: styles/ambient.css pauses its
- * loops where they are, and motion/ambient.ts stops asking for frames. What says that work is under way (spinners, the
- * progress line) has no part in it.
+ * Spends less on what moves by itself while it is watched less. Out of sight (minimised, in the tray, or covered all
+ * over, which Chromium reports as hidden too) it holds: <html> carries `data-asleep`, styles/ambient.css pauses its
+ * loops where they are and the script-drawn ones ask for no frames. In view but without the focus for a while, it goes
+ * on at a lower frame rate: <html> carries `data-drowsy`. What says that work is under way (spinners, the progress
+ * line, the water of a push) has no part in either.
  */
 
-/** How long (ms) a window without the focus is still taken to be watched, and one nobody has touched. */
+/** How long (ms) a window without the focus still moves at the full rate. */
 const BLURRED_MS = 10_000
-const IDLE_MS = 60_000
-/** Sent to the window when someone is back. */
+/** ms between two frames after that: about 15 a second. */
+export const DROWSY_GAP = 66
+/** Sent to the window when it is in view again. */
 export const WAKE = 'nova:wake'
 
-export const asleep = () => typeof document !== 'undefined' && document.documentElement.hasAttribute('data-asleep')
+const marked = (name: string) => typeof document !== 'undefined' && document.documentElement.hasAttribute(name)
+export const asleep = () => marked('data-asleep')
+export const drowsy = () => marked('data-drowsy')
+
+/**
+ * Takes the CSS loops of styles/ambient.css down to the low rate. A stylesheet cannot give them one, so each is held at
+ * a playback rate of 0 and set forward by hand. Returns how to let them run again.
+ */
+function stepLoops() {
+  const rates = new WeakMap<Animation, number>()
+  const loops = () => document.getAnimations().filter((a) => (a as CSSAnimation).animationName?.startsWith('amb-'))
+  let last = performance.now()
+  const timer = setInterval(() => {
+    const now = performance.now()
+    for (const a of loops()) {
+      // Not one the stylesheet pauses, nor one still in its delay: at rate 0 that one would never start.
+      if (a.playState !== 'running' || a.effect?.getComputedTiming().progress == null) continue
+      // It runs at a rate: new here, or pointed at since (motion/hasten.ts).
+      if (a.playbackRate) {
+        rates.set(a, a.playbackRate)
+        a.playbackRate = 0
+      } else a.currentTime = Number(a.currentTime) + (now - last) * (rates.get(a) ?? 1)
+    }
+    last = now
+  }, DROWSY_GAP)
+  return () => {
+    clearInterval(timer)
+    for (const a of loops()) {
+      const rate = rates.get(a)
+      if (rate !== undefined) a.playbackRate = rate
+    }
+  }
+}
 
 /** Watches for the above; returns how to stop, which wakes everything. */
 export function sleepWhenUnwatched() {
   const root = document.documentElement
   let timer: ReturnType<typeof setTimeout> | undefined
-  /** When to fall asleep. Input only moves this on, so a moving pointer sets no timers. */
-  let due = 0
-  const sleep = () => root.setAttribute('data-asleep', '')
+  let resume: (() => void) | undefined
+  const full = () => {
+    clearTimeout(timer)
+    resume?.()
+    resume = undefined
+    root.removeAttribute('data-drowsy')
+  }
+  const blurred = () => {
+    full()
+    timer = setTimeout(() => {
+      root.setAttribute('data-drowsy', '')
+      resume = stepLoops()
+    }, BLURRED_MS)
+  }
   const rouse = () => {
     if (!root.hasAttribute('data-asleep')) return
     root.removeAttribute('data-asleep')
     dispatchEvent(new Event(WAKE))
   }
-  const check = () => {
-    const left = due - performance.now()
-    if (left > 0) return void (timer = setTimeout(check, left))
-    timer = undefined
-    sleep()
-  }
-  const arm = (ms: number) => {
-    clearTimeout(timer)
-    due = performance.now() + ms
-    timer = setTimeout(check, ms)
-  }
-  const touched = () => {
-    if (document.hidden) return
-    rouse()
-    due = performance.now() + IDLE_MS
-    timer ??= setTimeout(check, IDLE_MS)
-  }
-  const focused = () => {
-    rouse()
-    arm(IDLE_MS)
-  }
-  const blurred = () => arm(BLURRED_MS)
   const shown = () => {
-    if (!document.hidden) return focused()
-    clearTimeout(timer)
-    timer = undefined
-    sleep()
+    if (document.hidden) {
+      full()
+      root.setAttribute('data-asleep', '')
+      return
+    }
+    rouse()
+    // It can come into view behind what has the focus.
+    if (!document.hasFocus()) blurred()
   }
-  const inputs = ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const
-  for (const name of inputs) document.addEventListener(name, touched, { capture: true, passive: true })
   document.addEventListener('visibilitychange', shown)
-  addEventListener('focus', focused)
+  addEventListener('focus', full)
   addEventListener('blur', blurred)
-  arm(IDLE_MS)
+  shown()
   return () => {
-    clearTimeout(timer)
-    for (const name of inputs) document.removeEventListener(name, touched, { capture: true })
     document.removeEventListener('visibilitychange', shown)
-    removeEventListener('focus', focused)
+    removeEventListener('focus', full)
     removeEventListener('blur', blurred)
+    full()
     rouse()
   }
 }

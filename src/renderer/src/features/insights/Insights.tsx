@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { branchKey, dateText, fullTime } from '@/lib/format'
@@ -9,15 +9,16 @@ import { Avatar } from '@/ui/Avatar'
 import { Pulse } from '@/ui/Pulse'
 import { useBeats } from '@/git/useBeats'
 import { tip } from '@/ui/Tooltip'
-import { FloatGlass, Glass } from '@/ui/Glass'
-import { Segmented } from '@/ui/Segmented'
+import { Glass } from '@/ui/Glass'
+import { scrollEdges } from '@/motion/edges'
 import { sinkReplaced, useFadeAway } from '@/motion/presence'
+import { HoverSurface, useReach } from '@/ui/Hover'
 import { NoCommitsArt } from '@/art'
 import { blank, type Filters } from '@/git/filters'
 import { useRead } from '@/git/useRead'
 import { FileIcon } from '@/git/FileIcon'
 import { PathLabel } from '@/git/PathLabel'
-import { type Day, type LevelRange, type Month, levelRanges, monthMarks, monthsCsv, monthsOf, weeksOf } from './activity'
+import { type Day, type LevelRange, levelRanges, monthMarks, weeksOf } from './activity'
 import { useLivingWave } from './wave'
 
 /** Where a click leads: the history with these filters, limited to a branch, or at a commit. */
@@ -45,6 +46,7 @@ function Heat({
   const sea = useRef<HTMLCanvasElement>(null)
   useLivingWave(sea, grid, weeks)
   const drawnTip = useFadeAway(hint)
+  const reach = useReach()
   const card = useRef<HTMLDivElement>(null)
   const hold = useCallback((el: HTMLDivElement | null) => {
     card.current = el
@@ -63,10 +65,13 @@ function Heat({
     return d.count ? t('{date}：{count} 次提交', { date, count: d.count }) : t('{date}：没有提交', { date })
   }
   const show = (cell: HTMLElement, d: Day) => {
+    if (hint?.day.date === d.date) return reach.stay()
     const box = cell.closest('.in-activity')!.getBoundingClientRect()
     const r = cell.getBoundingClientRect()
-    setHint({ day: d, x: r.left - box.left + r.width / 2, y: r.top - box.top })
+    const next = { day: d, x: r.left - box.left + r.width / 2, y: r.top - box.top }
+    reach.move(() => setHint(next))
   }
+  const hide = () => reach.move(() => setHint(undefined))
   const move = (e: KeyboardEvent) => {
     const [dw, dd] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] ?? []
     if (dw === undefined || dd === undefined) return
@@ -85,7 +90,13 @@ function Heat({
           </span>
         ))}
       </div>
-      <div className="in-weeks" onScroll={() => setHint(undefined)}>
+      <div
+        className="in-weeks"
+        onScroll={() => {
+          reach.reset()
+          setHint(undefined)
+        }}
+      >
         <div className="in-months" aria-hidden="true">
           {marks.map((m) => (
             <span key={m.week} style={{ gridColumn: m.week + 1 }}>
@@ -101,8 +112,8 @@ function Heat({
             role="group"
             aria-label={t('近一年每天的提交数')}
             onKeyDown={move}
-            onMouseLeave={() => setHint(undefined)}
-            onBlur={() => setHint(undefined)}
+            onMouseLeave={hide}
+            onBlur={hide}
           >
             {weeks.map((week, w) =>
               week.map((d, i) => (
@@ -134,113 +145,42 @@ function Heat({
         <T>多</T>
       </div>
       {drawnTip.shown && (
-        <div
+        <HoverSurface
+          reach={reach}
+          inline
+          onLeave={hide}
           key={drawnTip.shown.day.date}
           ref={hold}
-          className="in-tip float"
+          className="in-tip"
           data-fade
           data-leaving={drawnTip.leaving || undefined}
           role="presentation"
         >
-          <FloatGlass />
           <span>{text(drawnTip.shown.day)}</span>
-        </div>
+        </HoverSurface>
       )}
     </>
   )
 }
 
-/** The same year by month: the commits of each and the days with any, for those who read numbers rather than colours. */
-function Months({ months }: { months: Month[] }) {
-  return (
-    <table className="in-monthly">
-      <caption>
-        <T>按月汇总</T>
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">
-            <T>月份</T>
-          </th>
-          <th scope="col">
-            <T>提交数</T>
-          </th>
-          <th scope="col">
-            <T>活跃天数</T>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {months.map((m) => (
-          <tr key={m.month}>
-            <th scope="row">{dateText(day(m.month + '-01'), { year: 'numeric', month: 'short' })}</th>
-            <td>{m.commits}</td>
-            <td>{m.active}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-/** How long the copy button says it copied. */
-const COPIED_MS = 1400
-
-/** Copies the monthly table as CSV; the button says so for a moment. */
-function CopyCsv({ csv }: { csv: string }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(csv)
-    } catch {
-      return
-    }
-    setCopied(true)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setCopied(false), COPIED_MS)
-  }
-  return (
-    <button type="button" className="secondary" aria-live="polite" onClick={copy}>
-      {copied ? <T>已复制</T> : <T>复制为 CSV</T>}
-    </button>
-  )
-}
-
-/** The year of commits, as a chart or, on request, a table by month. */
+/** The year of commits. */
 function Activity({ days, open }: { days: { date: string; count: number; hash: string }[]; open: (d: Day) => void }) {
   const t = useTx()
   const weeks = useMemo(() => weeksOf(days), [days])
-  const months = useMemo(() => monthsOf(weeks), [weeks])
   const scale = useMemo(() => levelRanges(days.map((d) => d.count)), [days])
-  const [view, setView] = useState<'chart' | 'table'>('chart')
   const amount = (r: LevelRange) =>
     r.from === r.to
       ? t('{count} 次提交', { count: r.from })
       : r.to === Infinity
         ? t('{count} 次及以上', { count: r.from })
         : t('{from}–{to} 次提交', { from: r.from, to: r.to })
-  const csv = useMemo(() => monthsCsv(months, [t('月份'), t('提交数'), t('活跃天数')]), [months, t])
   return (
     <div className="in-activity" data-glass="thick">
       <Glass />
-      <div className="in-bar">
-        <span className="in-basis">
-          <T>按提交者日期统计，本地时区</T>
-        </span>
-        {view === 'table' && <CopyCsv csv={csv} />}
-        <Segmented
-          label={t('活跃度的显示方式')}
-          value={view}
-          onChange={(next) => setView(next)}
-          options={[
-            ['chart', '图表'],
-            ['table', '表格'],
-          ]}
-        />
-      </div>
-      {view === 'chart' ? <Heat weeks={weeks} scale={scale} amount={amount} open={open} /> : <Months months={months} />}
+      <span className="in-basis">
+        <T>按提交者日期统计，本地时区</T>
+      </span>
+      <Heat weeks={weeks} scale={scale} amount={amount} open={open} />
     </div>
   )
 }
@@ -272,7 +212,7 @@ function Table<R>({
         </small>
       </h3>
       {rows.length ? (
-        <ul>
+        <ul ref={scrollEdges} data-edges>
           {shown.map((r) => (
             <li key={id(r)}>{row(r)}</li>
           ))}
@@ -356,7 +296,9 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
             >
               <FileIcon path={f.path} />
               <PathLabel path={f.path} />
-              <b>{t('{count} 次提交', { count: f.count })}</b>
+              <b>
+                <T vars={{ count: f.count }}>{'{count} 次提交'}</T>
+              </b>
               <i className="in-heat" aria-hidden="true" />
             </button>
           )}
@@ -369,6 +311,7 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
           empty="近一年没有提交。"
           row={(a) => (
             <button
+              className="in-person"
               {...tip([t('查看 {name} 的提交', { name: a.name }), t('近 30 天 {count} 次提交', { count: a.recent }), fullTime(a.last)].join('\n'))}
               onClick={() => open({ filters: { ...blank, author: a.name, days: 365, current: true } })}
             >
@@ -377,7 +320,9 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
               <small>
                 <Ago date={a.last} />
               </small>
-              <b>{t('{count} 次提交', { count: a.count })}</b>
+              <b>
+                <T vars={{ count: a.count }}>{'{count} 次提交'}</T>
+              </b>
             </button>
           )}
         />

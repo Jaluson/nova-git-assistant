@@ -108,7 +108,7 @@ test('lists split into starred, one section per group, then the rest, keeping or
     ['收藏', 'c'],
     ['A', 'd'],
     ['Z', 'b'],
-    ['未分组', 'ae'],
+    ['默认', 'ae'],
   ])
   expect(groupSections([repo('a')]).map((s) => s.title)).toEqual(['最近仓库'])
 })

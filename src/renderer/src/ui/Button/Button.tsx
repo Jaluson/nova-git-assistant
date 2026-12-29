@@ -46,9 +46,11 @@ export type IconButtonProps = Native & {
   /** For a button that stays on. */
   pressed?: boolean
   size?: 'small' | 'medium'
+  /** A count of what waits behind it, on its corner. */
+  badge?: number
 }
 /** A button with only an icon on it. */
-export function IconButton({ icon: Icon, label, shortcut, pressed, size = 'medium', className, ...rest }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, shortcut, pressed, size = 'medium', badge, className, ...rest }: IconButtonProps) {
   return (
     <button
       type="button"
@@ -60,6 +62,7 @@ export function IconButton({ icon: Icon, label, shortcut, pressed, size = 'mediu
       data-size={size}
     >
       {draw(Icon)}
+      {!!badge && <b className="ui-count">{badge}</b>}
     </button>
   )
 }

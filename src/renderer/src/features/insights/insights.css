@@ -25,11 +25,19 @@
 }
 /* 53 weeks; they scroll sideways when there is no room for all, from the right end: the latest weeks show first. */
 .in-activity {
-  --in-0: light-dark(#00000014, #ffffff14);
-  --in-1: color-mix(in srgb, var(--accent) 26%, transparent);
-  --in-2: color-mix(in srgb, var(--accent) 48%, transparent);
-  --in-3: color-mix(in srgb, var(--accent) 72%, transparent);
-  --in-4: var(--accent);
+  /* On the dark board a veil of the accent turns to grey mud: there each level is a colour of its own, the accent's hue
+     deeper and richer, climbing in lightness. An empty day is barely there, so the days with commits stand out. */
+  --in-0: light-dark(#00000014, #ffffff0b);
+  --in-1: light-dark(color-mix(in srgb, var(--accent) 26%, transparent), oklch(from var(--accent) 0.4 calc(c * 1.35) h));
+  --in-2: light-dark(color-mix(in srgb, var(--accent) 48%, transparent), oklch(from var(--accent) 0.53 calc(c * 1.65) h));
+  --in-3: light-dark(color-mix(in srgb, var(--accent) 72%, transparent), oklch(from var(--accent) 0.68 calc(c * 1.8) h));
+  --in-4: light-dark(var(--accent), oklch(from var(--accent) 0.85 calc(c * 1.8) h));
+  /* The material of a day: light caught on its top edge, and on the dark board a glow round the busy ones. */
+  --in-rim: light-dark(#ffffff80, #ffffff38);
+  --in-rim-empty: light-dark(#ffffff66, #ffffff12);
+  --in-halo: light-dark(transparent, oklch(from var(--accent) 0.75 calc(c * 2.2) h / 0.9));
+  /* The shade on the side of a day that stands up. */
+  --in-side: light-dark(#00000029, #0000004d);
   --in-months: calc(1.5em + 2px);
   /* A day's height. Its width is a 53rd of all there is; neither is less than --in-min. */
   --in-min: 11px;
@@ -47,9 +55,9 @@
   /* The wave's canvas reaches below the days: that is not something to scroll to. */
   overflow-y: hidden;
   direction: rtl;
-  /* Room for the focus ring. */
-  padding: 0 2px 2px;
-  margin: 0 -2px;
+  /* Room for the focus ring and the glow. */
+  padding: 0 12px 8px 6px;
+  margin: 0 -12px 0 -6px;
 }
 .in-months,
 .in-days {
@@ -108,12 +116,18 @@
   position: relative;
   direction: ltr;
 }
+/* The canvas takes no colour from these itself: wave.ts reads them, resolved for the theme of the moment. */
 .in-field canvas {
   position: absolute;
   pointer-events: none;
+  color: var(--in-rim);
+  border-color: var(--in-rim-empty);
+  text-decoration-color: var(--in-halo);
+  outline-color: var(--in-side);
 }
-.in-root .in-days[data-live] button {
+.in-root .in-activity .in-days[data-live] button {
   background: transparent;
+  box-shadow: none;
   outline-color: transparent;
 }
 .in-root .in-activity [data-level='0'] {
@@ -131,6 +145,27 @@
 .in-root .in-activity [data-level='4'] {
   background: var(--in-4);
 }
+.in-root .in-activity [data-level='0'] {
+  box-shadow: inset 0 1px 0 var(--in-rim-empty);
+}
+.in-root .in-activity :is([data-level='1'], [data-level='2'], [data-level='3'], [data-level='4']) {
+  background-image: linear-gradient(#ffffff1f, #ffffff00 55%, #0000001f);
+  box-shadow: inset 0 1px 0 var(--in-rim);
+}
+.in-root .in-activity :is([data-level='2'], [data-level='3'], [data-level='4']) {
+  box-shadow:
+    inset 0 1px 0 var(--in-rim),
+    0 0 var(--in-glow) var(--in-halo);
+}
+.in-root .in-activity [data-level='2'] {
+  --in-glow: 5px;
+}
+.in-root .in-activity [data-level='3'] {
+  --in-glow: 10px;
+}
+.in-root .in-activity [data-level='4'] {
+  --in-glow: 15px;
+}
 .in-scale {
   grid-column: 2;
   display: flex;
@@ -146,10 +181,12 @@
 .in-tip {
   position: absolute;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 3px 8px;
   border-radius: 9px;
   white-space: nowrap;
-  pointer-events: none;
 }
 .in-tables {
   display: grid;
@@ -242,63 +279,62 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* In a row the second language stands under the first, smaller: a date or a count is then only as wide as the longer of
+   the two, and the name keeps the room. */
+.in-root .in-table li button {
+  padding-block: 4px;
+}
+.in-table li :is(small, b) {
+  line-height: 1.3;
+  text-align: right;
+}
+.in-table li .bi-sub {
+  display: block;
+  font-size: 0.85em;
+}
+/* In the narrowest list a person's name takes a line of its own, the date and the count under it. */
+.in-table ul {
+  container: in-list / inline-size;
+}
+@container in-list (width < 20rem) {
+  .in-root .in-table li .in-person {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    text-align: left;
+  }
+  .in-person > :first-child {
+    grid-row: span 2;
+  }
+  .in-person .in-name {
+    grid-column: 2 / -1;
+  }
+  .in-table li .in-person small {
+    grid-area: 2 / 2;
+    margin: 0;
+    text-align: left;
+  }
+  .in-person b {
+    grid-area: 2 / 3;
+  }
+}
 
 .in-activity,
 .in-table,
 .in-quiet {
-  padding: 14px 16px;
+  padding: 12px 16px;
 }
 .in-activity {
   flex: none;
 }
-/* The basis of the days, then the table's copy button and the switch between the chart and the table by month. */
-.in-bar {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-}
 .in-basis {
-  flex: 1 1 auto;
-  color: var(--faint);
+  grid-column: 1 / -1;
 }
 .in-quiet {
   position: relative;
   flex: none;
   color: var(--faint);
   font-size: var(--fs-sm);
-}
-.in-monthly {
-  grid-column: 1 / -1;
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-.in-monthly caption {
-  padding: 0 8px 6px;
-  color: var(--faint);
-  text-align: start;
-  caption-side: top;
-}
-.in-monthly th,
-.in-monthly td {
-  padding: 5px 8px;
-  font-weight: 400;
-  text-align: start;
-}
-.in-monthly th {
-  color: var(--faint);
-}
-.in-monthly tbody th {
-  color: var(--fg);
-}
-.in-monthly td {
-  color: var(--fg);
-}
-.in-monthly :is(th, td):not(:first-child) {
-  text-align: end;
 }
 .in-blank {
   display: grid;

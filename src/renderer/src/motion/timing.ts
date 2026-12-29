@@ -6,28 +6,34 @@ export const MOTION = {
   /** A control giving way under the pointer, and its tint while held down. */
   press: 100,
   /** Small changes of state, such as focus; hints. */
-  fast: 140,
+  fast: 180,
   /** Menus, lists and other popovers; tints and row tools coming up under the pointer. */
-  base: 200,
+  base: 300,
   /** The time a spring (motion/spring.ts) takes to come to rest: tabs, the selected ground, rows changing places. */
-  spring: 340,
+  spring: 480,
   /** The time the elastic spring takes: small controls that give way and bounce back. */
-  elastic: 420,
-  /** Switching between the main views. */
-  page: 280,
+  elastic: 560,
+  /** A view taking another's place: a repository, the overview, a comparison. */
+  page: 420,
+  /** Between the workspace, the history and the overview: the view left fading away, then the new one coming in.
+   *  `view` is also how long the list and the sidebar take to fold away and come back. */
+  leave: 200,
+  view: 560,
+  /** Stepping from one file or commit to the next: no wait for the last one to leave. */
+  settle: 420,
   /** Dialogs and other modal surfaces. */
-  modal: 280,
+  modal: 300,
   /** The sidebar opening, and folding away; tints and row tools leaving after the pointer. */
-  open: 300,
-  shut: 220,
+  open: 460,
+  shut: 360,
   /** A control growing into its menu, and the menu drawing back into it: a large change of shape, followed by eye. */
-  grow: 520,
+  grow: 420,
   fold: 320,
   /** Whatever else leaves. */
-  exit: 160,
+  exit: 240,
 } as const
 /** The one easing for things that arrive or move (--ease in tokens.css): quick start, long settle, no overshoot. */
-export const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+export const EASE = 'cubic-bezier(0.25, 0.85, 0.25, 1)'
 /**
  * For a control growing into its menu (MOTION.grow, MOTION.fold): it sets off softly and comes to rest without a long
  * tail, in which a box, whose edges go by whole pixels, would be seen to creep.

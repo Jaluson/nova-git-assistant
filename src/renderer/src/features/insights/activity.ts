@@ -64,31 +64,6 @@ export function weeksOf(days: { date: string; count: number; hash: string }[], t
   return weeks
 }
 
-/** One month of the chart: `month` is YYYY-MM, `active` the days with a commit. */
-export type Month = { month: string; commits: number; active: number }
-
-/** The months the weeks reach, latest first: the commits of each and the days with any. */
-export function monthsOf(weeks: Day[][]): Month[] {
-  const months = new Map<string, Month>()
-  for (const d of weeks.flat()) {
-    const key = d.date.slice(0, 7)
-    const m = months.get(key) ?? { month: key, commits: 0, active: 0 }
-    m.commits += d.count
-    if (d.count) m.active++
-    months.set(key, m)
-  }
-  return [...months.values()].reverse()
-}
-
-/** The months as CSV, in the order given, under the `head` names; a cell with a comma, quote or line break is quoted. */
-export function monthsCsv(months: Month[], head: string[]): string {
-  const cell = (v: string | number) => {
-    const s = String(v)
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
-  return [head, ...months.map((m) => [m.month, m.commits, m.active])].map((row) => row.map(cell).join(',')).join('\n')
-}
-
 /** The weeks in which a new month starts (index and first day), leaving out one too close to the next. */
 export function monthMarks(weeks: Day[][]): { week: number; date: string }[] {
   const marks: { week: number; date: string }[] = []

@@ -12,13 +12,13 @@ const WAIT_MS = 1500
 let cancel: (() => void) | undefined
 
 /**
- * Carries the name of what was chosen (`data-name-of="id"`) from the list it was chosen in (`within`) to the tab that
- * opens for it.
+ * Carries the name of what was chosen (`data-name-of="id"`) from the list it was chosen in (`within`) to its row in the
+ * sidebar once it is the open repository.
  */
 export function flyTo(id: string, within: string) {
   const named = `[data-name-of="${CSS.escape(id)}"]`
   const source = document.querySelector(`${within} ${named}`)
-  const find = () => document.querySelector<HTMLElement>(`[data-mark="tab"] ${named}`)
+  const find = () => document.querySelector<HTMLElement>(`.sidebar .tree.chosen ${named}`)
   cancel?.()
   if (!source || reducedMotion() || typeof source.animate !== 'function') return
   const from = source.getBoundingClientRect()

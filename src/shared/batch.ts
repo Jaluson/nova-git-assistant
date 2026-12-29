@@ -15,6 +15,8 @@ export function planBatch(
   summaries: Readonly<Record<string, Summary | undefined>>,
   missing: readonly string[] = [],
   busy: Readonly<Record<string, string>> = {},
+  /** Push also sends a branch that has no upstream yet; the main process asks about each. */
+  publish = false,
 ): Step[] {
   return repos.map((repo): Step => {
     const s = summaries[repo.id]
@@ -24,7 +26,10 @@ export function planBatch(
     if (!s.remote) return { repo, skip: '没有远程仓库' }
     if (op === 'fetch') return { repo, command: { op, remote: s.remote } }
     if (s.detached) return { repo, skip: '处于分离 HEAD' }
-    if (!s.upstream) return { repo, skip: '当前分支没有上游' }
+    if (!s.upstream) {
+      if (op === 'push' && publish && s.head) return { repo, command: { op, remote: s.remote } }
+      return { repo, skip: '当前分支没有上游' }
+    }
     if (s.conflicts) return { repo, skip: '有未解决的冲突' }
     if (op === 'pull') {
       if (s.tracked) return { repo, skip: '有未提交的已跟踪更改' }

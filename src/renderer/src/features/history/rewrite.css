@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
 }
 .hx-panel-head small {
   flex: 1;
@@ -20,11 +20,9 @@
   height: 28px;
   padding: 0;
   border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--muted);
 }
 .hx-icon:hover:not(:disabled) {
-  background: var(--hover);
   color: var(--fg);
 }
 .hx-icon svg {
@@ -36,11 +34,12 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  animation: hx-rb-in var(--dur-modal) var(--ease);
+  animation: hx-rb-in var(--dur-view) var(--ease);
 }
 @keyframes hx-rb-in {
   from {
-    transform: translateX(16px);
+    opacity: 0;
+    transform: translateX(44px) scale(0.97);
   }
 }
 .hx-rb-blocked {
@@ -48,7 +47,7 @@
   gap: 8px;
   align-items: center;
   margin: 0 12px 8px;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--st-conflict) 12%, var(--surface));
   color: var(--fg);
@@ -59,7 +58,7 @@
 }
 .hx-rb-preview {
   margin: 0 12px 8px;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border-radius: var(--radius);
   background: var(--well);
   max-height: 34%;
@@ -318,7 +317,7 @@
 }
 .hx-rd-legend {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   padding: 0 12px 8px;
   color: var(--faint);
 }
@@ -427,7 +426,6 @@ summary.hx-rd-line::-webkit-details-marker {
   width: 28px;
   height: 28px;
   padding: 0;
-  background: transparent;
   color: var(--muted);
 }
 .hx-ul-button svg {
@@ -443,12 +441,15 @@ summary.hx-rd-line::-webkit-details-marker {
   max-height: min(70vh, 560px);
   padding: 0;
   border: 0;
+  /* The list scrolls by itself; a popover's own clipping would cut off the line and shadow round it. */
+  overflow: visible;
 }
 .hx-ul:popover-open {
   display: flex;
   flex-direction: column;
 }
 .hx-ul-scroll {
+  border-radius: 0 0 var(--overlay-radius) var(--overlay-radius);
   overflow: auto;
   padding: 0;
 }

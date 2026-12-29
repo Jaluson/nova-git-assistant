@@ -1,6 +1,6 @@
 // Keyboard handling of the history panel: the shortcuts of group 'history' (see shortcuts.ts).
 import { type RefObject, useEffect, useRef } from 'react'
-import { matches, type ShortcutId, shortcuts } from '@/lib/shortcuts'
+import { matches, modalOpen, type ShortcutId, shortcuts } from '@/lib/shortcuts'
 
 /** The ids of the shortcuts that act only inside the history panel. */
 export type HistoryKeyId = Extract<ShortcutId, `history${string}`>
@@ -49,7 +49,7 @@ export function useHistoryKeys(scope: RefObject<HTMLElement | null>, options: Hi
     const box = scope.current
     if (!box) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]') || typing(e.target)) return
+      if (e.isComposing || e.defaultPrevented || modalOpen() || typing(e.target)) return
       const id = historyKeyIds.find((i) => shortcuts[i].keys.some((k) => matches(e, k)))
       if (!id || (!viewKeys.has(id) && (e.target as Element).closest('[data-own-keys]'))) return
       const o = latest.current

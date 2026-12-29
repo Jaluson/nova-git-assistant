@@ -29,7 +29,7 @@ describe.each([
   ['dark', 1],
 ] as const)('token contrast, %s theme', (_theme, i) => {
   const c = (name: string) => pair(name)[i]
-  const grounds = ['desk', 'surface', 'panel']
+  const grounds = ['desk', 'surface', 'panel', 'surface-list', 'surface-form']
   // The soft look comes from hue and layers: body text keeps at least 10:1, not the 12:1 of the look before.
   const floors = { fg: 10, muted: 7, faint: 4.5 }
   for (const [text, floor] of Object.entries(floors))
@@ -70,7 +70,8 @@ describe.each([
   it('text on --glass-float reads over anything', () => reads('glass-float', worst))
   // The bars lie over the board alone: at most two of its accent lights, one over the other (.scene).
   it('text on --glass-thin reads over the lights of the board', () => {
-    const once = mix(pair('accent')[i], pair('desk')[i], 0.16)
-    reads('glass-thin', mix(pair('accent')[i], once, 0.16))
+    const light = i ? 0.14 : 0.16
+    const once = mix(pair('accent')[i], pair('desk')[i], light)
+    reads('glass-thin', mix(pair('accent')[i], once, light))
   })
 })

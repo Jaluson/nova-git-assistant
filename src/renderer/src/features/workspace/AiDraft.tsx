@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { IconSparkle } from '@/icons'
 import { useMorph } from '@/motion/morph'
 import { useTx } from '@/lib/i18n'
 import type { CommitDraftState } from './useCommitDraft'
@@ -50,9 +51,12 @@ export function AiDraft({
 
   return (
     <section ref={morph} className="ws-ai-note" data-active={running || undefined} data-error={draft.status === 'failed' || undefined}>
-      {running && <span className="ws-ai-flow" aria-hidden="true" />}
+      {running && <span className="ai-flow" aria-hidden="true" />}
       <div className="ws-ai-stage-row">
-        <span role="status">{t(stage)}</span>
+        <span className="ai-mark">
+          <IconSparkle aria-hidden="true" />
+          <span role="status">{t(stage)}</span>
+        </span>
         {!running && seconds > 1 && <small>{t('已用 {seconds} 秒', { seconds: seconds.toFixed(1) })}</small>}
       </div>
       {running && draft.sent && <small>{t('{provider} · {files} 个文件', { provider: draft.sent.provider, files: draft.sent.files })}</small>}

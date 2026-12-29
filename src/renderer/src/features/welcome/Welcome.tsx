@@ -1,5 +1,6 @@
 import { IconFolderOpen, IconFolderPlus, IconFork, IconKeyboard, IconRepo, IconSettings, IconStar, IconWarn } from '@/icons'
 import type { Action, State } from '@shared/ipc'
+import { headline } from '@shared/repos'
 import { byRecent } from '@shared/repos'
 import { keyLabel } from '@/lib/shortcuts'
 import { T, useTx } from '@/lib/i18n'
@@ -28,6 +29,7 @@ export function Welcome({
   state,
   failed,
   startFailed,
+  reason,
   loading,
   busy,
   add,
@@ -37,8 +39,9 @@ export function Welcome({
 }: {
   state?: State
   failed: boolean
-  /** The first read of the app failed; the reason is in the error bar. */
+  /** The first read of the app failed, for the `reason` given. */
   startFailed: boolean
+  reason: string
   loading: boolean
   busy: boolean
   add: PlainOption[]
@@ -54,7 +57,13 @@ export function Welcome({
         {/* Its own element, so it fades in where the spinner was. */}
         <div key="failed" className="welcome welcome-failed" data-glass="thick">
           <Glass />
-          <EmptyState error autoFocus title={<T>启动失败</T>} retry={() => manage({ op: 'load' })} />
+          <EmptyState
+            error
+            autoFocus
+            title={<T>启动失败</T>}
+            text={reason && <T>{headline(reason)}</T>}
+            retry={() => manage({ op: 'load' })}
+          />
         </div>
       </div>
     )

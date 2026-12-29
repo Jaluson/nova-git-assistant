@@ -9,8 +9,9 @@
    - Colours that carry a meaning are never changed.
    - Nothing moves with less motion, while frames are being lost (motion/budget.ts), or with idle motion turned off
      in settings (data-calm).
-   - Nothing runs unwatched: each loop holds where it is while the window is out of sight or left alone (data-asleep,
-     motion/asleep.ts).
+   - Nothing runs unseen: each loop holds where it is while the window is out of sight (data-asleep,
+     motion/asleep.ts). Without the focus it goes on at a lower frame rate, which takes hold of these by their name:
+     the keyframes of a loop here begin with amb-.
    --------------------------------------------------------------------------- */
 .bar .sync .tide,
 .ws-split .aurora,
@@ -19,13 +20,13 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-lite], [data-calm]) {
-    /* Toolbar: what waits to be pulled or pushed stands in its button as water, higher the more there is. Drops fall
-       into it for Pull, bubbles leave it for Push. Fetch listens to the remote: a ring goes out from its cloud. */
+    /* Toolbar: what waits to be pulled or pushed stands in its button as water (motion/tide.ts draws it). Fetch listens
+       to the remote: a ring goes out from its cloud. */
     & .bar .sync[data-op] {
       isolation: isolate;
     }
     /* A button with water in it shows its walls: without them the water is only a smudge. */
-    & .bar .sync:has(> .tide:not([data-empty])) {
+    & .bar .sync:has(> .tide[data-wet]) {
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
     }
     & .bar .sync .tide {
@@ -33,74 +34,16 @@
       z-index: -1;
       inset: 0;
       display: block;
-      overflow: hidden;
+      width: 100%;
+      height: 100%;
       border-radius: inherit;
+      /* On the dark board the accent alone makes grey water: the same hue, richer. */
+      color: light-dark(var(--accent), oklch(from var(--accent) 0.74 calc(c * 2) h));
       pointer-events: none;
-      transition: opacity var(--dur-open) var(--ease);
     }
-    & .bar .sync .tide i {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      width: calc(100% + 48px);
-      height: var(--level);
-      background: color-mix(in srgb, var(--accent) 24%, transparent);
-      mask:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4C12-1 12-1 24 4S36 9 48 4V8H0Z'/%3E%3C/svg%3E")
-          top left / 48px 7px repeat-x,
-        linear-gradient(#000 0 0) bottom / 100% calc(100% - 6.5px) no-repeat;
-      transition:
-        height var(--dur-open) var(--ease),
-        translate var(--dur-open) var(--ease);
-      animation: amb-wave 2.6s linear infinite;
-    }
-    & .bar .sync .tide i + i {
-      opacity: 0.7;
-      animation: amb-wave 4.2s linear infinite reverse;
-    }
-    /* A drop's box is the air over the water: moved by its own height, the drop crosses all of it. */
-    & .bar .sync .tide b {
-      position: absolute;
-      top: 0;
-      left: 20%;
-      width: 4px;
-      height: calc(100% - var(--level) + 3px);
-      animation: amb-drop 1.7s ease-in infinite;
-    }
-    & .bar .sync .tide b::after {
-      content: '';
-      position: absolute;
-      bottom: 0;
-      width: 3px;
-      height: 6px;
-      border-radius: 2px;
-      background: var(--accent);
-    }
-    & .bar .sync .tide b:nth-of-type(2) {
-      left: 52%;
-      animation-delay: -0.6s;
-    }
-    & .bar .sync .tide b:nth-of-type(3) {
-      left: 78%;
-      animation-delay: -1.15s;
-    }
-    & .bar .sync[data-op='push'] .tide b {
-      animation-direction: reverse;
-      animation-timing-function: ease-out;
-    }
-    & .bar .sync[data-op='push'] .tide b::after {
-      width: 4px;
-      height: 4px;
-    }
-    /* Nothing waiting, or its own command under way: the water drains, and nothing runs unseen. */
-    & .bar .sync .tide[data-empty] {
-      opacity: 0;
-    }
-    & .bar .sync .tide[data-empty] i {
-      translate: 0 100%;
-    }
-    & .bar .sync .tide[data-empty] :is(i, b) {
-      animation-play-state: paused;
+    /* Disabled while its own command runs, but not faded: it is what shows the work. */
+    & .bar .sync[data-running]:disabled {
+      opacity: 1;
     }
     & .bar .sync[data-op='fetch']:not([data-running])::before {
       content: '';
@@ -189,21 +132,6 @@
       pointer-events: none;
       transition: opacity var(--dur-open) var(--ease);
     }
-    /* The glow is drawn once and only fades in and out, so nothing is repainted while it breathes. */
-    & .ws-split::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      box-shadow: 0 0 18px 2px color-mix(in srgb, var(--accent) 60%, transparent);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity var(--dur-open) var(--ease);
-      animation: amb-glow 3.2s ease-in-out infinite;
-    }
-    & .ws-split:has(> .aurora[data-off])::after {
-      animation: none;
-    }
     /* Low on one side and high on the other, so the words between keep their contrast. */
     & .ws-split .aurora i {
       position: absolute;
@@ -235,13 +163,9 @@
   }
   /* Unwatched: after the rules above, and at least as specific as each of them. */
   :root[data-asleep]:not([data-lite]) {
-    & .bar .sync .tide i,
-    & .bar .sync .tide i + i,
-    & .bar .sync .tide b,
     & .bar .sync[data-op='fetch']:not([data-running])::before,
     & .pulse > i,
     & .in-table li:nth-child(-n + 8) .ws-file-icon,
-    & .ws-split:has(> .aurora)::after,
     & .ws-split .aurora i {
       animation-play-state: paused;
     }
@@ -291,24 +215,6 @@
         3px 40%;
     }
   }
-  @keyframes amb-wave {
-    from {
-      transform: translateX(-48px);
-    }
-  }
-  @keyframes amb-drop {
-    from {
-      transform: translateY(-100%);
-      opacity: 0;
-    }
-    25%,
-    80% {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
   @keyframes amb-ping {
     from {
       scale: 0.35;
@@ -336,11 +242,6 @@
     }
     to {
       transform: translateX(110%) scale(1.3);
-    }
-  }
-  @keyframes amb-glow {
-    50% {
-      opacity: 1;
     }
   }
 }

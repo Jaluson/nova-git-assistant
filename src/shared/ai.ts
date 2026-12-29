@@ -39,6 +39,22 @@ export const providerForm = z.object({
 })
 export type ProviderForm = z.infer<typeof providerForm>
 
+const path = z.string().min(1).max(4096)
+const hash = z.string().regex(/^[0-9a-fA-F]{4,64}$/)
+/** A branch, tag or commit as the page names it; never something Git could read as an option. */
+const rev = z.string().min(1).max(1024).regex(/^[^-]/)
+/** Only puts together what would be sent: nothing leaves this computer. */
+const dry = z.boolean().optional()
+/** The most commits one `arrange` looks at. */
+export const ARRANGE_LIMIT = 30
+
+/** What `explain` is asked about: a whole commit, or one file as the diff view shows it. */
+export const explainTarget = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('commit'), hash }),
+  z.object({ kind: z.literal('file'), path, side: z.enum(['work', 'index', 'commit']), hash: hash.optional() }),
+])
+export type ExplainTarget = z.infer<typeof explainTarget>
+
 export const aiRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('state') }),
   /** Looks for subscriptions and configurations on this computer. Only ever on the user's click. */
@@ -54,9 +70,20 @@ export const aiRequest = z.discriminatedUnion('op', [
   /** Which provider and model write commit messages. An empty model is the program's own default (codex-cli). */
   z.object({ op: z.literal('use'), provider: id, model: z.string().trim().max(200), effort: effort.optional() }),
   /** Writes a commit message from the staged changes of a repository. `job` names it, for `cancel`. */
-  z.object({ op: z.literal('commit'), repo: id, amend: z.boolean(), lint: z.boolean(), job: id }),
-  /** What `commit` would send, put together without sending anything. */
-  z.object({ op: z.literal('preview'), repo: id, amend: z.boolean(), lint: z.boolean() }),
+  z.object({ op: z.literal('commit'), repo: id, amend: z.boolean(), lint: z.boolean(), job: id, dry }),
+  z.object({ op: z.literal('explain'), repo: id, target: explainTarget, job: id, dry }),
+  /** Looks for problems in what a commit would take in. */
+  z.object({ op: z.literal('review'), repo: id, amend: z.boolean(), job: id, dry }),
+  /** Suggests how to merge one conflict of a file, counted in file order; `fingerprint` names the file the page read. */
+  z.object({ op: z.literal('resolve'), repo: id, path, fingerprint: z.string().max(200), block: z.number().int().min(0), job: id, dry }),
+  /** Explains why something failed, from the text of its log entry. */
+  z.object({ op: z.literal('diagnose'), error: z.string().min(1).max(20_000), job: id, dry }),
+  /** Writes up what `head` adds since it split from `base`. */
+  z.object({ op: z.literal('summary'), repo: id, base: rev, head: rev, style: z.enum(['pr', 'changelog']), job: id, dry }),
+  /** Suggests how to divide the files of one commit into several commits. */
+  z.object({ op: z.literal('split'), repo: id, hash, job: id, dry }),
+  /** Suggests what to reword and what to fold together in a run of commits, named oldest first. */
+  z.object({ op: z.literal('arrange'), repo: id, hashes: z.array(hash).min(2).max(ARRANGE_LIMIT), job: id, dry }),
   z.object({ op: z.literal('cancel'), job: id }),
 ])
 export type AiRequest = z.infer<typeof aiRequest>
@@ -89,9 +116,9 @@ export type AiFound = {
 }
 /** What a request carries. `hidden` counts the files whose content is left out. */
 export type AiSent = { provider: string; model: string; files: number; hidden: number; truncated: boolean }
-/** How far a `commit` job is: reading the changes, waiting for the model, receiving its answer. */
+/** How far a job is: reading the changes, waiting for the model, receiving its answer. */
 export type AiPhase = 'reading' | 'waiting' | 'writing'
-/** Sent to the page while a `commit` job runs. `text` is the whole answer so far, not the last piece of it. */
+/** Sent to the page while a job runs. `text` is the whole answer so far, not the last piece of it. */
 export type AiProgress = { job: string; phase: AiPhase; text?: string; sent?: AiSent }
 export type AiReply = {
   state: AiState
@@ -99,8 +126,18 @@ export type AiReply = {
   /** After `test`: how many models the provider listed. */
   tested?: number
   draft?: { message: string; truncated: boolean }
-  /** After `preview`. */
+  /** After `explain`, `review`, `diagnose` and `summary`. */
+  answer?: { text: string; truncated: boolean }
+  /** After `resolve`: the lines that would replace the conflict, and why. */
+  merge?: { text: string; reason: string }
+  /** After `split`: the new commits, oldest first; empty when one commit is right. */
+  groups?: { message: string; files: string[] }[]
+  /** After `arrange`: the commits in their new order; empty when nothing should change. */
+  plan?: { hash: string; action: 'pick' | 'reword' | 'squash' | 'fixup'; message?: string }[]
+  /** Why `split` or `arrange` suggest what they do. */
+  reason?: string
+  /** After `preview`, and after any request made `dry`. */
   preview?: AiSent & { prompt: string }
-  /** `commit` or `preview` with no usable provider and model: the page opens the settings. */
+  /** A request that needs a model, with no usable provider and model: the page opens the settings. */
   needsSetup?: boolean
 }

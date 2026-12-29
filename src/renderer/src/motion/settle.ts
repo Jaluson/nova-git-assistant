@@ -15,9 +15,10 @@ export function useSettle(box: RefObject<HTMLElement | null>, key: string, withi
     if (before.key === key && before.within === within) return
     const now = performance.now()
     last.current = { key, within, at: now }
-    const ms = duration(MOTION.fast)
+    const ms = duration(MOTION.settle)
     if (!ms || before.within !== within || now - before.at < HOLD_MS) return
     // The last few pixels, from the side that was stepped to, so the change reads as one thing replacing another.
-    box.current?.animate([{ opacity: 0.5, translate: `0 ${stepDirection() * 6}px` }, { opacity: 1, translate: '0 0' }], { duration: ms, easing: EASE })
+    const from = { opacity: 0.5, translate: `0 ${stepDirection() * 14}px`, scale: '0.99', transformOrigin: '50% 0' }
+    box.current?.animate([from, { opacity: 1, translate: '0 0', scale: '1', transformOrigin: '50% 0' }], { duration: ms, easing: EASE })
   }, [box, key, within])
 }

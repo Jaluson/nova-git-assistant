@@ -54,7 +54,7 @@
 }
 .ws-bar {
   position: relative;
-  padding: 0 10px;
+  padding: 0 8px;
   min-height: var(--pane-bar-h);
   flex: none;
 }
@@ -67,8 +67,11 @@
 [data-flip-root] {
   position: relative;
 }
-.ws-group + .ws-group {
-  margin-top: 10px;
+/* The notices and the groups of the list, one under the other. */
+.ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .ws-row {
   position: relative;
@@ -91,7 +94,7 @@
 /* What can be done with a file takes the place of its line counts while the row is pointed at or has the keyboard's
    focus. A click focuses the row as well; that alone does not hide the counts. */
 .ws-change {
-  --acts-w: calc(var(--acts) * (var(--icon-md) + 10px));
+  --acts-w: calc(var(--acts) * (var(--icon-md) + 13px));
 }
 .ws-acts {
   position: absolute;
@@ -100,6 +103,7 @@
   right: 0;
   display: flex;
   align-items: center;
+  gap: 3px;
   opacity: 0;
   /* A tap points at nothing before it lands: what cannot be seen must not take it. */
   pointer-events: none;
@@ -137,6 +141,9 @@
 .ws-root .ws-main:not(:disabled):hover {
   background: transparent;
 }
+.ws-row.ws-groupbar {
+  gap: 6px;
+}
 .ws-groupbar {
   color: var(--muted);
   font-size: max(12px, var(--fs-sm));
@@ -149,7 +156,7 @@
 .ws-groupbar .ws-main svg {
   width: 14px;
   height: 14px;
-  transition: transform var(--dur-base) var(--ease);
+  transition: transform var(--dur-view) var(--ease-grow);
 }
 .ws-groupbar .ws-main[aria-expanded='false'] > svg {
   transform: rotate(-90deg);
@@ -173,7 +180,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 /* The last commit, under "nothing to commit". */
 .ws-empty .ws-last {
@@ -200,7 +207,7 @@
   align-items: center;
   gap: 8px;
   color: var(--muted);
-  padding: 14px;
+  padding: 12px;
   overflow-wrap: anywhere;
   line-height: 1.6;
 }
@@ -208,17 +215,24 @@
   width: 14px;
   height: 14px;
 }
-.ws-error {
-  color: var(--fg);
+/* A read that failed: the same quiet ground as the other notices (below), red on the icon only. */
+.ws-note.ws-error {
   flex-wrap: wrap;
-  background: color-mix(in srgb, var(--st-del) 8%, transparent);
+  padding: 6px 6px 6px 8px;
   border-radius: 10px;
   margin: 6px;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
 }
 .ws-error > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
   color: var(--st-del);
 }
-.ws-error span {
+.ws-error > span {
   flex: 1;
   min-width: 160px;
 }
@@ -254,12 +268,40 @@
 .ws-form textarea {
   display: block;
   width: 100%;
-  /* Grows with its content up to a limit; the grip sets a taller field by hand. */
-  resize: vertical;
+  /* Grows with its content up to a limit; the grip on the form's top edge sets a height by hand. */
+  resize: none;
   field-sizing: content;
   min-height: 36px;
   max-height: 30vh;
   padding: 8px 12px;
+}
+.ws-form textarea[data-sized] {
+  max-height: 40vh;
+}
+/* The form's top edge, over its padding: dragged up the field grows, dragged down it shrinks. */
+.ws-form > .ws-grip {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 12px;
+  outline: none;
+  cursor: row-resize;
+  touch-action: none;
+}
+.ws-grip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 36px;
+  height: 3px;
+  margin: auto;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur-open) ease-out;
+}
+.ws-grip:is(:hover, :active, :focus-visible)::after {
+  opacity: 0.7;
+  transition-duration: var(--dur-base);
 }
 /* What keeps the button disabled, beside it. */
 .ws-form-why {
@@ -273,7 +315,7 @@
   gap: 6px;
   min-width: 0;
   overflow: clip;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border-radius: var(--radius);
   background: var(--well);
   color: var(--muted);
@@ -282,21 +324,12 @@
 .ws-ai-note[data-error] {
   color: var(--st-del);
 }
-.ws-ai-flow {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: 36%;
-  height: 2px;
-  opacity: 0.7;
-  background: linear-gradient(90deg, transparent, var(--accent), color-mix(in srgb, var(--accent) 40%, #fff), var(--accent), transparent);
-  pointer-events: none;
-}
 .ws-ai-stage-row,
 .ws-ai-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 6px 8px;
 }
 .ws-ai-stage-row {
   justify-content: space-between;
@@ -321,84 +354,106 @@
 .ws-ai-generate {
   flex: none;
   min-width: 0;
-  max-inline-size: min(9.25rem, 100%);
   overflow: hidden;
   white-space: nowrap;
   justify-content: center;
 }
-.ws-ai-preview {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-.ws-ai-preview dl {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-.ws-ai-preview dl > div {
-  display: grid;
-  grid-template-columns: minmax(8rem, 0.4fr) minmax(0, 1fr);
-  gap: 8px;
-}
-.ws-ai-preview dt {
+.ws-ai-seconds {
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
-.ws-ai-preview dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
+/* The two AI buttons answer the pointer in one movement: the tint fades up on its own layer (a gradient background
+   cannot be transitioned), the edge takes the accent, the button rises by a pixel and the sparkle turns. Leaving
+   plays the same back, more slowly. */
+.ws-root .ws-form-foot > button.ws-ai-tool {
+  position: relative;
+  isolation: isolate;
+  background: var(--lift);
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--accent-soft);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-base) ease-out;
+  }
+  & > .ic {
+    transition:
+      --act var(--dur-spring) var(--ease),
+      color var(--dur-base) ease-out;
+  }
+  &:not(:disabled):is(:hover, :focus-visible) {
+    translate: 0 calc(var(--move, 1) * -1px);
+    box-shadow:
+      inset 0 0.5px 0 light-dark(#ffffff, #ffffff14),
+      0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent),
+      0 3px 8px color-mix(in srgb, var(--accent) 20%, transparent);
+    &::before {
+      opacity: 1;
+      transition-duration: var(--dur-fast);
+    }
+    & > .ic {
+      color: var(--accent);
+      transition-duration: var(--dur-spring), var(--dur-fast);
+    }
+  }
+  /* Pressed, it goes back down and the tint deepens. The shadows keep their number and order, so they glide. */
+  &:not(:disabled):active {
+    translate: none;
+    box-shadow:
+      inset 0 0.5px 0 transparent,
+      0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent),
+      0 0 0 transparent;
+    &::before {
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      transition-duration: var(--dur-press);
+    }
+  }
 }
-.ws-ai-preview pre {
-  max-height: min(58vh, 42rem);
-  overflow: auto;
-  padding: 10px;
-  border-radius: var(--radius);
-  background: var(--well);
-  font: var(--fs-code) / 1.5 var(--mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-  -webkit-user-select: text;
+/* On these two the second language goes under the first: smaller, lighter and fainter, so the main one reads at a
+   glance. Stacked they are narrow enough to keep it where the rest of the footer drops it. */
+.ws-root .ws-form-foot > button.ws-ai-tool {
+  padding-block: 3px;
+  line-height: 1.2;
+  text-align: start;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  .bi-sub {
+    display: block;
+    margin: 0;
+    font-size: var(--fs-2xs);
+    font-weight: 400;
+    white-space: nowrap;
+    color: color-mix(in srgb, var(--fg) 62%, transparent);
+  }
 }
-.ws-ai-preview-error {
-  color: var(--st-del);
+/* What shares their line is as tall as they are. */
+.ws-root .ws-form-foot > :is(.ws-check, .ws-form-more) {
+  align-self: stretch;
 }
+/* The star gives a quarter turn and the small cross beside it pinches shut and pops open. */
 @media (prefers-reduced-motion: no-preference) {
-  .ws-ai-flow {
-    animation: ws-ai-flow 1.9s ease-in-out infinite;
-  }
-  @keyframes ws-ai-flow {
-    0% {
-      transform: translateX(-110%);
-      opacity: 0;
+  :root:not([data-lite]) .ws-ai-tool {
+    &:not(:disabled):is(:hover, :focus-visible) > .ic {
+      --act: 1;
     }
-    20%,
-    80% {
-      opacity: 0.85;
+    .star {
+      transform-origin: 6.6px 7.8px;
+      rotate: calc(var(--act) * 90deg);
+      scale: calc(1 + var(--act) * 0.08 - sin(var(--act) * 180deg) * 0.16);
     }
-    100% {
-      transform: translateX(290%);
-      opacity: 0;
+    .twinkle {
+      transform-origin: 12.4px 12.2px;
+      rotate: calc(var(--act) * 180deg);
+      scale: calc(1 + var(--act) * 0.25 - sin(var(--act) * 180deg) * 0.7);
     }
   }
 }
-.ws-ai-preview-pad {
-  max-height: calc(100dvh - 80px);
-}
-.ws-ai-preview pre {
-  margin: 0;
-}
-.ws-ai-preview dd {
-  margin: 0;
-}
-@container workspace (width < 26rem) {
-  .ws-ai-preview dl > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-}
-.ws-form-foot {
-  gap: 4px 12px;
+.ws-root .ws-form-foot {
+  gap: 8px 8px;
   padding: 0;
   flex-wrap: wrap;
   font-size: var(--fs-code);
@@ -407,15 +462,34 @@
 .ws-form-go {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin-left: auto;
+}
+/* Each control of the foot stands on its own ground, so where one ends and the next begins can be seen. */
+/* The foot is laid out as a row, whose tools are small and bare: these keep the size of a button. */
+.ws-root .ws-form-foot > button.secondary {
+  min-height: var(--control-h);
+  padding-inline: 8px;
+  color: var(--fg);
+}
+.ws-root .ws-form-foot > button.ws-form-more {
+  padding-inline: 8px;
 }
 .ws-check {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: var(--control-h);
+  padding-inline: 8px;
+  border-radius: var(--radius);
+  background: linear-gradient(var(--wash) 0 0), var(--lift);
+  box-shadow: var(--lift-edge);
   white-space: nowrap;
   color: var(--muted);
+  transition: --wash var(--dur-hover) ease-out;
+}
+.ws-check:not(:has(input:disabled)):hover {
+  --wash: var(--hover);
 }
 .ws-check:has(input:checked) {
   color: var(--fg);
@@ -439,21 +513,34 @@
   color: var(--st-add);
 }
 /* The button keeps its whole text: what stands before it gets a line of its own. */
-@container commit-form (width < 26rem) {
-  .ws-form-go {
-    display: contents;
-  }
-  .ws-form-go > .ws-split {
-    flex: 1 1 100%;
-  }
-  .ws-form-go > .ws-split > .primary:first-child {
-    flex: 1;
-    min-width: 0;
-  }
+/* The commit button is the foot of its form: a line of its own, as wide as the message above it. */
+.ws-form-go:has(> .ws-split) {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ws-form-go > .ws-split {
+  flex: 1 1 14rem;
+}
+.ws-form-go > .ws-split > .primary:first-child {
+  flex: 1;
+  min-width: 0;
 }
 @container commit-form (width < 54rem) {
   .ws-form-foot .bi-sub {
     display: none;
+  }
+}
+@container commit-form (width < 23rem) {
+  .ws-root .ws-form-foot {
+    column-gap: 6px;
+  }
+  /* The words stay and the sparkle goes: by their icons alone the two could not be told apart. */
+  .ws-root .ws-form-foot > button.ws-ai-tool {
+    padding-inline: 8px;
+    & > .ic {
+      display: none;
+    }
   }
 }
 @container workspace (width < 480px) {
@@ -494,59 +581,31 @@
   height: 28px;
 }
 .ws-banner,
-.ws-conflict,
 .ws-identity,
 .ws-form-folded > :not(.g) {
   animation: rise-in var(--dur-base) var(--ease);
 }
-.ws-banner,
-.ws-conflict {
+/* One quiet ground for what the list has to say; only the icon carries the colour. */
+.ws-banner {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 8px;
   align-items: flex-start;
-  padding: 6px 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
   font-size: var(--fs-sm);
   line-height: 1.45;
-}
-.ws-banner {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--st-mod) 11%, transparent);
-  border-radius: 10px;
-  margin: 6px 6px 0;
 }
 .ws-banner > span {
   flex: 1;
   min-width: 0;
 }
-.ws-banner > svg,
-.ws-conflict > svg {
+.ws-banner > svg {
   flex: none;
   width: 16px;
   height: 16px;
-  margin-top: 1px;
+  padding-top: 1px;
   color: var(--st-mod);
-}
-.ws-conflict {
-  background: color-mix(in srgb, var(--st-del) 9%, transparent);
-  border-radius: 10px;
-  margin: 6px 6px 0;
-}
-.ws-conflict > svg {
-  color: var(--st-del);
-}
-/* The buttons go below when the text would have less than this beside them. */
-.ws-conflict > div {
-  flex: 1 1 200px;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.ws-conflict small {
-  color: var(--muted);
-}
-.ws-conflict button {
-  flex: none;
 }
 .ws-dirgroup + .ws-dirgroup {
   margin-top: 2px;
@@ -577,9 +636,9 @@
 .ws-identity {
   display: grid;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--st-mod) 11%, transparent);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
 }
 .ws-identity small {
   color: var(--muted);
@@ -621,7 +680,7 @@ button.primary[aria-busy='true'] > .spinner {
 }
 
 .ws-scroll {
-  padding: 6px 8px 10px;
+  padding: 6px 8px 8px;
 }
 
 button.ws-form-why {

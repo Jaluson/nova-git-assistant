@@ -1,11 +1,12 @@
 import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from 'react'
-import { Glyph, IconClose, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconUndo } from '@/icons'
+import { Glyph, IconClose, IconFold, IconMinus, IconMore, IconPilcrow, IconPlus, IconSparkle, IconUndo } from '@/icons'
 import type { Command, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
 import { fileKind, splitPath } from '@/lib/format'
 import { useHeld } from '@/motion/held'
 import { useSettle } from '@/motion/settle'
+import { useSwap } from '@/motion/swap'
 import type { Option } from '@/ui/Menu'
 import { tip } from '@/ui/Tooltip'
 import { diffOf, type Side, useRead } from '@/git/useRead'
@@ -14,12 +15,18 @@ import { Ui } from '@/git/services'
 import { FileIcon } from '@/git/FileIcon'
 import { PathLabel } from '@/git/PathLabel'
 import { Stat } from '@/git/Stat'
+import { AiPanel } from '@/git/AiPanel'
 import { DiffBody, type Patcher, type Selection } from './DiffBody'
 import { BIG_DIFF, countLines } from './decorate'
 import { CopyButton } from '@/ui/CopyButton'
 import { ImagePreview } from './ImagePreview'
 
 const FULL = 100000
+/**
+ * How long the diff before stands in. Longer than elsewhere: a repository switched to starts several Git processes at
+ * once, its first diff among them, which can then take just over HOLD_MS and flash the placeholder for a frame.
+ */
+const HOLD_DIFF_MS = 600
 
 export function WorkspaceDiff({
   id,
@@ -52,11 +59,18 @@ export function WorkspaceDiff({
   const t = useTx()
   const ui = useContext(Ui)!
   const { wrap, split } = ui.prefs
+  const body = useRef<HTMLDivElement>(null)
+  /** How the lines are laid out on screen: the other way waits until this one has faded. */
+  const layout = useSwap(split, () => (body.current ? [body.current] : undefined))
   const [space, setSpace] = useState(false)
+  /** The diff an explanation was asked about. */
+  const [explaining, explain] = useState<string>()
   const [extra, setExtra] = useState({ path: '', context: 3 })
   const context = extra.path === path ? extra.context : 3
   /** What the diff is of; a selection and the scroll place belong to one of these. */
   const place = JSON.stringify([side, path, hash, range])
+  // Another diff drops the question, so coming back to this one sends nothing by itself.
+  if (explaining && explaining !== place) explain(undefined)
   const [selection, select] = useState<Selection & { place: string }>()
   const options = { ...(context !== 3 && { context }), ...(space && { ignoreSpace: true }) }
   const command = range
@@ -151,7 +165,7 @@ export function WorkspaceDiff({
               parsed={parsed}
               path={path}
               wrap={wrap}
-              split={split}
+              split={layout}
               flow={flow}
               expand={context < FULL ? expand : undefined}
               selection={current}
@@ -164,8 +178,7 @@ export function WorkspaceDiff({
       ) : null)
   // Keep the file label, counts and lines together until the next diff is ready.
   // Actions still target the new request, so don't offer them under the previous file's name.
-  const { value: shown, held, late } = useHeld({ content, parsed, path, oldPath, side, hash, range, place }, loading)
-  const body = useRef<HTMLDivElement>(null)
+  const { value: shown, held, late } = useHeld({ content, parsed, path, oldPath, side, hash, range, place }, loading, HOLD_DIFF_MS)
   useSettle(body, shown.side + shown.path, JSON.stringify([shown.hash, shown.range]))
   return (
     <section className="ws-diff" data-flow={flow || undefined} ref={setRoot}>
@@ -240,6 +253,18 @@ export function WorkspaceDiff({
           </button>
         )}
         <span className="ws-diff-tools">
+          {!shown.range && !shown.parsed?.binary && (
+            <button
+              className="ws-tool"
+              aria-pressed={explaining === place}
+              disabled={!parsed || loading}
+              {...tip(t('AI 解释改动'))}
+              aria-label={t('AI 解释改动')}
+              onClick={() => explain(explaining === place ? undefined : place)}
+            >
+              <IconSparkle />
+            </button>
+          )}
           <button
             className="ws-tool"
             aria-pressed={split}
@@ -254,6 +279,14 @@ export function WorkspaceDiff({
           <IconMore />
         </button>
       </div>
+      {explaining === place && !range && (
+        <AiPanel
+          key={place}
+          title="AI 解释改动"
+          request={(job) => ({ op: 'explain', repo: id, job, target: { kind: 'file', path, side, hash } })}
+          close={() => explain(undefined)}
+        />
+      )}
       <div className="ws-diff-body" ref={body} inert={held || undefined} data-late={late || undefined}>
         {shown.content}
         {!flow && <div className="ws-overview-slot" />}

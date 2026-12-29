@@ -68,7 +68,7 @@ export function TagsSection({
                 disabled={tagRemotes.checking}
                 onClick={() => void tagRemotes.check()}
               >
-                <IconGlobe />
+                {tagRemotes.checking ? <span className="spinner" aria-hidden="true" /> : <IconGlobe />}
               </button>
             )}
           </>

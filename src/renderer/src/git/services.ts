@@ -11,5 +11,7 @@ export type UiApi = {
   reveal: (path: string) => void
   /** Opens a working-tree file in the external editor. */
   edit: (path: string) => void
+  /** Opens the AI settings, for a request that has no model to go to yet. */
+  setUpAi: () => void
 }
 export const Ui = createContext<UiApi | null>(null)

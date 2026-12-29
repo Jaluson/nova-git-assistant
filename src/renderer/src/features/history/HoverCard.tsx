@@ -6,7 +6,8 @@ import { T, useTx } from '@/lib/i18n'
 import { fullTime } from '@/lib/format'
 import { EDGE, type Place, placeCard } from '@/lib/place'
 import { Avatar } from '@/ui/Avatar'
-import { FloatGlass } from '@/ui/Glass'
+import { MiddleText } from '@/ui/MiddleText'
+import { HoverSurface, type Reach } from '@/ui/Hover'
 import { useRead } from '@/git/useRead'
 import { parseMessage } from '@/git/commitMessage'
 import { type Shared, short } from './types'
@@ -23,7 +24,24 @@ export const splitMessage = (message: string) => {
 }
 
 /** Card for `commit`, placed next to `anchor` (the row's bounding box). Rendered by the list while hovering. */
-export function HoverCard({ commit, anchor, shared, id, leaving }: { commit: Commit; anchor: DOMRect; shared: Shared; id?: string; leaving?: boolean }) {
+export function HoverCard({
+  commit,
+  anchor,
+  shared,
+  id,
+  leaving,
+  reach,
+  onLeave,
+}: {
+  commit: Commit
+  anchor: DOMRect
+  shared: Shared
+  id?: string
+  leaving?: boolean
+  reach: Reach
+  /** The pointer moved out of the card again. */
+  onLeave: () => void
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<Place>()
   // The card grows when the detail arrives; keep it inside the window and re-place it.
@@ -37,20 +55,21 @@ export function HoverCard({ commit, anchor, shared, id, leaving }: { commit: Com
     return () => observer?.disconnect()
   }, [anchor])
   return (
-    <div
+    <HoverSurface
+      reach={reach}
+      onLeave={onLeave}
       ref={ref}
       id={id}
       role="tooltip"
-      className="hx-card float"
+      className="hx-card"
       data-fade
       data-leaving={leaving || undefined}
       data-testid="hover-card"
       data-ready={place ? '' : undefined}
       style={{ width: Math.min(WIDTH, innerWidth - 2 * EDGE), left: place?.left ?? 0, top: place?.top ?? 0, transformOrigin: place?.origin }}
     >
-      <FloatGlass />
       <CardBody commit={commit} shared={shared} />
-    </div>
+    </HoverSurface>
   )
 }
 
@@ -67,8 +86,8 @@ function CardBody({ commit, shared }: { commit: Commit; shared: Shared }) {
       <div className="hx-card-head">
         <Avatar name={commit.author} small />
         <div>
-          <div className="hx-card-title">{subject || commit.subject}</div>
-          <div className="hx-card-meta">
+          <div className="hx-card-title selectable">{subject || commit.subject}</div>
+          <div className="hx-card-meta selectable">
             <span>{commit.author}</span>
             <span>{fullTime(commit.date)}</span>
             <code>{short(commit.hash)}</code>
@@ -82,7 +101,7 @@ function CardBody({ commit, shared }: { commit: Commit; shared: Shared }) {
       )}
       {data ? (
         <>
-          {text && <p className="hx-card-body">{text}</p>}
+          {text && <p className="hx-card-body selectable">{text}</p>}
           <Signature signature={data.signature} className="hx-card-sign" />
           {!!trailers.length && (
             <dl className="hx-card-trailers">
@@ -123,7 +142,7 @@ function Containing({ commit, shared, label }: { commit: Commit; shared: Shared;
       {names.slice(0, CONTAINS_SHOWN).map(({ name, tag }) => (
         <span key={(tag ? 't:' : 'b:') + name} className="hx-card-ref">
           {tag ? <IconTag aria-hidden="true" /> : <IconBranch aria-hidden="true" />}
-          {name}
+          <MiddleText text={name} />
         </span>
       ))}
       {(rest > 0 || data.more) && (

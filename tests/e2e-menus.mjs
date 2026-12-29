@@ -182,7 +182,7 @@ try {
   // Repository row: sync and creation entries for the open repository.
   await page.locator('.sidebar .repo-row > .tree').first().click({ button: 'right' })
   list = await items()
-  has(list, 'Fetch', 'Pull', 'Push', '新建分支', '新建工作树', '添加远程', '复制路径', '设置分组')
+  has(list, 'Fetch', 'Pull', 'Push', '新建分支', '新建工作树', '添加远程', '复制路径', '移到工作空间')
   await page.keyboard.press('Escape')
 
   // History: commit menu. Main has no upstream now, so resetting is offered.

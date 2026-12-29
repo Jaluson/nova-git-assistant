@@ -43,7 +43,7 @@ export function paletteCommands(actions: Actions): PaletteCommand[] {
     { label: '打开设置', keys: keyLabel('settings'), run: () => show('设置') },
     { label: '查看快捷键', keys: keyLabel('help'), run: () => show('快捷键') },
     { label: '查看操作日志', run: () => show('操作日志') },
-    { label: '仓库总览', hint: '所有仓库的状态和批量操作', keys: keyLabel('overview'), run: showOverview },
+    { label: '工作空间总览', hint: '所有仓库的状态和批量操作', keys: keyLabel('overview'), run: showOverview },
     { label: '扫描文件夹添加仓库…', run: () => manage({ op: 'scan' }) },
     ...(status?.branches.length ? [{ label: '比较分支…', hint: '查看两个分支各自独有的提交和文件差异', run: () => compare() }] : []),
     { label: '打开本地仓库…', keys: keyLabel('open'), run: () => manage({ op: 'add' }) },

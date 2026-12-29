@@ -72,6 +72,11 @@
   flex: none;
   min-width: 0;
 }
+/* The current branch keeps its name: a long name beside it gives way first. Only its own length can cut it. */
+.ws-commit-refs .chip[data-kind='head'] {
+  flex: none;
+  max-width: min(100%, 20em);
+}
 /* A commit marked to stay out of merges (IgnoredTag). */
 .ignored-tag {
   flex: none;

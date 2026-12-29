@@ -28,7 +28,7 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 10px 8px;
+  padding: 8px 8px;
 }
 .cmp-side > .segmented {
   align-self: flex-start;
@@ -167,9 +167,11 @@
 .cmp-diff > .ov-empty {
   flex: 1;
 }
-
-/* The list of the other tab comes up into its place. */
-.cmp-files,
-.cmp-lists {
-  animation: rise-in var(--dur-base) var(--ease);
+.cmp-summary {
+  display: grid;
+  flex: none;
+  gap: 6px;
+}
+.cmp-summary > :first-child {
+  justify-self: start;
 }

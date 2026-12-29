@@ -45,7 +45,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 14px 12px 0 var(--pad);
+    padding: 12px 12px 0 var(--pad);
   }
   .strip strong {
     font-size: var(--fs-lg);
@@ -58,7 +58,7 @@
   }
   .pad {
     display: grid;
-    gap: 14px;
+    gap: 12px;
     min-height: 0;
     overflow-y: auto;
     overflow-wrap: anywhere;
