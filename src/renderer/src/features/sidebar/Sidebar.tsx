@@ -22,6 +22,8 @@ import { worktreePrompt } from '@/git/prompts/worktree'
 import { remotePrompt } from '@/git/prompts/remote'
 import { SkeletonRows } from '@/ui/Skeleton'
 import { branchMenu } from './branchMenu'
+import { IgnoredTag } from '@/git/IgnoredTag'
+import { readIgnoredBranches, setIgnoredBranches, useIgnoredBranches } from '@/git/ignoredMerge'
 import { BranchBeats, BranchPulse } from './BranchPulse'
 import { ClosedRepo } from './ClosedRepo'
 import { TroubleDot } from './Incidents'
@@ -187,6 +189,7 @@ export function Sidebar({
     status?.branches.filter((b) => b.remote && shown(b)) ?? [],
   )
   const [expanded, setExpanded] = useState<string[]>([])
+  const ignoredBranches = useIgnoredBranches(current ?? '')
   const worktrees = status?.worktrees ?? []
   const repoPath = openEntry?.path ?? ''
   const openWorktree = (path: string) => current && manage({ op: 'openWorktree', id: current, path })
@@ -326,6 +329,13 @@ export function Sidebar({
     const r = await write({ op: 'deleteBranches', names: refNames(locals) })
     if (typeof r === 'string') notify({ message: r })
   }
+  /** Marks branches to stay out of merges, or takes the mark off when all of them carry it. */
+  function ignoreBranches(list: Status['branches']) {
+    if (!current) return
+    const names = refNames(list)
+    const marked = readIgnoredBranches(current)
+    setIgnoredBranches(current, names, !names.every((n) => marked.has(n)))
+  }
   /** Actions for two or more selected branches; each reads the selection when it runs. */
   function selectionOptions(): Options {
     if (!status) return []
@@ -341,6 +351,10 @@ export function Sidebar({
         ...(here ? ([[lbl('合并所选到 {branch}…', { branch: here }), run(mergeSelection)]] as Options) : []),
       ],
       [
+        [
+          liveKeys.every((k) => ignoredBranches.has(status.branches.find((b) => branchKey(b) === k)!.name)) ? '取消忽略合并' : '忽略合并',
+          run(ignoreBranches),
+        ],
         ['复制分支名', run((list) => copy(refNames(list).join('\n')))],
         ['取消选择', () => setSelection([])],
       ],
@@ -382,7 +396,22 @@ export function Sidebar({
       const selected = liveKeys.includes(key)
       // Right-clicking a row inside a multi-selection acts on the whole selection.
       const shownItems = selected && liveKeys.length > 1 ? selectionOptions() : undefined
-      const { items, change, elsewhere, here, away, local } = branchMenu(side, status, b, { compare, merge, openHistory, openWorktree, newWorktree })
+      const { items, change, elsewhere, here, away, local } = branchMenu(side, status, b, {
+        compare,
+        merge,
+        openHistory,
+        openWorktree,
+        newWorktree,
+        ignore: {
+          marked: ignoredBranches.has(name),
+          toggle: () => ignoreBranches([b]),
+          rename: (next) => {
+            if (!current || !readIgnoredBranches(current).has(name)) return
+            setIgnoredBranches(current, [name], false)
+            setIgnoredBranches(current, [next], true)
+          },
+        },
+      })
       const label = name.slice(prefix.length)
       const shown = nested ? label.slice(label.indexOf('/') + 1) : label
       return (
@@ -431,6 +460,7 @@ export function Sidebar({
           >
             {active ? <IconCheck /> : elsewhere ? <IconFolderTree aria-label={t('在其他工作树中检出')} /> : <IconBranch />}
             <MiddleText text={shown} />
+            <IgnoredTag marked={ignoredBranches.has(name)} />
             <Track ahead={ahead} behind={behind} gone={gone} />
             <BranchPulse name={name} remote={remote} />
           </button>

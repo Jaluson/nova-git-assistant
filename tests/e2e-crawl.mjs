@@ -611,6 +611,10 @@ try {
     await page.keyboard.press('Control+1')
     await idle()
     await page.locator('[data-trouble]').first().waitFor()
+    // Walking the whole crawl in one window, an earlier click may have folded the conflict group; that is remembered,
+    // and the file name would then only be found in the diff's heading, whose menu is another one.
+    const shut = page.locator('.ws-root button[aria-expanded="false"]').filter({ hasText: '冲突' })
+    if (await shut.count()) await shut.first().click()
     // Each side on its own file first: the group menu's "mark all resolved" would clear both.
     for (const [file, side] of [['c.txt', /^整个文件使用：.*（当前）/], ['gone.txt', /^整个文件使用：.*（并入）/]])
       await step(`冲突 ${file} → ${side.source}`, async () => {

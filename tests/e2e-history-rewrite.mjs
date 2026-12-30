@@ -25,6 +25,7 @@ const s7 = (h) => h.slice(0, 7)
 async function phase(name, options, fn) {
   // PHASES=ops,undo runs only those (for looking into one failure).
   if (process.env.PHASES && !process.env.PHASES.split(',').includes(name)) return
+  ran++
   const sc = buildScenario(sb, 'rw-' + name, options)
   let app, page, errors
   try {
@@ -41,6 +42,7 @@ async function phase(name, options, fn) {
     await closeApp(app)
   }
 }
+let ran = 0
 async function soft(name, fn) {
   try {
     await fn()
@@ -149,6 +151,29 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   assert.ok(git('show', '--name-only', '--format=', 'HEAD~1').split('\n').includes('c.txt'), 'c.txt 进入了目标提交')
   assert.equal(readFileSync(join(repo, 'readme.md'), 'utf8'), '# readme\nmy local edit\n')
 
+  // Drop needs clean tracked files: restore the file that was edited on purpose, then drop the newest commit.
+  git('checkout', '--', 'readme.md')
+  // The app learns of the restore on its next status read; the uncommitted-changes row then shows only scratch.txt.
+  await page.keyboard.press('F5')
+  await until(async () => /1 /.test(await page.getByTestId('history-wip').innerText()), '未提交更改只剩 1 个')
+  const sizeBefore = unpushed(git).length
+  const dropText = await act(page, 'local a edit', DROP, { skipPrompt: false })
+  assert.match(dropText, /local a edit/)
+  await until(() => unpushed(git).length === sizeBefore - 1, '删除后少一个提交', 15000)
+  assert.equal(readFileSync(join(repo, 'a.txt'), 'utf8').replace(/\r\n/g, '\n'), 'a1\na2\na3\n', '工作区文件随删除更新')
+  assert.equal(git('status', '--porcelain', '--untracked-files=no'), '')
+
+  // Safety: the pushed history is untouched and still the base of everything.
+  assert.equal(git('rev-parse', 'origin/main'), originMain)
+  assert.ok(git('merge-base', '--is-ancestor', h.pushed, 'HEAD') === '', '已推送的提交仍是 HEAD 的祖先')
+  assert.equal(git('rev-parse', h.pushed), h.pushed)
+  assert.equal(git('--git-dir', hub, 'rev-parse', 'main'), h.pushed, '远程分支没有变化')
+})
+
+// ---- phase A2: squash, move and split ----------------------------------------------------------------------------------
+await phase('reshape', {}, async ({ page, hub, git, h }) => {
+  const originMain = git('rev-parse', 'origin/main')
+
   // Squash through the batch bar: two adjacent commits become one with an edited message.
   await rowOf(page, 'local shared').click()
   await rowOf(page, 'local a').click({ modifiers: ['Control'] })
@@ -157,16 +182,16 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   await page.getByTestId('rebase-panel').waitFor()
   await page.getByTestId('rebase-run').click()
   await confirmMain(page, { wait: 8000 })
-  await waitSubjects(git, ['local a edit', 'local b renamed', 'local a'], 'squash')
-  assert.match(git('log', '-1', '--format=%B', 'HEAD~2'), /local shared/, 'squash 后说明包含两条说明')
+  await waitSubjects(git, ['local c', 'local a edit', 'local b', 'local a'], 'squash')
+  assert.match(git('log', '-1', '--format=%B', 'HEAD~3'), /local shared/, 'squash 后说明包含两条说明')
 
   // Move down and up.
   const beforeMove = tree(git)
-  await act(page, 'local b renamed', DOWN, { skipPrompt: true })
-  await waitSubjects(git, ['local a edit', 'local a', 'local b renamed'], '下移')
+  await act(page, 'local b', DOWN, { skipPrompt: true })
+  await waitSubjects(git, ['local c', 'local a edit', 'local a', 'local b'], '下移')
   assert.equal(tree(git), beforeMove, '无冲突地调整顺序不改最终内容')
-  await act(page, 'local b renamed', UP, { skipPrompt: true })
-  await waitSubjects(git, ['local a edit', 'local b renamed', 'local a'], '上移')
+  await act(page, 'local b', UP, { skipPrompt: true })
+  await waitSubjects(git, ['local c', 'local a edit', 'local b', 'local a'], '上移')
 
   // Split: "local a" touches a.txt, a2.txt and shared.txt.
   const beforeSplit = tree(git)
@@ -189,28 +214,14 @@ await phase('ops', {}, async ({ page, repo, hub, git, h }) => {
   })
   await dialog.getByRole('button', { name: /拆分|确认|执行/ }).last().click()
   await confirmMain(page)
-  await until(() => unpushed(git).length === 4, '拆分后多了一个提交', 15000)
+  await until(() => unpushed(git).length === 5, '拆分后多了一个提交', 15000)
   await waitSubjects(git, unpushed(git), '拆分')
   assert.equal(tree(git), beforeSplit, '拆分后最终内容相同')
   const split = unpushed(git)
   assert.ok(split.includes('split: a files') && split.includes('split: shared'), `拆分后的说明：${split}`)
 
-  // Drop needs clean tracked files: restore the file that was edited on purpose, then drop the newest commit.
-  git('checkout', '--', 'readme.md')
-  // The app learns of the restore on its next status read; the uncommitted-changes row then shows only scratch.txt.
-  await page.keyboard.press('F5')
-  await until(async () => /1 /.test(await page.getByTestId('history-wip').innerText()), '未提交更改只剩 1 个')
-  const sizeBefore = unpushed(git).length
-  const dropText = await act(page, 'local a edit', DROP, { skipPrompt: false })
-  assert.match(dropText, /local a edit/)
-  await until(() => unpushed(git).length === sizeBefore - 1, '删除后少一个提交', 15000)
-  assert.equal(readFileSync(join(repo, 'a.txt'), 'utf8').replace(/\r\n/g, '\n'), 'a1\na2\na3\n', '工作区文件随删除更新')
-  assert.equal(git('status', '--porcelain', '--untracked-files=no'), '')
-
-  // Safety: the pushed history is untouched and still the base of everything.
+  // The pushed history is untouched.
   assert.equal(git('rev-parse', 'origin/main'), originMain)
-  assert.ok(git('merge-base', '--is-ancestor', h.pushed, 'HEAD') === '', '已推送的提交仍是 HEAD 的祖先')
-  assert.equal(git('rev-parse', h.pushed), h.pushed)
   assert.equal(git('--git-dir', hub, 'rev-parse', 'main'), h.pushed, '远程分支没有变化')
 })
 
@@ -349,33 +360,22 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
   })
   await closeMenu(page)
 
-  // A pushed commit can't be rewritten; each entry is disabled and says why.
+  // A pushed commit can be rewritten like any other; the confirmation says a force push follows.
   const pushedRow = rowByHash(page, h.logo)
   const items = await menuInfo(page, pushedRow)
   await closeMenu(page)
   for (const [name, pattern] of [['改说明', REWORD], ['fixup', FIXUP], ['删除提交', DROP]]) {
     const item = items.find((i) => pattern.test(i.text))
-    assert.ok(item, `已推送提交的菜单里应当仍列出“${name}”（并显示为禁用）：${items.map((i) => i.text).join(' | ')}`)
-    assert.ok(item.disabled, `已推送提交的“${name}”应禁用`)
-    assert.match(item.reason + ' ' + item.text, /已推送|推送|远程/, `“${name}”应说明原因（已推送）`)
+    assert.ok(item && !item.disabled, `已推送提交的“${name}”应可用：${items.map((i) => i.text).join(' | ')}`)
   }
   const head = git('rev-parse', 'HEAD')
   await pushedRow.click()
   await page.keyboard.press('d')
-  // The key answers with the reason in the history's notice, and asks nothing.
-  await page.locator('.ws-note.ws-error').getByText(/已推送/).waitFor()
-  assert.equal(await page.getByRole('dialog').count(), 0, '快捷键 D 在已推送提交上不弹出任何确认')
-  assert.equal(git('rev-parse', 'HEAD'), head)
-  await rowByHash(page, h.logo).click()
-  await page.keyboard.press('i')
-  // Either the panel opens (with nothing it may run) or the reason is shown.
-  await page.getByTestId('rebase-panel').or(page.locator('.ws-note.ws-error').getByText(/已推送/)).first().waitFor()
-  const run = page.getByTestId('rebase-run')
-  assert.ok(
-    !(await page.getByTestId('rebase-panel').count()) || !(await run.count()) || (await run.isDisabled()),
-    '已推送提交不能打开可执行的变基面板',
-  )
+  const ask = page.getByRole('dialog', { name: '请确认' })
+  await ask.getByText(/需要强制推送/).waitFor()
   await page.keyboard.press('Escape')
+  await ask.waitFor({ state: 'detached' })
+  assert.equal(git('rev-parse', 'HEAD'), head, '取消后什么都不改')
 
   // Push up to here: "local shared" is the middle of the unpushed commits; the remote gets it and nothing is lost.
   const sharedHash = git('rev-parse', 'HEAD~1')
@@ -387,14 +387,14 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
   const after = new Set(git('--git-dir', hub, 'rev-list', 'main').split('\n'))
   for (const old of remoteBefore.split('\n')) assert.ok(after.has(old), '远程原有提交 ' + s7(old) + ' 没有丢失')
   assert.equal(after.size, remoteBefore.split('\n').length + 2, '只多出 local a 与 local shared 两个提交')
-  // The boundary moved: the pushed commits are now protected as well.
+  // The boundary moved. The pushed commits can still be rewritten.
   // Once the app has read the new status: the boundary sits right above local shared, the newest pushed commit.
   await until(
     async () => (await page.getByTestId('history-boundary').locator('xpath=following::*[@data-testid="history-row"][1]').getAttribute('data-hash')) === sharedHash,
     '分界线移到 local shared 上方',
     15000,
   )
-  assert.ok((await menuInfo(page, rowOf(page, 'local shared'))).find((i) => REWORD.test(i.text))?.disabled, '推送后 local shared 不可再改说明')
+  assert.equal((await menuInfo(page, rowOf(page, 'local shared'))).find((i) => REWORD.test(i.text))?.disabled, false, '推送后 local shared 仍可改说明')
   await closeMenu(page)
 
   // Never forced: when the remote has moved on, the push is refused and what the remote has stays.
@@ -412,23 +412,7 @@ await phase('drag-push', {}, async ({ page, repo, hub, git, h }) => {
 })
 
 // ---- phase E: operation log, undo and redo over several steps ------------------------------------------------------------
-await phase('undo', {}, async ({ page, git }) => {
-  const states = [git('rev-parse', 'HEAD')]
-  // Three rewrites.
-  await act(page, 'local c', REWORD, { fill: ['c one'] })
-  await until(() => unpushed(git)[0] === 'c one', '第一次改写')
-  // The list follows (a refresh closes any menu opened before it lands).
-  await rowOf(page, 'c one').waitFor()
-  states.push(git('rev-parse', 'HEAD'))
-  await act(page, 'local a edit', REWORD, { fill: ['a edit two'] })
-  await until(() => unpushed(git)[1] === 'a edit two', '第二次改写')
-  await rowOf(page, 'a edit two').waitFor()
-  states.push(git('rev-parse', 'HEAD'))
-  await act(page, 'local b', DOWN, { skipPrompt: true })
-  await until(() => unpushed(git).indexOf('local b') === 3, '第三次改写（下移）')
-  states.push(git('rev-parse', 'HEAD'))
-  assert.equal(new Set(states).size, 4)
-
+const logOf = (page, git) => {
   const logButton = page.getByTestId('undo-log-button')
   const log = page.getByTestId('undo-log')
   const entries = () => log.getByTestId('undo-entry')
@@ -436,9 +420,6 @@ await phase('undo', {}, async ({ page, git }) => {
     if (!(await log.isVisible().catch(() => false))) await logButton.click()
     await log.waitFor()
   }
-  await openLog()
-  await until(async () => (await entries().count()) >= 3, '操作记录至少有 3 条')
-  await page.screenshot({ path: out('history-rewrite-undo-log.png') })
   // The log marks the entry the next step back (undo) and forward (redo) takes, like an editor's two stacks.
   const step = async (kind, expectedState, what) => {
     await openLog()
@@ -451,6 +432,35 @@ await phase('undo', {}, async ({ page, git }) => {
     assert.match(text, /main/, '撤销的确认框列出会移动的分支')
     await until(() => git('rev-parse', 'HEAD') === expectedState, what, 15000)
   }
+  return { log, entries, openLog, step }
+}
+/** Two rewrites; returns the HEAD before them and after each. */
+async function twoRewrites(page, git) {
+  const states = [git('rev-parse', 'HEAD')]
+  await act(page, 'local c', REWORD, { fill: ['c one'] })
+  await until(() => unpushed(git)[0] === 'c one', '第一次改写')
+  // The list follows (a refresh closes any menu opened before it lands).
+  await rowOf(page, 'c one').waitFor()
+  states.push(git('rev-parse', 'HEAD'))
+  await act(page, 'local a edit', REWORD, { fill: ['a edit two'] })
+  await until(() => unpushed(git)[1] === 'a edit two', '第二次改写')
+  await rowOf(page, 'a edit two').waitFor()
+  states.push(git('rev-parse', 'HEAD'))
+  return states
+}
+
+await phase('undo', {}, async ({ page, git }) => {
+  // Three rewrites.
+  const states = await twoRewrites(page, git)
+  await act(page, 'local b', DOWN, { skipPrompt: true })
+  await until(() => unpushed(git).indexOf('local b') === 3, '第三次改写（下移）')
+  states.push(git('rev-parse', 'HEAD'))
+  assert.equal(new Set(states).size, 4)
+
+  const { entries, openLog, step } = logOf(page, git)
+  await openLog()
+  await until(async () => (await entries().count()) >= 3, '操作记录至少有 3 条')
+  await page.screenshot({ path: out('history-rewrite-undo-log.png') })
   // The toast after the last rewrite undoes it too; here the log does all three, newest first.
   await step('undo', states[2], '撤销第三次')
   await step('undo', states[1], '撤销第二次')
@@ -459,6 +469,13 @@ await phase('undo', {}, async ({ page, git }) => {
   // Undoing is itself recorded: six entries (3 rewrites + 3 undos).
   await openLog()
   await until(async () => (await entries().count()) >= 6, '撤销本身也进入记录', 8000)
+})
+
+await phase('redo', {}, async ({ page, git }) => {
+  const states = await twoRewrites(page, git)
+  const { log, entries, openLog, step } = logOf(page, git)
+  await step('undo', states[1], '撤销第二次')
+  await step('undo', states[0], '撤销第一次')
 
   // After something else moved the branch, an older entry refuses (and nothing moves).
   git('commit', '-q', '--allow-empty', '-m', 'later change')
@@ -474,10 +491,9 @@ await phase('undo', {}, async ({ page, git }) => {
   git('reset', '-q', '--soft', 'HEAD~1')
   await page.keyboard.press('F5')
 
-  // Redo = undo the undos, newest first: back to the third state.
+  // Redo = undo the undos, newest first: back to the second state.
   await step('redo', states[1], '重做第一次')
   await step('redo', states[2], '重做第二次')
-  await step('redo', states[3], '重做第三次')
   assert.equal(unpushed(git)[0], 'c one')
   // Clearing the log asks first and is not reversible.
   await soft('清空记录需要确认', async () => {
@@ -489,6 +505,7 @@ await phase('undo', {}, async ({ page, git }) => {
   })
 })
 
+if (!ran) failures.push({ name: 'PHASES', message: '没有匹配的阶段：' + process.env.PHASES })
 writeFileSync(out('history-rewrite-report.json'), JSON.stringify({ failures, warnings }, null, 2))
 if (warnings.length) console.warn(`\n${warnings.length} 条软检查未通过（假设的文案或可选控件），详见 .test-output/history-rewrite-report.json`)
 sb.cleanup()

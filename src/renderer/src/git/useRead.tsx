@@ -70,17 +70,28 @@ function isRead(id: string, hash: string) {
   return diff !== undefined && (!diff || memory.has(memoryKeyOf(id, diff)))
 }
 /**
- * The commit whose detail to show: `commit` once its detail and first diff are read (or HOLD_MS went by), until then the
- * one before it. The detail then changes in one step instead of filling up piece by piece.
+ * How long the commit shown may stand in for the one picked. Its detail and its diff are two reads in a row, which on a
+ * busy machine take more than the usual wait; swapping then would leave the pane bare until they arrive. As long as the
+ * diff pane holds its own content (WorkspaceDiff).
  */
-export function useReadyCommit(id: string, commit: Commit | undefined): Commit | undefined {
+const HOLD_DETAIL_MS = 2 * HOLD_MS
+/**
+ * The commit whose detail to show: `commit` once its detail and first diff are read (or HOLD_DETAIL_MS went by), until
+ * then the one before it. The detail then changes in one step instead of filling up piece by piece. `late` says the wait
+ * ran out, so that the loading placeholder of the new one shows at once.
+ */
+export function useReadyCommit(id: string, commit: Commit | undefined): { detailed: Commit | undefined; late: boolean } {
   const [shown, show] = useState(commit)
+  const [waited, setWaited] = useState<string>()
   const hash = commit?.hash
   useEffect(() => {
     if (!commit) return
     let active = true
     const done = () => active && show(commit)
-    const timer = setTimeout(done, HOLD_MS)
+    const timer = setTimeout(() => {
+      setWaited(commit.hash)
+      done()
+    }, HOLD_DETAIL_MS)
     readFixed(id, detailOf(commit.hash))
       .then(() => {
         const diff = firstDiff(id, commit.hash)
@@ -93,10 +104,12 @@ export function useReadyCommit(id: string, commit: Commit | undefined): Commit |
       clearTimeout(timer)
     }
   }, [id, hash])
-  if (!commit || !shown || shown.hash === hash) return commit
-  if (!isRead(id, commit.hash)) return shown
+  // Over once both have arrived: what is read in that detail later waits its own delay again.
+  const late = !!hash && waited === hash && !isRead(id, hash)
+  if (!commit || !shown || shown.hash === hash) return { detailed: commit, late }
+  if (!isRead(id, commit.hash)) return { detailed: shown, late: false }
   show(commit)
-  return commit
+  return { detailed: commit, late: false }
 }
 
 /**
@@ -133,7 +146,7 @@ export function useRead<C extends ReadCommand>(
   const fixed = immutable(command)
   // History, the overview, merge candidates, unmerged commits and a commit's tags depend only on refs and HEAD, not on
   // the rest of the status (changes, stashes...).
-  const byRefs = ['history', 'mergeCandidates', 'unmergedCommits', 'tagInfo', 'insights', 'beats'].includes(command.op)
+  const byRefs = ['history', 'mergeCandidates', 'unmergedCommits', 'markedCommits', 'tagInfo', 'insights', 'beats'].includes(command.op)
   const refs = useMemo(() => (byRefs ? refsKey(status) : ''), [byRefs, status])
   const dep: unknown = fixed ? '' : byRefs ? refs : status
   /** Reads a view starts from when it opens again; see `recent`. */

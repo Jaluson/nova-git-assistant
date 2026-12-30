@@ -94,16 +94,13 @@
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  cursor: pointer;
+  cursor: default;
   border-radius: var(--radius-sm);
   padding: var(--sp-1) var(--sp-3);
   list-style: none;
 }
 .hx-blame-ignored summary:hover {
   background: var(--hover);
-}
-.hx-blame-ignored summary:focus-visible {
-  outline: 2px solid var(--focus);
 }
 .hx-blame-ignored summary svg {
   width: var(--icon-sm);
@@ -196,19 +193,15 @@
   display: flex;
   align-items: center;
   gap: var(--sp-4);
-  padding: 0 var(--sp-3);
+  padding: 0 var(--sp-4);
   color: var(--muted);
-  cursor: pointer;
+  cursor: default;
   white-space: nowrap;
-  font-family: var(--font, inherit);
+  font-family: var(--sans);
   font-size: var(--fs-2xs);
 }
 .hx-blame-info-btn:disabled {
   cursor: default;
-}
-.hx-blame-info-btn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
 }
 .hx-blame-info-btn:hover:not(:disabled) .hx-blame-summary {
   color: var(--fg);
@@ -242,7 +235,7 @@
   padding: 0 var(--sp-4);
   text-align: right;
   color: var(--faint);
-  cursor: pointer;
+  cursor: default;
   user-select: none;
   font-variant-numeric: tabular-nums;
   transition: color var(--dur-hover) ease-out;
@@ -250,10 +243,6 @@
 .hx-blame-num:hover,
 .hx-blame-num[aria-pressed='true'] {
   color: var(--fg);
-}
-.hx-blame-num:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
 }
 .hx-blame-code {
   flex: 1;
@@ -316,16 +305,12 @@
   display: flex;
   gap: var(--sp-4);
   padding: var(--sp-3) var(--sp-4) var(--sp-3) 12px;
-  cursor: pointer;
+  cursor: default;
   border-radius: var(--row-radius);
   transition: background-color var(--dur-hover) ease-out;
 }
 .hx-blame-node:not([data-selected]) > button:hover {
   background: var(--hover);
-}
-.hx-blame-node > button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
 }
 .hx-blame-node .avatar {
   position: relative;

@@ -5,8 +5,8 @@ import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { sparkle } from '@/motion/celebrate'
 import { useOnHide } from '@/motion/Stage'
 import { layoutBox } from '@/motion/morph'
+import { Calendar } from '@/ui/Calendar'
 import { GrowHead, type Growth, growthOf, placeSurface } from '@/ui/Grow'
-import { Select } from '@/ui/Select'
 import { Lbl, plainLabel } from '@/ui/label'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass } from '@/ui/Glass'
@@ -17,13 +17,13 @@ import {
   clearOne,
   type Filters,
   looksLikeHash,
-  periods,
   regexProblem,
   SCOPES,
   type SearchScope,
 } from '@/git/filters'
 import { Ui } from '@/git/services'
 import { DENSITIES, type Density, type DisplayPrefs, pruneDisplay } from './displayPrefs'
+import { FilterPanel } from './FilterPanel'
 
 /** Where the history should jump to (`value`: a branch name, or a date as YYYY-MM-DD). */
 export type Jump = { kind: 'head' | 'upstream' | 'branch' | 'date'; value?: string }
@@ -53,6 +53,9 @@ export function HistoryToolbar({
   upstream,
   extra,
   onJump,
+  scope,
+  repos,
+  loadAuthors,
 }: {
   /** What the search box and filter panel show (applied on Enter or 应用). */
   input: Filters
@@ -62,6 +65,11 @@ export function HistoryToolbar({
   active: ActiveFilter[]
   apply: (next: Filters) => void
   setScope?: (names?: string[]) => void
+  /** The branches the history is limited to. */
+  scope?: string[]
+  /** Every repository there is, to search several at once. */
+  repos: { id: string; name: string }[]
+  loadAuthors: () => Promise<{ name: string; email: string }[]>
   /** Enter in the search box (the current input). */
   submit: () => void
   display: DisplayPrefs
@@ -184,47 +192,25 @@ export function HistoryToolbar({
             open={menu === 'filters'}
             setOpen={(o) => setMenu(o ? 'filters' : null)}
             icon={<IconSliders />}
-            title={t('筛选：当前分支、作者、路径、时间')}
+            title={t('筛选：分支、仓库、作者、路径、时间')}
             label={t('筛选')}
             pressed={!!active.length}
             badge={active.length || undefined}
             parent
             panelClass="ws-filters"
           >
-            <label className="hx-check">
-              <input type="checkbox" checked={filters.current} onChange={(e) => close(apply, { ...input, current: e.target.checked })} />
-              <span>
-                <T>仅当前分支</T>
-              </span>
-            </label>
-            <label>
-              <span>
-                <T>作者</T>
-              </span>
-              <input
-                value={input.author}
-                maxLength={256}
-                placeholder={tp('姓名或邮箱的一部分')}
-                onChange={(e) => setInput({ ...input, author: e.target.value })}
-              />
-            </label>
-            <label>
-              <span>
-                <T>路径</T>
-              </span>
-              <input
-                value={input.path}
-                maxLength={4096}
-                placeholder={tp('如 src/main 或 README.md')}
-                onChange={(e) => setInput({ ...input, path: e.target.value })}
-              />
-            </label>
-            <div className="ws-filters-row">
-              <Select label={t('时间范围')} value={input.days} options={periods} onChange={(days) => close(apply, { ...input, days })} />
-              <button className="primary">
-                <T>应用</T>
-              </button>
-            </div>
+            <FilterPanel
+              input={input}
+              setInput={setInput}
+              filters={filters}
+              apply={apply}
+              close={(next) => close(apply, next)}
+              branches={names}
+              scope={scope}
+              setScope={setScope}
+              repos={repos}
+              loadAuthors={loadAuthors}
+            />
           </Popover>
         </form>
         <div className="hx-tb-actions">
@@ -483,7 +469,6 @@ function BranchPicker({
 
 function JumpMenu({ upstream, go }: { upstream?: string; go: (to: Jump) => void }) {
   const t = useTx()
-  const [date, setDate] = useState('')
   const today = new Date().toLocaleDateString('sv')
   return (
     <div className="hx-jump">
@@ -501,23 +486,12 @@ function JumpMenu({ upstream, go }: { upstream?: string; go: (to: Jump) => void 
         <T>跳到上游</T>
         {upstream && <code>{upstream}</code>}
       </button>
-      <form
-        className="hx-date"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (date) go({ kind: 'date', value: date })
-        }}
-      >
-        <label>
-          <span>
-            <T>按日期</T>
-          </span>
-          <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        <button className="secondary" disabled={!date}>
-          <T>跳转</T>
-        </button>
-      </form>
+      <div className="hx-date">
+        <span>
+          <T>按日期</T>
+        </span>
+        <Calendar max={today} selected={today} pick={(value) => go({ kind: 'date', value })} />
+      </div>
     </div>
   )
 }

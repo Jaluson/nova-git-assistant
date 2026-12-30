@@ -2,12 +2,13 @@ import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, u
 import { IconChevronDown, IconFile, IconFileText, IconMinus, IconPlus, IconUndo, IconUnfold } from '@/icons'
 import { createPortal } from 'react-dom'
 import type { PatchMode } from '@shared/patch'
+import { useSyntax } from '@/lib/syntax'
 import { changeMarks, type DiffLine, type Mark, type ParsedDiff, splitRows } from '@/lib/diffParse'
 import { T, useTx } from '@/lib/i18n'
 import { scrollBehavior } from '@/motion/timing'
 import { EmptyState } from '@/ui/EmptyState'
 import { tip } from '@/ui/Tooltip'
-import { BIG_DIFF, countLines, decorate, type Decorated } from './decorate'
+import { BIG_DIFF, countLines, decorate, type Decorated, recolor, sidesOf } from './decorate'
 
 /** Syntax tokens with changed ranges cut in as <mark>. */
 function Code({ text, d }: { text: string; d: Decorated }) {
@@ -85,7 +86,9 @@ export function DiffBody({
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set())
   /** The hunk unfolded last: only its lines rise into place, not those of a diff that has just been opened. */
   const [unfolded, setUnfolded] = useState<number>()
-  const decorated = useMemo(() => decorate(parsed.hunks, path), [parsed, path])
+  const simple = useMemo(() => decorate(parsed.hunks, path), [parsed, path])
+  const full = useSyntax(useMemo(() => sidesOf(parsed.hunks), [parsed]), path)
+  const decorated = useMemo(() => (full ? recolor(parsed.hunks, simple, full) : simple), [parsed, simple, full])
   const big = useMemo(() => countLines(parsed.hunks) > BIG_DIFF, [parsed])
   const marks = useMemo(() => changeMarks(parsed, split, folded), [parsed, split, folded])
   const frame = useRef<HTMLDivElement>(null)

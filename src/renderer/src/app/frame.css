@@ -1,6 +1,7 @@
 /* The window: tabs, toolbar, sidebar, page, status bar. Sheets of glass with the ground between them; no rules. */
+/* Clipped, not hidden: a hidden box can still be scrolled by code (scrollIntoView), and nothing could scroll it back. */
 #root {
-  overflow: hidden;
+  overflow: clip;
 }
 
 /* ---- tabs ---- */
@@ -72,10 +73,10 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 .tab .tab-name {
   flex: 1;
   justify-content: flex-start;
-  gap: 7px;
+  gap: var(--control-gap);
   min-width: 0;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--control-pad);
   border-radius: 10px;
   color: var(--muted);
   --tap: 1;
@@ -202,7 +203,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 .bar .branch {
   max-width: min(240px, 22cqw);
-  padding-inline: 8px 8px;
+  padding-inline: var(--control-pad);
   font-weight: var(--fw-medium);
 }
 .bar .branch > span {
@@ -247,8 +248,8 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   gap: 2px;
 }
 .sync {
-  --sync-pad: 10px;
-  gap: 7px;
+  --sync-pad: var(--control-pad);
+  gap: var(--control-gap);
   padding-inline: var(--sync-pad);
 }
 .sync > svg {
@@ -657,19 +658,63 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   position: absolute;
   inset: 0;
 }
+/* A list with nothing to show beside it has the whole view. */
+.ws-panes[data-alone] > .ws-pane {
+  flex: 1;
+  max-width: none;
+}
+.ws-panes[data-alone] > :is(.ws-resizer, .ws-detail) {
+  display: none;
+}
 .ws-form {
   container: commit-form / inline-size;
-  display: grid;
+  display: flex;
   flex: none;
-  grid-template-columns: minmax(0, 1fr);
+  flex-direction: column;
   gap: 9px;
   max-height: 60%;
   margin-top: var(--gutter);
   padding: 12px;
 }
+.ws-form > * {
+  flex: none;
+}
+.ws-form > .ws-message {
+  flex: 0 1 auto;
+  align-items: stretch;
+  min-height: 56px;
+}
+.ws-form > .ws-message > textarea {
+  min-height: 0;
+  max-height: min(30vh, 100%);
+}
+.ws-form > .ws-message > textarea[data-sized] {
+  max-height: min(40vh, 100%);
+}
+.ws-form > .ws-form-answers {
+  display: grid;
+  /* Gives way long before the message does: the message is what gets committed. */
+  flex: 0 100 auto;
+  align-content: start;
+  gap: 9px;
+  min-height: 72px;
+  overflow: auto;
+}
+.ws-form > .ws-form-answers:empty {
+  display: none;
+}
+/* One scroll for all of it, not one inside another. */
+.ws-form-answers .ai-text {
+  max-height: none;
+}
+/* With an answer to read, the form may take more of the pane than the message alone needs. */
+.ws-form:has(> .ws-form-answers:not(:empty)) {
+  max-height: 75%;
+}
 /* Folded away while there are conflicts: one line that says why, and the way out. */
 .ws-form-folded {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

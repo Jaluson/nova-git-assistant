@@ -54,6 +54,7 @@
   pointer-events: none;
 }
 .ov-search input {
+  text-overflow: ellipsis;
   width: 100%;
   height: var(--control-h);
   padding-left: 28px;
@@ -137,8 +138,8 @@
   border-top: 1px solid var(--line);
 }
 .ov-chip {
-  min-height: 28px;
-  padding: 0 8px;
+  min-height: var(--control-h);
+  padding: 0 var(--control-pad);
   color: var(--muted);
 }
 .ov-chip[aria-pressed='true'] {
@@ -188,7 +189,7 @@
   color: var(--muted);
 }
 .ov-actions button {
-  min-height: 24px;
+  min-height: var(--control-sm);
 }
 /* Says what the buttons act on, at the far end from them. */
 .ov-scope {
@@ -372,6 +373,7 @@ td.ov-time {
   gap: 6px;
   min-width: 0;
   color: var(--muted);
+  white-space: normal;
   animation: ov-in var(--dur-base) var(--ease);
 }
 .ov-state > svg {
@@ -397,9 +399,9 @@ td.ov-time {
 }
 button.link {
   flex: none;
-  min-height: 22px;
-  padding: 0 6px;
-  gap: 3px;
+  min-height: var(--control-sm);
+  padding: 0 var(--control-pad-sm);
+  gap: var(--control-gap-sm);
   color: var(--accent);
   font-size: var(--fs-sm);
 }
@@ -411,7 +413,8 @@ button.link svg {
   height: 12px;
 }
 .ov-open button {
-  width: 28px;
+  width: var(--control-h);
+  min-height: var(--control-h);
   padding: 0;
   color: var(--muted);
   opacity: 0;

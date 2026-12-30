@@ -57,13 +57,17 @@
   color: var(--faint);
   pointer-events: none;
 }
+.ws-root .ws-search .hx-popover > .ws-tool:has(> .ic:only-child) {
+  padding: 0 var(--control-gap-sm);
+}
 .hx-tb-box > input {
   height: 26px;
   padding-left: 28px;
 }
 .ws-root .ws-search .ws-tool {
   position: relative;
-  min-height: 22px;
+  min-width: var(--control-sm);
+  min-height: var(--control-sm);
   color: var(--muted);
 }
 .ws-search .ws-tool .badge {
@@ -246,7 +250,8 @@ svg.ws-graph {
   margin-left: auto;
 }
 .ws-root .ws-subject-tools button {
-  min-height: 24px;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
   color: var(--muted);
 }
 .ws-refs {
@@ -299,8 +304,8 @@ button.ws-chip-btn {
   gap: 6px;
 }
 .ws-root button.ws-tag-name {
-  min-height: 24px;
-  padding: 0 6px;
+  min-height: var(--control-sm);
+  padding: 0 var(--control-pad-sm);
 }
 .ws-tag-by {
   color: var(--muted);
@@ -455,11 +460,11 @@ button.ws-chip-btn {
   color: var(--fg);
 }
 .ws-root .ws-author {
-  min-height: 22px;
+  min-height: var(--control-sm);
   padding: 0 8px;
 }
 .ws-root .ws-hash {
-  min-height: 20px;
+  min-height: var(--control-sm);
   padding: 0 8px;
   font-size: var(--fs-sm);
 }
@@ -490,8 +495,9 @@ button.ws-chip-btn {
   transform: rotate(-90deg);
 }
 .ws-root .ws-view-toggle {
-  min-height: 22px;
-  padding: 0 5px;
+  min-width: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0 var(--control-gap-sm);
   color: var(--muted);
 }
 .ws-view-toggle svg {
@@ -573,4 +579,37 @@ button.ws-chip-btn {
 
 .ws-history {
   padding-inline: 8px;
+}
+
+/* A search of several repositories: one list by date, each row naming its repository. */
+.hx-cross {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 8px;
+}
+.hx-cross > [data-list] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--list-gap);
+}
+.hx-cross [data-list] > button {
+  display: grid;
+  grid-template-columns: minmax(64px, 120px) minmax(0, 1fr) minmax(0, 120px) 8ch 76px;
+  justify-content: stretch;
+  gap: 10px;
+  min-height: var(--row-h);
+  text-align: start;
+}
+.hx-cross [data-list] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-cross-repo {
+  color: var(--accent-strong);
+  font-weight: var(--fw-medium);
+}
+.hx-cross-faint {
+  color: var(--faint);
+  font-size: var(--fs-sm);
 }

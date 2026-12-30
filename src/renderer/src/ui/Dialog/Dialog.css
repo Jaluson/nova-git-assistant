@@ -52,7 +52,8 @@
     line-height: 1.45;
   }
   .strip > button {
-    width: 28px;
+    width: var(--control-h);
+    min-height: var(--control-h);
     padding: 0;
     color: var(--muted);
   }
@@ -108,6 +109,8 @@
   }
   .pad footer button {
     min-width: 88px;
+    min-height: var(--control-lg);
+    padding-inline: var(--control-pad-lg);
   }
   /* Named with their place in a form, or the quiet colour of a hint under a field wins over theirs. */
   .field-error,

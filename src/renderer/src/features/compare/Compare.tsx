@@ -3,6 +3,7 @@ import { IconClose, IconCommit, IconSparkle, IconSwap } from '@/icons'
 import type { Commit, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, relativeTime } from '@/lib/format'
+import { single } from '@/lib/press'
 import { useHeld } from '@/motion/held'
 import { useSwap } from '@/motion/swap'
 import { Select, type SelectOption } from '@/ui/Select'
@@ -278,7 +279,7 @@ export function Compare({
           aria-label={t('AI 生成分支摘要')}
           aria-pressed={summing}
           disabled={same || !files.length}
-          onClick={() => sum(summing ? '' : comparison)}
+          onClick={single(() => sum(summing ? '' : comparison))}
         >
           <IconSparkle />
         </button>

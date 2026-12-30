@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { partsOf } from './part.mjs'
 import { until, withApp } from './app.mjs'
 
 /**
@@ -48,6 +49,7 @@ const WATCH = `window.watchInk = (selector, ms, least = 0.95) => {
   })
 }`
 
+const part = partsOf('views', 'overlays', 'repos')
 for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false, true]) {
   const failed = []
   /** One scene; a failure is kept, so a run lists every kind of flash there is. */
@@ -145,184 +147,190 @@ for (const reduced of process.argv[2] ? [process.argv[2] === 'reduced'] : [false
       await change('f0.txt').click()
       await page.locator('.ws-diff .ws-code').first().waitFor()
 
-      // ---- the three views -------------------------------------------------------------------------------------------
-      await scene('第一次打开历史', () => smooth(MAIN, () => page.locator('.bar').getByText('历史', { exact: true }).click(), { reads: true, through: true }))
-      await scene('历史回到工作区', () => smooth(MAIN, () => page.keyboard.press('Control+1'), { through: true }))
-      await scene('第一次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3'), { reads: true, through: true }))
-      await scene('概况到历史', () => smooth(MAIN, () => page.keyboard.press('Control+2'), { through: true }))
-      await scene('再次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3'), { through: true }))
-      await scene('连续快速切换', async () => {
-        await smooth(MAIN, async () => {
-          for (const k of [1, 2, 3, 1, 2]) await page.keyboard.press('Control+' + k)
-        }, { through: true })
-        await page.getByTestId('history-row').first().waitFor()
-        assert.equal(await page.locator('[data-leaving]').count(), 0)
-      })
-      await scene('回到历史时选中和滚动位置不变', async () => {
-        await row(35).click()
-        await page.getByTestId('history-row').first().evaluate((el) => (el.closest('.ws-scroll').scrollTop = 300))
-        await page.keyboard.press('Control+1')
-        await page.getByTestId('history-row').first().waitFor({ state: 'hidden' })
-        await settle()
-        await page.keyboard.press('Control+2')
-        await page.getByTestId('history-row').first().waitFor()
-        assert.match(await page.locator('[data-testid="history-row"][aria-pressed="true"]').innerText(), /work commit 35/)
-        assert.equal(await page.getByTestId('history-row').first().evaluate((el) => el.closest('.ws-scroll').scrollTop), 300)
-      })
-      await scene('工作区的选中文件和草稿保留', async () => {
-        await page.keyboard.press('Control+1')
-        const summary = page.getByRole('textbox', { name: '提交信息', exact: true })
-        await summary.fill('half written')
-        await change('f1.txt').click()
-        await page.keyboard.press('Control+2')
-        await settle()
-        await page.keyboard.press('Control+1')
-        assert.equal(await summary.inputValue(), 'half written')
-        await page.locator('.ws-diff:visible').getByText('edited1 line 3').first().waitFor()
-        await summary.fill('')
-      })
-
-      await scene('离开视图后菜单不会在回来时重新出现', async () => {
-        const open = page.locator('.popup:visible, .hx-pop-panel:visible')
-        await page.getByRole('button', { name: '更多提交选项' }).click()
-        await open.waitFor()
-        const none = async (key) => {
-          await page.keyboard.press(key)
+      if (part('views')) {
+        // ---- the three views -------------------------------------------------------------------------------------------
+        await scene('第一次打开历史', () => smooth(MAIN, () => page.locator('.bar').getByText('历史', { exact: true }).click(), { reads: true, through: true }))
+        await scene('历史回到工作区', () => smooth(MAIN, () => page.keyboard.press('Control+1'), { through: true }))
+        await scene('第一次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3'), { reads: true, through: true }))
+        await scene('概况到历史', () => smooth(MAIN, () => page.keyboard.press('Control+2'), { through: true }))
+        await scene('再次打开概况', () => smooth(MAIN, () => page.keyboard.press('Control+3'), { through: true }))
+        await scene('连续快速切换', async () => {
+          await smooth(MAIN, async () => {
+            for (const k of [1, 2, 3, 1, 2]) await page.keyboard.press('Control+' + k)
+          }, { through: true })
+          await page.getByTestId('history-row').first().waitFor()
+          assert.equal(await page.locator('[data-leaving]').count(), 0)
+        })
+        await scene('回到历史时选中和滚动位置不变', async () => {
+          await row(35).click()
+          await page.getByTestId('history-row').first().evaluate((el) => (el.closest('.ws-scroll').scrollTop = 300))
+          await page.keyboard.press('Control+1')
+          await page.getByTestId('history-row').first().waitFor({ state: 'hidden' })
           await settle()
-          assert.equal(await open.count(), 0, key)
-        }
-        await none('Control+2')
-        await page.getByTestId('history-display').click()
-        await open.waitFor()
-        await none('Control+1')
-        await none('Control+2')
-      })
-      await scene('在历史中可以重新打开新手引导', async () => {
-        await page.keyboard.press('Control+/')
-        await page.getByRole('button', { name: '重新显示新手引导' }).click()
-        await page.getByRole('region', { name: '新手引导' }).waitFor({ timeout: 3000 })
-        await page.getByRole('button', { name: '关闭新手引导' }).click()
-      })
+          await page.keyboard.press('Control+2')
+          await page.getByTestId('history-row').first().waitFor()
+          assert.match(await page.locator('[data-testid="history-row"][aria-pressed="true"]').innerText(), /work commit 35/)
+          assert.equal(await page.getByTestId('history-row').first().evaluate((el) => el.closest('.ws-scroll').scrollTop), 300)
+        })
+        await scene('工作区的选中文件和草稿保留', async () => {
+          await page.keyboard.press('Control+1')
+          const summary = page.getByRole('textbox', { name: '提交信息', exact: true })
+          await summary.fill('half written')
+          await change('f1.txt').click()
+          await page.keyboard.press('Control+2')
+          await settle()
+          await page.keyboard.press('Control+1')
+          assert.equal(await summary.inputValue(), 'half written')
+          await page.locator('.ws-diff:visible').getByText('edited1 line 3').first().waitFor()
+          await summary.fill('')
+        })
 
-      // ---- over the workspace ----------------------------------------------------------------------------------------
-      const overview = page.locator('section.overview')
-      await scene('打开仓库总览', () => smooth(MAIN, () => page.keyboard.press('Control+Shift+O'), { through: true }))
-      await scene('关闭仓库总览', () => smooth(MAIN, () => page.keyboard.press('Control+Shift+O'), { through: true }))
-      await overview.waitFor({ state: 'detached' })
-      await scene('打开和关闭分支比较', async () => {
-        const open = async () => {
-          await page.keyboard.press('Control+K')
-          await page.keyboard.type('比较分支')
-          await page.keyboard.press('Enter')
-        }
-        await smooth(MAIN, open, { reads: true, ms: 1400, through: true })
-        await smooth(MAIN, () => page.getByRole('button', { name: '关闭比较' }).click(), { through: true })
-      })
+        await scene('离开视图后菜单不会在回来时重新出现', async () => {
+          const open = page.locator('.popup:visible, .hx-pop-panel:visible')
+          await page.getByRole('button', { name: '更多提交选项' }).click()
+          await open.waitFor()
+          const none = async (key) => {
+            await page.keyboard.press(key)
+            await settle()
+            assert.equal(await open.count(), 0, key)
+          }
+          await none('Control+2')
+          await page.getByTestId('history-display').click()
+          await open.waitFor()
+          await none('Control+1')
+          await none('Control+2')
+        })
+        await scene('在历史中可以重新打开新手引导', async () => {
+          await page.keyboard.press('Control+/')
+          await page.getByRole('button', { name: '重新显示新手引导' }).click()
+          await page.getByRole('region', { name: '新手引导' }).waitFor({ timeout: 3000 })
+          await page.getByRole('button', { name: '关闭新手引导' }).click()
+        })
+      }
 
-      // ---- files and commits -----------------------------------------------------------------------------------------
-      await page.keyboard.press('Control+1')
-      await change('f2.txt').click()
-      // The next file fades in from half there (useSettle), and is never fainter than that.
-      await scene('切换文件', () => smooth('.ws-diff-body', () => change('f3.txt').click(), { reads: true, least: 0.49 }))
-      await scene('读得慢时仍有加载占位，且显示最后选中的文件', async () => {
-        await settle()
-        const restore = await slow('diff', { 'f0.txt': 900, 'f1.txt': 500 })
-        const running = page.evaluate(([s, t]) => window.watchInk(s, t), ['.ws-diff-body', 1300])
-        await change('f0.txt').click()
-        await change('f1.txt').click()
-        const frames = await running
-        await restore()
-        assert.ok(frames.some((f) => f.loading), '超过保留时间应出现加载占位')
-        await page.locator('.ws-diff:visible').getByText('edited1 line 3').first().waitFor()
-        assert.equal(await page.locator('.ws-diff:visible').getByText('edited0 line 3').count(), 0)
-      })
-      await scene('旧差异保留期间不能操作', async () => {
-        await settle()
-        const restore = await slow('diff', { 'f2.txt': 200 })
+      if (part('overlays')) {
+        // ---- over the workspace ----------------------------------------------------------------------------------------
+        const overview = page.locator('section.overview')
+        await scene('打开仓库总览', () => smooth(MAIN, () => page.keyboard.press('Control+Shift+O'), { through: true }))
+        await scene('关闭仓库总览', () => smooth(MAIN, () => page.keyboard.press('Control+Shift+O'), { through: true }))
+        await overview.waitFor({ state: 'detached' })
+        await scene('打开和关闭分支比较', async () => {
+          const open = async () => {
+            await page.keyboard.press('Control+K')
+            await page.keyboard.type('比较分支')
+            await page.keyboard.press('Enter')
+          }
+          await smooth(MAIN, open, { reads: true, ms: 1400, through: true })
+          await smooth(MAIN, () => page.getByRole('button', { name: '关闭比较' }).click(), { through: true })
+        })
+
+        // ---- files and commits -----------------------------------------------------------------------------------------
+        await page.keyboard.press('Control+1')
         await change('f2.txt').click()
-        const held = await page.locator('.ws-diff:visible').evaluate((el) => ({
-          title: el.querySelector('.ws-name').textContent,
-          disabled: el.querySelector('.ws-bar').inert,
-          inert: !!el.querySelector('.ws-diff-body .ws-hunk')?.closest('[inert]'),
-        }))
-        await restore()
-        assert.deepEqual(held, { title: 'f1.txt', disabled: true, inert: true }, '保留旧差异时标题应匹配正文，工具栏与正文都不能操作')
-        await page.locator('.ws-diff:visible').getByText('edited2 line 3').first().waitFor()
-        await page.locator('.ws-diff:visible .ws-bar:not([inert]) .ws-name', { hasText: 'f2.txt' }).waitFor()
-      })
-      await page.keyboard.press('Control+2')
-      await row(58).click()
-      await scene('切换提交', () => smooth('.ws-detail', () => row(57).click(), { reads: true, least: 0.49 }))
-      await scene('搜索历史', async () => {
-        await smooth('.hx-list-scroll', () => page.getByTestId('history-search').fill('commit 5'), { reads: true, ms: 1300 })
-        await smooth('.hx-list-scroll', () => page.getByTestId('history-search').fill(''), { ms: 1300 })
-        assert.equal(await page.locator('.ws-commit.hx-enter').count(), 0, '清空搜索不应把旧提交当成新提交')
-      })
+        // The next file fades in from half there (useSettle), and is never fainter than that.
+        await scene('切换文件', () => smooth('.ws-diff-body', () => change('f3.txt').click(), { reads: true, least: 0.49 }))
+        await scene('读得慢时仍有加载占位，且显示最后选中的文件', async () => {
+          await settle()
+          const restore = await slow('diff', { 'f0.txt': 900, 'f1.txt': 500 })
+          const running = page.evaluate(([s, t]) => window.watchInk(s, t), ['.ws-diff-body', 1300])
+          await change('f0.txt').click()
+          await change('f1.txt').click()
+          const frames = await running
+          await restore()
+          assert.ok(frames.some((f) => f.loading), '超过保留时间应出现加载占位')
+          await page.locator('.ws-diff:visible').getByText('edited1 line 3').first().waitFor()
+          assert.equal(await page.locator('.ws-diff:visible').getByText('edited0 line 3').count(), 0)
+        })
+        await scene('旧差异保留期间不能操作', async () => {
+          await settle()
+          const restore = await slow('diff', { 'f2.txt': 200 })
+          await change('f2.txt').click()
+          const held = await page.locator('.ws-diff:visible').evaluate((el) => ({
+            title: el.querySelector('.ws-name').textContent,
+            disabled: el.querySelector('.ws-bar').inert,
+            inert: !!el.querySelector('.ws-diff-body .ws-hunk')?.closest('[inert]'),
+          }))
+          await restore()
+          assert.deepEqual(held, { title: 'f1.txt', disabled: true, inert: true }, '保留旧差异时标题应匹配正文，工具栏与正文都不能操作')
+          await page.locator('.ws-diff:visible').getByText('edited2 line 3').first().waitFor()
+          await page.locator('.ws-diff:visible .ws-bar:not([inert]) .ws-name', { hasText: 'f2.txt' }).waitFor()
+        })
+        await page.keyboard.press('Control+2')
+        await row(58).click()
+        await scene('切换提交', () => smooth('.ws-detail', () => row(57).click(), { reads: true, least: 0.49 }))
+        await scene('搜索历史', async () => {
+          await smooth('.hx-list-scroll', () => page.getByTestId('history-search').fill('commit 5'), { reads: true, ms: 1300 })
+          await smooth('.hx-list-scroll', () => page.getByTestId('history-search').fill(''), { ms: 1300 })
+          assert.equal(await page.locator('.ws-commit.hx-enter').count(), 0, '清空搜索不应把旧提交当成新提交')
+        })
+      }
 
-      // ---- another repository ----------------------------------------------------------------------------------------
-      await page.keyboard.press('Control+1')
-      const openFolder = async (name) => {
-        await app.evaluate(({ dialog }, path) => {
-          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
-        }, join(base, name))
-        await page.keyboard.press('Control+O')
-      }
-      const toRepo = (name) => async () => {
-        await page.keyboard.press('Control+K')
-        await page.keyboard.type('切换仓库 ' + name)
-        await page.keyboard.press('Enter')
-        await chosen(name).waitFor()
-      }
-      await scene('打开和切换仓库', async () => {
-        const opened = await smooth(MAIN, () => openFolder('other'), { ms: 1500, through: true })
-        const back = await smooth(MAIN, toRepo('work'), { ms: 1500, through: true })
-        const again = await smooth(MAIN, toRepo('other'), { ms: 1500, through: true })
-        for (const frames of [opened, back, again]) {
-          assert.ok(frames.every((f) => f.side > 0), '侧栏的分支区不应消失')
-          assert.ok(frames.every((f) => f.branch), '顶栏的分支按钮不应消失')
+      if (part('repos')) {
+        // ---- another repository ----------------------------------------------------------------------------------------
+        await page.keyboard.press('Control+1')
+        const openFolder = async (name) => {
+          await app.evaluate(({ dialog }, path) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+          }, join(base, name))
+          await page.keyboard.press('Control+O')
         }
-      })
-      await scene('连续打开两个仓库时，停在最后一个', async () => {
-        await openFolder('third')
-        await chosen('third').waitFor()
-        await settle()
-        const restore = await slow('status', 250)
-        const name = (repo) => page.locator('.repo-row .tree > button:first-child', { hasText: new RegExp(`^${repo}$`) })
-        const open = () => page.locator('.sidebar .tree.chosen [data-name-of]').innerText()
-        const reads = () => app.evaluate(() => ({ begun: 0, open: 0, ...globalThis.__reads }))
-        const { begun } = await reads()
-        await name('work').click()
-        await name('other').click()
-        // Every status asked for has arrived, the first repository's too: nothing is left that could switch back.
-        await until(async () => {
-          const now = await reads()
-          return (await open()) === 'other' && now.begun > begun && now.open === 0
-        }, '两次切换都已完成')
-        await settle()
-        await restore()
-        assert.equal(await open(), 'other')
-      })
-      await scene('读过的仓库读得再慢也立即显示', async () => {
-        const restore = await slow('status', 1200)
-        await smooth(MAIN, toRepo('work'), { through: true })
-        await restore()
-        await change('f0.txt').waitFor()
-      })
-      await scene('状态读得慢的仓库仍能打开', async () => {
-        // A window that was loaded again has read nothing of the repositories that are not on screen.
-        await toRepo('other')()
-        await page.reload()
-        await chosen('other').waitFor()
-        await page.evaluate(WATCH)
-        await settle()
-        const restore = await slow('status', 1200)
-        const running = page.evaluate(([s, t]) => window.watchInk(s, t), [MAIN, 2200])
-        await toRepo('work')()
-        const frames = await running
-        await restore()
-        assert.ok(frames.some((f) => f.loading), '等待时应说明正在读取')
-        await until(() => change('f0.txt').isVisible(), '工作区已显示')
-      })
+        const toRepo = (name) => async () => {
+          await page.keyboard.press('Control+K')
+          await page.keyboard.type('切换仓库 ' + name)
+          await page.keyboard.press('Enter')
+          await chosen(name).waitFor()
+        }
+        await scene('打开和切换仓库', async () => {
+          const opened = await smooth(MAIN, () => openFolder('other'), { ms: 1500, through: true })
+          const back = await smooth(MAIN, toRepo('work'), { ms: 1500, through: true })
+          const again = await smooth(MAIN, toRepo('other'), { ms: 1500, through: true })
+          for (const frames of [opened, back, again]) {
+            assert.ok(frames.every((f) => f.side > 0), '侧栏的分支区不应消失')
+            assert.ok(frames.every((f) => f.branch), '顶栏的分支按钮不应消失')
+          }
+        })
+        await scene('连续打开两个仓库时，停在最后一个', async () => {
+          await openFolder('third')
+          await chosen('third').waitFor()
+          await settle()
+          const restore = await slow('status', 250)
+          const name = (repo) => page.locator('.repo-row .tree > button:first-child', { hasText: new RegExp(`^${repo}$`) })
+          const open = () => page.locator('.sidebar .tree.chosen [data-name-of]').innerText()
+          const reads = () => app.evaluate(() => ({ begun: 0, open: 0, ...globalThis.__reads }))
+          const { begun } = await reads()
+          await name('work').click()
+          await name('other').click()
+          // Every status asked for has arrived, the first repository's too: nothing is left that could switch back.
+          await until(async () => {
+            const now = await reads()
+            return (await open()) === 'other' && now.begun > begun && now.open === 0
+          }, '两次切换都已完成')
+          await settle()
+          await restore()
+          assert.equal(await open(), 'other')
+        })
+        await scene('读过的仓库读得再慢也立即显示', async () => {
+          const restore = await slow('status', 1200)
+          await smooth(MAIN, toRepo('work'), { through: true })
+          await restore()
+          await change('f0.txt').waitFor()
+        })
+        await scene('状态读得慢的仓库仍能打开', async () => {
+          // A window that was loaded again has read nothing of the repositories that are not on screen.
+          await toRepo('other')()
+          await page.reload()
+          await chosen('other').waitFor()
+          await page.evaluate(WATCH)
+          await settle()
+          const restore = await slow('status', 1200)
+          const running = page.evaluate(([s, t]) => window.watchInk(s, t), [MAIN, 2200])
+          await toRepo('work')()
+          const frames = await running
+          await restore()
+          assert.ok(frames.some((f) => f.loading), '等待时应说明正在读取')
+          await until(() => change('f0.txt').isVisible(), '工作区已显示')
+        })
+      }
       assert.deepEqual(failed, [], '有闪动的场景')
     },
   )

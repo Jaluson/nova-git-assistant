@@ -7,6 +7,7 @@ import { ARRANGE_LIMIT } from '@shared/ai'
 import type { Commit, RewriteAction, RewritePreview } from '@shared/ipc'
 import { REWRITE_STOPPED } from '@shared/results'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
+import { single } from '@/lib/press'
 import { useFlipList, useReducedMotion, withExits } from '@/motion/list'
 import { EmptyState } from '@/ui/EmptyState'
 import { Select } from '@/ui/Select'
@@ -14,6 +15,7 @@ import { SkeletonRows } from '@/ui/Skeleton'
 import { tip } from '@/ui/Tooltip'
 import { errorText } from '@/git/session'
 import { AiPanel } from '@/git/AiPanel'
+import { liveJson } from '@/git/partial'
 import { subjectOf } from '@/git/commitMessage'
 import { useUnsaved } from '@/git/unsaved'
 import {
@@ -37,6 +39,7 @@ import {
 import { type Shared, short } from './types'
 import { loadRange } from './commitActions'
 import { useRowReorder } from './drag'
+import { isMerge, misplaced } from '@shared/lineage'
 import { RangeDiff } from './RangeDiff'
 import { Prediction } from './Prediction'
 
@@ -48,6 +51,8 @@ const ACTION_LABELS: Record<RewriteAction, string> = {
   drop: '删除（drop）',
 }
 const ACTIONS = (Object.keys(ACTION_LABELS) as RewriteAction[]).map((value) => ({ value, label: ACTION_LABELS[value] }))
+/** A merge is kept, renamed or dropped, never folded. */
+const MERGE_ACTIONS = ACTIONS.filter((a) => a.value !== 'squash' && a.value !== 'fixup')
 /** Keys that set the action of the focused row. */
 const ACTION_KEYS: Record<string, RewriteAction> = { p: 'pick', r: 'reword', s: 'squash', f: 'fixup', d: 'drop' }
 const PREVIEW_DELAY = 350
@@ -123,8 +128,6 @@ export function RebasePanel({
     const { status } = shared
     if (status.detached || !status.branch) return '分离 HEAD 时不能整理提交'
     if (status.operation) return '有未完成的操作，请先完成或中止'
-    if (loaded.commits.some((c) => c.parents.length > 1)) return '范围内有合并提交，不能整理'
-    if (status.upstream && loaded.commits.some((c) => !status.outgoing.includes(c.hash))) return '范围内有已推送的提交，不能改写'
     return ''
   }, [loaded, shared])
 
@@ -286,7 +289,7 @@ export function RebasePanel({
                 ? t('提交太多，AI 一次最多整理 {count} 个', { count: ARRANGE_LIMIT })
                 : t('AI 建议整理'),
             )}
-            onClick={() => advise(!advising)}
+            onClick={single(() => advise(!advising))}
           >
             <IconSparkle aria-hidden="true" />
           </button>
@@ -324,6 +327,7 @@ export function RebasePanel({
               title="AI 整理建议"
               request={(job) => ({ op: 'arrange', repo: shared.id, hashes: loaded.original, job })}
               close={() => advise(false)}
+              live={liveJson}
               result={(reply) => (
                 <>
                   {reply.reason && <div className="ai-text selectable">{reply.reason}</div>}
@@ -416,10 +420,15 @@ export function RebasePanel({
                       label={t('{subject} 的动作', { subject: step.subject })}
                       value={step.action}
                       disabled={!!blocked}
-                      options={ACTIONS}
+                      options={isMerge(step) ? MERGE_ACTIONS : ACTIONS}
                       onChange={(action) => edit((m) => setAction(m, i, action))}
                     />
                     <code className="hx-rb-hash">{short(step.hash)}</code>
+                    {isMerge(step) && (
+                      <span className="hx-rb-merge">
+                        <T>合并</T>
+                      </span>
+                    )}
                     <span className="hx-rb-subject" {...tip(step.subject)}>
                       {step.subject}
                     </span>
@@ -437,14 +446,14 @@ export function RebasePanel({
                     <span className="hx-rb-nudge">
                       <button
                         aria-label={t('上移 {subject}', { subject: step.subject })}
-                        disabled={d === 0}
+                        disabled={d === 0 || misplaced(moveStep(effective, i, i - 1).steps) >= 0}
                         onClick={() => move(i, i - 1, 'handle')}
                       >
                         <IconChevronUp aria-hidden="true" />
                       </button>
                       <button
                         aria-label={t('下移 {subject}', { subject: step.subject })}
-                        disabled={d === effective.steps.length - 1}
+                        disabled={d === effective.steps.length - 1 || misplaced(moveStep(effective, i, i + 1).steps) >= 0}
                         onClick={() => move(i, i + 1, 'handle')}
                       >
                         <IconChevronDown aria-hidden="true" />

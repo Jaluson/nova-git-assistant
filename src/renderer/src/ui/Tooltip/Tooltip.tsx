@@ -4,12 +4,14 @@ import { HoverSurface, useReach } from '@/ui/Hover'
 import { appear, disappear, stay } from '@/motion/presence'
 import { MOTION } from '@/motion/timing'
 import { placeAlong, placeBeside } from '@/lib/place'
+import { splitPath } from '@/lib/format'
+import type { TipDetail } from './tip'
 import './Tooltip.css'
 
 /** How long to rest on something before its hint shows, and how long after one hint the next shows at once. */
 const REST = 400
 const WARM = 250
-type Tip = { id: number; el: HTMLElement; text: string; keys?: string }
+type Tip = { id: number; el: HTMLElement; text: string; keys?: string; detail?: TipDetail }
 const MARK = '[data-tip]'
 /** Where a hint comes in from, by the side of the element it lies on: it grows out of the element. */
 const FROM = {
@@ -37,7 +39,10 @@ export function TooltipHost() {
     let count = 0
     /** What was pressed and not yet left: it has been acted on, so moving about on it brings no hint back. */
     let pressed: HTMLElement | null = null
-    const read = (el: HTMLElement): Tip | undefined => (el.dataset.tip ? { id: ++count, el, text: el.dataset.tip, keys: el.dataset.tipKeys } : undefined)
+    const read = (el: HTMLElement): Tip | undefined => {
+      const { tip: text, tipKeys: keys, tipDetail } = el.dataset
+      return text ? { id: ++count, el, text, keys, detail: tipDetail ? (JSON.parse(tipDetail) as TipDetail) : undefined } : undefined
+    }
     const hide = () => {
       clearTimeout(timer)
       reach.reset()
@@ -162,9 +167,52 @@ export function TooltipHost() {
       aria-hidden="true"
       key={shown.text + (shown.keys ?? '')}
     >
-      <span className="selectable">{shown.text}</span>
-      {shown.keys && <kbd>{shown.keys}</kbd>}
+      {shown.detail ? (
+        <Detailed text={shown.text} keys={shown.keys} {...shown.detail} />
+      ) : (
+        <>
+          <span className="selectable">{shown.text}</span>
+          {shown.keys && <kbd>{shown.keys}</kbd>}
+        </>
+      )}
     </HoverSurface>,
     document.body,
+  )
+}
+
+/** A title with its shortcut, and the files it is about, one to a line: the name first, its folder after it. */
+function Detailed({ text, keys, sub, files, more }: TipDetail & { text: string; keys?: string }) {
+  return (
+    <div className="ui-tip-detail selectable">
+      <div className="ui-tip-head">
+        <div>
+          <strong>{text}</strong>
+          {sub && <small>{sub}</small>}
+        </div>
+        {keys && <kbd>{keys}</kbd>}
+      </div>
+      {!!files?.length && (
+        <ul>
+          {files.map((f) => {
+            const [folder, name] = splitPath(f.path)
+            return (
+              <li key={f.path}>
+                <b className="st" data-code={f.code}>
+                  {f.code}
+                </b>
+                <span>{name}</span>
+                <small>{folder}</small>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {more && (
+        <p>
+          {more.text}
+          {more.sub && <small>{more.sub}</small>}
+        </p>
+      )}
+    </div>
   )
 }

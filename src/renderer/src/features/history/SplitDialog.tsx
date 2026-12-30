@@ -9,6 +9,7 @@ import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { useRead } from '@/git/useRead'
 import { AiPanel } from '@/git/AiPanel'
+import { liveJson } from '@/git/partial'
 import { subjectOf } from '@/git/commitMessage'
 import { PathLabel } from '@/git/PathLabel'
 import { type Shared, short } from './types'
@@ -64,7 +65,7 @@ export function splitError(groups: { message: string }[], assign: number[]): str
   return ''
 }
 
-/** Splits an unpushed commit of the current branch into one commit per group of files. */
+/** Splits a commit of the current branch into one commit per group of files. */
 export function SplitDialog({ shared, commit, close }: { shared: Shared; commit: Commit; close: () => void }) {
   const t = useTx()
   const primary = useTxPrimary()
@@ -181,6 +182,7 @@ export function SplitDialog({ shared, commit, close }: { shared: Shared; commit:
                   title="AI 拆分建议"
                   request={(job) => ({ op: 'split', repo: shared.id, hash: commit.hash, job })}
                   close={() => advise(false)}
+                  live={liveJson}
                   result={(reply) => (
                     <>
                       {reply.reason && <div className="ai-text selectable">{reply.reason}</div>}

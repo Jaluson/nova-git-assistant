@@ -2,11 +2,13 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Glyph, IconAlert, IconChevronDown, IconClose, IconHistory, IconMore, IconPencil, IconPlus, IconSparkle, IconTag } from '@/icons'
 import { createPortal, flushSync } from 'react-dom'
 import type { Status } from '@shared/ipc'
-import { T, useTx, useTxPrimary } from '@/lib/i18n'
+import { T, useLangPrefs, useTx, useTxPrimary } from '@/lib/i18n'
+import { localize, type Vars } from '@shared/i18n'
 import { Glass } from '@/ui/Glass'
 import { readStored, usePersisted, writeStored } from '@/lib/persist'
 import { isStaged } from '@/lib/format'
 import { keyLabel } from '@/lib/shortcuts'
+import { single } from '@/lib/press'
 import { expectAbove } from '@/motion/list'
 import { useMorph, useMorphLayout } from '@/motion/morph'
 import { duration } from '@/motion/timing'
@@ -72,6 +74,7 @@ export function CommitForm({
   clearFilter: () => void
 }) {
   const t = useTx()
+  const lang = useLangPrefs()
   const morph = useMorph()
   const tp = useTxPrimary()
   const draftKey = 'draft:' + id
@@ -105,9 +108,8 @@ export function CommitForm({
   const everything = !amend && !count && !conflict && status.changes.length <= MANY ? status.changes : []
   const pushed = !!status.upstream && status.ahead === 0
   const hasCommit = !!status.head && status.head !== '(initial)'
-  const canAmend = hasCommit && !pushed
   const message = normal(text)
-  const disabled = busy || conflict || !status.identity || !summary.trim() || (!amend && !count && !everything.length) || (amend && !canAmend)
+  const disabled = busy || conflict || !status.identity || !summary.trim() || (!amend && !count && !everything.length) || (amend && !hasCommit)
   const length = [...summary.trim()].length
   const remote = status.upstream?.split('/')[0] || status.remotes[0]?.name
   const clean = !!cleanPanel
@@ -226,6 +228,7 @@ export function CommitForm({
   }, [commitDraft.state])
   /** The changes a review was asked about, and which request it is. */
   const [review, setReview] = useState<{ of: string; n: number }>()
+  const [reviewing, setReviewing] = useState(false)
   const writing = commitDraft.running
   // The sparkle button stretches into the stop capsule and back, from the size it had.
   useMorphLayout(footRef, '.ws-ai-generate', String(writing))
@@ -286,7 +289,7 @@ export function CommitForm({
   const typeChoices = () => [...new Set([...(commitLint ? suggestTypes(status.changes.filter(isStaged).map((c) => c.path)) : []), ...types])]
   /** What helps to write the message. The authors open in place of this menu, which is gone by then: its place is kept. */
   const options = (e: React.MouseEvent) => {
-    const at = menuFrom(e, [], t('更多提交选项'))
+    const at = menuFrom(e, [], t('提交选项'))
     const recent = readStored<string[]>('recent-messages', [])
     const types = typeChoices().map((name): Option => [name, () => setSummary(applyType(summary, name))])
     const items: Option[] = [['提交类型', types, undefined, { icon: IconTag }]]
@@ -303,8 +306,18 @@ export function CommitForm({
         ? '改动太多，请先暂存要提交的文件'
         : '没有可提交的更改'
       : ''
-  const names = everything.slice(0, 12).map((c) => (c.y === '?' ? t('{path}（新文件）', { path: c.path }) : c.path))
-  if (everything.length > names.length) names.push(t('另有 {count} 个文件', { count: everything.length - names.length }))
+  /** The hint of the commit button: its name in both languages, and what is about to be staged. */
+  const commitHint = () => {
+    const say = (template: string, vars?: Vars) => localize(template, lang, vars)
+    const title = say(amend ? '修改提交' : '提交')
+    const files = everything.slice(0, 12).map((c) => ({ code: c.y, path: c.path }))
+    const rest = everything.length - files.length
+    const more = rest ? say('另有 {count} 个文件', { count: rest }) : undefined
+    return tip(title.primary, {
+      shortcut: keyLabel('commit'),
+      detail: { sub: title.secondary, files, more: more && { text: more.primary, sub: more.secondary } },
+    })
+  }
   if (conflict)
     return (
       <div className="ws-form ws-form-folded" data-glass="thick">
@@ -332,7 +345,7 @@ export function CommitForm({
           <IconPencil aria-hidden="true" />
           <T>{hasDraft ? '继续写草稿' : '写提交草稿'}</T>
         </button>
-        {canAmend && !hasDraft && (
+        {hasCommit && !hasDraft && (
           <button type="button" disabled={busy} onClick={() => start(true)}>
             <T>修改上次提交</T>
           </button>
@@ -435,53 +448,57 @@ export function CommitForm({
           <T>草稿没能保存到本地，关闭后可能丢失</T>
         </span>
       )}
-      <CommitAssist status={status} message={message} amend={amend} lint={!!commitLint} />
-      <AiDraft
-        draft={commitDraft.state}
-        currentText={text}
-        accepted={accepted}
-        onAdopt={adoptDraft}
-        onIgnore={ignoreDraft}
-        onUndo={undoDraft}
-        stale={basis.current !== writtenFrom}
-        onCopy={async () => {
-          if (!navigator.clipboard || commitDraft.state.status === 'idle') return false
-          return navigator.clipboard.writeText(commitDraft.state.text).then(
-            () => true,
-            () => false,
-          )
-        }}
-        onRegenerate={regenerate}
-      />
-      {review && (
-        <>
-          <AiPanel
-            key={review.n}
-            title="AI 审查改动"
-            request={(job) => ({ op: 'review', repo: id, amend, job })}
-            close={() => setReview(undefined)}
-          />
-          {review.of !== writtenFrom && (
-            <small className="ws-ai-error">
-              <T>暂存的内容在审查后变了，请重新审查</T>
-            </small>
-          )}
-        </>
-      )}
+      <CommitAssist status={status} message={message} amend={amend} pushed={pushed} lint={!!commitLint} />
+      {/* What comes back from a model can be long: it scrolls here, the message and the buttons stay. */}
+      <div className="ws-form-answers">
+        <AiDraft
+          draft={commitDraft.state}
+          currentText={text}
+          accepted={accepted}
+          onAdopt={adoptDraft}
+          onIgnore={ignoreDraft}
+          onUndo={undoDraft}
+          stale={basis.current !== writtenFrom}
+          onCopy={async () => {
+            if (!navigator.clipboard || commitDraft.state.status === 'idle') return false
+            return navigator.clipboard.writeText(commitDraft.state.text).then(
+              () => true,
+              () => false,
+            )
+          }}
+          onRegenerate={regenerate}
+        />
+        {review && (
+          <>
+            <AiPanel
+              key={review.n}
+              title="AI 审查改动"
+              request={(job) => ({ op: 'review', repo: id, amend, job })}
+              close={() => setReview(undefined)}
+              working={setReviewing}
+            />
+            {review.of !== writtenFrom && (
+              <small className="ws-ai-error">
+                <T>暂存的内容在审查后变了，请重新审查</T>
+              </small>
+            )}
+          </>
+        )}
+      </div>
       <div ref={footRef} className="ws-row ws-form-foot">
         {(hasCommit || amend) && (
           <label
             className="ws-check"
             {...tip(
               pushed
-                ? t('最新提交已推送到上游，修改它需要强制推送，因此不提供')
+                ? t('最新提交已推送到上游，修改后需要强制推送')
                 : t('用当前暂存内容和新信息替换最近一次提交'),
             )}
           >
             <input
               type="checkbox"
               checked={amend}
-              disabled={(!canAmend && !amend) || busy}
+              disabled={busy}
               onChange={(e) => void toggleAmend(e.target.checked)}
             />
             <T>修改上次提交</T>
@@ -493,7 +510,7 @@ export function CommitForm({
           aria-label={writing ? t('停止生成') : t('生成说明')}
           {...tip(writing ? t('停止生成') : count || amend || everything.length ? t('生成说明') : why ? t(why) : t('生成说明'))}
           disabled={!writing && (busy || pending || (!count && !amend && !everything.length))}
-          onClick={generate}
+          onClick={single(generate)}
         >
           {writing ? (
             <>
@@ -517,8 +534,13 @@ export function CommitForm({
           className="secondary ws-tool ws-ai-tool"
           {...tip(t('AI 审查将提交的改动'))}
           aria-label={t('AI 审查将提交的改动')}
+          data-ai-busy={reviewing || undefined}
           disabled={busy || pending || (!count && !amend && !everything.length)}
-          onClick={() => setReview((now) => ({ of: writtenFrom, n: (now?.n ?? 0) + 1 }))}
+          onClick={single(() => {
+            // A review of these changes is already under way; its panel is where it is stopped.
+            if (reviewing && review?.of === writtenFrom) return
+            setReview((now) => ({ of: writtenFrom, n: (now?.n ?? 0) + 1 }))
+          })}
         >
           <IconSparkle />
           <span>
@@ -558,7 +580,7 @@ export function CommitForm({
                 data-done={done || undefined}
                 aria-busy={pending || undefined}
                 disabled={(disabled || pending) && !done}
-                {...tip([amend ? t('修改提交 ({keys})', { keys: keyLabel('commit') }) : t('提交 ({keys})', { keys: keyLabel('commit') }), ...names].join('\n'))}
+                {...commitHint()}
               >
                 {pending ? <span className="spinner" aria-hidden="true" /> : <Glyph name={done ? 'check' : 'commit'} className={done ? 'tick' : undefined} />}
                 {done ? (

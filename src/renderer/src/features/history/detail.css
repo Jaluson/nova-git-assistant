@@ -69,6 +69,14 @@
   top: 8px;
   right: 8px;
   z-index: 6;
+  width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0;
+}
+.ws-root .hx-blame-head > button:has(> .ic:only-child) {
+  width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0;
 }
 /* The heads leave the corner to it, so it never lies over what a panel does at its end. */
 :has(> .hx-full) :is(.hx-panel-head, .hx-blame-head) {
@@ -80,9 +88,9 @@
   padding: 6px 0;
 }
 .ws-root .hx-detail-containshead {
-  gap: 4px;
-  min-height: 22px;
-  padding: 0 8px;
+  gap: var(--control-gap-sm);
+  min-height: var(--control-sm);
+  padding: 0 var(--control-pad-sm);
   color: inherit;
   font-size: inherit;
 }
@@ -190,19 +198,21 @@
   padding: 4px 6px;
   position: relative;
 }
-.hx-detail-batch button {
+.ws-root .hx-detail-batch button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--control-gap-sm);
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding-inline: var(--control-pad-sm);
 }
 .hx-detail-batch button svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
 @container list-pane (width < 600px) {
-  .hx-detail-batch button {
+  .ws-root .hx-detail-batch button {
     gap: 0;
-    padding-inline: 8px;
     font-size: 0;
   }
   .hx-detail-batch button .bi-sub {
@@ -280,7 +290,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
+  cursor: default;
   font-weight: 600;
 }
 .hx-detail-commits summary svg {

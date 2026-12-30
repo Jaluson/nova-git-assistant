@@ -4,6 +4,7 @@ import type { Command, Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { parseDiff } from '@/lib/diffParse'
 import { fileKind, splitPath } from '@/lib/format'
+import { single } from '@/lib/press'
 import { useHeld } from '@/motion/held'
 import { useSettle } from '@/motion/settle'
 import { useSwap } from '@/motion/swap'
@@ -65,6 +66,7 @@ export function WorkspaceDiff({
   const [space, setSpace] = useState(false)
   /** The diff an explanation was asked about. */
   const [explaining, explain] = useState<string>()
+  const [answering, setAnswering] = useState(false)
   const [extra, setExtra] = useState({ path: '', context: 3 })
   const context = extra.path === path ? extra.context : 3
   /** What the diff is of; a selection and the scroll place belong to one of these. */
@@ -257,10 +259,11 @@ export function WorkspaceDiff({
             <button
               className="ws-tool"
               aria-pressed={explaining === place}
+              data-ai-busy={answering || undefined}
               disabled={!parsed || loading}
               {...tip(t('AI 解释改动'))}
               aria-label={t('AI 解释改动')}
-              onClick={() => explain(explaining === place ? undefined : place)}
+              onClick={single(() => explain(explaining === place ? undefined : place))}
             >
               <IconSparkle />
             </button>
@@ -285,6 +288,7 @@ export function WorkspaceDiff({
           title="AI 解释改动"
           request={(job) => ({ op: 'explain', repo: id, job, target: { kind: 'file', path, side, hash } })}
           close={() => explain(undefined)}
+          working={setAnswering}
         />
       )}
       <div className="ws-diff-body" ref={body} inert={held || undefined} data-late={late || undefined}>

@@ -35,7 +35,8 @@ export function StashSection({
         )
         // Git's own wording: "WIP on <branch>: …" for work in progress, "On <branch>: …" for a named stash.
         const wip = /^WIP on /.test(message)
-        const text = message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: /, '')
+        // The short hash git puts before the subject of work in progress is left to the hint: the subject is what tells them apart.
+        const text = message.replace(/^On [^:]+: /, '').replace(/^WIP on [^:]+: (?:[0-9a-f]{4,40} )?/, '')
         return (
           <div key={hash} className="tree" onContextMenu={(e) => popup(menuAt(e, items))}>
             <button

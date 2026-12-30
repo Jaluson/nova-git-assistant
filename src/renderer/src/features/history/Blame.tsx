@@ -5,6 +5,7 @@ import type { BlameCommit } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { readStored, usePersisted, writeStored } from '@/lib/persist'
 import { highlight, langOf, type State, type Token } from '@/lib/highlight'
+import { better, useSyntax } from '@/lib/syntax'
 import { fullTime } from '@/lib/format'
 import { Ago } from '@/ui/Ago'
 import { Switch } from '@/ui/Switch'
@@ -122,6 +123,8 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
       return result.tokens
     })
   }, [data, current.path])
+  // The whole file read at once, so that what is left open on one line colours the ones below it.
+  const full = useSyntax(useMemo(() => (data ? [data.lines.join('\n')] : []), [data]), current.path)
 
   useEffect(() => {
     const el = scroller.current
@@ -304,7 +307,7 @@ function BlameView({ shared, path, hash, close }: { shared: Shared; path: string
           {line}
         </button>
         <code className="hx-blame-code selectable">
-          {tokens[i]?.map((tk, n) => (tk.cls ? <span key={n} className={'tk-' + tk.cls}>{tk.text}</span> : tk.text))}
+          {tokens[i] && better(data!.lines[i], tokens[i], full?.[0]?.[i]).map((tk, n) => (tk.cls ? <span key={n} className={'tk-' + tk.cls}>{tk.text}</span> : tk.text))}
           {!data?.lines[i] && ' '}
         </code>
       </div>,

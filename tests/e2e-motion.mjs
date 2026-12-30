@@ -82,6 +82,12 @@ for (const reduced of [false, true]) {
       })
       assert.deepEqual(await bounds(highlight), await bounds(row), '展开仓库后高亮应回到选中行')
 
+      // The long line has to run past the side for what follows: wrapping, on by default, goes off.
+      await page.locator('.ws-sheet').getByRole('button', { name: '差异更多操作' }).click()
+      await page.getByRole('menuitem', { name: '关闭自动换行', exact: true }).click()
+      await page.locator('.ws-sheet .ws-code:not([data-wrap])').waitFor()
+      await page.getByRole('menu').waitFor({ state: 'detached' })
+
       // Leaving the flex layout must not send the sidebar up into the toolbar or down over the status bar.
       const toggle = page.getByRole('button', { name: /切换侧栏/ })
       const nav = page.locator('.nav')
@@ -155,9 +161,10 @@ for (const reduced of [false, true]) {
       await page.mouse.move(0, 0)
       await swapped('0', '1', '移开后恢复行数')
       await change('c.txt').locator('.ws-main').focus()
-      await page.keyboard.press('Tab')
-      assert.ok(await change('c.txt').locator('.ws-acts button').first().evaluate((el) => el === document.activeElement), 'Tab 应到行内第一个按钮')
-      await swapped('1', '0', '键盘聚焦按钮时按钮可见')
+      // Away and back with the arrows: the row is then where the keyboard is.
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('ArrowUp')
+      await swapped('1', '0', '键盘走到行上时按钮可见')
 
       // Folding the group takes the ground with it, and unfolding brings it back to its row.
       const fold = page.locator('.ws-groupbar .ws-main').first()

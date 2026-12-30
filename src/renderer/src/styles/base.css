@@ -110,10 +110,30 @@ code {
   background-color: color-mix(in srgb, var(--accent) 72%, transparent);
 }
 
-/* ---- focus: a ring with a light gap, so it reads on every ground ---- */
+/* ---- focus: Tab walks nothing (app/window.ts), so only the arrows move it through lists and menus. Where they are is
+   a hairline inside the row, not the ring of a web page. ---- */
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--focus) 80%, transparent);
-  outline-offset: 2px;
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+button.primary:focus-visible {
+  outline: none;
+}
+/* Selected text takes the accent, not the browser's blue. */
+::selection {
+  background: color-mix(in srgb, var(--accent-wash) 32%, transparent);
+}
+/* The cross that empties a search, drawn as one of the app's own marks. */
+input[type='search']::-webkit-search-cancel-button {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-start: 4px;
+  background: var(--faint);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' stroke='black' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='m4 4 6 6m0-6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+input[type='search']::-webkit-search-cancel-button:hover {
+  background: var(--fg);
 }
 
 /* ---- pointing: tints and tools come up to answer the pointer and leave more slowly, so a pointer passing down a
@@ -162,9 +182,9 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--control-gap);
   min-height: 28px;
-  padding: 3px 9px;
+  padding: 3px var(--control-pad-sm);
   border: 0;
   background: none;
   white-space: nowrap;
@@ -300,7 +320,7 @@ button:not(
 }
 button.primary {
   min-height: var(--control-h);
-  padding-inline: 12px;
+  padding-inline: var(--control-pad);
   font-weight: var(--fw-medium);
   color: var(--accent-fg);
   background: linear-gradient(color-mix(in srgb, var(--accent) 91%, #fff), color-mix(in srgb, var(--accent) 96%, #000)) var(--accent);
@@ -355,9 +375,18 @@ button.more-rows svg {
 }
 button.secondary {
   min-height: var(--control-h);
-  padding-inline: 12px;
+  padding-inline: var(--control-pad);
   background: linear-gradient(var(--wash) 0 0), var(--lift);
   box-shadow: var(--lift-edge);
+}
+/* Buttons of words: no narrower than a few characters, and the icon beside them sized to the text. The two of an icon
+   alone are squares and take neither. */
+button:is(.primary, .secondary):not(.ws-form-more, .ws-split-more) {
+  min-width: var(--control-min-w);
+  & > .ic {
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+  }
 }
 button.secondary:not(:disabled, [aria-disabled='true']):is(:hover, :active) {
   --wash: var(--hover);
@@ -418,7 +447,6 @@ textarea:focus,
   outline: none;
   background: var(--well-focus);
   box-shadow: var(--focus-ring);
-  animation: field-focus var(--dur-spring) var(--ease);
 }
 /* The box draws the field; the input inside adds nothing. */
 .field-box > input,
@@ -428,7 +456,6 @@ textarea:focus,
   min-width: 0;
   background: transparent;
   box-shadow: none;
-  animation: none;
 }
 input[aria-invalid='true']:not(:focus),
 textarea[aria-invalid='true']:not(:focus),
@@ -441,31 +468,6 @@ textarea[aria-invalid='true']:not(:focus),
 }
 :is(.field-box, .ov-search, .search):focus-within > svg {
   color: var(--accent);
-}
-/* The keyboard's outline closes in on what it lands on. In a layer and without weight, so that it never takes the place
-   of an animation something already has. */
-@layer ui {
-  :where(:focus-visible) {
-    animation: focus-in var(--dur-base) var(--ease);
-  }
-}
-/* A ring closing in from wider. With less motion there is no such movement to name: the ring only fades. */
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes focus-in {
-    from {
-      outline-offset: 5px;
-      outline-color: transparent;
-    }
-  }
-  @keyframes field-focus {
-    from {
-      box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--focus) 30%, transparent),
-        inset 0 1px 2px transparent,
-        0 0 0 8px color-mix(in srgb, var(--focus) 8%, transparent),
-        0 2px 10px -2px transparent;
-    }
-  }
 }
 /* A way out offered under the words of an empty list sits on a line of its own (ui/EmptyState). */
 .hint > .clear-button {
@@ -497,7 +499,7 @@ input[type='checkbox']:active:not(:disabled) {
     box-shadow var(--dur-press) ease-out,
     scale var(--dur-press) var(--ease);
 }
-input[type='checkbox']:hover:not(:disabled) {
+input[type='checkbox']:hover:not(:disabled, :checked, :indeterminate) {
   background-color: var(--well-focus);
 }
 input[type='checkbox']:is(:checked, :indeterminate) {
@@ -510,10 +512,6 @@ input[type='checkbox']:indeterminate {
 }
 :root[data-theme='dark'] input[type='checkbox']:is(:checked, :indeterminate) {
   background-color: color-mix(in srgb, var(--accent) 62%, #111111);
-}
-input[type='checkbox']:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--focus) 80%, transparent);
-  outline-offset: 2px;
 }
 input[type='checkbox']:disabled {
   opacity: 0.45;

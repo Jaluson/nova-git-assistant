@@ -303,7 +303,7 @@ export async function compareRange(ctx: RepoCtx, c: Of<'compareRange'>): Promise
     ctx.git(['diff', ...DIFF, '-M', '--numstat', '-z', ...side, '--']),
     c.to === 'work'
       ? Promise.resolve('')
-      : ctx.git(['log', '-z', '--decorate=short', COMMIT_FORMAT, `-${RANGE_LIMIT + 1}`, `${c.from}..${c.to}`, '--']),
+      : ctx.git(['log', '-z', '--topo-order', '--decorate=short', COMMIT_FORMAT, `-${RANGE_LIMIT + 1}`, `${c.from}..${c.to}`, '--']),
   ])
   const commits = parseCommits(log.split('\0').slice(0, -1).map(redact))
   return {

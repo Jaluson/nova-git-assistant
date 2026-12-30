@@ -36,11 +36,14 @@ export function CommitAssist({
   status,
   message,
   amend,
+  pushed,
   lint,
 }: {
   status: Status
   message: string
   amend: boolean
+  /** The upstream has the last commit: amending it is allowed, and says what has to follow. */
+  pushed: boolean
   lint: boolean
 }) {
   const t = useTx()
@@ -57,6 +60,11 @@ export function CommitAssist({
       ))}
       {amend && (
         <div ref={morph} data-testid="amend-preview">
+          {pushed && (
+            <div className="hx-assist-hint" data-level="warn" role="status">
+              <T>上次提交已推送：修改后请在分支菜单里选「强制推送到…」。不要先拉取，否则旧提交会回到分支上</T>
+            </div>
+          )}
           <div className="hx-assist-hint">
             {staged.length ? (
               <T vars={{ n: staged.length }}>{'修改上次提交会并入 {n} 个已暂存的文件'}</T>

@@ -16,8 +16,8 @@
 .hx-icon {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--control-h);
+  height: var(--control-h);
   padding: 0;
   border-radius: var(--radius-sm);
   color: var(--muted);
@@ -106,13 +106,9 @@
   gap: 4px;
   padding: 4px 6px;
   border-radius: var(--radius);
-  outline: none;
 }
 .hx-rb-row:hover {
   background: var(--hover);
-}
-.hx-rb-row:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--focus);
 }
 .hx-rb-line {
   display: flex;
@@ -166,8 +162,9 @@
   opacity: 1;
 }
 .hx-rb-nudge button {
-  width: 22px;
-  height: 22px;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  min-height: 0;
   padding: 0;
   color: var(--muted);
 }
@@ -352,7 +349,7 @@
   list-style: none;
 }
 summary.hx-rd-line {
-  cursor: pointer;
+  cursor: default;
 }
 summary.hx-rd-line::-webkit-details-marker {
   display: none;
@@ -423,8 +420,8 @@ summary.hx-rd-line::-webkit-details-marker {
 .hx-ul-button {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--control-h);
+  height: var(--control-h);
   padding: 0;
   color: var(--muted);
 }
@@ -598,8 +595,9 @@ summary.hx-rd-line::-webkit-details-marker {
 .hx-rc-diff code[data-kind='del'] {
   background: color-mix(in srgb, var(--st-del) 14%, transparent);
 }
-.hx-split {
-  width: min(560px, 86vw);
+/* The dialog widens, not the form in it: a wider form would hang out of the dialog's side. */
+dialog:has(.hx-split) {
+  width: min(560px, 92vw);
 }
 .hx-split-groups {
   display: grid;
@@ -638,6 +636,8 @@ summary.hx-rd-line::-webkit-details-marker {
   margin: 0;
   padding: 0;
   display: grid;
+  /* A long path is cut short in its row instead of pushing the row's list out of sight. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   max-height: 32vh;
   overflow: auto;
@@ -720,4 +720,75 @@ summary.hx-rd-line::-webkit-details-marker {
   .hx-rb-row[data-dragging] {
     transform: none;
   }
+}
+
+/* The marks that keep commits and branches out of merges (IgnoredPanel). */
+.hx-ig .hx-panel-head strong {
+  padding-left: 4px;
+}
+.hx-ig .hx-ul-scroll {
+  padding-bottom: 8px;
+}
+.hx-ig-undo {
+  display: flex;
+  gap: 8px;
+}
+.hx-ig-title {
+  margin: 0;
+  padding: 8px 12px 2px;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.hx-ig-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 8px;
+}
+.ws-root .hx-ig-view {
+  display: flex;
+  flex: 1;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--row-h);
+  padding: 4px 8px;
+  border-radius: var(--row-radius);
+  text-align: left;
+}
+.ws-root .hx-ig-view:disabled {
+  opacity: 0.7;
+}
+.ws-root button.hx-ig-view:hover:not(:disabled) {
+  background-color: var(--hover);
+}
+.hx-ig-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.hx-ig-text small {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+}
+.hx-ig-text small > :not(.ws-clip) {
+  flex: none;
+}
+.hx-ig-state {
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+}
+.hx-rb-merge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--muted);
+  font-size: var(--fs-2xs);
 }

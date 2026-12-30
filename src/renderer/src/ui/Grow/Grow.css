@@ -47,6 +47,23 @@
   .grow-head[data-pointed] > .grow-bar {
     background: var(--selected);
   }
+  /* Named beside it, the double alone is the control: held in while the surface is open, and lit again under the
+     pointer. The name stays on the plain surface, so it does not read as an entry. */
+  .grow-head[data-captioned] .grow-face {
+    position: relative;
+    border-radius: calc(var(--overlay-radius) - 6px);
+  }
+  .grow-head[data-captioned] .grow-face::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--selected);
+    pointer-events: none;
+  }
+  .grow-head[data-captioned] .grow-face[data-pointed]::after {
+    background: linear-gradient(var(--hover) 0 0), var(--selected);
+  }
   [data-grow-body] {
     display: flex;
     flex-direction: column;

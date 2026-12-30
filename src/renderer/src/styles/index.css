@@ -3,6 +3,7 @@
    !important works the other way round between layers (the earliest layer wins): do not use it in a new layer. */
 @layer splash, base, ui, git, features, app;
 @import './tokens.css';
+@import './material.css';
 @import './base.css' layer(base);
 @import './effects.css' layer(base);
 

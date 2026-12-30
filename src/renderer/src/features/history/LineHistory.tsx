@@ -3,6 +3,7 @@ import { memo, useMemo } from 'react'
 import { IconCommit, IconListTree, IconTextField } from '@/icons'
 import type { LineHistoryEntry } from '@shared/ipc'
 import { highlight, langOf, type State, type Token } from '@/lib/highlight'
+import { better, useSyntax } from '@/lib/syntax'
 import { parseDiff } from '@/lib/diffParse'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime } from '@/lib/format'
@@ -53,6 +54,30 @@ export function diffRows(diff: string, path: string): { rows: Row[]; more: numbe
   return { rows, more }
 }
 
+/** The rows of each hunk as the file read before the change and after it, for the full colouring. */
+function sides(rows: Row[]) {
+  const codes: string[] = []
+  const at = new Map<number, number[]>()
+  let before: string[] = []
+  let after: string[] = []
+  const close = () => {
+    if (before.length || after.length) codes.push(before.join('\n'), after.join('\n'))
+    before = []
+    after = []
+  }
+  rows.forEach((row, i) => {
+    if (row.kind === 'gap') return close()
+    if (row.kind === 'note') return
+    const code = codes.length
+    // A line both sides have is read as part of the file after the change.
+    at.set(i, row.kind === 'del' ? [code, before.length] : [code + 1, after.length])
+    if (row.kind !== 'add') before.push(row.text)
+    if (row.kind !== 'del') after.push(row.text)
+  })
+  close()
+  return { codes, at }
+}
+
 const Entry = memo(function Entry({
   entry,
   path,
@@ -65,6 +90,12 @@ const Entry = memo(function Entry({
   const t = useTx()
   const { commit } = entry
   const { rows, more } = useMemo(() => diffRows(entry.diff, path), [entry.diff, path])
+  const { codes, at } = useMemo(() => sides(rows), [rows])
+  const full = useSyntax(codes, path)
+  const coloured = (row: Row, i: number) => {
+    const place = at.get(i)
+    return row.tokens && better(row.text, row.tokens, place && full?.[place[0]]?.[place[1]])
+  }
   return (
     <li className="hx-blame-entry" data-hash={commit.hash}>
       <div className="hx-blame-entry-head">
@@ -112,7 +143,7 @@ const Entry = memo(function Entry({
                 <code>
                   {row.kind === 'note'
                     ? row.text
-                    : row.tokens?.map((tk, n) =>
+                    : coloured(row, i)?.map((tk, n) =>
                         tk.cls ? (
                           <span key={n} className={'tk-' + tk.cls}>
                             {tk.text}

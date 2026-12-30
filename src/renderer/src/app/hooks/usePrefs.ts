@@ -19,6 +19,9 @@ export function usePrefs({ prefs, set, problem }: Pick<RepoSessions, 'prefs' | '
       root.dataset.density = prefs.density
       root.lang = prefs.primaryLang === 'en' ? 'en' : 'zh-CN'
       root.toggleAttribute('data-dark', prefs.theme === 'dark' || (prefs.theme === 'system' && dark))
+      // Read by styles/material.css: the grounds of the page give way to the material behind the window.
+      if (prefs.material === 'solid') delete root.dataset.material
+      else root.dataset.material = prefs.material
       // Read by styles/ambient.css and motion/ambient.ts.
       root.toggleAttribute('data-calm', !prefs.ambient)
       root.style.fontSize = prefs.font + 'px'

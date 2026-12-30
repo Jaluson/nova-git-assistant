@@ -51,3 +51,10 @@ test('a short placeholder key does not match an unrelated sentence', () => {
 test('an untranslated line with 、 is left as it is, not rewritten with commas', () => {
   expect(localize('统一接口、命名与测试', zhEn)).toEqual({ primary: '统一接口、命名与测试', secondary: '' })
 })
+
+test('a count of one takes the singular in English, and no other count does', () => {
+  const en = { primaryLang: 'en', secondaryLang: 'off' } as const
+  const say = (count: number) => localize('{count} 次提交', en, { count }).primary
+  expect([say(1), say(2), say(11), say(0)]).toEqual(['1 commit', '2 commits', '11 commits', '0 commits'])
+  expect(localize('{from}–{to} 次提交', en, { from: 0, to: 1 }).primary).toBe('0–1 commits')
+})

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Vars } from '@shared/i18n'
+import { dateText } from '@/lib/format'
 
 /**
  * Operation log and live progress, kept outside React state so a stream of Git progress lines
@@ -24,7 +25,7 @@ const subscribe = (fn: () => void) => {
 export const isProgressLine = (line: string) => /\d{1,3}%/.test(line) && !/done\.?$/i.test(line.trim())
 
 export function addLog(text: string, level: LogEntry['level'] = 'info', vars?: Vars) {
-  const entry: LogEntry = { time: new Date().toLocaleTimeString(), text: text.slice(0, 6000), level, vars }
+  const entry: LogEntry = { time: dateText(new Date(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }), text: text.slice(0, 6000), level, vars }
   logs = [entry, ...logs.slice(0, 199)]
   emit()
 }

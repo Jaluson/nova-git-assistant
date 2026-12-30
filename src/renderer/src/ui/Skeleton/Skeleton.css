@@ -6,8 +6,9 @@
     animation: fade-in var(--dur-fast) 200ms ease-out backwards;
   }
   /* What came before it already stood in for a while (useHeld). */
-  [data-late] > :is(.skeleton, .hx-skeleton) {
-    animation-delay: 0s;
+  [data-late] :is(.skeleton, .hx-skeleton) {
+    /* Not faded in either: its first frame would be an empty one. */
+    animation: none;
   }
   .skeleton {
     display: grid;

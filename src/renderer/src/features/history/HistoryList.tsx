@@ -492,7 +492,7 @@ export function HistoryList({
                 <GraphGap row={layout.rows[firstOf(item)]} x={x} width={width} height={BOUNDARY_H} gap={GAP} />
                 <span className="hx-list-boundary-line" />
                 <span className="hx-list-boundary-label">
-                  <T>以下已推送，不可改写</T>
+                  <T>以下已推送</T>
                 </span>
               </div>
             )}

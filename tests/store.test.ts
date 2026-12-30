@@ -40,7 +40,7 @@ test('a preference update carries only the fields sent; old configs gain the new
     mcp: false,
     mcpWrite: false,
     density: 'comfortable',
-    wrap: false,
+    wrap: true,
     split: false,
     accentColor: '#4f7a68',
     autoFetch: 0,
@@ -51,6 +51,7 @@ test('a preference update carries only the fields sent; old configs gain the new
     edgeLight: true,
     ambient: true,
     closeAction: 'ask',
+    material: 'solid',
   })
 })
 test('a profile that still names a background loads, and the choice is dropped', () => {
@@ -91,6 +92,25 @@ test('the old default accent becomes the new one once; a later choice of it stay
     const green = new Store(file)
     await green.load()
     expect(green.value.prefs.accent).toBe('green')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+test('diff lines start wrapping once in older profiles; turning it off afterwards stays', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'nova-store-'))
+  try {
+    const file = join(dir, 'nova.json')
+    const profile = new Store(file).value
+    // A blue picked under revision 2 is a choice and survives the later revision.
+    const prefs = { ...profile.prefs, wrap: false, accent: 'blue' }
+    await writeFile(file, JSON.stringify({ ...profile, revision: 2, prefs }))
+    const first = new Store(file)
+    await first.load()
+    expect(first.value.prefs).toMatchObject({ wrap: true, accent: 'blue' })
+    await first.update((v) => (v.prefs.wrap = false))
+    const second = new Store(file)
+    await second.load()
+    expect(second.value.prefs.wrap).toBe(false)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

@@ -1,6 +1,7 @@
 // The model behind the rebase panel and the single-step rewrites: pure functions over a plan,
 // so every action combination and every illegal one is covered by tests/rebaseModel.test.ts.
 import type { RewriteAction, RewritePlan } from '@shared/ipc'
+import { isMerge, lineage, misplaced } from '@shared/lineage'
 
 /** One commit of the range with what is to be done to it. Steps run oldest first, like a rebase todo list. */
 export type Step = {
@@ -12,6 +13,8 @@ export type Step = {
    * undefined keeps the commits' own messages (a squash then joins them).
    */
   message?: string
+  /** What the commit stands on; more than one for a merge. */
+  parents?: readonly string[]
 }
 export type Model = { base: string; head: string; steps: Step[] }
 /** `index` is -1 for a problem of the plan as a whole. */
@@ -21,11 +24,11 @@ export const ACTIONS: readonly RewriteAction[] = ['pick', 'reword', 'squash', 'f
 /** The most steps a rewrite takes (see `rewritePlan`). */
 export const MAX_STEPS = 300
 
-type Commitish = { hash: string; subject: string }
+type Commitish = { hash: string; subject: string; parents?: readonly string[] }
 
 /** A plan that keeps everything as it is. `oldestFirst`: the commits of `base..head`. */
 export function fromCommits(base: string, head: string, oldestFirst: readonly Commitish[]): Model {
-  return { base, head, steps: oldestFirst.map((c) => ({ hash: c.hash, subject: c.subject, action: 'pick' as const })) }
+  return { base, head, steps: oldestFirst.map((c) => ({ hash: c.hash, subject: c.subject, parents: c.parents, action: 'pick' as const })) }
 }
 
 const replace = (m: Model, index: number, change: Partial<Step>): Model => ({
@@ -34,7 +37,10 @@ const replace = (m: Model, index: number, change: Partial<Step>): Model => ({
 })
 
 export function setAction(m: Model, index: number, action: RewriteAction): Model {
-  return m.steps[index] ? replace(m, index, { action }) : m
+  const step = m.steps[index]
+  // A merge cannot be folded into another commit.
+  if (!step || (isMerge(step) && (action === 'squash' || action === 'fixup'))) return m
+  return replace(m, index, { action })
 }
 export function setMessage(m: Model, index: number, message: string | undefined): Model {
   return m.steps[index] ? replace(m, index, { message }) : m
@@ -51,8 +57,15 @@ export function moveStep(m: Model, from: number, to: number): Model {
   steps.splice(target, 0, step!)
   return { ...m, steps }
 }
-/** Moves a step one place (-1 earlier, +1 later) or more. */
-export const nudge = (m: Model, index: number, delta: number) => moveStep(m, index, index + delta)
+/** Moves a step one place (-1 earlier, +1 later) or more, counting only the commits of its own line. */
+export function nudge(m: Model, index: number, delta: number): Model {
+  const lines = lineage(m.steps)
+  const own = lines.get(m.steps[index]?.hash ?? '')
+  const places = m.steps.flatMap((s, i) => (lines.get(s.hash) === own ? [i] : []))
+  const from = places.indexOf(index)
+  if (from < 0) return m
+  return moveStep(m, index, places[Math.max(0, Math.min(places.length - 1, from + delta))]!)
+}
 
 /** The index a step ends up at when it is dropped into insertion slot `slot` (0..length, before step `slot`). */
 export const slotToIndex = (from: number, slot: number) => (slot > from ? slot - 1 : slot)
@@ -98,23 +111,26 @@ export function applyPlan(m: Model, plan: readonly { hash: string; action: Rewri
   return steps.length === m.steps.length && plan.length === steps.length ? { ...m, steps } : m
 }
 
-/** The step a `squash` or `fixup` at `index` folds into: the nearest earlier step that is neither dropped nor folded. */
+/** The step a `squash` or `fixup` at `index` folds into: the nearest earlier step of its line that is kept. */
 export function foldTarget(m: Model, index: number): number {
   const step = m.steps[index]
   if (!step || (step.action !== 'squash' && step.action !== 'fixup')) return -1
+  const lines = lineage(m.steps)
   for (let i = index - 1; i >= 0; i--) {
-    const a = m.steps[i]!.action
-    if (a === 'pick' || a === 'reword') return i
+    const before = m.steps[i]!
+    if (lines.get(before.hash) === lines.get(step.hash) && (before.action === 'pick' || before.action === 'reword')) return i
   }
   return -1
 }
-/** The steps folded into the step at `index` (a squash/fixup run right after it, drops skipped). */
+/** The steps folded into the step at `index` (a squash/fixup run right after it in its line, drops skipped). */
 export function foldedInto(m: Model, index: number): number[] {
   const out: number[] = []
+  const lines = lineage(m.steps)
+  const own = lines.get(m.steps[index]?.hash ?? '')
   for (let i = index + 1; i < m.steps.length; i++) {
-    const a = m.steps[i]!.action
-    if (a === 'drop') continue
-    if (a !== 'squash' && a !== 'fixup') break
+    const { hash, action } = m.steps[i]!
+    if (lines.get(hash) !== own || action === 'drop') continue
+    if (action !== 'squash' && action !== 'fixup') break
     out.push(i)
   }
   return out
@@ -149,8 +165,11 @@ export function validate(m: Model): Problem[] {
   if (!m.steps.length) out.push({ index: -1, reason: '没有可整理的提交' })
   if (m.steps.length > MAX_STEPS) out.push({ index: -1, reason: '一次最多整理 300 个提交' })
   const firstKept = m.steps.findIndex((s) => s.action !== 'drop')
+  const moved = misplaced(m.steps)
+  if (moved >= 0) out.push({ index: moved, reason: '不能越过合并或分叉移动提交' })
   m.steps.forEach((s, i) => {
-    if ((s.action === 'squash' || s.action === 'fixup') && foldTarget(m, i) < 0)
+    if (isMerge(s) && (s.action === 'squash' || s.action === 'fixup')) out.push({ index: i, reason: '合并提交不能压缩或并入' })
+    else if ((s.action === 'squash' || s.action === 'fixup') && foldTarget(m, i) < 0)
       out.push({
         index: i,
         reason: i === firstKept ? '第一个保留的提交不能是 squash 或 fixup，前面没有可并入的提交' : '前面没有可并入的提交',

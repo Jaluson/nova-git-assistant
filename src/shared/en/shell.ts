@@ -30,6 +30,7 @@ export const shell: Record<string, string> = {
   '{name}：更多操作': '{name}: more actions',
   '添加协作者…': 'Add co-author…',
   '更多提交选项': 'More commit options',
+  '提交选项': 'Commit options',
   '写提交草稿': 'Draft a commit',
   '继续写草稿': 'Resume draft',
   '包含筛选外的 {count} 个文件': 'Includes files hidden by the filter ({count})',

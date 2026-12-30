@@ -8,12 +8,13 @@ import type { Form } from '@/ui/Dialog'
 import { grouped, type Option, type Options, submenu } from '@/ui/Menu'
 import { lbl } from '@/ui/label'
 import { errorText } from '@/git/session'
-import { readIgnored, setIgnored } from '@/git/ignoredMerge'
+import { readEffective, readIgnored, setIgnored } from '@/git/ignoredMerge'
 import { type Shared, short } from './types'
 import type { PredictWhat } from './Prediction'
 import {
   exitsOf,
   fixupInto as foldInto,
+  foldTarget,
   fromCommits,
   indexOf,
   type Model,
@@ -119,23 +120,17 @@ const failed = (shared: Shared) => (e: unknown) => inform(shared, '无法整理�
 
 // ----------------------------------------------------------- rewrite plans
 
-/** Whether a remote already has `hash` (the branch tracks one and the commit is not among the outgoing ones). */
-export const isPushed = (status: Shared['status'], hash: string) => !!status.upstream && !status.outgoing.includes(hash)
-
-/** Why `c` cannot be rewritten, or '' when it can. Only a hint: the main process checks every remote. */
+/** Why `c` cannot be rewritten, or '' when it can. A pushed commit can: the confirmation says a force push follows. */
 export function rewriteBlock(shared: Shared, c: Commit): string {
   const { status, reach } = shared
   if (!status.branch || status.detached) return '分离 HEAD 时不能整理提交'
   if (status.operation) return '有未完成的操作，请先完成或中止'
   if (reach && !reach.has(c.hash)) return '不在当前分支上'
-  if (isPushed(status, c.hash)) return '已推送，不能改写'
-  if (c.parents.length > 1) return '合并提交不能整理'
   if (!c.parents.length) return '根提交不能整理'
   return ''
 }
-/** Whether the parent of `c` could be rewritten too (a squash or move down touches it). */
-const parentBlock = (shared: Shared, c: Commit): string =>
-  c.parents[0] && isPushed(shared.status, c.parents[0]) ? '上一个提交已推送，不能改写' : ''
+/** Why `c` cannot be folded, moved or split: a merge can only be reworded or dropped. */
+const mergeBlock = (c: Commit) => (c.parents.length > 1 ? '合并提交只能改说明或删除' : '')
 
 /** The commits of `base..HEAD` as a plan that changes nothing yet. */
 export async function loadModel(shared: Shared, base: string): Promise<Model> {
@@ -183,7 +178,9 @@ async function rewriteAround(
   const m = await loadModel(shared, base)
   const index = indexOf(m, c.hash)
   if (index < 0) throw new Error('这个提交不在当前分支上')
-  await submitModel(shared, edit(m, index), title, hint, { hash: short(c.hash), subject: c.subject })
+  const next = edit(m, index)
+  if (next === m) throw new Error('不能越过合并或分叉移动提交')
+  await submitModel(shared, next, title, hint, { hash: short(c.hash), subject: c.subject })
 }
 
 export async function rewordPrompt(shared: Shared, c: Commit) {
@@ -222,7 +219,7 @@ export async function dropCommit(shared: Shared, c: Commit) {
 export async function moveCommit(shared: Shared, c: Commit, up: boolean) {
   // Moving down swaps with the parent, so the plan has to start below it.
   const parent = up ? c : await commitInfo(shared, c.parents[0]!)
-  const reason = rewriteBlock(shared, parent)
+  const reason = rewriteBlock(shared, parent) || mergeBlock(parent)
   if (reason) throw new Error(reason)
   await rewriteAround(
     shared,
@@ -252,7 +249,10 @@ export async function squashPrompt(shared: Shared, c: Commit) {
         shared,
         parent,
         c,
-        (m, i) => setMessage(setAction(m, i, 'squash'), i - 1, text),
+        (m, i) => {
+          const squashed = setAction(m, i, 'squash')
+          return setMessage(squashed, foldTarget(squashed, i), text)
+        },
         '压缩提交',
         '{hash} {subject}',
       ).catch(failed(shared)),
@@ -283,12 +283,14 @@ export async function fixupTargets(shared: Shared, c: Commit): Promise<Commit[]>
   for (let p = known.get(parent); p && out.length < 30; p = known.get(p.parents[0] ?? '')) {
     if (rewriteBlock(shared, p)) break
     out.push(p)
+    // What is older than a merge is on another line.
+    if (p.parents.length > 1) break
   }
   return out
 }
 export async function fixupPicker(shared: Shared, c: Commit) {
   const targets = await fixupTargets(shared, c)
-  if (!targets.length) throw new Error('前面没有可以并入的未推送提交')
+  if (!targets.length) throw new Error('前面没有可以并入的提交')
   const shown = requestDialog({ kind: 'fixup', commit: c, targets, choose: (t) => void fixupCommit(shared, c, t) })
   if (!shown) throw new Error('当前界面不能选择目标，请把提交拖到要并入的提交上')
 }
@@ -335,7 +337,7 @@ export async function cherryPickPrompt(shared: Shared, c: Commit) {
   const merge = c.parents.length > 1
   const mainline = merge ? { mainline: 1 } : {}
   const f = dirty ? undefined : await forecast(shared, { kind: 'cherryPick', hash: c.hash, ...mainline })
-  const marked = readIgnored(shared.id).has(c.hash) ? '这个提交已标记为忽略合并。\n' : ''
+  const marked = readEffective(shared.id).has(c.hash) ? '这个提交已标记为忽略合并。\n' : ''
   shared.prompt(
     withForecast(
       {
@@ -420,21 +422,21 @@ export const keyOf = (id: ShortcutId) => shortcuts[id].keys[0]
 /** The rewrite entries of one commit that is on the current branch. */
 export function rewriteEntries(shared: Shared, c: Commit): Entry[] {
   const block = rewriteBlock(shared, c)
-  const fromParent = block || parentBlock(shared, c)
+  const whole = block || mergeBlock(c)
   const isHead = c.hash === shared.status.head
   const entries: Entry[] = [
     { name: '改说明…', reason: block, key: 'historyReword', run: () => attempt(shared, rewordPrompt(shared, c)) },
-    { name: '并入到…', reason: fromParent, key: 'historyFixup', run: () => attempt(shared, fixupPicker(shared, c)) },
-    { name: '压缩到上一个…', reason: fromParent, run: () => attempt(shared, squashPrompt(shared, c)) },
+    { name: '并入到…', reason: whole, key: 'historyFixup', run: () => attempt(shared, fixupPicker(shared, c)) },
+    { name: '压缩到上一个…', reason: whole, run: () => attempt(shared, squashPrompt(shared, c)) },
     {
       name: '上移',
-      reason: block || (isHead ? '已经是最新的提交' : ''),
+      reason: whole || (isHead ? '已经是最新的提交' : ''),
       run: () => attempt(shared, moveCommit(shared, c, true)),
     },
-    { name: '下移', reason: fromParent, run: () => attempt(shared, moveCommit(shared, c, false)) },
+    { name: '下移', reason: whole, run: () => attempt(shared, moveCommit(shared, c, false)) },
     {
       name: '拆分提交…',
-      reason: block,
+      reason: whole,
       run: () => {
         if (!requestDialog({ kind: 'split', commit: c })) inform(shared, '暂时不能执行', '当前界面不能拆分提交')
       },
@@ -494,20 +496,22 @@ export function commitActions(shared: Shared, c: Commit): Option[] {
   const onBranch = shared.reach?.has(c.hash) !== false
   const rewrites = onBranch ? rewriteEntries(shared, c) : []
   const drops: Options = rewrites.filter((e) => e.danger).map((e) => toOption(shared, e))
-  // A commit the upstream already has can't be undone (the main process checks every remote too).
   // Not during a merge or rebase either, where Git refuses to reset.
-  if (isHead && c.parents.length === 1 && !isPushed(status, c.hash) && !status.operation)
+  if (isHead && !status.operation && (c.parents.length || !status.detached))
     drops.push(['撤销此提交（保留更改）', () => void write({ op: 'undoCommit', hash: c.hash }), 'danger'])
 
   const rebase: Options = []
   const reset: Options = []
-  if (here && !isHead && !status.operation) {
-    rebase.push([lbl('将 {branch} 变基到此提交…', { branch: status.branch }), () => void rebaseOnto(shared, c)])
-    // Only commits no remote has can be left behind; the main process checks every remote.
-    if (onBranch && (!status.upstream || status.outgoing.length)) {
-      reset.push(['重置到此提交，更改保留在暂存区…', () => void write({ op: 'resetTo', hash: c.hash, mode: 'soft' }), 'danger'])
-      reset.push(['重置到此提交，更改保留在工作区…', () => void write({ op: 'resetTo', hash: c.hash, mode: 'mixed' }), 'danger'])
+  if (here && !status.operation) {
+    const to = (mode: 'soft' | 'mixed' | 'hard') => () => void write({ op: 'resetTo', hash: c.hash, mode })
+    if (!isHead) {
+      rebase.push([lbl('将 {branch} 变基到此提交…', { branch: status.branch }), () => void rebaseOnto(shared, c)])
+      reset.push(['重置到此提交，更改保留在暂存区…', to('soft'), 'danger'])
+      reset.push(['重置到此提交，更改保留在工作区…', to('mixed'), 'danger'])
     }
+    // At the commit the branch is at, a hard reset only has something to do with changes to throw away.
+    if (!isHead || status.changes.some((f) => f.x !== '?'))
+      reset.push(['硬重置到此提交，丢弃所有改动…', to('hard'), 'danger'])
   }
 
   return grouped(
@@ -533,7 +537,7 @@ export function commitActions(shared: Shared, c: Commit): Option[] {
 export function pickManyPrompt(shared: Shared, commits: Commit[]) {
   const { status, write } = shared
   const oldestFirst = [...commits].reverse()
-  const ignored = readIgnored(shared.id)
+  const ignored = readEffective(shared.id)
   const marked = commits.filter((c) => ignored.has(c.hash)).length
   shared.prompt({
     title: '拣选 {count} 个提交',

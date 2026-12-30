@@ -7,7 +7,7 @@ import {
   type Status,
   type TagInfo,
   type RemoteTag,
-  type MergeCandidates,
+  type MarkedCommit, MergeCandidates,
   type Worktree,
   type Output,
 } from '../../shared/ipc'
@@ -233,7 +233,7 @@ function parseStatus(raw: string): Status {
 const duringConflict = new Set([
   ...['stage', 'resolveOurs', 'resolveTheirs', 'resolveText', 'trashRestore', 'trashClear', 'ignore', 'fetch'],
   // Reads, which change nothing.
-  ...['tagInfo', 'remoteTags', 'mergeCandidates', 'unmergedCommits'],
+  ...['tagInfo', 'remoteTags', 'mergeCandidates', 'unmergedCommits', 'markedCommits', 'branchOnlyCommits'],
 ])
 
 /** Any answer of `execute`. */
@@ -256,6 +256,14 @@ function gitVersion(binary: string, git: (args: string[]) => Promise<string>): P
 
 /** How long (ms) a step of a switch with stash may go on after a cancel before it is stopped. */
 export const switchLimits = { grace: 10_000 }
+
+/** Changed tracked files, and what stands untracked where `hash` has a file. */
+async function overwritten(git: (args: string[]) => Promise<string>, status: Status, hash: string): Promise<string[]> {
+  const changed = status.changes.filter((f) => f.x !== '?').flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path]))
+  // In that commit but not in the index: a file of this name on disk is replaced.
+  const added = records(await git(['diff-index', '--cached', '--name-only', '--no-renames', '--diff-filter=D', '-z', hash, '--']))
+  return [...new Set([...changed, ...added])]
+}
 
 export class Git {
   constructor(
@@ -372,6 +380,23 @@ export class Git {
   async unreferenced(path: string, head: string, others: string[]): Promise<string[]> {
     const args = ['log', '--format=%h %s', head, '--not', '--branches', '--tags', '--remotes', ...others, '--']
     return lines(await this.run(path, args)).map(redact)
+  }
+  /** The files a hard reset to `hash` would overwrite or remove without them being in any commit. */
+  async overwritten(path: string, hash: string): Promise<string[]> {
+    const git = (args: string[]) => this.run(path, args)
+    return overwritten(git, await this.execute(path, { op: 'status' }) as Status, hash)
+  }
+  /** Those of these local branches that `git branch -d` would refuse, with the commits that are not merged. */
+  async unmerged(path: string, names: string[]): Promise<{ name: string; commits: string[] }[]> {
+    const open: { name: string; commits: string[] }[] = []
+    for (const name of new Set(names)) {
+      const upstream = (await this.run(path, ['for-each-ref', '--format=%(upstream)', `refs/heads/${name}`])).trim()
+      const there = upstream && (await this.run(path, ['for-each-ref', '--format=%(refname)', upstream])).trim()
+      // As `-d` judges it: against the upstream, else against HEAD.
+      const commits = lines(await this.run(path, ['log', '--format=%h %s', `refs/heads/${name}`, '--not', there || 'HEAD', '--']))
+      if (commits.length) open.push({ name, commits: commits.map(redact) })
+    }
+    return open
   }
   /** Which of these files are too big for a snapshot, so that discarding them is final. */
   oversized(path: string, files: string[]): Promise<string[]> {
@@ -492,6 +517,48 @@ export class Git {
         more: commits.length > LIMIT,
       }
     }
+    /** See the `markedCommits` command. */
+    const markedCommits = async (hashes: string[]): Promise<MarkedCommit[]> => {
+      if (!hashes.length) return []
+      const stdin = (revs: string[]) => ({ input: revs.map((r) => r + '\n').join('') })
+      const types = await git(['cat-file', '--batch-check=%(objecttype) %(objectname)'], stdin(hashes))
+      const found = lines(types).filter((l) => l.startsWith('commit ')).map((l) => l.slice(7))
+      if (!found.length) return []
+      const head = (await hasHead()) ? ['HEAD'] : []
+      const [log, ahead, loose] = await Promise.all([
+        git(['log', '-z', '--decorate=short', COMMIT_FORMAT, '--no-walk=unsorted', '--stdin', '--'], stdin(found)),
+        // What HEAD lacks of them (and of what is below them), and what no ref reaches.
+        head.length ? git(['rev-list', '--stdin', '^HEAD', '--'], stdin(found)) : git(['rev-list', '--stdin', '--'], stdin(found)),
+        git(['rev-list', '--stdin', '--not', '--branches', '--remotes', '--tags', ...head, '--'], stdin(found)),
+      ])
+      const unmerged = new Set(lines(ahead))
+      const lost = new Set(lines(loose))
+      return parseCommits(records(log).map(redact)).map((c) => ({
+        ...c,
+        state: !unmerged.has(c.hash) ? 'merged' : lost.has(c.hash) ? 'lost' : 'waiting',
+      }))
+    }
+    /** See the `branchOnlyCommits` command. */
+    const branchOnlyCommits = async (names: string[]): Promise<string[]> => {
+      if (!names.length || !(await hasHead())) return []
+      const out = await git(['for-each-ref', '--format=%(refname)%00%(upstream)%00%(symref)', 'refs/heads', 'refs/remotes'])
+      // origin/HEAD and the like only name another branch again.
+      const refs = lines(out).map((l) => l.split('\0')).filter(([, , symref]) => !symref)
+      const marked = new Set(names)
+      const covered = new Set(refs.filter(([ref]) => marked.has(branchName(ref))).map(([ref]) => ref))
+      for (const [ref, upstream] of refs) {
+        // The same branch on both sides; a branch merely started from origin/main is not origin/main.
+        if (!upstream || !ref.startsWith('refs/heads/') || !upstream.endsWith('/' + ref.slice('refs/heads/'.length))) continue
+        if (covered.has(ref)) covered.add(upstream)
+        else if (covered.has(upstream)) covered.add(ref)
+      }
+      const all = new Set(refs.map(([ref]) => ref))
+      const marks = [...covered].filter((ref) => all.has(ref))
+      if (!marks.length) return []
+      const others = [...all].filter((ref) => !covered.has(ref))
+      const input = [...marks, '^HEAD', ...others.map((ref) => '^' + ref)].map((r) => r + '\n').join('')
+      return lines(await git(['rev-list', '--max-count=5000', '--stdin', '--'], { input }))
+    }
     /** See the `unmergedCommits` command. */
     const unmergedCommits = async (hidden: string[]) => {
       const LIMIT = 300
@@ -518,12 +585,6 @@ export class Git {
     }
     /** Whether this full hash names a commit here (a tree, a blob or a hash that is not there is not one). */
     const isCommit = async (hash: string) => (await git(['cat-file', '-t', hash]).catch(() => '')).trim() === 'commit'
-    /** The commits of `range` (such as "a..HEAD"), and whether none of them is on a remote. */
-    const unpushedRange = async (range: string) => {
-      const all = lines(await git(['rev-list', range, '--']))
-      const unpushed = lines(await git(['rev-list', range, '--not', '--remotes', '--']))
-      return { count: all.length, unpushed: unpushed.length === all.length }
-    }
     /** The one branch or tag a name means, as a full ref; HEAD stays HEAD. */
     const ref = async (name: string) => {
       if (name === 'HEAD') return name
@@ -680,7 +741,6 @@ export class Git {
       operation,
       ref,
       isCommit,
-      unpushedRange,
       version: () => gitVersion(this.binary, git),
     }
     if ('name' in c && c.op !== 'setIdentity') checkName(c.name)
@@ -744,7 +804,7 @@ export class Git {
         const chosen = c.refs?.length ? await Promise.all(c.refs.map(ref)) : undefined
         const args = [
           'log',
-          '--topo-order',
+          c.byDate ? '--date-order' : '--topo-order',
           ...query.historyRefs(c, !!chosen),
           '-z',
           '--decorate=short',
@@ -754,6 +814,8 @@ export class Git {
         ]
         args.push(...query.historyArgs(c))
         if (c.days) args.push(`--since=${c.days}.days.ago`)
+        if (c.since) args.push(`--since=${c.since}T00:00:00`)
+        if (c.until) args.push(`--until=${c.until}T23:59:59`)
         if (c.path) checkPath(c.path)
         const tail = [...(chosen ?? ['HEAD']), '--', ...(c.path ? [c.path] : [])]
         const read = async () => parseCommits(records(await git([...args, ...tail])).map(redact))
@@ -881,7 +943,7 @@ export class Git {
       case 'beats':
         return beats(ctx)
       case 'authors':
-        return recentAuthors(ctx)
+        return recentAuthors(ctx, c.self)
       case 'lostCommits':
         return trash.lostCommits(ctx)
       case 'diff': {
@@ -1000,22 +1062,21 @@ export class Git {
         if (await operation()) throw new Error('请先完成或中止进行中的合并、变基、拣选或还原')
         const onto = await ref(c.onto)
         if (onto === `refs/heads/${s.branch}`) throw new Error('不能变基到自己')
-        // Commits a remote has are never rewritten: only what is not on any remote may be replayed.
-        if (!(await unpushedRange(`${onto}..HEAD`)).unpushed) throw new Error('要变基的提交中有已推送到远程的，不能变基')
         return write(['rebase', '--no-autostash', onto])
       }
       case 'resetTo': {
         if (s.detached) throw new Error('请先切换到本地分支')
         if (await operation()) throw new Error('请先完成或中止进行中的合并、变基、拣选或还原')
-        if (c.hash === s.head) throw new Error('当前分支已经在这个提交')
-        if ((await git(['merge-base', c.hash, 'HEAD'], { allowOne: true })).trim() !== c.hash)
-          throw new Error('只能回到当前分支上更早的提交')
-        const between = await unpushedRange(`${c.hash}..HEAD`)
-        if (between.count > 500) throw new Error('要回退的提交超过 500 个')
-        if (lines(await git(['rev-list', '--merges', `${c.hash}..HEAD`, '--'])).length)
-          throw new Error('要回退的提交中有合并提交，不支持重置')
-        if (!between.unpushed) throw new Error('要回退的提交中有已推送到远程的，不能重置')
-        return write(['reset', c.mode === 'soft' ? '--soft' : '--mixed', c.hash, '--'])
+        // Onto any commit, as `git reset` does. Only a hard reset has something to do at the commit the branch is at.
+        if (c.hash === s.head && c.mode !== 'hard') throw new Error('当前分支已经在这个提交')
+        if (!(await isCommit(c.hash))) throw new Error('找不到该提交')
+        if (c.mode === 'hard') {
+          // What it overwrites is kept first, as with a discard. What was staged and then edited again exists twice.
+          const twice = s.changes.filter((f) => f.x !== '?' && f.x !== '.' && f.y !== '.').map((f) => f.path)
+          await trash.snapshotStaged(ctx, 'resetTo', twice)
+          await trash.snapshot(ctx, 'resetTo', await overwritten(git, s, c.hash), { lossy: c.lossy })
+        }
+        return write(['reset', `--${c.mode}`, c.hash, '--'])
       }
       case 'setUpstream': {
         checkName(c.upstream)
@@ -1052,20 +1113,18 @@ export class Git {
       }
       case 'commit':
         if (!c.message.trim()) throw new Error('提交信息不能为空')
-        if (c.amend) {
-          if (!(await hasHead())) throw new Error('还没有可修改的提交')
-          // Checked against every remote: the page only knows about the upstream.
-          if (!(await unpushedRange('HEAD^!')).unpushed) throw new Error('上次提交已推送到远程，不能修改')
-        }
+        if (c.amend && !(await hasHead())) throw new Error('还没有可修改的提交')
         return write(['commit', ...(c.amend ? ['--amend'] : []), '-F', '-'], { input: c.message })
       case 'undoCommit': {
         if (s.head !== c.hash) throw new Error('最新提交已变化，请刷新')
         if (await operation()) throw new Error('请先完成或中止进行中的合并、变基、拣选或还原，再撤销提交')
         const [, ...parents] = (await git(['rev-list', '--parents', '-n', '1', c.hash])).trim().split(' ')
-        if (!parents.length) throw new Error('首个提交无法撤销')
-        if (parents.length > 1) throw new Error('合并提交不支持撤销')
-        if ((await git(['branch', '-r', '--contains', c.hash])).trim())
-          throw new Error('该提交已推送到远程，不能撤销')
+        if (!parents.length) {
+          // There is nothing to go back to: the branch goes, its files stay staged, as before the first commit.
+          if (s.detached) throw new Error('分离 HEAD 时不能撤销首个提交')
+          return write(['update-ref', '-d', `refs/heads/${s.branch}`, c.hash])
+        }
+        // A merge goes back to its first parent, with what the merge brought in staged.
         return write(['reset', '--soft', parents[0]])
       }
       case 'stashPush': {
@@ -1253,7 +1312,7 @@ export class Git {
         checkName(c.next)
         return write(['branch', '-m', '--', c.name, c.next])
       case 'delete':
-        return write(['branch', '-d', '--', c.name])
+        return write(['branch', c.force ? '-D' : '-d', '--', c.name])
       case 'deleteBranches': {
         const st = await fullStatus()
         const local = new Set(st.branches.filter((b) => !b.remote).map((b) => b.name))
@@ -1266,7 +1325,7 @@ export class Git {
           else if (held.has(name)) kept.push(`${name}（已在工作树中检出）`)
           else
             try {
-              await git(['branch', '-d', '--', name])
+              await git(['branch', c.force ? '-D' : '-d', '--', name])
               deleted.push(name)
             } catch {
               kept.push(`${name}（未合并到当前分支，Git 拒绝删除）`)
@@ -1299,6 +1358,10 @@ export class Git {
         return mergeCandidates(await mergeSource(c.name))
       case 'unmergedCommits':
         return unmergedCommits(c.hidden ?? [])
+      case 'markedCommits':
+        return markedCommits(c.hashes)
+      case 'branchOnlyCommits':
+        return branchOnlyCommits(c.branches)
       case 'addRemote':
         return write(['remote', 'add', c.name, c.url])
       case 'editRemote':
@@ -1431,9 +1494,6 @@ export class Git {
                 : `${s.branch} 还没有上游分支，远程 ${c.remote} 上也没有同名分支。先推送这个分支（会同时设置上游），之后就能拉取。`,
             )
           })
-          // As with a rebase asked for by name: commits a remote has are never rewritten.
-          if (mode === 'rebase' && !(await unpushedRange('FETCH_HEAD..HEAD')).unpushed)
-            throw new Error('要变基的本地提交中有已推送到远程的，不能用变基方式拉取。可以在设置中把 Pull 方式改为合并。')
           const step =
             mode === 'rebase'
               ? ['rebase', '--no-autostash', 'FETCH_HEAD']

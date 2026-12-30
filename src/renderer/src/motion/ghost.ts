@@ -5,7 +5,7 @@ import { EASE_IN } from './timing'
  */
 
 /** What would let a copy be taken for the element itself. */
-const MARKS = ['data-flip', 'data-tip', 'data-tip-keys', 'data-testid', 'data-nav', 'data-current', 'data-open', 'data-hash', 'data-autofocus', 'data-mark', 'data-name-of', 'id', 'role', 'aria-current', 'aria-selected', 'aria-pressed']
+const MARKS = ['data-flip', 'data-tip', 'data-tip-keys', 'data-tip-detail', 'data-testid', 'data-nav', 'data-current', 'data-open', 'data-hash', 'data-autofocus', 'data-mark', 'data-name-of', 'id', 'role', 'aria-current', 'aria-selected', 'aria-pressed']
 
 export function ghostOf(el: HTMLElement): HTMLElement {
   const ghost = el.cloneNode(true) as HTMLElement

@@ -6,7 +6,6 @@ export const detail: Record<string, string> = {
   '工作区有未提交的更改，请先提交或储藏': 'The working tree has uncommitted changes; commit or stash them first',
   '此处不能整理提交': 'Commits cannot be rewritten here',
   '这些提交不在当前分支上': 'These commits are not on the current branch',
-  '已推送的提交不可改写': 'Pushed commits cannot be rewritten',
   '至少选择两个提交': 'Pick at least two commits',
   '拣选 {count} 个提交': 'Cherry-pick {count} commits',
   '批量操作': 'Batch actions',

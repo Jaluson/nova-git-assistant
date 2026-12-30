@@ -80,6 +80,28 @@ function translate(text: string, lang: Lang): string {
   return text.split('\n').map(englishOf).join('\n')
 }
 
+/** English nouns that follow a count, each with its singular. The word between is for "1 uncommitted changes". */
+const singulars: Record<string, string> = {
+  commits: 'commit',
+  files: 'file',
+  authors: 'author',
+  branches: 'branch',
+  changes: 'change',
+  lines: 'line',
+  conflicts: 'conflict',
+  tags: 'tag',
+  stashes: 'stash',
+  repositories: 'repository',
+  days: 'day',
+}
+// A placeholder and its noun; not the end of a range ("0–1 commits").
+const counted = new RegExp(`(?<![–-])\\{(\\w+)\\} ((?:uncommitted |other |more |changed |local )?)(${Object.keys(singulars).join('|')})\\b`, 'g')
+/** Chooses the singular in the template, before it is filled, so that what is filled in is never rewritten. */
+const singular = (template: string, vars: Vars) =>
+  template.replace(counted, (whole, name: string, word: string, noun: string) =>
+    String(vars[name]) === '1' ? `{${name}} ${word}${singulars[noun]}` : whole,
+  )
+
 /** Fills `{name}` placeholders. They are filled after the lookup, so the dictionary keys keep them. */
 function fill(text: string, lang: Lang, vars?: Vars): string {
   if (!vars) return text
@@ -92,9 +114,12 @@ function fill(text: string, lang: Lang, vars?: Vars): string {
 
 /** The text in the primary language, and the secondary one (empty when off or identical to the primary). */
 export function localize(template: string, prefs: LangPrefs, vars?: Vars): { primary: string; secondary: string } {
-  const primary = fill(translate(template, prefs.primaryLang), prefs.primaryLang, vars)
-  const secondary =
-    prefs.secondaryLang === 'off' ? '' : fill(translate(template, prefs.secondaryLang), prefs.secondaryLang, vars)
+  const say = (lang: Lang) => {
+    const found = translate(template, lang)
+    return fill(lang === 'en' && vars ? singular(found, vars) : found, lang, vars)
+  }
+  const primary = say(prefs.primaryLang)
+  const secondary = prefs.secondaryLang === 'off' ? '' : say(prefs.secondaryLang)
   return { primary, secondary: secondary === primary ? '' : secondary }
 }
 

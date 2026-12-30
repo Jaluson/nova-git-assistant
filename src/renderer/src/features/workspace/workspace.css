@@ -41,7 +41,7 @@
   container: list-pane / inline-size;
   max-width: max(240px, 100% - clamp(240px, 56%, 440px) - 1px);
 }
-.ws-root button:where(:not(.primary, .secondary, .ws-file)) {
+.ws-root button:where(:not(.primary, .secondary, .ws-file, .select-trigger, .cf-take)) {
   padding: 0 6px;
   gap: 6px;
 }
@@ -86,9 +86,10 @@
 .ws-row:has(> .ws-main):not([data-current='true']):hover {
   background: var(--hover);
 }
-.ws-root :is(.ws-row > button:not(.ws-main, .primary), .ws-acts > button) {
-  padding: 0 5px;
-  min-height: 20px;
+.ws-root :is(.ws-row > button:not(.ws-main, .primary, .secondary), .ws-acts > button) {
+  padding: 0 var(--control-gap-sm);
+  min-width: var(--control-sm);
+  min-height: var(--control-sm);
   color: var(--muted);
 }
 /* What can be done with a file takes the place of its line counts while the row is pointed at or has the keyboard's
@@ -413,14 +414,13 @@
     }
   }
 }
-/* On these two the second language goes under the first: smaller, lighter and fainter, so the main one reads at a
-   glance. Stacked they are narrow enough to keep it where the rest of the footer drops it. */
-.ws-root .ws-form-foot > button.ws-ai-tool {
+/* On the tools of the foot the second language goes under the first: smaller, lighter and fainter, so the main one
+   reads at a glance. Stacked they are narrow enough to keep it where the rest of the footer drops it. */
+.ws-root .ws-form-foot > :is(button.ws-ai-tool, .ws-check) {
   padding-block: 3px;
   line-height: 1.2;
   text-align: start;
   font-size: var(--fs-md);
-  font-weight: var(--fw-medium);
   .bi-sub {
     display: block;
     margin: 0;
@@ -429,6 +429,9 @@
     white-space: nowrap;
     color: color-mix(in srgb, var(--fg) 62%, transparent);
   }
+}
+.ws-root .ws-form-foot > button.ws-ai-tool {
+  font-weight: var(--fw-medium);
 }
 /* What shares their line is as tall as they are. */
 .ws-root .ws-form-foot > :is(.ws-check, .ws-form-more) {
@@ -469,18 +472,18 @@
 /* The foot is laid out as a row, whose tools are small and bare: these keep the size of a button. */
 .ws-root .ws-form-foot > button.secondary {
   min-height: var(--control-h);
-  padding-inline: 8px;
   color: var(--fg);
 }
 .ws-root .ws-form-foot > button.ws-form-more {
-  padding-inline: 8px;
+  width: var(--control-h);
+  padding-inline: 0;
 }
 .ws-check {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--control-gap);
   min-height: var(--control-h);
-  padding-inline: 8px;
+  padding-inline: var(--control-pad);
   border-radius: var(--radius);
   background: linear-gradient(var(--wash) 0 0), var(--lift);
   box-shadow: var(--lift-edge);
@@ -531,13 +534,18 @@
     display: none;
   }
 }
+/* A narrow form gives up the wider sides before the row has to wrap. */
+@container commit-form (width < 26rem) {
+  .ws-root .ws-form-foot > :is(button.ws-ai-tool, .ws-check) {
+    padding-inline: var(--control-pad-sm);
+  }
+}
 @container commit-form (width < 23rem) {
   .ws-root .ws-form-foot {
     column-gap: 6px;
   }
   /* The words stay and the sparkle goes: by their icons alone the two could not be told apart. */
   .ws-root .ws-form-foot > button.ws-ai-tool {
-    padding-inline: 8px;
     & > .ic {
       display: none;
     }
@@ -654,7 +662,7 @@
   border-bottom-right-radius: 0;
 }
 .ws-split-more {
-  min-width: 28px;
+  min-width: var(--control-h);
   padding: 0 4px;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;

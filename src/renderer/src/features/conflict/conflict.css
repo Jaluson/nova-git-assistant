@@ -4,7 +4,7 @@
 }
 .ws-diff .ws-bar .cf-save {
   flex: none;
-  min-height: 26px;
+  min-height: var(--control-h);
 }
 /* The header carries the file, its count, the step tools and the save: the tools are set apart from the button. */
 .ws-diff.cf > .ws-bar {
@@ -134,7 +134,7 @@
   background: var(--cf-tint, none);
 }
 .cf-block[data-current] {
-  background: var(--selected-idle);
+  background: color-mix(in srgb, var(--st-conflict) 7%, transparent);
   border-block-color: var(--st-conflict);
 }
 /* What a choice brings into the result fades in, so the eye finds what changed. */
@@ -154,7 +154,8 @@
   align-items: center;
   gap: 4px;
   width: 100%;
-  height: 24px;
+  min-height: var(--control-h);
+  padding-inline: var(--control-pad);
   padding: 0 8px;
   border-radius: 0;
   background: transparent;
@@ -187,15 +188,15 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 24px;
+  height: var(--control-sm);
   padding: 0 4px 0 8px;
   color: var(--muted);
 }
 .cf-tools button {
-  min-width: 22px;
+  min-width: var(--control-sm);
   min-height: 0;
-  height: 22px;
-  padding-block: 0;
+  height: var(--control-sm);
+  padding: 0 var(--control-gap-sm);
 }
 .cf-tools > span {
   flex: 1;
@@ -206,17 +207,6 @@
 }
 .cf-editor {
   display: block;
-  width: 100%;
-  min-height: 72px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 0;
-  background: var(--well);
-  font: var(--fs-code) / var(--diff-lh) var(--mono);
-  resize: none;
-  field-sizing: content;
-  tab-size: 4;
-  box-shadow: none;
 }
 .cf-whole {
   display: grid;

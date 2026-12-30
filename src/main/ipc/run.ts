@@ -38,6 +38,8 @@ const reads = new Set([
   'compareDiff',
   'mergeCandidates',
   'unmergedCommits',
+  'markedCommits',
+  'branchOnlyCommits',
   'contains',
   'fileHistory',
   'lineHistory',
@@ -217,25 +219,55 @@ export async function runGit(id: unknown, raw: unknown, agent = false) {
     }
     if (c.op === 'trashClear')
       await confirm(win, '清空这个仓库里丢弃的更改？', `${path}\n清空后无法恢复。`, true)
-    if (c.op === 'delete' || c.op === 'removeRemote' || c.op === 'tagDelete')
+    if (c.op === 'removeRemote' || c.op === 'tagDelete')
       await confirm(
         win,
-        { delete: '删除本地分支？', removeRemote: '移除远程配置和跟踪引用？', tagDelete: '删除本地标签？' }[
-          c.op
-        ],
+        { removeRemote: '移除远程配置和跟踪引用？', tagDelete: '删除本地标签？' }[c.op],
         path + '\n' + c.name,
         true,
       )
-    if (c.op === 'deleteBranches')
-      await confirm(win, `删除 ${c.names.length} 个本地分支？`, [path, ...c.names].join('\n'), true)
+    if (c.op === 'delete' || c.op === 'deleteBranches') {
+      // The main process looks for itself: a branch with work that is nowhere else is only deleted by force, and says so.
+      const names = c.op === 'delete' ? [c.name] : c.names
+      const open = await git.unmerged(path, names)
+      const lost = open.flatMap((b) => b.commits)
+      const shown = lost.slice(0, 10)
+      await confirm(
+        win,
+        open.length ? '强制删除未合并的分支？' : c.op === 'delete' ? '删除本地分支？' : `删除 ${names.length} 个本地分支？`,
+        [
+          path,
+          ...names,
+          ...(open.length
+            ? [
+                `有 ${lost.length} 个提交还没有合并，强制删除会丢下它们。删错了可以在操作记录中撤销。`,
+                ...shown,
+                ...(lost.length > shown.length ? [`另有 ${lost.length - shown.length} 个提交未列出`] : []),
+              ]
+            : []),
+        ].join('\n'),
+        true,
+      )
+      run = { ...c, force: open.length > 0 }
+    }
     if (c.op === 'stashDrop')
       await confirm(win, '删除这条储藏？无法撤销。', `${path}\nstash@{${c.index}}`, true)
-    if (c.op === 'undoCommit')
+    if (c.op === 'undoCommit') {
+      const info = await git.execute(path, { op: 'commitInfo', rev: c.hash })
+      const parents = info && typeof info === 'object' && 'parents' in info ? (info.parents as string[]) : undefined
       await confirm(
         win,
         '撤销最近一次提交？',
-        `${path}\n${c.hash.slice(0, 8)}\n提交内的更改会保留在暂存区。`,
+        [
+          path,
+          c.hash.slice(0, 8),
+          '提交内的更改会保留在暂存区。',
+          ...(parents?.length === 0 ? ['这是首个提交：撤销后分支回到还没有任何提交的状态。'] : []),
+          ...((parents?.length ?? 0) > 1 ? ['这是合并提交：撤销后回到第一个父提交，合并关系不保留。'] : []),
+          '如果这个提交已经推送，之后需要强制推送。',
+        ].join('\n'),
       )
+    }
     if (c.op === 'rebase') {
       const on = await readStatus(git, path)
       await confirm(
@@ -244,11 +276,11 @@ export async function runGit(id: unknown, raw: unknown, agent = false) {
         [
           path,
           `${on?.branch ?? ''} → ${c.onto}`,
-          '当前分支上的提交会在目标之后重新应用，提交哈希会改变。已推送到远程的提交不能变基。遇到冲突时变基会停在中途，可在工作区继续或中止。',
+          '当前分支上的提交会在目标之后重新应用，提交哈希会改变。如果这些提交已经推送，之后需要强制推送。遇到冲突时变基会停在中途，可在工作区继续或中止。',
         ].join('\n'),
       )
     }
-    if (c.op === 'resetTo')
+    if (c.op === 'resetTo' && c.mode !== 'hard')
       await confirm(
         win,
         '把当前分支重置到这个提交？',
@@ -258,10 +290,27 @@ export async function runGit(id: unknown, raw: unknown, agent = false) {
           c.mode === 'soft'
             ? '之后的提交会被撤掉，它们的更改保留在暂存区。'
             : '之后的提交会被撤掉，它们的更改保留在工作区，但不再暂存。',
-          '只有没推送过的提交可以这样重置。',
+          '如果撤掉的提交已经推送，之后需要强制推送。',
         ].join('\n'),
         true,
       )
+    if (c.op === 'resetTo' && c.mode === 'hard') {
+      const big = await git.oversized(path, await git.overwritten(path, c.hash))
+      await confirm(
+        win,
+        '硬重置当前分支到这个提交？',
+        [
+          path,
+          c.hash.slice(0, 8),
+          '分支指向这个提交，暂存区和工作区都改成它的内容。',
+          '未提交的改动会被丢弃，现在的内容会留一份副本，可以在“找回”中恢复。',
+          ...(big.length ? ['以下文件过大，不留副本，丢弃后无法恢复：', ...big] : []),
+          '如果撤掉的提交已经推送，之后需要强制推送。',
+        ].join('\n'),
+        true,
+      )
+      run = { ...c, lossy: big.length > 0 }
+    }
     if (c.op === 'rewrite') {
       const counts = new Map<string, number>()
       for (const step of c.plan.steps) counts.set(step.action, (counts.get(step.action) ?? 0) + 1)
@@ -283,7 +332,7 @@ export async function runGit(id: unknown, raw: unknown, agent = false) {
           path,
           `${c.plan.steps.length} 个提交：` + [...counts].map(([a, n]) => `${names[a]} ${n}`).join('，'),
           ...shownSteps,
-          '提交哈希会改变。只有没推送过的提交可以整理；完成后可在操作记录中撤销。',
+          '提交哈希会改变，已推送的提交改写后需要强制推送。完成后可在操作记录中撤销。',
         ].join('\n'),
         c.plan.steps.some((s) => s.action === 'drop'),
       )
@@ -292,7 +341,7 @@ export async function runGit(id: unknown, raw: unknown, agent = false) {
       await confirm(
         win,
         '拆分这个提交？',
-        [path, c.hash.slice(0, 8) + ` → ${c.groups.length} 个提交`, '文件内容不变，提交哈希会改变。完成后可在操作记录中撤销。'].join('\n'),
+        [path, c.hash.slice(0, 8) + ` → ${c.groups.length} 个提交`, '文件内容不变，提交哈希会改变，已推送的提交拆分后需要强制推送。完成后可在操作记录中撤销。'].join('\n'),
       )
     if (c.op === 'undo') {
       const log = await git.execute(path, { op: 'undoLog' })
@@ -304,6 +353,7 @@ export async function runGit(id: unknown, raw: unknown, agent = false) {
         [
           path,
           ...entry.refs.map((r) => `${r.name.replace(/^refs\/heads\//, '')}：${r.after.slice(0, 8) || '（无）'} → ${r.before.slice(0, 8) || '（删除）'}`),
+          '如果撤掉的提交已经推送，之后需要强制推送。',
           '撤销本身也会记入操作记录，可以再撤销回来。',
         ].join('\n'),
       )

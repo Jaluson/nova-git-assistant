@@ -35,8 +35,11 @@ function faceOf(control: Element, { width, height }: DOMRect): HTMLElement {
   face.append(...[...control.childNodes].map((node) => node.cloneNode(true)))
   const originals = control.querySelectorAll('*')
   face.querySelectorAll<HTMLElement | SVGElement>('*').forEach((copy, i) => {
-    dress(originals[i]!, copy)
+    const original = originals[i]!
+    dress(original, copy)
     unmark(copy)
+    // A name that fits must not lose its end to the rounding of the width it is copied with.
+    if (original.scrollWidth <= original.clientWidth) copy.style.textOverflow = 'clip'
     // Turns over with the surface (motion/presence.ts), so the turn it has now is left to the style sheet.
     if (copy.getAttribute('data-icon') === 'chevronDown') {
       copy.style.removeProperty('rotate')

@@ -1,6 +1,7 @@
-// Rewrites of the current branch's unpushed commits: reword, squash, fixup, drop, reorder, split.
+// Rewrites of the current branch's commits: reword, squash, fixup, drop, reorder, split. Merges in the range are kept.
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { lineage, misplaced } from '../../shared/lineage'
 import type { Command, RewriteAction, RewritePlan, RewritePreview, Status } from '../../shared/ipc'
 import { REWRITE_STOPPED } from '../../shared/results'
 import type { RepoCtx } from './context'
@@ -24,7 +25,9 @@ const firstLine = (message: string) => message.split('\n', 1)[0]!.trim()
 /** Git keeps a message with one trailing newline. */
 const tidy = (message: string) => message.replace(/\s+$/, '')
 
-type Old = { hash: string; parent: string; message: string }
+type Old = { hash: string; parents: string[]; message: string }
+/** A commit of the new history: a group by its index, or a commit that stays outside what is rebuilt. */
+type Node = number | string
 /** One new commit: its leading old commit and the ones folded into it, in plan order, with the message it ends with. */
 type Group = {
   lead: Step & { index: number }
@@ -32,13 +35,21 @@ type Group = {
   action: 'pick' | 'reword'
   /** Message after the lead (reword applied) and after each member (squash applied): `messages[0]` is the lead's. */
   messages: string[]
+  /** What the new commit stands on; more than one for a merge. */
+  parents: Node[]
+  /** Whether the new commit differs from the lead. */
+  changed: boolean
 }
 type Plan = {
   state: Status
   range: Map<string, Old>
+  /** In the order they are made: every one after what it stands on. */
   groups: Group[]
-  /** Where each old commit ends up: a group index, or -1 for the base (a dropped commit before any kept one). */
-  target: Map<string, number>
+  /** Where each old commit ends up; a dropped one, where what came before it is. */
+  target: Map<string, Node>
+  /** Where the old head ends up. */
+  tip: Node
+  merges: boolean
 }
 
 /** The commits of `base..head` (oldest first) once it is known that they may be rewritten. */
@@ -51,16 +62,13 @@ async function checkedRange(ctx: RepoCtx, base: string, head: string): Promise<M
   const listed = lines(await ctx.git(['rev-list', '--reverse', '--topo-order', '--parents', range, '--']))
   if (!listed.length) throw new Error('没有可整理的提交')
   if (listed.length > MAX_COMMITS) throw new Error('要整理的提交超过 300 个')
-  if (listed.some((l) => l.split(' ').length > 2)) throw new Error('范围内有合并提交，不能整理')
-  // Commits a remote has are never rewritten.
-  if (!(await ctx.unpushedRange(range)).unpushed) throw new Error('要整理的提交中有已推送到远程的，不能整理')
   const log = records(await ctx.git(['log', '-z', '--reverse', '--topo-order', '--format=%H%x00%B', range, '--']))
   const messages = new Map<string, string>()
   for (let i = 0; i + 2 <= log.length; i += 2) messages.set(log[i]!, log[i + 1]!)
   const map = new Map<string, Old>()
   for (const l of listed) {
-    const [hash, parent] = l.split(' ') as [string, string]
-    map.set(hash, { hash, parent, message: messages.get(hash) ?? '' })
+    const [hash, ...parents] = l.split(' ') as [string, ...string[]]
+    map.set(hash, { hash, parents, message: messages.get(hash) ?? '' })
   }
   return map
 }
@@ -79,66 +87,127 @@ async function inspect(ctx: RepoCtx, plan: RewritePlan): Promise<Plan> {
   }
   if (seen.size !== range.size) throw new Error('整理计划没有覆盖范围内的全部提交')
 
-  const groups: Group[] = []
-  const target = new Map<string, number>()
+  const ordered = plan.steps.map((s) => range.get(s.hash)!)
+  if (misplaced(ordered) >= 0) throw new Error('不能越过合并或分叉移动提交')
+  const lines = lineage(ordered)
+  const steps = new Map<string, (Step & { index: number })[]>()
   plan.steps.forEach((s, index) => {
-    const step = { ...s, index }
-    const old = range.get(step.hash)!
-    if (step.action === 'drop') {
-      target.set(step.hash, groups.length - 1)
-      return
-    }
-    if (step.action === 'pick' || step.action === 'reword') {
-      if (step.action === 'reword' && !step.message?.trim()) throw new Error('改说明需要填写新的说明')
-      const message = step.action === 'reword' ? tidy(step.message!) : tidy(old.message)
-      groups.push({ lead: step, members: [], action: step.action, messages: [message] })
-    } else {
-      const group = groups.at(-1)
-      if (!group) throw new Error('第一个保留的提交不能是合并或并入，前面没有可并入的提交')
-      const last = group.messages.at(-1)!
-      // A squash takes the message the user wrote, else both messages one after the other; a fixup keeps the target's.
-      const next =
-        step.action === 'fixup' ? last : step.message?.trim() ? tidy(step.message) : `${last}\n\n${tidy(old.message)}`
-      group.members.push(step)
-      group.messages.push(next)
-    }
-    target.set(step.hash, groups.length - 1)
+    const line = lines.get(s.hash)!
+    steps.set(line, [...(steps.get(line) ?? []), { ...s, index }])
   })
-  return { state, range, groups, target }
+
+  const groups: Group[] = []
+  const target = new Map<string, Node>()
+  /** Where the last commit of each old line ends up: what other lines stood on. */
+  const ends = new Map<string, Node>()
+  const at = (old: string): Node => ends.get(old) ?? old
+  // The range lists parents first, so a line is rebuilt after the lines it grows from.
+  for (const old of range.values()) {
+    const line = lines.get(old.hash)!
+    const own = steps.get(line)
+    if (!own) continue
+    steps.delete(line)
+    const entry = range.get(line)!.parents
+    let node: Node | undefined
+    let group: Group | undefined
+    for (const step of own) {
+      const commit = range.get(step.hash)!
+      const merge = commit.parents.length > 1
+      if (step.action === 'drop') {
+        target.set(step.hash, node ?? (entry[0] === undefined ? step.hash : at(entry[0])))
+        continue
+      }
+      if (step.action === 'pick' || step.action === 'reword') {
+        if (step.action === 'reword' && !step.message?.trim()) throw new Error('改说明需要填写新的说明')
+        const message = step.action === 'reword' ? tidy(step.message!) : tidy(commit.message)
+        // A merge keeps all its sides; anything else follows what its line has made so far.
+        const parents = merge ? commit.parents.map(at) : node !== undefined ? [node] : entry.slice(0, 1).map(at)
+        const moved = parents.length !== commit.parents.length || parents.some((p, i) => oldOf(groups, p) !== commit.parents[i])
+        group = { lead: step, members: [], action: step.action, messages: [message], parents, changed: step.action === 'reword' || moved }
+        groups.push(group)
+        node = groups.length - 1
+      } else {
+        if (merge) throw new Error('合并提交不能压缩或并入')
+        if (!group) throw new Error('第一个保留的提交不能是合并或并入，前面没有可并入的提交')
+        const last = group.messages.at(-1)!
+        // A squash takes the message the user wrote, else both messages one after the other; a fixup keeps the target's.
+        const next =
+          step.action === 'fixup' ? last : step.message?.trim() ? tidy(step.message) : `${last}\n\n${tidy(commit.message)}`
+        group.members.push(step)
+        group.messages.push(next)
+        group.changed = true
+      }
+      target.set(step.hash, node!)
+    }
+    const tail = [...range.values()].findLast((c) => lines.get(c.hash) === line)!
+    const end = node ?? (entry[0] === undefined ? undefined : at(entry[0]))
+    if (end !== undefined) ends.set(tail.hash, end)
+  }
+  const merges = [...range.values()].some((c) => c.parents.length > 1)
+  return { state, range, groups, target, tip: at(plan.head), merges }
 }
 
-type Built = { ok: true; commits: string[]; tip: string } | { ok: false; conflicts: { path: string; step: number }[] }
+/** The old commit a node stands for, or '' for one that is new. */
+const oldOf = (groups: Group[], node: Node): string =>
+  typeof node === 'string' ? node : groups[node]!.changed ? '' : groups[node]!.lead.hash
 
-/** Replays the groups on `base` in the object store. Stops at the first conflict, as a rebase would. */
+type Built = { ok: true; commits: string[] } | { ok: false; conflicts: { path: string; step: number }[] }
+
+/**
+ * Builds the groups in the object store. Stops at the first conflict, as a rebase would. A merge is not made again:
+ * what each of its sides became is applied to it, so what was settled by hand in it stays.
+ */
 async function replay(
   ctx: RepoCtx,
-  base: string,
   groups: Group[],
   range: ReadonlyMap<string, Old>,
   /** Off for a preview, which must not ask for a passphrase. */
   sign = false,
 ): Promise<Built> {
-  let tip = base
   const commits: string[] = []
+  const resolve = (node: Node) => (typeof node === 'number' ? commits[node]! : node)
+  const stop = (conflicts: string[], step: number): Built => ({ ok: false, conflicts: conflicts.map((path) => ({ path, step })) })
   for (const group of groups) {
-    const parent = tip
+    ctx.signal.throwIfAborted()
+    const lead = range.get(group.lead.hash)!
+    const parents = group.parents.map(resolve)
+    const moved = parents.length !== lead.parents.length || parents.some((p, i) => p !== lead.parents[i])
     // A commit nothing changes before or in is kept as it is, as a rebase keeps it: same hash.
-    if (group.action === 'pick' && !group.members.length && range.get(group.lead.hash)!.parent === parent) {
-      tip = group.lead.hash
-      commits.push(tip)
+    if (group.action === 'pick' && !group.members.length && !moved) {
+      commits.push(group.lead.hash)
       continue
     }
-    for (const [i, step] of [group.lead, ...group.members].entries()) {
-      ctx.signal.throwIfAborted()
+    let tree: string
+    if (!moved) tree = await treeOf(ctx, lead.hash)
+    else if (lead.parents.length < 2) {
       // The range already knows each commit's parent: no rev-parse per step.
-      const result = await mergeTrees(ctx, tip, step.hash, range.get(step.hash)!.parent)
-      if (!result.ok) return { ok: false, conflicts: result.conflicts.map((path) => ({ path, step: step.index })) }
-      tip = await commitTree(ctx, result.tree, [parent], group.lead.hash, group.messages[i], sign)
+      const result = await mergeTrees(ctx, parents[0]!, lead.hash, lead.parents[0])
+      if (!result.ok) return stop(result.conflicts, group.lead.index)
+      tree = result.tree
+    } else {
+      let merged = lead.hash
+      for (const [i, parent] of parents.entries()) {
+        if (parent === lead.parents[i]) continue
+        const result = await mergeTrees(ctx, merged, parent, lead.parents[i])
+        if (!result.ok) return stop(result.conflicts, group.lead.index)
+        merged = await commitTree(ctx, result.tree, [parent], lead.hash)
+      }
+      tree = await treeOf(ctx, merged)
+    }
+    let tip = await commitTree(ctx, tree, parents, lead.hash, group.messages[0], sign)
+    for (const [i, step] of group.members.entries()) {
+      ctx.signal.throwIfAborted()
+      const result = await mergeTrees(ctx, tip, step.hash, range.get(step.hash)!.parents[0])
+      if (!result.ok) return stop(result.conflicts, step.index)
+      tip = await commitTree(ctx, result.tree, parents, lead.hash, group.messages[i + 1], sign)
     }
     commits.push(tip)
   }
-  return { ok: true, commits, tip }
+  return { ok: true, commits }
 }
+
+/** The commit a node is, once the groups are built. */
+const built = (commits: string[], node: Node) => (typeof node === 'number' ? commits[node]! : node)
 
 const previewCommits = (groups: Group[]) =>
   groups.map((g) => ({
@@ -148,19 +217,19 @@ const previewCommits = (groups: Group[]) =>
   }))
 
 export async function rewritePreview(ctx: RepoCtx, plan: RewritePlan): Promise<RewritePreview> {
-  const { groups, range } = await inspect(ctx, plan)
+  const { groups, range, tip } = await inspect(ctx, plan)
   const commits = previewCommits(groups)
   if (!(await canReplay(ctx)))
     return { commits, sameTree: false, path: 'rebase', prediction: { available: false, clean: true, conflicts: [] } }
-  const built = await replay(ctx, plan.base, groups, range)
-  if (!built.ok)
+  const made = await replay(ctx, groups, range)
+  if (!made.ok)
     return {
       commits,
       sameTree: false,
       path: 'rebase',
-      prediction: { available: true, clean: false, conflicts: built.conflicts },
+      prediction: { available: true, clean: false, conflicts: made.conflicts },
     }
-  const [after, before] = await Promise.all([treeOf(ctx, built.tip), treeOf(ctx, plan.head)])
+  const [after, before] = await Promise.all([treeOf(ctx, built(made.commits, tip)), treeOf(ctx, plan.head)])
   return {
     commits,
     sameTree: after === before,
@@ -198,27 +267,45 @@ async function stillAt(ctx: RepoCtx, head: string) {
 export async function rewrite(ctx: RepoCtx, plan: RewritePlan): Promise<string> {
   const checked = await inspect(ctx, plan)
   const { state, groups } = checked
-  const built = (await canReplay(ctx))
-    ? await replay(ctx, plan.base, groups, checked.range, await wantsSignature(ctx))
-    : undefined
-  if (!built?.ok) return viaRebase(ctx, plan, checked)
+  const made = (await canReplay(ctx)) ? await replay(ctx, groups, checked.range, await wantsSignature(ctx)) : undefined
+  if (!made?.ok) return viaRebase(ctx, plan, checked)
 
-  const [after, before] = await Promise.all([treeOf(ctx, built.tip), treeOf(ctx, plan.head)])
+  const tip = built(made.commits, checked.tip)
+  const [after, before] = await Promise.all([treeOf(ctx, tip), treeOf(ctx, plan.head)])
   const current = `refs/heads/${state.branch}`
-  const result = (group: number) => (group < 0 ? plan.base : built.commits[group]!)
-  const moves = await otherBranches(ctx, state.branch, new Set(checked.target.keys()))
-  const others = moves.follow.map((b) => ({ ref: b.ref, from: b.hash, to: result(checked.target.get(b.hash)!) }))
+  const result = (old: string) => built(made.commits, checked.target.get(old)!)
+  const moving = [...checked.target.keys()].filter((old) => result(old) !== old)
+  const moves = await otherBranches(ctx, state.branch, new Set(moving))
+  const others = moves.follow.map((b) => ({ ref: b.ref, from: b.hash, to: result(b.hash) }))
   if (after === before) {
     // The files are the same: only refs move, the working tree and the index stay as they are.
-    await updateRefs(ctx, [{ ref: current, from: plan.head, to: built.tip }, ...others], 'nova: rewrite')
+    await updateRefs(ctx, [{ ref: current, from: plan.head, to: tip }, ...others], 'nova: rewrite')
   } else {
     if (trackedChanges(state)) throw new Error('整理会改变文件内容，请先提交或储藏已跟踪文件的更改')
     await stillAt(ctx, plan.head)
     // --keep refuses, before touching anything, when a local change would be overwritten.
-    await ctx.git(['reset', '--keep', built.tip, '--'], { env: { GIT_REFLOG_ACTION: 'nova rewrite' } })
+    await ctx.git(['reset', '--keep', tip, '--'], { env: { GIT_REFLOG_ACTION: 'nova rewrite' } })
     await updateRefs(ctx, others, 'nova: rewrite')
   }
   return done(moves.kept, plan.steps.length)
+}
+
+/**
+ * A merge made again by Git holds only what Git merges by itself. What the old one had beyond that — files added or
+ * edited by hand — is the difference from that automatic merge, which is returned here as its tree, or nothing when
+ * there is none. A merge that had conflicts stops the rebase again instead, and is settled by hand once more.
+ */
+async function byHand(ctx: RepoCtx, merge: Old): Promise<string | undefined> {
+  const [first, ...others] = merge.parents as [string, ...string[]]
+  let merged = first
+  let tree = ''
+  for (const parent of others) {
+    const result = await mergeTrees(ctx, merged, parent)
+    if (!result.ok) return
+    tree = result.tree
+    merged = await commitTree(ctx, tree, [merged, parent], merge.hash)
+  }
+  return tree === (await treeOf(ctx, merge.hash)) ? undefined : tree
 }
 
 /** Quotes a path for the shell Git runs an editor with; only plain characters are allowed. */
@@ -238,34 +325,57 @@ async function viaRebase(ctx: RepoCtx, plan: RewritePlan, checked: Plan): Promis
   if (trackedChanges(state)) throw new Error('整理需要重放提交，请先提交或储藏已跟踪文件的更改')
   const [major, minor] = await ctx.version()
   const updateRefsOk = major > 2 || (major === 2 && minor >= 38)
-  const moves = updateRefsOk ? await otherBranches(ctx, state.branch, new Set(range.keys())) : { follow: [], kept: 0 }
+  const { target, merges } = checked
+  const stays = (old: string) => oldOf(groups, target.get(old)!) === old
+  const moving = new Set([...range.keys()].filter((old) => !stays(old)))
+  const moves = updateRefsOk ? await otherBranches(ctx, state.branch, moving) : { follow: [], kept: 0 }
   const refsAt = new Map<string, string[]>()
   for (const b of moves.follow) refsAt.set(b.hash, [...(refsAt.get(b.hash) ?? []), b.ref])
 
-  // Same tree and parent as the original, so a pick of it makes the same change under another message. The rebase
+  // Same tree and parents as the original, so a pick of it makes the same change under another message. The rebase
   // may keep it as it is, so it is signed here already.
   let sign: boolean | undefined
   const withMessage = async (hash: string, message: string) => {
     const old = range.get(hash)!
     sign ??= await wantsSignature(ctx)
-    return commitTree(ctx, await treeOf(ctx, hash), [old.parent], hash, message, sign)
+    return commitTree(ctx, await treeOf(ctx, hash), old.parents, hash, message, sign)
   }
   const todo: string[] = []
-  const updatesAfter = (hashes: string[]) => {
-    for (const h of hashes) for (const ref of refsAt.get(h) ?? []) todo.push(`update-ref ${ref}`)
+  /** How the todo names a node. With merges, lines start from different places and each new commit gets a label. */
+  const ref = (node: Node | undefined) =>
+    node === undefined ? '[new root]' : typeof node === 'string' ? node : merges ? `nova-${node}` : groups[node]!.lead.hash
+  let here: Node | undefined = plan.base
+  const goTo = (node: Node | undefined) => {
+    if (node !== here) todo.push(`reset ${ref(node)}`)
+    here = node
   }
-  // Branches at a dropped commit that precedes every kept one stay with the base: they come first.
-  updatesAfter([...checked.target].filter(([, g]) => g < 0).map(([h]) => h))
+  const updatesAt = (node: Node) => {
+    const refs = [...target].filter(([, to]) => to === node).flatMap(([old]) => refsAt.get(old) ?? [])
+    if (!refs.length) return
+    goTo(node)
+    for (const r of refs) todo.push(`update-ref ${r}`)
+  }
+  // Branches at a dropped commit with nothing kept before it go where its line started.
+  for (const node of new Set([...target.values()].filter((to) => typeof to === 'string'))) updatesAt(node)
   for (const [gi, group] of groups.entries()) {
+    goTo(group.parents[0])
     const lead = group.action === 'reword' ? await withMessage(group.lead.hash, group.messages[0]!) : group.lead.hash
-    todo.push(`pick ${lead}`)
+    todo.push(group.parents.length > 1 ? `merge -C ${lead} ${group.parents.slice(1).map(ref).join(' ')}` : `pick ${lead}`)
+    const old = range.get(group.lead.hash)!
+    // With the same parents Git keeps the old merge as it is; on others it merges anew.
+    const remade = group.parents.length > 1 && group.parents.some((p, i) => oldOf(groups, p) !== old.parents[i])
+    const auto = remade ? await byHand(ctx, old) : undefined
+    if (auto) todo.push(`exec git merge-recursive ${auto} -- HEAD ${old.hash} && git commit -q --amend --no-edit`)
     for (const [i, member] of group.members.entries()) {
       if (member.action === 'squash') todo.push(`fixup -C ${await withMessage(member.hash, group.messages[i + 1]!)}`)
       else todo.push(`fixup ${member.hash}`)
     }
-    updatesAfter([...checked.target].filter(([, g]) => g === gi).map(([h]) => h))
+    if (merges) todo.push(`label nova-${gi}`)
+    here = gi
+    updatesAt(gi)
   }
-  if (!todo.some((l) => l.startsWith('pick '))) todo.unshift('noop')
+  goTo(checked.tip)
+  if (!todo.some((l) => l.startsWith('pick ') || l.startsWith('merge '))) todo.unshift('noop')
 
   const stopped = await withTemp(async (dir) => {
     const script = join(dir, 'todo-editor.cjs')
@@ -283,6 +393,7 @@ async function viaRebase(ctx: RepoCtx, plan: RewritePlan, checked: Plan): Promis
           'rebase',
           '-i',
           ...(updateRefsOk ? ['--update-refs'] : []),
+          ...(merges ? ['--rebase-merges'] : []),
           '--empty=keep',
           '--no-autostash',
           plan.base,
@@ -334,8 +445,6 @@ export async function splitCommit(ctx: RepoCtx, c: Of<'splitCommit'>): Promise<s
   const parent = parents[0]!
   const after = lines(await ctx.git(['rev-list', '--reverse', '--topo-order', '--parents', `${c.hash}..${c.head}`, '--']))
   if (after.length >= MAX_COMMITS) throw new Error('要整理的提交超过 300 个')
-  if (after.some((l) => l.split(' ').length > 2)) throw new Error('这个提交之后有合并提交，不能拆分')
-  if (!(await ctx.unpushedRange(`${parent}..${c.head}`)).unpushed) throw new Error('要整理的提交中有已推送到远程的，不能整理')
 
   // Every file of the commit goes to exactly one group. A rename can be named by its new path alone: the old
   // path then goes with it.
@@ -371,14 +480,16 @@ export async function splitCommit(ctx: RepoCtx, c: Of<'splitCommit'>): Promise<s
       const tree = (await ctx.git(['write-tree'], { env })).trim()
       tip = await commitTree(ctx, tree, [tip], c.hash, tidy(group.message), sign)
     }
-    // All groups together make the original commit: the same files, so later commits replay unchanged.
+    // All groups together make the original commit: the same files, so later commits keep their trees.
     if ((await treeOf(ctx, tip)) !== (await treeOf(ctx, c.hash))) throw new Error('拆分结果与原提交不一致，没有做任何改动')
     const mapped = new Map<string, string>([[c.hash, tip]])
     for (const l of after) {
-      const [old] = l.split(' ') as [string]
-      tip = await commitTree(ctx, await treeOf(ctx, old), [tip], old, undefined, sign)
-      mapped.set(old, tip)
+      const [old, ...above] = l.split(' ') as [string, ...string[]]
+      // A side that was merged in later does not stand on the split commit: it stays.
+      if (!above.some((p) => mapped.has(p))) continue
+      mapped.set(old, await commitTree(ctx, await treeOf(ctx, old), above.map((p) => mapped.get(p) ?? p), old, undefined, sign))
     }
+    tip = mapped.get(c.head)!
     const moves = await otherBranches(ctx, state.branch, new Set(mapped.keys()))
     await updateRefs(
       ctx,

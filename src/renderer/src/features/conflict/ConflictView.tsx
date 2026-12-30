@@ -6,6 +6,9 @@ import { sideName } from '@shared/sides'
 import { T, useTx } from '@/lib/i18n'
 import { splitPath } from '@/lib/format'
 import { usePersisted } from '@/lib/persist'
+import { single } from '@/lib/press'
+import { highlight, langOf, type State, type Token } from '@/lib/highlight'
+import { better, useSyntax } from '@/lib/syntax'
 import { keyLabel } from '@/lib/shortcuts'
 import { scrollBehavior } from '@/motion/timing'
 import type { Option } from '@/ui/Menu'
@@ -15,6 +18,7 @@ import type { Menu } from '@/git/context'
 import { Ui } from '@/git/services'
 import { useRead } from '@/git/useRead'
 import { AiPanel } from '@/git/AiPanel'
+import { liveMerge } from '@/git/partial'
 import { FileIcon } from '@/git/FileIcon'
 import { PathLabel } from '@/git/PathLabel'
 import {
@@ -35,6 +39,7 @@ import {
   toggle,
   withEol,
 } from './model'
+import { CodeEditor } from './CodeEditor'
 
 type TextConflict = Extract<Conflict, { kind: 'text' }>
 type Saved = {
@@ -58,16 +63,49 @@ const CONTEXT = 3
 /** Lines shown at once of one stretch; more on request, so a huge block does not stall the page. */
 const MANY = 500
 
-const Lines = memo(function Lines({ text, start }: { text: string; start?: number }) {
+const Lines = memo(function Lines({
+  text,
+  start,
+  path,
+  coloured,
+  offset = 0,
+}: {
+  text: string
+  start?: number
+  path: string
+  /** The full colouring of a file these lines are part of, and the line of it they start at. */
+  coloured?: Token[][]
+  offset?: number
+}) {
   const [all, setAll] = useState(false)
   const lines = useMemo(() => linesOf(text), [text])
   const shown = all ? lines : lines.slice(0, MANY)
+  const simple = useMemo(() => {
+    let state: State = ''
+    return shown.map((line): Token[] => {
+      const lexed = highlight(line, langOf(path), state)
+      state = lexed.state
+      return lexed.tokens
+    })
+  }, [lines, all, path])
   return (
     <>
       {shown.map((line, i) => (
         <div className="cf-line" key={i}>
           {start !== undefined && <i>{start + i}</i>}
-          <code>{line || ' '}</code>
+          <code>
+            {line
+              ? better(line, simple[i], coloured?.[offset + i]).map((tk, n) =>
+                  tk.cls ? (
+                    <span key={n} className={'tk-' + tk.cls}>
+                      {tk.text}
+                    </span>
+                  ) : (
+                    tk.text
+                  ),
+                )
+              : ' '}
+          </code>
         </div>
       ))}
       {lines.length > shown.length && (
@@ -80,7 +118,24 @@ const Lines = memo(function Lines({ text, start }: { text: string; start?: numbe
 })
 
 /** Text both sides agree on: whole when short, else folded around the neighbouring conflicts. */
-const Same = memo(function Same({ text, starts, first, last }: { text: string; starts?: number[]; first: boolean; last: boolean }) {
+const Same = memo(function Same({
+  text,
+  starts,
+  first,
+  last,
+  path,
+  coloured,
+  offsets,
+}: {
+  /** For each column, the full colouring of its file and the line of it this text starts at. */
+  coloured: (Token[][] | undefined)[]
+  offsets: number[]
+  text: string
+  starts?: number[]
+  first: boolean
+  last: boolean
+  path: string
+}) {
   const [open, setOpen] = useState(false)
   const lines = useMemo(() => linesOf(text), [text])
   const columns = starts ?? [undefined]
@@ -89,7 +144,13 @@ const Same = memo(function Same({ text, starts, first, last }: { text: string; s
       <div className="cf-row" key={from}>
         {columns.map((start, i) => (
           <div className="cf-side" key={i}>
-            <Lines text={lines.slice(from, to).join('\n') + '\n'} start={start === undefined ? undefined : start + from} />
+            <Lines
+              text={lines.slice(from, to).join('\n') + '\n'}
+              start={start === undefined ? undefined : start + from}
+              path={path}
+              coloured={coloured[i]}
+              offset={offsets[i] + from}
+            />
           </div>
         ))}
       </div>
@@ -107,21 +168,6 @@ const Same = memo(function Same({ text, starts, first, last }: { text: string; s
     </>
   )
 })
-
-/** A text field for one conflict or the whole file. It always holds plain line feeds; the caller converts back. */
-function Editor({ value, label, change }: { value: string; label: string; change: (text: string) => void }) {
-  return (
-    <textarea
-      className="cf-editor"
-      aria-label={label}
-      spellCheck={false}
-      autoFocus
-      wrap="off"
-      value={value.replace(/\r\n/g, '\n')}
-      onChange={(e) => change(e.target.value)}
-    />
-  )
-}
 
 /** Settles the conflicts of one file: both versions side by side above, the result below. */
 export function ConflictView({
@@ -257,6 +303,8 @@ function Blocks({
   const top = useRef<HTMLDivElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const blocks = useMemo(() => blocksOf(segments), [segments])
+  /** The whole file as the current branch has it, which the editor marks its changes against. */
+  const mine = useMemo(() => segments.map((s) => (s.kind === 'same' ? s.text : s.ours)).join(''), [segments])
   // Edits made outside the app are never replaced before the user says so.
   const ask = conflict.edited && agreedTo !== conflict.fingerprint
   const open = remaining(draft)
@@ -330,6 +378,22 @@ function Blocks({
       return start
     })
   }, [segments])
+  const theirs = useMemo(() => segments.map((s) => (s.kind === 'same' ? s.text : s.theirs)).join(''), [segments])
+  // The result as it stands, an open conflict standing in as the current version; and where each segment starts in it.
+  const result = useMemo(() => {
+    const lines: string[] = []
+    let n = 0
+    const from = segments.map((s) => {
+      const choice = s.kind === 'same' ? undefined : draft.choices[n++]
+      const at = lines.length
+      for (const line of linesOf(s.kind === 'same' ? s.text : choice ? blockText(s, choice, eol) : s.ours)) lines.push(line)
+      return at
+    })
+    return { lines, from }
+  }, [segments, draft.choices, eol])
+  // Each version is coloured as the whole file it is: a stretch cut out of one may begin inside a string or a comment.
+  const versions = useSyntax(useMemo(() => [mine, theirs], [mine, theirs]), path)
+  const settled = useSyntax(useMemo(() => [result.lines.join('\n')], [result]), path)?.[0]
   let above = -1
   let below = -1
   return (
@@ -386,7 +450,18 @@ function Blocks({
           </div>
           {segments.map((s, i) => {
             if (s.kind === 'same')
-              return <Same key={i} text={s.text} starts={starts[i]} first={i === 0} last={i === segments.length - 1} />
+              return (
+                <Same
+                  key={i}
+                  text={s.text}
+                  starts={starts[i]}
+                  offsets={starts[i].map((n) => n - 1)}
+                  coloured={[versions?.[0], versions?.[1]]}
+                  first={i === 0}
+                  last={i === segments.length - 1}
+                  path={path}
+                />
+              )
             const n = ++above
             const choice = draft.whole === undefined ? draft.choices[n] : undefined
             return (
@@ -396,7 +471,7 @@ function Blocks({
                     <small>
                       <T>原始内容</T>
                     </small>
-                    {s.base ? <Lines text={s.base} /> : <T>（原来没有这几行）</T>}
+                    {s.base ? <Lines text={s.base} path={path} /> : <T>（原来没有这几行）</T>}
                   </div>
                 )}
                 <div className="cf-row">
@@ -422,7 +497,7 @@ function Blocks({
                           )}
                         </button>
                         {s[v] ? (
-                          <Lines text={s[v]} start={starts[i][column]} />
+                          <Lines text={s[v]} start={starts[i][column]} path={path} coloured={versions?.[column]} offset={starts[i][column] - 1} />
                         ) : (
                           <p className="cf-none">
                             <T>（这一方没有这几行）</T>
@@ -453,13 +528,23 @@ function Blocks({
             )}
           </div>
           {draft.whole !== undefined ? (
-            <Editor value={draft.whole} label={t('编辑全文')} change={(v) => update({ ...draft, whole: withEol(v, /\r\n/.test(draft.whole!) ? '\r\n' : eol) })} />
+            <CodeEditor path={path} original={mine} value={draft.whole} label={t('编辑全文')} change={(v) => update({ ...draft, whole: withEol(v, /\r\n/.test(draft.whole!) ? '\r\n' : eol) })} />
           ) : (
             segments.map((s, i) => {
-              if (s.kind === 'same') return <Same key={i} text={s.text} first={i === 0} last={i === segments.length - 1} />
+              if (s.kind === 'same') return (
+                  <Same
+                    key={i}
+                    text={s.text}
+                    offsets={[result.from[i]]}
+                    coloured={[settled]}
+                    first={i === 0}
+                    last={i === segments.length - 1}
+                    path={path}
+                  />
+                )
               const n = ++below
               const choice = draft.choices[n]
-              const result = choice && blockText(s, choice, eol)
+              const chosen = choice && blockText(s, choice, eol)
               return (
                 <div className="cf-block" key={i} data-block={n} data-current={n === at || undefined} data-open={!choice || undefined}>
                   <div className="cf-tools">
@@ -482,10 +567,10 @@ function Blocks({
                       aria-pressed={suggesting === n}
                       {...tip(t('AI 建议怎么合并'))}
                       aria-label={t('AI 建议第 {n} 处冲突', { n: n + 1 })}
-                      onClick={() => {
+                      onClick={single(() => {
                         setAt(n)
                         suggest(suggesting === n ? undefined : n)
-                      }}
+                      })}
                     >
                       <IconSparkle />
                     </button>
@@ -532,13 +617,14 @@ function Blocks({
                       title="AI 建议"
                       request={(job) => ({ op: 'resolve', repo: id, path, fingerprint: conflict.fingerprint, block: n, job })}
                       close={() => suggest(undefined)}
+                      live={liveMerge}
                       result={({ merge }) =>
                         merge && (
                           <>
                             {!!merge.reason && <div className="selectable">{merge.reason}</div>}
                             {merge.text ? (
                               <div className="ai-lines">
-                                <Lines text={merge.text} />
+                                <Lines text={merge.text} path={path} />
                               </div>
                             ) : (
                               <p className="cf-none">
@@ -563,9 +649,9 @@ function Blocks({
                     />
                   )}
                   {editing === n && choice?.text !== undefined ? (
-                    <Editor value={choice.text} label={t('手动编辑第 {n} 处冲突', { n: n + 1 })} change={(v) => set(n, { take: [], text: withEol(v, eol) })} />
-                  ) : result ? (
-                    <Lines text={result} />
+                    <CodeEditor path={path} original={s.ours} lead={result.lines.slice(0, result.from[i])} value={choice.text} label={t('手动编辑第 {n} 处冲突', { n: n + 1 })} change={(v) => set(n, { take: [], text: withEol(v, eol) })} />
+                  ) : chosen ? (
+                    <Lines text={chosen} path={path} coloured={settled} offset={result.from[i]} />
                   ) : (
                     choice && (
                       <p className="cf-none">

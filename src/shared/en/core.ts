@@ -11,11 +11,9 @@ export const core: Record<string, string> = {
   压缩: 'Squash',
   并入: 'Fixup',
   '整理当前分支的提交？': "Rewrite the current branch's commits?",
-  '提交哈希会改变。只有没推送过的提交可以整理；完成后可在操作记录中撤销。':
-    'Commit hashes will change. Only commits that were never pushed can be rewritten; you can undo it from the operation log.',
+  '提交哈希会改变，已推送的提交改写后需要强制推送。完成后可在操作记录中撤销。': 'Commit hashes will change, and rewritten commits that were pushed need a force push. You can undo it from the operation log.',
   '拆分这个提交？': 'Split this commit?',
-  '文件内容不变，提交哈希会改变。完成后可在操作记录中撤销。':
-    'File contents stay the same; commit hashes will change. You can undo it from the operation log.',
+  '文件内容不变，提交哈希会改变，已推送的提交拆分后需要强制推送。完成后可在操作记录中撤销。': 'File contents stay the same and commit hashes change; a split commit that was pushed needs a force push. You can undo it from the operation log.',
   '这条操作记录已不存在，请刷新': 'This operation log entry no longer exists; refresh',
   '撤销这次操作？': 'Undo this operation?',
   '（无）': '(none)',

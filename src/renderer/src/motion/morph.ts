@@ -47,7 +47,7 @@ if (typeof document !== 'undefined') {
     'keydown',
     (e) => {
       // Arrows and the keys for the next and previous file, not those typed into a field.
-      const typing = e.target instanceof Element && e.target.closest('input, textarea')
+      const typing = e.target instanceof Element && e.target.closest('input, textarea, [contenteditable=true]')
       if (!typing && (e.key === 'ArrowDown' || e.key === ']')) head(1)
       else if (!typing && (e.key === 'ArrowUp' || e.key === '[')) head(-1)
       if (e.key === 'Enter' || e.key === ' ') press(controlAt(e.target)?.getBoundingClientRect())

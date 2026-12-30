@@ -16,7 +16,7 @@ const lossy = z.boolean().optional()
 /** What an in-repository rewrite does to one commit of its range (see `rewrite`). */
 export const rewriteAction = z.enum(['pick', 'reword', 'squash', 'fixup', 'drop'])
 /**
- * A rewrite of the current branch's unpushed commits `base..head`, in the new order (oldest first). `steps`
+ * A rewrite of the current branch's commits `base..head`, in the new order (oldest first). `steps`
  * must name every commit of the range exactly once. `message` is the new message of a `reword`, or the message of
  * the commit a `squash` run folds into (the first commit before it that is not squashed or fixed up).
  */
@@ -69,6 +69,9 @@ export const command = z.discriminatedUnion('op', [
     path: z.string().max(4096).optional(),
     /** Days back from now; 0 or absent means no limit. */
     days: z.int().min(0).max(36500).optional(),
+    /** First and last day committed on, local time, both included. */
+    since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     /** Only commits reachable from HEAD, instead of every branch, remote and tag. */
     current: z.boolean().optional(),
     /** Only commits reachable from these branches (names as in the branch list), instead of every ref. */
@@ -81,6 +84,8 @@ export const command = z.discriminatedUnion('op', [
     /** `query` is a regular expression (POSIX extended), not plain text. */
     regex: z.boolean().optional(),
     caseSensitive: z.boolean().optional(),
+    /** Newest committed first, for merging with other repositories' lists, instead of branch by branch. */
+    byDate: z.boolean().optional(),
     /** Follow only the first parent of merges. */
     firstParent: z.boolean().optional(),
     /** Branches (names as in the branch list) left out when every ref is shown. */
@@ -149,7 +154,8 @@ export const command = z.discriminatedUnion('op', [
   /** How often each local and remote branch was committed to lately. */
   z.object({ op: z.literal('beats') }),
   /** People of the latest commits, to pick a co-author from. */
-  z.object({ op: z.literal('authors') }),
+  /** `self` keeps the user's own address and reads every branch: for filtering by author, not for co-authors. */
+  z.object({ op: z.literal('authors'), self: z.boolean().optional() }),
   /** One commit by (abbreviated) hash, for parents and hashes that are not in the loaded page, or by a full ref. */
   z.object({ op: z.literal('commitInfo'), rev: text.regex(/^(?:[0-9a-fA-F]{4,64}|refs\/(?:heads|remotes|tags)\/.+)$/) }),
   z.object({
@@ -213,7 +219,7 @@ export const command = z.discriminatedUnion('op', [
    * Moves the current branch back to one of its own commits, keeping every change (`soft`: staged; `mixed`: unstaged).
    * Only commits no remote has can be left behind, and never a hard reset.
    */
-  z.object({ op: z.literal('resetTo'), hash, mode: z.enum(['soft', 'mixed']) }),
+  z.object({ op: z.literal('resetTo'), hash, mode: z.enum(['soft', 'mixed', 'hard']), lossy }),
   /** Makes a local branch track a remote branch ("origin/feature"). */
   z.object({ op: z.literal('setUpstream'), name: text, upstream: text }),
   z.object({ op: z.literal('unsetUpstream'), name: text }),
@@ -223,12 +229,12 @@ export const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('commit'), message: text, amend: z.boolean().optional() }),
   z.object({ op: z.literal('undoCommit'), hash }),
   /**
-   * Rewrites the current branch's unpushed commits by `plan`. Runs in the object store when nothing conflicts
+   * Rewrites the current branch's commits by `plan`. Runs in the object store when nothing conflicts
    * (the working tree is left alone when the final files are the same); otherwise as a rebase that stops at the
    * conflict. Other local branches pointing into the range move with it. The main process confirms first.
    */
   z.object({ op: z.literal('rewrite'), plan: rewritePlan }),
-  /** Splits an unpushed commit of the current branch into one commit per group, in order; every file once. */
+  /** Splits a commit of the current branch into one commit per group, in order; every file once. */
   z.object({
     op: z.literal('splitCommit'),
     hash,
@@ -271,7 +277,7 @@ export const command = z.discriminatedUnion('op', [
   /** Switches branch; `stash` first stashes every change (untracked files too) and leaves it in the stash list. */
   /** `as` names the new local branch for a remote branch whose own name is taken locally. */
   z.object({ op: z.enum(['switch', 'track']), name: text, stash: z.boolean().optional(), as: text.optional() }),
-  z.object({ op: z.literal('delete'), name: text }),
+  z.object({ op: z.literal('delete'), name: text, force: z.boolean().optional() }),
   /**
    * Merges a branch into the current one. Without `pick`, the whole branch (git merge). With `pick`, only the
    * `ticked` commits are applied, oldest first, with cherry-pick; the rest stay out. `shown` are the commits the
@@ -325,6 +331,13 @@ export const command = z.discriminatedUnion('op', [
    * whose change HEAD already has. `hidden` branches (names as in the branch list) are left out.
    */
   z.object({ op: z.literal('unmergedCommits'), hidden: z.array(text).max(500).optional() }),
+  /** What became of the commits marked to stay out of merges. A hash that names no commit any more is not answered. */
+  z.object({ op: z.literal('markedCommits'), hashes: z.array(hash).max(10000) }),
+  /**
+   * Hashes of the commits only these branches have (names as in the branch list): neither HEAD nor any other branch
+   * reaches them. A local branch and its upstream of the same name count as one branch. At most 5000.
+   */
+  z.object({ op: z.literal('branchOnlyCommits'), branches: z.array(text).max(500) }),
   /** Diff of one file between where two branches split and `head` (git diff base...head). */
   z.object({
     op: z.literal('compareDiff'),
@@ -338,7 +351,7 @@ export const command = z.discriminatedUnion('op', [
    * Deletes local branches with `git branch -d` (merged ones only). The current branch and branches
    * checked out in another worktree are skipped; the answer says which branches were not deleted.
    */
-  z.object({ op: z.literal('deleteBranches'), names: z.array(text).min(1).max(50) }),
+  z.object({ op: z.literal('deleteBranches'), names: z.array(text).min(1).max(50), force: z.boolean().optional() }),
   z.object({ op: z.literal('create'), name: text, from: text.optional() }),
   z.object({ op: z.literal('rename'), name: text, next: text }),
   z.object({ op: z.enum(['addRemote', 'editRemote']), name: text, url: text }),
@@ -606,6 +619,8 @@ export type Compare = {
   more: boolean
 }
 /** Commits a merge of one branch would bring into HEAD, newest first (at most 300). */
+/** `merged`: HEAD has it. `lost`: no branch, remote branch or tag has it (rewritten, or its branch was deleted). */
+export type MarkedCommit = Commit & { state: 'waiting' | 'merged' | 'lost' }
 export type MergeCandidates = {
   commits: (Commit & {
     /** Its change is already in HEAD (a commit picked before, or the same patch): picking it again adds nothing. */
@@ -633,6 +648,8 @@ export type Output = {
   mergeCandidates: MergeCandidates
   /** At most 300 commits; `more` when the branches have further ones. */
   unmergedCommits: { commits: Commit[]; more: boolean }
+  markedCommits: MarkedCommit[]
+  branchOnlyCommits: string[]
   compareDiff: string
   diff: string
   blob: Blob
@@ -681,6 +698,8 @@ const preferenceFields = {
   prune: z.boolean(),
   /** System notification when a long task ends while the window is in the background. */
   notify: z.boolean(),
+  /** What lies behind the panels: the app's own ground, or a material of Windows 11 (see main/window.ts). */
+  material: z.enum(['solid', 'mica', 'acrylic']),
   /** A soft light on the edges of the glass that trails the pointer. */
   edgeLight: z.boolean(),
   /** Movement that runs while nothing is being done: mist, water in the buttons, the heatmap, the history graph. */
@@ -709,7 +728,7 @@ export const preferences = z.strictObject({
   historySplit: preferenceFields.historySplit.default(45),
   accent: preferenceFields.accent.default('mist'),
   density: preferenceFields.density.default('comfortable'),
-  wrap: preferenceFields.wrap.default(false),
+  wrap: preferenceFields.wrap.default(true),
   split: preferenceFields.split.default(false),
   accentColor: preferenceFields.accentColor.default('#4f7a68'),
   autoFetch: preferenceFields.autoFetch.default(0),
@@ -721,6 +740,7 @@ export const preferences = z.strictObject({
   mica: retired,
   backdrop: retired,
   transparency: retired,
+  material: preferenceFields.material.default('solid'),
   edgeLight: preferenceFields.edgeLight.default(true),
   ambient: preferenceFields.ambient.default(true),
   closeAction: preferenceFields.closeAction.default('ask'),
@@ -811,8 +831,9 @@ export type Action = z.infer<typeof action>
 export type State = Settings & {
   /** Version of the bundled app, shown in the settings "about" section. */
   appVersion: string
-  /** Whether this system can blur the desktop behind the window (Windows 11). */
   version: string
+  /** Whether this system can draw Mica and Acrylic behind the window (Windows 11 22H2 and later). */
+  materials: boolean
   warning: string
   /** Id of the open repository, or '' when there is none. */
   active: string

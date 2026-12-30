@@ -41,6 +41,10 @@ export const glass: Record<string, string> = {
   选择: 'Select',
   执行: 'Run',
   晨雾: 'Mist',
+  窗口材质: 'Window material',
+  实底: 'Solid',
+  'Mica 透出壁纸色调，Acrylic 模糊显示窗口后面的内容；窗口失去焦点时变为纯色':
+    'Mica takes on the colours of the wallpaper, Acrylic blurs what is behind the window; both turn solid when the window loses focus',
   边缘高光: 'Edge light',
   '指针移动时，面板边缘的柔光缓慢跟随': 'A soft light on the panel edges follows the pointer',
   常驻动效: 'Idle motion',
@@ -53,7 +57,6 @@ export const glass: Record<string, string> = {
   打开一个仓库开始: 'Open a repository to start',
   也可以把文件夹拖到窗口里: 'Or drop a folder onto the window',
   '改动太多，请先暂存要提交的文件': 'Too many changes: stage the files to commit first',
-  '{path}（新文件）': '{path} (new file)',
   '还有 {count} 个文件存在冲突，解决后才能提交': '{count} files are in conflict; resolve them before committing',
   去解决: 'Resolve',
   已与上游分叉: 'Diverged from upstream',

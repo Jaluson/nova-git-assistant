@@ -1,0 +1,86 @@
+/*
+ * What changes while a material of Windows lies behind the window (Settings, main/window.ts; usePrefs sets
+ * data-material). Unlayered, so these win over the sheets of the components. The one rule that has to give way to the
+ * veils of the views, for the sheets of code, is in ui/Glass/Glass.css.
+ *
+ * A limit that shapes what follows: a blur behind an element (backdrop-filter) lays its copy over what is there, and
+ * where the page lets the window show through, that copy is see-through too, so the sharp words under it remain. What
+ * floats is therefore only as thin as keeps them unreadable; a dialog can be thinner, as the page itself is blurred.
+ */
+/* The grounds that paint the desk give way to the material. The start screen keeps its own and fades out over it. */
+:root[data-material],
+:root[data-material] :is(body, .scene) {
+  background-color: transparent;
+}
+
+@media not (prefers-reduced-transparency: reduce) {
+  /* Raised controls, the veils and fields of the light theme, and a little of what floats, let the material through. */
+  :root[data-material] {
+    --lift: light-dark(linear-gradient(#ffffffa6, #f7f8fa8c), linear-gradient(#34363c8c, #2e30358c));
+    --veil-list: light-dark(#ffffffa6, #ffffff09);
+    --veil-form: light-dark(#ffffffa6, #ffffff0d);
+    --well: light-dark(#ffffff80, #ffffff08);
+    --well-focus: light-dark(#ffffffbf, #ffffff0d);
+    --lift-ground: light-dark(#ffffffbf, #ffffff12);
+    /* Any thinner and the words underneath can be read through it (see above). */
+    --glass-float: light-dark(#ffffffee, #2a2c31f0);
+  }
+  /* Acrylic shows whatever is behind the window, a white page behind the dark theme too: a tint of the desk keeps the
+     small text on the bare grounds readable. Mica only takes colours from the wallpaper and needs none. */
+  :root[data-material='acrylic'] .scene {
+    background-color: light-dark(#eceef266, #14151899);
+  }
+  :root[data-material] :is(.segmented-thumb, .settings-nav > .shared-indicator) {
+    background: color-mix(in srgb, var(--accent-wash) 24%, transparent);
+  }
+  /* The page steps back less: under a deep shade the glass of a dialog reads as solid. */
+  :root[data-material] dialog:not([data-viewer])::backdrop {
+    background: light-dark(#0000001a, #00000052);
+  }
+  /* Soft edges of code moved sideways: at full strength they are dark bands on a sheet that lets light through. */
+  :root[data-material] .ws-fade[data-side='left'] {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--surface) 55%, transparent), transparent);
+  }
+  :root[data-material] .ws-fade[data-side='right'] {
+    background: linear-gradient(-90deg, color-mix(in srgb, var(--surface) 55%, transparent), transparent);
+  }
+
+  /* Everything that floats is glass, the small ones that follow the pointer too. A machine that cannot keep up
+     (data-lite) keeps them solid. */
+  :root[data-material]:not([data-lite]) .float > .fg {
+    backdrop-filter: var(--glass-blur);
+  }
+  :root[data-material]:not([data-lite]) .float > .fg > .fg-tint {
+    background: var(--glass-float);
+  }
+  /* Those that paint a ground of their own. */
+  :root[data-material]:not([data-lite]) :is(.incidents, .hx-blame-ignored-list, .hx-rb-row[data-dragging], .hx-dr-tip, .fx-drag > div) {
+    background: var(--glass-float);
+    backdrop-filter: var(--glass-blur);
+  }
+  :root[data-material]:not([data-lite]) .hx-to-top > button {
+    background: linear-gradient(var(--wash) 0 0), var(--glass-float);
+    backdrop-filter: var(--glass-blur);
+  }
+  /* What stays put while a list scrolls under it: nearly the colour of the sheet, so the rows do not show through. */
+  :root[data-material]:not([data-lite]) :is(.ws-diff[data-flow] > .ws-bar, .ws-day, .cf-heads, .ov-table thead th) {
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(16px);
+  }
+
+  /* A dialog over a page that is itself out of focus. A dialog lies in the top layer, so the blur leaves it sharp.
+     Behind Settings the blur is lighter, for looks tried out there to still be seen; the viewer is left as it is, to
+     look at pictures. */
+  :root[data-material]:not([data-lite]) #root {
+    transition: filter var(--dur-modal) var(--ease);
+  }
+  :root[data-material]:not([data-lite]):has(dialog.float[open]:not([data-viewer], [data-leaving])) #root {
+    filter: blur(14px) saturate(1.2);
+  }
+  :root[data-material]:not([data-lite]):has(dialog.float[open]:not([data-leaving]) .settings) #root {
+    filter: blur(8px) saturate(1.2);
+  }
+  :root[data-material]:not([data-lite]) dialog.float:not([data-viewer]) > .fg > .fg-tint {
+    background: light-dark(#ffffffbd, #2a2c31b8);
+  }
+}

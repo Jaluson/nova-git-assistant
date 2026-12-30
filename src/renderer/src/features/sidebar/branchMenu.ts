@@ -14,13 +14,15 @@ type Doing = {
   openHistory: (names: string[]) => void
   openWorktree: (path: string) => void
   newWorktree: (branch?: string, from?: string) => void
+  /** The mark that keeps the branch out of merges. */
+  ignore: { marked: boolean; toggle: () => void; rename: (next: string) => void }
 }
 /** What can be done with a branch of the open repository, and what a double-click on it does (`change`). */
 export function branchMenu(
   { write, prompt, copy }: SideTools,
   status: Status,
   { name, remote, upstream, ahead, behind }: Status['branches'][number],
-  { compare, merge, openHistory, openWorktree, newWorktree }: Doing,
+  { compare, merge, openHistory, openWorktree, newWorktree, ignore }: Doing,
 ) {
   const { remotes, worktrees } = status
   const active = !remote && !status.detached && status.branch === name
@@ -110,6 +112,7 @@ export function branchMenu(
       }),
   ])
   use.push(['查看提交历史', () => openHistory([name])])
+  use.push([ignore.marked ? '取消忽略合并' : '忽略合并', ignore.toggle])
   edit.push(['复制分支名', () => copy(name)])
   if (!remote) {
     const tracked = remotes.find((r) => upstream.startsWith(r.name + '/'))?.name
@@ -122,15 +125,17 @@ export function branchMenu(
       ])
     sync.push(...submenu('推送', pushes))
     if (active && tracked) sync.push([lbl('拉取 {upstream}', { upstream }), () => write({ op: 'pull', remote: tracked })])
-    if (tracked && ahead && behind)
+    // Whenever the upstream has what the branch lacks: diverged, or behind alone after a reset or an undo.
+    if (tracked && behind)
       sync.push([
         lbl('强制推送到 {upstream}…', { upstream }),
         () =>
           prompt({
             title: '强制推送',
             vars: { name, upstream, ahead, behind },
-            hint:
-              '{name} 与 {upstream} 已经分叉（领先 {ahead}，落后 {behind}）。强制推送会用本地的 {name} 覆盖远程，远程那 {behind} 个提交会从分支上消失。如果有人在你上次 Fetch 之后又推送过，Git 会拒绝，不会丢失他们的提交。',
+            hint: ahead
+              ? '{name} 与 {upstream} 已经分叉（领先 {ahead}，落后 {behind}）。强制推送会用本地的 {name} 覆盖远程，远程那 {behind} 个提交会从分支上消失。如果有人在你上次 Fetch 之后又推送过，Git 会拒绝，不会丢失他们的提交。'
+              : '{name} 落后 {upstream} {behind} 个提交。强制推送会把远程退回到本地的位置，那 {behind} 个提交会从远程分支上消失。如果有人在你上次 Fetch 之后又推送过，Git 会拒绝，不会丢失他们的提交。',
             fields: [],
             confirm: '强制推送',
             danger: true,
@@ -152,7 +157,9 @@ export function branchMenu(
           ],
           initial: [name],
           confirm: '重命名',
-          submit: ([next]) => write({ op: 'rename', name, next }),
+          submit: async ([next]) => {
+            if ((await write({ op: 'rename', name, next })) !== null) ignore.rename(next)
+          },
         }),
     ])
     const remoteNames = new Set(status.branches.filter((b) => b.remote).map((b) => b.name))

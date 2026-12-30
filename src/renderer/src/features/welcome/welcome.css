@@ -132,6 +132,10 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
+.welcome-foot > button {
+  min-height: var(--control-h);
+  padding-inline: var(--control-pad);
+}
 .welcome-foot {
   display: flex;
   flex-wrap: wrap;

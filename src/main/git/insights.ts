@@ -40,12 +40,15 @@ export async function insights(ctx: RepoCtx): Promise<Insights> {
   return remembered(ctx, ['insights', head], () => read(ctx))
 }
 
-/** Who made the latest commits, each address once; the user's own is left out, as nobody is their own co-author. */
-export async function recentAuthors(ctx: RepoCtx): Promise<{ name: string; email: string }[]> {
+/**
+ * Who made the latest commits, each address once. The user's own is left out unless `self`, as nobody is their own
+ * co-author.
+ */
+export async function recentAuthors(ctx: RepoCtx, self?: boolean): Promise<{ name: string; email: string }[]> {
   if (!(await ctx.hasHead())) return []
   const [log, own] = await Promise.all([
-    ctx.git(['log', '-z', '--max-count=1000', '--format=%aN%x1f%aE', 'HEAD', '--']),
-    ctx.git(['config', '--get', 'user.email'], { allowOne: true }),
+    ctx.git(['log', '-z', '--max-count=1000', '--format=%aN%x1f%aE', ...(self ? ['--branches', '--remotes'] : []), 'HEAD', '--']),
+    self ? '' : ctx.git(['config', '--get', 'user.email'], { allowOne: true }),
   ])
   const seen = new Set([own.trim().toLowerCase()])
   const people: { name: string; email: string }[] = []

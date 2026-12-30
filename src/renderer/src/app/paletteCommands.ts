@@ -32,12 +32,13 @@ type Actions = {
   switchView: (view: View) => void
   revealCommit: (hash: string) => void
   checkTags: () => Promise<void>
+  cloneRepo: () => void
 }
 
 /** Everything the command palette offers now. */
 export function paletteCommands(actions: Actions): PaletteCommand[] {
   const { state, id, status, view, localNames, autoRemote, pullHint, tagRemotes, manage, write, prompt, notify } = actions
-  const { show, showOverview, doRefresh, compare, switchView, revealCommit, checkTags } = actions
+  const { show, showOverview, doRefresh, compare, switchView, revealCommit, checkTags, cloneRepo } = actions
   return [
     { label: '刷新状态', keys: keyLabel('refresh').split(' / ')[0], run: doRefresh },
     { label: '打开设置', keys: keyLabel('settings'), run: () => show('设置') },
@@ -48,6 +49,7 @@ export function paletteCommands(actions: Actions): PaletteCommand[] {
     ...(status?.branches.length ? [{ label: '比较分支…', hint: '查看两个分支各自独有的提交和文件差异', run: () => compare() }] : []),
     { label: '打开本地仓库…', keys: keyLabel('open'), run: () => manage({ op: 'add' }) },
     { label: '初始化新仓库…', run: () => manage({ op: 'init' }) },
+    { label: '克隆远程仓库…', run: cloneRepo },
     ...(status
       ? ([
           { label: '切换到工作区', keys: keyLabel('changes'), run: () => switchView('changes') },

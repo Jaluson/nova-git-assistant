@@ -3,21 +3,22 @@ import { randomUUID } from 'node:crypto'
 import { config, type Settings } from '../shared/ipc'
 import { defaultPrefs } from '../shared/defaults'
 /** Raised when a default changes and older files should follow it once. */
-const REVISION = 2
+const REVISION = 3
 /**
  * One-time changes for files written before `REVISION`. Revision 1: violet was the default accent, so a file that
  * says violet follows the new default, blue. Revision 2: the default is mist, so blue follows it, and a window that
- * let the desktop through (Mica) still does. Whoever picks violet or blue afterwards keeps it, as the file is marked.
+ * let the desktop through (Mica) still does. Revision 3: long diff lines wrap by default; every file said they do not,
+ * whether anyone had chosen that or not. Whatever is picked afterwards stays, as the file is marked.
  */
 function migrate(value: Settings): Settings {
   if ((value.revision ?? 0) >= REVISION) return value
   const { prefs } = value
   const before = value.revision ?? 0
-  const wasDefault = prefs.accent === 'blue' || (before < 1 && prefs.accent === 'violet')
+  const wasDefault = (before < 2 && prefs.accent === 'blue') || (before < 1 && prefs.accent === 'violet')
   return {
     ...value,
     revision: REVISION,
-    prefs: { ...prefs, accent: wasDefault ? 'mist' : prefs.accent },
+    prefs: { ...prefs, accent: wasDefault ? 'mist' : prefs.accent, wrap: true },
   }
 }
 export class Store {

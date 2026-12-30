@@ -10,17 +10,31 @@ import { stopWatching, tellUnseen } from './watchers'
 let leaving = false
 /** The window is closing for good, not into the tray. */
 export const quitting = (value: boolean) => (leaving = value)
-/** The opaque colour the window has before the first paint follows the theme. */
+/** Whether this system can draw Mica and Acrylic behind a window: Windows 11 22H2 and later. */
+export const materialsSupported = () =>
+  process.platform === 'win32' && Number(process.getSystemVersion().split('.')[2]) >= 22621
+/** The material chosen in Settings, if this system has it. */
+function material() {
+  const chosen = store.value.prefs.material
+  return chosen !== 'solid' && materialsSupported() ? chosen : undefined
+}
+/** The material the window was last given: setting it again on every saved preference is not needed. */
+let applied: ReturnType<typeof material>
+/** What the window has behind its page follows the preferences: the theme and the material. */
 export function applyTheme() {
   followTheme()
   if (!win || win.isDestroyed()) return
+  const next = material()
+  if (next !== applied) win.setBackgroundMaterial((applied = next) ?? 'none')
   win.setBackgroundColor(desk(store.value.prefs.theme))
 }
 /** The start screen, the menus of text fields and the system's own dialogs then have the theme of the app. */
 function followTheme() {
   if (nativeTheme.themeSource !== store.value.prefs.theme) nativeTheme.themeSource = store.value.prefs.theme
 }
+/** The colour of the window itself, seen before the first paint. A material shows only through a window with none. */
 function desk(theme: 'system' | 'light' | 'dark') {
+  if (material()) return '#00000000'
   const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
   return dark ? '#141518' : '#eceef2'
 }
@@ -36,6 +50,7 @@ function placement() {
 export function create() {
   const { width, height, maximized } = store.value
   followTheme()
+  applied = material()
   setWindow(
     new BrowserWindow({
       width,
@@ -46,6 +61,7 @@ export function create() {
       frame: false,
       // Without this a dark theme flashes white until the page paints.
       backgroundColor: desk(store.value.prefs.theme),
+      ...(applied && { backgroundMaterial: applied }),
       icon: appIcon,
       show: false,
       webPreferences: {
@@ -54,6 +70,8 @@ export function create() {
         contextIsolation: true,
         nodeIntegration: false,
         webSecurity: true,
+        // No red waves under commit messages and branch names, as a web page has them.
+        spellcheck: false,
       },
     }),
   )

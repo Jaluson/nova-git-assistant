@@ -7,6 +7,8 @@ export default defineConfig({
   preload: { build: { externalizeDeps: false } },
   renderer: {
     resolve: { alias },
+    // The colouring worker loads each language as it is needed, which only a module worker can do.
+    worker: { format: 'es' },
     plugins: [
       react(),
       {

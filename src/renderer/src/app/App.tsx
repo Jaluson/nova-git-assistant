@@ -25,6 +25,7 @@ import { unpushedTags, useTagRemotes } from '@/git/useTagRemotes'
 import { Compare } from '@/features/compare'
 import { sidebarDropProps } from '@/features/history'
 import { MergePicker } from '@/features/merge'
+import { useIgnoredSync } from '@/git/ignoredMerge'
 import { Overview, ScanDialog, useBatchStart } from '@/features/overview'
 import { Palette } from '@/features/palette'
 import { RepoSwitcher, type SwitcherAction, type SwitcherAnchor } from '@/features/repo-switcher'
@@ -125,6 +126,7 @@ export function App() {
   const git = useGitWrite(sessions, { notify, t })
   const { write } = git
   const { merging, setMerging, mergeConfirmed, mergeSkip, mergeCancel } = useMergeRun({ id, current: sessions.current, write, notify })
+  useIgnoredSync(id, status)
   const { results, runBatch } = useBatch(git, { notify, showOverview: () => setOverview(true) })
   const { save, saveState, switchTheme, switchAccent } = usePrefs(sessions)
   const pullHint = pullHints[prefs?.pullMode ?? 'ff']
@@ -242,6 +244,14 @@ export function App() {
       [rid]: { ...(all[rid] ?? start), view: 'changes', comparing: undefined, changeReveal: path ? { path } : undefined },
     }))
     if (prefs?.middle === 0) save({ middle: 360 })
+  }
+  /** Opens another repository's history with one of its commits selected. */
+  async function openCommit(rid: string, hash: string) {
+    if (rid !== id) await manage({ op: 'visit', id: rid })
+    setPlaces((all) => ({
+      ...all,
+      [rid]: { ...(all[rid] ?? start), view: 'history', comparing: undefined, historyScope: undefined, historyReveal: { hash } },
+    }))
   }
   /** Opens the history with this commit selected (a tag's commit, say). Saved filters may hide its row; the detail still shows. */
   function revealCommit(hash: string) {
@@ -570,6 +580,8 @@ export function App() {
                     historyScope={historyScope}
                     setHistoryScope={setHistoryScope}
                     historyReveal={historyReveal}
+                    repos={state?.repos.filter((r) => !state.missing?.includes(r.id)) ?? []}
+                    openCommit={(rid, hash) => void openCommit(rid, hash)}
                     changeReveal={changeReveal}
                     tagRemotes={tagRemotes}
                     prompt={prompt}
@@ -702,6 +714,7 @@ export function App() {
         {palette && (
           <Palette
             commands={paletteCommands({
+              cloneRepo: addActions[2]!.run,
               ...{ state, id, status, view, localNames, autoRemote, pullHint, tagRemotes, manage, write, prompt, notify, show },
               ...{ doRefresh, compare, switchView, revealCommit, checkTags },
               showOverview: () => setOverview(true),

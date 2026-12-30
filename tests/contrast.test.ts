@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { contrast } from '@/lib/accent'
+import { accentGrounds, accentVars, contrast, readable } from '@/lib/accent'
 
 /**
  * Text colours of the design tokens keep their contrast on every surface they sit on, in both themes.
@@ -37,6 +37,14 @@ describe.each([
       it(`--${text} on --${ground} is at least ${floor}:1`, () => {
         expect(contrast(c(text), c(ground))).toBeGreaterThanOrEqual(floor)
       })
+  it('a picked accent of any lightness reads on every ground, and so does what is written on it', () => {
+    const ground = accentGrounds[_theme]
+    for (const picked of ['#000000', '#ffffff', '#102a1c', '#ffe066', '#4f7a68', '#ff0000', '#0000ff']) {
+      const shown = readable(picked, ground)
+      for (const name of [...grounds, 'raised']) expect(contrast(shown, c(name))).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(shown, accentVars(shown)['--accent-fg'])).toBeGreaterThanOrEqual(4.5)
+    }
+  })
   // --selected is 20% accent over --surface (and drawn over --panel in the sidebar): secondary text must still read.
   const accent = c('accent')
   for (const ground of ['surface', 'panel'])

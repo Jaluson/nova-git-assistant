@@ -18,6 +18,7 @@ import { errorText } from '@/git/session'
 import { opName } from '@/git/ops'
 import { NoLogArt } from '@/art'
 import { type Shared, short } from './types'
+import { useDropPanel } from './dropPanel'
 import { LostList, type RecoveryTab, takeWanted, TrashList } from './Recovery'
 
 /** Entries of these operations moved commits around, so a before/after comparison of the commits makes sense. */
@@ -44,12 +45,14 @@ function Ends({ before, after }: { before: string; after: string }) {
 export function UndoLog({ shared }: { shared: Shared }) {
   const t = useTx()
   const id = useId()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
   const [entries, setEntries] = useState<UndoEntry[]>()
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  const { trigger, panel, open } = useDropPanel((next) => {
+    // What was read when it last closed may be stale (a write since then): no buttons until it is read again.
+    if (next) setEntries(undefined)
+    else setNote('')
+  })
   const [busy, setBusy] = useState('')
   const [tab, setTab] = useState<RecoveryTab>('log')
   const body = useRef<HTMLDivElement>(null)
@@ -79,33 +82,6 @@ export function UndoLog({ shared }: { shared: Shared }) {
   useEffect(() => {
     if (open) load()
   }, [open, load, refs])
-  useEffect(() => {
-    const el = panel.current!
-    const toggle = (e: Event) => {
-      const next = (e as ToggleEvent).newState === 'open'
-      // What was read when it last closed may be stale (a write since then): no buttons until it is read again.
-      if (next) setEntries(undefined)
-      setOpen(next)
-      if (!next) setNote('')
-    }
-    // The panel hangs under its button, right edges aligned.
-    const place = (e: Event) => {
-      if ((e as ToggleEvent).newState !== 'open') return
-      const r = trigger.current!.getBoundingClientRect()
-      el.style.top = r.bottom + 6 + 'px'
-      el.style.right = Math.max(8, window.innerWidth - r.right) + 'px'
-    }
-    el.addEventListener('toggle', toggle)
-    el.addEventListener('beforetoggle', place)
-    return () => {
-      el.removeEventListener('toggle', toggle)
-      el.removeEventListener('beforetoggle', place)
-      // The history was left with the panel open: it is closed when the history shows again.
-      if (el.matches(':popover-open')) el.hidePopover()
-      setOpen(false)
-    }
-  }, [])
-
   // Another part of the app (a notice, the command palette) can ask for one of the tabs.
   useEffect(() => {
     const show = () => {

@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import type { AiFound, AiProvider, AiRequest, AiState, Effort, HttpApi } from '@shared/ai'
 import { efforts } from '@shared/aiEffort'
 import { vendorAt, vendors } from '@shared/aiVendors'
+import { single } from '@/lib/press'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { errorText } from '@/git/session'
 import { Select } from '@/ui/Select'
@@ -141,7 +142,7 @@ export function AiSection() {
               <T>{signing ? '请在打开的浏览器里完成登录' : '在浏览器里登录自己的账号，用订阅额度调用，不需要 API 密钥'}</T>
             </small>
           </div>
-          <button type="button" className="secondary" disabled={!!busy && !signing} onClick={() => void signIn()}>
+          <button type="button" className="secondary" disabled={!!busy && !signing} onClick={single(() => void signIn())}>
             {signing && <span className="spinner" aria-hidden="true" />}
             <T>{signing ? '取消登录' : '用 ChatGPT 账号登录'}</T>
           </button>

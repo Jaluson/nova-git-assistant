@@ -20,18 +20,16 @@
     color: var(--fg);
     background: none;
   }
-  /* The ground of tabs and segments: one piece that goes to the pressed one (motion/indicator.ts). It carries the
-     accent, so the choice is told from the others at a glance in either theme. */
+  /* The ground of tabs and segments: one piece that goes to the pressed one (motion/indicator.ts). A flat tint of the
+     accent with no line or glow around it, so the choice reads without looking like a focused control. */
   .segmented-thumb {
     position: absolute;
     top: 0;
     left: 0;
     z-index: -1;
     border-radius: calc(var(--radius) - 1px);
-    background: color-mix(in srgb, var(--accent-wash) 16%, var(--raised));
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
-      0 1px 3px -1px color-mix(in srgb, var(--accent) 45%, transparent);
+    background: color-mix(in srgb, var(--accent-wash) 24%, var(--raised));
+    box-shadow: 0 1px 2px #0000002e;
     transform-origin: 0 50%;
   }
   .segmented[data-disabled] {

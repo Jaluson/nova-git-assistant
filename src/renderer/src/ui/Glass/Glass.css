@@ -56,6 +56,12 @@
   [data-glass='thin'] > .g > .g-tint {
     background: var(--glass-thin);
   }
+  /* With a material behind the window the sheets of code let a little of it through. */
+  @media not (prefers-reduced-transparency: reduce) {
+    :where(:root[data-material]) [data-glass='thick'] > .g > .g-tint {
+      background: color-mix(in srgb, var(--surface) 80%, transparent);
+    }
+  }
   /* The light on the top edge of a solid sheet, on the dark board. */
   [data-glass='thick'] > .g > .g-tint {
     border-radius: inherit;

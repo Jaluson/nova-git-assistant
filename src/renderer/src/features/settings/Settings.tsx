@@ -12,6 +12,7 @@ import { Switch } from '@/ui/Switch'
 import { Select } from '@/ui/Select'
 import { tip } from '@/ui/Tooltip'
 import { AiSection } from './AiSection'
+import { ColorPicker } from './ColorPicker'
 import { McpGroup } from './McpGroup'
 import { SettingsGroup } from './SettingsGroup'
 
@@ -55,6 +56,7 @@ const resettable = [
   'pullMode',
   'prune',
   'notify',
+  'material',
   'edgeLight',
   'ambient',
   'closeAction',
@@ -96,7 +98,7 @@ export function Settings({
   // The navigation stays on the left; only the chosen section is shown on the right, and that pane scrolls on its own.
   const main = useRef<HTMLDivElement>(null)
   const radios = useRef<(HTMLButtonElement | null)[]>([])
-  const colorInput = useRef<HTMLInputElement>(null)
+  const [picking, setPicking] = useState(false)
   const [current, setCurrent] = useState<SectionId>(start ?? (state.version ? 'appearance' : 'git'))
   const [confirmReset, setConfirmReset] = useState(false)
   const statusText: Record<SaveState, string> = {
@@ -251,41 +253,32 @@ export function Settings({
                       onClick={() => switchAccent(value)}
                     />
                   ))}
-                  <span className="swatch-wrap">
-                    <button
-                      type="button"
-                      role="radio"
-                      ref={(el) => {
-                        radios.current[accents.length] = el
-                      }}
-                      aria-checked={prefs.accent === 'custom'}
-                      aria-label={t('自定义颜色')}
-                      {...tip(t('自定义颜色（点击选择）'))}
-                      tabIndex={tabIndexFor('custom')}
-                      className="swatch-custom"
-                      style={
-                        {
-                          '--swatch': prefs.accentColor,
-                          background: prefs.accent === 'custom' ? prefs.accentColor : hueRing,
-                        } as CSSProperties
-                      }
-                      // Keyboard path: Enter or Space opens the picker. Pointer clicks reach the overlay input below.
-                      onClick={() => {
-                        if (prefs.accent !== 'custom') switchAccent('custom')
-                        colorInput.current?.showPicker()
-                      }}
-                    />
-                    <input
-                      ref={colorInput}
-                      type="color"
-                      className="swatch-input"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      value={prefs.accentColor}
-                      onChange={(e) => save({ accent: 'custom', accentColor: e.target.value })}
-                    />
-                  </span>
+                  <button
+                    type="button"
+                    role="radio"
+                    ref={(el) => {
+                      radios.current[accents.length] = el
+                    }}
+                    aria-checked={prefs.accent === 'custom'}
+                    aria-expanded={picking && prefs.accent === 'custom'}
+                    aria-label={t('自定义颜色')}
+                    {...tip(t('自定义颜色（点击选择）'))}
+                    tabIndex={tabIndexFor('custom')}
+                    className="swatch-custom"
+                    style={
+                      {
+                        '--swatch': prefs.accentColor,
+                        background: prefs.accent === 'custom' ? prefs.accentColor : hueRing,
+                      } as CSSProperties
+                    }
+                    onClick={() => {
+                      // Chosen already, a second press puts the picker away.
+                      setPicking(prefs.accent !== 'custom' || !picking)
+                      if (prefs.accent !== 'custom') switchAccent('custom')
+                    }}
+                  />
                 </div>
+                {picking && prefs.accent === 'custom' && <ColorPicker value={prefs.accentColor} onChange={(accentColor) => save({ accentColor })} />}
               </div>
               <div className="settings-row">
                 <div className="settings-text">
@@ -306,6 +299,28 @@ export function Settings({
                   ]}
                 />
               </div>
+              {state.materials && (
+                <div className="settings-row">
+                  <div className="settings-text">
+                    <strong>
+                      <T>窗口材质</T>
+                    </strong>
+                    <small>
+                      <T>Mica 透出壁纸色调，Acrylic 模糊显示窗口后面的内容；窗口失去焦点时变为纯色</T>
+                    </small>
+                  </div>
+                  <Segmented
+                    label={t('窗口材质')}
+                    value={prefs.material}
+                    onChange={(material) => save({ material })}
+                    options={[
+                      ['solid', '实底'],
+                      ['mica', 'Mica'],
+                      ['acrylic', 'Acrylic'],
+                    ]}
+                  />
+                </div>
+              )}
             </SettingsGroup>
             <SettingsGroup title="布局">
               <div className="settings-row">

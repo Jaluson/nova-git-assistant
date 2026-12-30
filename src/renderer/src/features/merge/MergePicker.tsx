@@ -6,7 +6,7 @@ import { Ago } from '@/ui/Ago'
 import { useMorph } from '@/motion/morph'
 import { useRead } from '@/git/useRead'
 import { IgnoredTag } from '@/git/IgnoredTag'
-import { useIgnored } from '@/git/ignoredMerge'
+import { coversBranch, useIgnored, useIgnoredBranches } from '@/git/ignoredMerge'
 
 type PickerProps = {
   id: string
@@ -45,17 +45,18 @@ function PickerBody({ id, status, branch, position, submit, skip, close }: Picke
   const leave = useContext(Leave)
   const { data, message } = useRead(id, status, { op: 'mergeCandidates', name: branch }, 'rows')
   const ignored = useIgnored(id)
+  const banned = coversBranch(useIgnoredBranches(id), status.branches, branch)
   const morph = useMorph()
   /**
    * The ticks the user set. Everything else follows the mark: ticked unless the commit is to stay out of merges, so a
-   * new commit arriving is ticked too.
+   * new commit arriving is ticked too. Nothing of a marked branch starts ticked.
    */
   const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const [busy, setBusy] = useState(false)
   const whole = !!data?.more
   const list = data && !whole ? data.commits : []
   const open = list.filter((c) => !c.applied)
-  const ticked = (hash: string) => ticks.get(hash) ?? !ignored.has(hash)
+  const ticked = (hash: string) => ticks.get(hash) ?? !(banned || ignored.has(hash))
   const picked = open.filter((c) => ticked(c.hash))
   const marked = open.filter((c) => ignored.has(c.hash)).length
   const toggle = (hash: string) => setTicks(new Map(ticks).set(hash, !ticked(hash)))
@@ -82,7 +83,12 @@ function PickerBody({ id, status, branch, position, submit, skip, close }: Picke
   return (
     <div className="pad merge-pick">
       <p>{hint}</p>
-      {marked > 0 && (
+      {banned && (
+        <p ref={morph} className="merge-banned">
+          <T vars={{ branch }}>{'{branch} 已标记为忽略合并，提交默认全部不勾选。'}</T>
+        </p>
+      )}
+      {!banned && marked > 0 && (
         <p ref={morph}>
           <T vars={{ count: marked }}>{'{count} 个提交已标记为忽略合并，默认不勾选。'}</T>
         </p>

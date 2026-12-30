@@ -5,6 +5,12 @@
   gap: var(--sp-4);
   min-width: 0;
 }
+.cmp-pick > button,
+.compare .ov-head > button {
+  width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0;
+}
 .cmp-pick > button svg {
   width: 15px;
   height: 15px;

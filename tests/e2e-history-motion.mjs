@@ -11,6 +11,7 @@
 //
 // For a human look, each mode records the window to .test-output/motion/video-<mode>/ and each scene writes its frame
 // log to .test-output/motion/<mode>-<scene>.json. A scene that fails is reported and the others still run.
+import { partsOf } from './part.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +20,16 @@ import {
   rowByHash, contextClick, closeMenu, submitPrompt, confirmMain, isConfirm, openHistory,
 } from './fixtures/big-repo.mjs'
 
-const motionDir = join(repoRoot, '.test-output', 'motion')
+// PART picks a group of scenes and MODE one motion setting; each such run keeps its output in a folder of its own.
+const GROUPS = {
+  selection: ['select-indicator', 'detail-switch', 'filter-flip', 'display-control'],
+  list: ['multi-select-pop', 'hover-card', 'branch-line-highlight', 'collapsed-expand'],
+  // The rewrites start from the history with the new commit on top.
+  rewrite: ['new-commit', 'panel-slide', 'drag-reorder', 'prediction-stagger', 'fixup-fold', 'drop-slide-out', 'undo-replay'],
+}
+const part = partsOf(...Object.keys(GROUPS))
+const modes = process.env.MODE ? [process.env.MODE] : ['normal', 'reduced']
+const motionDir = join(repoRoot, '.test-output', 'motion', [process.env.PART, process.env.MODE].filter(Boolean).join('-'))
 rmSync(motionDir, { recursive: true, force: true })
 mkdirSync(motionDir, { recursive: true })
 const sb = createSandbox('nova-hist-motion-')
@@ -81,7 +91,7 @@ const SAMPLER = `(() => {
               let props = []
               try { props = [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)) } catch { /* ignore */ }
               if (a.transitionProperty) props.push(a.transitionProperty)
-              rec = { name: a.animationName || a.transitionProperty || 'waapi', props, mid: 0, seen: 0, first: t, duration: 0 }
+              rec = { name: a.animationName || a.transitionProperty || 'waapi', props, mid: 0, seen: 0, first: t, duration: 0, busy: !!target.closest('.skeleton, .hx-skeleton, .spinner') }
               anims.set(a, rec)
             }
             rec.seen++
@@ -124,7 +134,8 @@ function summarize(full) {
   const log = {
     ...full,
     elements: full.elements.filter((e) => !BUSY_CLASS.test(e.cls)),
-    animations: full.animations.filter((a) => !BUSY_ANIMATION.test(a.name)),
+    // The fade a loading placeholder arrives with is part of it; it shows only when a read takes long.
+    animations: full.animations.filter((a) => !BUSY_ANIMATION.test(a.name) && !a.busy),
   }
   const moved = log.elements.filter((e) => e.nTr >= 3)
   const faded = log.elements.filter((e) => e.nOp >= 3)
@@ -391,6 +402,13 @@ function extra(mode, scene, log) {
   }
 }
 
+/** The scenes of the chosen part. One that is in no group fails the run, so a new scene cannot go unplayed. */
+const chosen = (all) => {
+  const lost = all.filter((s) => !Object.values(GROUPS).flat().includes(s.name))
+  if (lost.length) throw new Error('场景没有分组：' + lost.map((s) => s.name).join(', '))
+  return all.filter((s) => Object.entries(GROUPS).some(([group, names]) => part(group) && names.includes(s.name)))
+}
+
 // ---- run a mode -------------------------------------------------------------------------------------------------------------
 async function runMode(mode) {
   const reduced = mode === 'reduced'
@@ -402,7 +420,7 @@ async function runMode(mode) {
     const matches = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
     assert.equal(matches, reduced, '媒体查询与模式一致')
     await sleep(500)
-    for (const scene of scenes({ page, ...sc })) {
+    for (const scene of chosen(scenes({ page, ...sc }))) {
       const label = `${mode} / ${scene.name}`
       try {
         await scene.prepare?.()
@@ -436,14 +454,13 @@ async function runMode(mode) {
   }
   try {
     const files = readdirSync(video)
-    console.log(`录屏（${mode}）：${files.map((f) => join('.test-output', 'motion', 'video-' + mode, f)).join(', ')}`)
+    console.log(`录屏（${mode}）：${files.map((f) => join(video, f)).join(', ')}`)
   } catch {
     console.warn(`没有生成录屏目录 ${video}（Electron 未支持 recordVideo 时属正常）`)
   }
 }
 
-await runMode('normal')
-await runMode('reduced')
+for (const mode of modes) await runMode(mode)
 
 writeFileSync(join(motionDir, 'summary.json'), JSON.stringify(results, null, 2))
 sb.cleanup()

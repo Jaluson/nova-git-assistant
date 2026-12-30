@@ -34,7 +34,8 @@
   margin-left: auto;
 }
 .ws-diff .ws-bar .ws-tool {
-  min-height: 28px;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
   color: var(--muted);
 }
 .ws-diff:not(.cf) > .ws-bar {
@@ -166,8 +167,8 @@
 }
 .ws-root .ws-gap button {
   flex: none;
-  min-height: 22px;
-  padding: 0 6px;
+  min-height: var(--control-sm);
+  padding: 0 var(--control-pad-sm);
   font-size: var(--fs-xs);
   color: var(--accent);
 }
@@ -207,10 +208,10 @@
   opacity: 1;
 }
 .ws-hunk-actions button {
-  min-height: 22px;
-  padding: 0 7px;
+  min-height: var(--control-sm);
+  padding: 0 var(--control-pad-sm);
   font-size: var(--fs-xs);
-  gap: 4px;
+  gap: var(--control-gap-sm);
 }
 .ws-hunk-actions button svg {
   width: 12px;
@@ -268,7 +269,7 @@
   text-align: right;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  cursor: default;
 }
 .ws-line .ln + .ln {
   left: 5.5ch;
@@ -412,7 +413,7 @@
   /* The same stretch the thumb travels. */
   inset: calc(var(--scrollbar-end) + 4px) 0 calc(var(--scrollbar-size) + var(--scrollbar-end));
   pointer-events: auto;
-  cursor: pointer;
+  cursor: default;
 }
 .ws-overview i {
   position: absolute;

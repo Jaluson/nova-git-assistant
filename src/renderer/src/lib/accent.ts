@@ -19,11 +19,31 @@ export function accentVars(hex: string) {
     '--accent-fg': fg,
   } as const
 }
+/**
+ * The picked colour, taken towards black on a light ground or white on a dark one only as far as it needs to
+ * reach 4.5:1: the accent also colours text and marks, and any colour can be picked.
+ */
+export function readable(hex: string, ground: string) {
+  const end = luminance(ground) > 0.5 ? 0 : 255
+  for (let share = 0; ; share += 0.04) {
+    const mixed =
+      '#' +
+      [1, 3, 5]
+        .map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - share) + end * share))
+        .map((v) => Math.min(255, Math.max(0, v)).toString(16).padStart(2, '0'))
+        .join('')
+    if (share >= 1 || contrast(mixed, ground) >= 4.5) return mixed
+  }
+}
+/** The darkest light surface and the lightest dark one (tokens.css): what reads on these reads on the rest. */
+export const accentGrounds = { light: '#eceef2', dark: '#2a2c31' } as const
+
 /** Applies or clears the picked accent on the document root. */
 export function applyAccent(root: HTMLElement, accent: string, color: string) {
-  const vars = accentVars(color)
-  for (const key of Object.keys(vars)) {
-    if (accent === 'custom') root.style.setProperty(key, vars[key as keyof typeof vars])
+  const light = accentVars(readable(color, accentGrounds.light))
+  const dark = accentVars(readable(color, accentGrounds.dark))
+  for (const key of Object.keys(light) as (keyof typeof light)[]) {
+    if (accent === 'custom') root.style.setProperty(key, `light-dark(${light[key]}, ${dark[key]})`)
     else root.style.removeProperty(key)
   }
 }

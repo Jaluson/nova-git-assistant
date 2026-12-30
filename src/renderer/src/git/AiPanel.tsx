@@ -4,6 +4,7 @@ import { IconClose, IconEye, IconSparkle } from '@/icons'
 import type { AiPhase, AiReply, AiRequest } from '@shared/ai'
 import { DECLINED } from '@shared/ask'
 import { T, useTx } from '@/lib/i18n'
+import { single } from '@/lib/press'
 import { useMorph } from '@/motion/morph'
 import { scrollBehavior } from '@/motion/timing'
 import { CopyButton } from '@/ui/CopyButton'
@@ -30,12 +31,18 @@ export function AiPanel({
   request,
   close,
   result,
+  live,
+  working,
 }: {
   title: string
   request: (job: string) => AiRequest
   close: () => void
   /** Draws a finished reply in place of its text, which is then not shown while it arrives either. */
   result?: (reply: AiReply) => ReactNode
+  /** With `result`: what to show of the answer until it is whole. */
+  live?: (text: string) => string
+  /** Told while the answer is on its way, so what asked can show it too. */
+  working?: (now: boolean) => void
 }) {
   const t = useTx()
   const ui = useContext(Ui)!
@@ -101,6 +108,12 @@ export function AiPanel({
 
   const { status, phase, text, reply, error } = answer
   const done = status === 'done'
+  const written = result ? (live?.(text) ?? '') : text
+  useEffect(() => {
+    if (status !== 'running') return
+    working?.(true)
+    return () => working?.(false)
+  }, [status])
   // The answer may have come in below what shows: the result half of a conflict is short.
   useEffect(() => {
     if (done) root.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() })
@@ -121,16 +134,16 @@ export function AiPanel({
             <button
               type="button"
               className="secondary"
-              onClick={() => {
+              onClick={single(() => {
                 end(true)
                 setAnswer((now) => ({ ...now, status: 'stopped' }))
-              }}
+              })}
             >
               <T>停止生成</T>
             </button>
           )}
           {status !== 'running' && status !== 'done' && (
-            <button type="button" className="secondary" onClick={() => void start()}>
+            <button type="button" className="secondary" onClick={single(() => void start())}>
               <T>重试</T>
             </button>
           )}
@@ -139,7 +152,7 @@ export function AiPanel({
             className="ws-tool"
             {...tip(t('查看将发送的内容'))}
             aria-label={t('查看将发送的内容')}
-            onClick={() => void look()}
+            onClick={single(() => void look())}
           >
             <IconEye />
           </button>
@@ -160,11 +173,12 @@ export function AiPanel({
           </button>
         </div>
         {error && <small className="ai-error">{error}</small>}
-        {result
-          ? done && reply && result(reply)
-          : !!text && (
+        {result && done && reply
+          ? result(reply)
+          : !!written && (
               <div className="ai-text selectable">
-                {inlineCode(text).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}
+                {/* Lines of a file are shown as they are: their backticks are code. */}
+                {result ? written : inlineCode(written).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}
               </div>
             )}
         {done && reply?.answer?.truncated && (

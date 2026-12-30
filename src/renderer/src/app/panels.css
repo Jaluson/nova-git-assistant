@@ -99,8 +99,6 @@ dialog:has(.ask) {
   border-radius: var(--radius);
 }
 .ask footer button.danger {
-  min-height: 28px;
-  padding-inline: 12px;
   font-weight: 600;
   color: #fff;
   background: var(--danger-solid);

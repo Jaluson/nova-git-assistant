@@ -23,7 +23,7 @@ import {
 } from '../repositories'
 import { scanRepos } from '../scan'
 import { showBadge, syncShell } from '../shell'
-import { applyTheme } from '../window'
+import { applyTheme, materialsSupported } from '../window'
 import { handle } from './channel'
 
 /** Folders the last scan found; `addMany` adds only these, never a path the window made up. */
@@ -298,6 +298,7 @@ async function manage(a: Action): Promise<State> {
     missing: await missingRepos(),
     mcp: mcpState(),
     version,
+    materials: materialsSupported(),
     appVersion: app.getVersion(),
     warning: [warning, store.warning].filter(Boolean).join('\n'),
   }

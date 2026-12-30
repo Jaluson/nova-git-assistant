@@ -225,7 +225,7 @@
 /* The buttons at the end of a row or a heading stand in one column, smaller than the row all round, so that one
    pointed at reads as lying on it. */
 .sidebar {
-  --tool-inset: 3px;
+  --tool-inset: 2px;
   --tool-size: calc(var(--row-h) - 2 * var(--tool-inset));
 }
 /* Level with the title line of its section. */
@@ -391,7 +391,7 @@
   gap: 6px;
 }
 .hint-action button {
-  min-height: 26px;
+  min-height: var(--control-sm);
   font-size: var(--fs-sm);
 }
 /* Ahead and behind counts are plain numbers with their arrow. */
@@ -503,4 +503,10 @@
   min-height: 0;
   overflow: auto;
   padding: 0 8px 8px;
+}
+
+/* The tag beside a branch name keeps its own width; the name takes what is left. */
+.tree > button:first-child > span.ignored-tag {
+  flex: none;
+  mask-image: none;
 }

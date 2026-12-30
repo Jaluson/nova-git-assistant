@@ -1,7 +1,12 @@
 @layer ui {
+  .ui-button[data-size='medium'] {
+    min-height: var(--control-h);
+    padding-inline: var(--control-pad);
+  }
   .ui-button[data-size='small'] {
-    min-height: 24px;
-    padding-inline: 9px;
+    min-height: var(--control-sm);
+    gap: var(--control-gap-sm);
+    padding-inline: var(--control-pad-sm);
     font-size: var(--fs-sm);
   }
   .ui-button[aria-disabled='true']:not([data-busy]) {
@@ -16,8 +21,8 @@
   }
   .ui-icon-button {
     flex: none;
-    width: 30px;
-    height: 30px;
+    width: var(--control-h);
+    height: var(--control-h);
     min-height: 0;
     padding: 0;
     color: var(--muted);
@@ -36,8 +41,8 @@
     line-height: 14px;
   }
   .ui-icon-button[data-size='small'] {
-    width: 24px;
-    height: 24px;
+    width: var(--control-sm);
+    height: var(--control-sm);
     border-radius: var(--radius-sm);
   }
   .ui-icon-button:hover:not(:disabled) {

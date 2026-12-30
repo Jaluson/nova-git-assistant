@@ -7,7 +7,7 @@ import { CopyButton } from '@/ui/CopyButton'
 import { tip } from '@/ui/Tooltip'
 import { FloatGlass } from '@/ui/Glass'
 import { type Shared, short } from './types'
-import { compareEnds, isPushed, pickManyPrompt } from './commitActions'
+import { compareEnds, pickManyPrompt } from './commitActions'
 import { presetSquash } from './rebaseModel'
 
 /** `commits` are in list order (newest first). Cherry-picking replays them oldest first. */
@@ -21,7 +21,6 @@ export function BatchBar({ shared, commits, clear, ref }: { shared: Shared; comm
   const here = !status.detached && !!status.branch
   const dirty = status.changes.length > 0
   const busy = !!status.operation
-  const pushed = !!oldest && isPushed(status, oldest.hash)
   const known = !!oldest && (shared.reach ? shared.reach.has(oldest.hash) : true)
 
   const pickReason = !here
@@ -39,9 +38,7 @@ export function BatchBar({ shared, commits, clear, ref }: { shared: Shared; comm
         ? t('有进行中的操作，请先完成或中止')
         : !known
           ? t('这些提交不在当前分支上')
-          : pushed
-            ? t('已推送的提交不可改写')
-            : count < 2
+          : count < 2
               ? t('至少选择两个提交')
               : ''
 

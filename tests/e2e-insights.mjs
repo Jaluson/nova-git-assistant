@@ -81,6 +81,13 @@ await withApp(
     const [at, face, list] = [await add.boundingBox(), await page.locator('.popup .grow-face').boundingBox(), await page.getByRole('menu').boundingBox()]
     assert.ok(Math.abs(face.x - at.x) < 1 && Math.abs(face.y - at.y) < 1, '菜单里的按钮在原位')
     assert.ok(list.y < at.y && list.y + list.height <= at.y + at.height + 8, '菜单向上展开')
+    // The name beside that double is a caption: pressing it leaves the menu open, and only the double puts it away.
+    await page.locator('.popup .grow-title').click()
+    assert.equal(await page.locator('.popup[data-leaving]').count(), 0, '点菜单标题不收起菜单')
+    assert.equal(await ada.count(), 1, '点菜单标题不收起菜单')
+    await page.locator('.popup .grow-face').click()
+    await page.getByRole('menu').waitFor({ state: 'detached' })
+    await authors()
     await ada.click()
     await until(async () => (await page.getByRole('textbox', { name: '提交信息', exact: true }).inputValue()).includes('Co-authored-by: Ada'), '协作者已写入')
     await authors()

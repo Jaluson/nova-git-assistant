@@ -32,7 +32,8 @@ export function TabStrip({ tabs, active, marks, select, context, all }: Props) {
 
   useEffect(() => {
     const el = strip.current!
-    const look = () => setCrowded(el.scrollWidth > el.clientWidth + 1)
+    // With one tab or none there is nothing to list, whatever the pill left behind measures.
+    const look = () => setCrowded(tabs.length > 1 && el.scrollWidth > el.clientWidth + 1)
     look()
     const observer = new ResizeObserver(look)
     observer.observe(el)

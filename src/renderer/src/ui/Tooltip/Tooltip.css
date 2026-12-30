@@ -20,4 +20,67 @@
   .ui-tip kbd {
     flex: none;
   }
+  /* A title and a list: read from the left, each file on one line. */
+  .ui-tip-detail {
+    display: grid;
+    gap: 6px;
+    min-width: 220px;
+    padding: 3px 2px;
+    white-space: normal;
+  }
+  .ui-tip-detail small {
+    color: var(--muted);
+    font-size: var(--fs-2xs);
+  }
+  .ui-tip-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    line-height: 1.25;
+  }
+  .ui-tip-head strong {
+    display: block;
+    font-weight: var(--fw-medium);
+  }
+  .ui-tip-head small {
+    display: block;
+  }
+  .ui-tip-detail ul {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 6px 0 0;
+    border-top: 1px solid var(--hover);
+    list-style: none;
+  }
+  .ui-tip-detail li {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+  .ui-tip-detail li > b {
+    flex: none;
+  }
+  /* The name stays whole as long as it can; the folder gives way first. */
+  .ui-tip-detail li > span,
+  .ui-tip-detail li > small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-tip-detail li > small {
+    flex: 1 1000 0;
+    text-align: end;
+  }
+  .ui-tip-detail p {
+    margin: 0;
+    color: var(--muted);
+  }
+  .ui-tip-detail p > small {
+    margin-inline-start: 6px;
+  }
 }

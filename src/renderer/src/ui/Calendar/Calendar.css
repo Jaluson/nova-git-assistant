@@ -1,0 +1,43 @@
+@layer ui {
+  .calendar {
+    display: grid;
+    gap: 4px;
+    margin: 4px 8px;
+  }
+  .calendar header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .calendar header strong {
+    font-weight: var(--fw-medium);
+    font-variant-numeric: tabular-nums;
+  }
+  .calendar header button {
+    width: 28px;
+    padding: 0;
+  }
+  .calendar header button[data-back] > svg {
+    rotate: 180deg;
+  }
+  .calendar-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(28px, 1fr));
+    gap: 2px;
+    text-align: center;
+  }
+  .calendar-days > span {
+    font-size: var(--fs-2xs);
+    color: var(--faint);
+  }
+  .calendar-days button {
+    min-height: 26px;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .calendar-days button[aria-current='date'] {
+    color: var(--accent-fg);
+    background: var(--accent);
+  }
+}

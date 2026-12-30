@@ -14,7 +14,12 @@ export type Filters = {
   author: string
   path: string
   days: number
+  /** A range of days in place of `days`; '' leaves that end open. */
+  since: string
+  until: string
   current: boolean
+  /** Repositories searched together, by id; none means the one on screen. */
+  repos: string[]
 }
 export const blank: Filters = {
   query: '',
@@ -24,14 +29,19 @@ export const blank: Filters = {
   author: '',
   path: '',
   days: 0,
+  since: '',
+  until: '',
   current: false,
+  repos: [],
 }
-export const looksLikeHash = (v: string) => /^[0-9a-f]{7,40}$/i.test(v.trim())
+/** Four digits are the fewest Git takes for a commit. */
+export const looksLikeHash = (v: string) => /^[0-9a-f]{4,40}$/i.test(v.trim())
 
 /** Saved filters of a repository, kept field by field only if the field has the right type (older storage lacks the new ones). */
 export function savedFilters(id: string): Filters {
   const v = readStored<Partial<Record<keyof Filters, unknown>>>('history:' + id, {})
   const str = (x: unknown) => (typeof x === 'string' ? x : '')
+  const day = (x: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(str(x)) ? str(x) : '')
   return {
     query: str(v.query),
     scope: SCOPES.includes(v.scope as SearchScope) ? (v.scope as SearchScope) : 'message',
@@ -40,7 +50,10 @@ export function savedFilters(id: string): Filters {
     author: str(v.author),
     path: str(v.path),
     days: typeof v.days === 'number' && Number.isFinite(v.days) && v.days >= 0 ? v.days : 0,
+    since: day(v.since),
+    until: day(v.until),
     current: v.current === true,
+    repos: Array.isArray(v.repos) ? v.repos.filter((r): r is string => typeof r === 'string') : [],
   }
 }
 
@@ -71,6 +84,10 @@ export function buildActive(filters: Filters, scope?: string[]): ActiveFilter[] 
     ...(filters.author ? [{ name: '作者', chip: label('作者：{value}', { value: filters.author }) }] : []),
     ...(filters.path ? [{ name: '路径', chip: label('路径：{value}', { value: filters.path }) }] : []),
     ...(period ? [{ name: '时间', chip: label('时间：{value}', { value: period.label }) }] : []),
+    ...(filters.since || filters.until
+      ? [{ name: '时间', chip: label('时间：{value}', { value: `${filters.since} – ${filters.until}` }) }]
+      : []),
+    ...(filters.repos.length ? [{ name: '仓库', chip: label('仓库：所选 {count} 个', { count: filters.repos.length }) }] : []),
     ...(filters.current ? [{ name: '范围', chip: label('范围：{value}', { value: '仅当前分支' }) }] : []),
     ...(scope?.length ? [{ name: '分支', chip: label('分支：所选 {count} 个', { count: scope.length }) }] : []),
   ]
@@ -90,7 +107,9 @@ export function clearOne(name: string): Partial<Filters> {
     case '路径':
       return { path: '' }
     case '时间':
-      return { days: 0 }
+      return { days: 0, since: '', until: '' }
+    case '仓库':
+      return { repos: [] }
     default:
       return { current: false }
   }

@@ -21,7 +21,6 @@ export type RepoCtx = {
   ref: (name: string) => Promise<string>
   isCommit: (hash: string) => Promise<boolean>
   /** The commits of a range such as "a..HEAD", and whether none of them is on any remote. */
-  unpushedRange: (range: string) => Promise<{ count: number; unpushed: boolean }>
   /** Git's version as [major, minor]. */
   version: () => Promise<[number, number]>
 }

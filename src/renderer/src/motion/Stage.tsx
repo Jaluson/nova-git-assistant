@@ -1,6 +1,7 @@
 import { Activity, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HOLD_MS } from './held'
 import { arriveView, leaveView, type Side } from './enter'
+import { reducedMotion } from './timing'
 
 export type Layer = {
   name: string
@@ -22,7 +23,7 @@ export function useOnHide(hide: () => void) {
 const PLACEHOLDER = '.skeleton, .hx-skeleton, .loading'
 
 /**
- * Lay out the requested view out of sight until it has content (HOLD_MS at most). Swap the two in one
+ * Lay out the requested view out of sight until it has content (HOLD_MS at most, twice that with less motion). Swap the two in one
  * paint, since even a fully opaque layer has transparent glass panels. If another request interrupts
  * the wait, keep the last view actually shown on screen. The one left then fades away and the panels of the new one
  * come in one by one (enter.ts), from where `side` says; without it the views stand next to each other in the order given.
@@ -62,7 +63,9 @@ export function Stage({
       leaving.current = undefined
       return
     }
-    const until = performance.now() + HOLD_MS
+    // With less motion there is no fade-out to cover the rest of a slow first read (a repository just opened starts
+    // several Git processes at once), so the wait itself is longer.
+    const until = performance.now() + (reducedMotion() ? 2 * HOLD_MS : HOLD_MS)
     let frame = 0
     let dropped = false
     const swap = () => {

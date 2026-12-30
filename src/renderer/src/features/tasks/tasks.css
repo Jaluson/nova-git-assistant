@@ -30,7 +30,15 @@
   gap: 12px;
   padding: 8px 12px;
 }
+/* The status bar it hangs from keeps to one line; this panel wraps. */
+.task-list {
+  white-space: normal;
+}
+.task-list header > :first-child {
+  flex: none;
+}
 .task-list header small {
+  text-align: right;
   color: var(--faint);
   font-size: var(--fs-xs);
 }

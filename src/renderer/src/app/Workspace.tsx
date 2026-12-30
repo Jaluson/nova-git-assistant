@@ -58,6 +58,10 @@ type Props = {
   setHistoryScope?: (names?: string[]) => void
   /** A commit the history selects when it receives (or already shows) this object. */
   historyReveal?: { hash: string }
+  /** Every repository there is, for the history to search across. */
+  repos: { id: string; name: string }[]
+  /** Opens another repository's history at one of its commits. */
+  openCommit: (repo: string, hash: string) => void
   /** A conflicted file to select, when it receives this object. */
   changeReveal?: { path: string }
   /** What the remotes were last found to have of the tags (the sidebar and the history share one answer). */
@@ -69,7 +73,7 @@ type Props = {
 type ActiveMenu = Popup & { status: Status; busy: boolean }
 
 export function Workspace(props: Props) {
-  const { id, status, busy, write, manage, refresh, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, changeReveal, tagRemotes, prompt, notify, commitLint, setUpAi } =
+  const { id, status, busy, write, manage, refresh, middle, resize, view, setView, historyScope, setHistoryScope, historyReveal, repos, openCommit, changeReveal, tagRemotes, prompt, notify, commitLint, setUpAi } =
     props
   const t = useTx()
   const tp = useTxPrimary()
@@ -153,19 +157,19 @@ export function Workspace(props: Props) {
    * A list and its detail with a divider to drag between them: side by side, or for the history with the detail under
    * the list. `full` gives the detail the whole view; the list stays mounted, so its place and selection are kept.
    */
-  const layout: Layout = (list, detail, { of = 'history', full = false, bare = false } = {}) => {
+  const layout: Layout = (list, detail, { of = 'history', full = false, bare = false, alone = false } = {}) => {
     const vertical = of === 'history' && stacked
     const clamp = (value: number) =>
       Math.max(240, Math.min(900, (root.current?.clientWidth ?? 1200) - 210, Math.round(value)))
     const part = split ?? ui.prefs.historySplit
     const clampPart = (value: number) => Math.max(15, Math.min(85, Math.round(value)))
     return (
-      <div className="ws-panes" data-stacked={vertical || undefined} data-full={full || undefined}>
+      <div className="ws-panes" data-stacked={vertical || undefined} data-full={full || undefined} data-alone={alone || undefined}>
         <div
           className="ws-pane"
           data-closed={(!vertical && !width) || undefined}
           data-glass="thick"
-          style={vertical ? { height: part + '%' } : ({ width, '--ws-open': openWidth + 'px' } as CSSProperties)}
+          style={alone ? undefined : vertical ? { height: part + '%' } : ({ width, '--ws-open': openWidth + 'px' } as CSSProperties)}
         >
           <Glass />
           <div className="ws-body">
@@ -557,6 +561,8 @@ export function Workspace(props: Props) {
       worktree={(from) => worktreePrompt(prompt, write, (path) => manage({ op: 'openWorktree', id, path }), status, '', '', from)}
       scope={historyScope}
       setScope={setHistoryScope}
+      repos={repos}
+      openCommit={openCommit}
       request={historyPanel}
       refilter={historyFilters}
       openChanges={() => setView('changes')}

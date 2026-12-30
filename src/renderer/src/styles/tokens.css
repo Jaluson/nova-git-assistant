@@ -65,7 +65,18 @@
   --icon-md: 16px;
   --icon-stroke: 1.4;
   --pane-bar-h: max(42px, 1.54rem + 20px);
+  /* Sizes of controls. Three heights, and the side padding goes with the height; a control's width follows what it
+     holds. The gap inside a control is smaller than its padding. A control of an icon alone is a square. */
+  --control-sm: max(24px, 1.54rem + 4px);
   --control-h: max(30px, 1.54rem + 10px);
+  --control-lg: calc(var(--control-h) + 2px);
+  --control-pad-sm: 8px;
+  --control-pad: 12px;
+  --control-pad-lg: 16px;
+  --control-gap-sm: 4px;
+  --control-gap: 6px;
+  /* The least width of a button of words: two characters alone would make it nearly a square. */
+  --control-min-w: 64px;
   --row-h: max(28px, 1.54rem + 8px);
   --commit-h: max(26px, 1.54rem + 6px);
   --diff-lh: 1.7;
@@ -211,17 +222,14 @@
   color: var(--fg);
   background: var(--desk);
 }
-/* Around a field that has the focus: an edge, a halo and a little light under it. Its first two shadows are inset like
-   those of --well-edge, or the one could not turn into the other and would jump. Declared again on an invalid field, so
-   that its ring comes out red. */
+/* The edge of a field that has the focus: one line, no halo. Its two shadows are inset like those of --well-edge, or the
+   one could not turn into the other and would jump. Declared again on an invalid field, so that it comes out red. */
 :root,
 [aria-invalid='true'],
 .field-box:has(> [aria-invalid='true']) {
   --focus-ring:
-    inset 0 0 0 1px color-mix(in srgb, var(--focus) 76%, transparent),
-    inset 0 1px 2px transparent,
-    0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent),
-    0 2px 10px -2px color-mix(in srgb, var(--focus) 32%, transparent);
+    inset 0 0 0 1px color-mix(in srgb, var(--focus) 70%, transparent),
+    inset 0 1px 2px transparent;
 }
 [aria-invalid='true'],
 .field-box:has(> [aria-invalid='true']) {

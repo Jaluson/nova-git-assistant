@@ -42,6 +42,10 @@
   height: var(--icon-sm);
   color: var(--accent);
 }
+/* A long title wraps beside its mark, not below it. */
+.ai-head > strong {
+  max-width: calc(100% - var(--icon-sm) - 8px);
+}
 .ai-head > [role='status'] {
   flex: 1;
   min-width: 0;
@@ -78,6 +82,25 @@
     100% {
       transform: translateX(290%);
       opacity: 0;
+    }
+  }
+}
+/* The button that asked breathes while the answer is on its way. */
+button[data-ai-busy] > svg {
+  color: var(--accent);
+  animation: ai-busy 1.4s ease-in-out infinite;
+}
+@keyframes ai-busy {
+  50% {
+    opacity: 0.3;
+  }
+}
+/* With reduced motion it only fades. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ai-busy {
+    50% {
+      opacity: 0.3;
+      transform: scale(0.72);
     }
   }
 }

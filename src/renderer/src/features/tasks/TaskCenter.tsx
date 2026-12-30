@@ -74,7 +74,7 @@ export function TaskCenter({
   useEffect(() => {
     if (!tasks.length && list.current?.matches(':popover-open')) list.current.hidePopover()
   }, [tasks.length])
-  const name = (t: TaskInfo) => repos.find((r) => r.id === t.repo)?.name ?? (t.op === 'clone' ? '新仓库' : '应用')
+  const name = (t: TaskInfo) => repos.find((r) => r.id === t.repo)?.name ?? (t.op === 'clone' ? '新仓库' : '本应用')
   const queued = tasks.filter((t) => t.state === 'queued').length
   const label = queued
     ? t('后台任务 {count} 个，{queued} 个排队中', { count: tasks.length, queued })

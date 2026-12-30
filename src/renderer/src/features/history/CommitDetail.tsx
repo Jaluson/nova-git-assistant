@@ -5,6 +5,7 @@ import { Glyph, IconArrowDown, IconArrowUp, IconBranch, IconChevronDown, IconCom
 import type { Commit, DetailFile } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { fullTime, parseRefs, splitPath } from '@/lib/format'
+import { single } from '@/lib/press'
 import { Avatar } from '@/ui/Avatar'
 import { CopyButton } from '@/ui/CopyButton'
 import type { Option } from '@/ui/Menu'
@@ -285,6 +286,7 @@ function ContainsList({
 export function CommitDetail({
   commit,
   passing,
+  late,
   loaded,
   choose,
   shared,
@@ -295,6 +297,8 @@ export function CommitDetail({
   commit: Commit
   /** Another commit is picked and about to take this one's place: nothing here can be acted on any more. */
   passing?: boolean
+  /** The wait for it ran out: its loading placeholder shows at once. */
+  late?: boolean
   loaded: Set<string>
   choose: (hash: string) => void
   shared: Shared
@@ -316,6 +320,7 @@ export function CommitDetail({
   const [containing, setContaining] = useState(false)
   /** The commit an explanation was asked about. */
   const [explaining, explain] = useState<string>()
+  const [answering, setAnswering] = useState(false)
   useEffect(() => setContaining(false), [commit.hash])
   const flow = useRef<HTMLDivElement>(null)
   useEffect(() => scrollEdges(flow.current), [])
@@ -360,7 +365,7 @@ export function CommitDetail({
   const recommitted = Math.abs(Date.parse(commit.committerDate) - Date.parse(commit.date)) > 60_000
   return (
     <>
-      <div className={(split ? 'hx-under' : 'ws-flow') + ' hx-detail-fade'} ref={flow} inert={passing || undefined} data-divider={!split || undefined}>
+      <div className={(split ? 'hx-under' : 'ws-flow') + ' hx-detail-fade'} ref={flow} inert={passing || undefined} data-late={late || undefined} data-divider={!split || undefined}>
         <Sheet on={split}>
         <div className="ws-info" aria-label={t('提交详情')}>
           <div className="ws-subject-row">
@@ -392,7 +397,8 @@ export function CommitDetail({
                 {...tip(t('AI 解释这次提交'))}
                 aria-label={t('AI 解释这次提交')}
                 aria-pressed={explaining === commit.hash}
-                onClick={() => explain(explaining === commit.hash ? undefined : commit.hash)}
+                data-ai-busy={answering || undefined}
+                onClick={single(() => explain(explaining === commit.hash ? undefined : commit.hash))}
               >
                 <IconSparkle />
               </button>
@@ -475,6 +481,7 @@ export function CommitDetail({
               title="AI 解释这次提交"
               request={(job) => ({ op: 'explain', repo: id, job, target: { kind: 'commit', hash: commit.hash } })}
               close={() => explain(undefined)}
+              working={setAnswering}
             />
           )}
           {containing && (

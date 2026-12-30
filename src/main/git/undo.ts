@@ -235,14 +235,6 @@ async function refusal(ctx: RepoCtx, entry: Entry, at: Now): Promise<string | un
   const target = entry.head?.before
   if (target && isBranchRef(target) && !at.cur.heads.has(target.slice(HEADS.length)) && !entry.refs.some((r) => r.name === target.slice(HEADS.length) && r.before))
     return `分支 ${target.slice(HEADS.length)} 已不存在，无法切回`
-  // Undoing discards the commits the operation added; pushed ones must stay.
-  for (const r of branches) {
-    if (!r.before || !r.after) continue
-    const count = async (extra: string[]) =>
-      Number((await ctx.git(['rev-list', '--count', r.after, '--not', r.before, ...extra, '--'])).trim())
-    const [unpushed, added] = await Promise.all([count(['--remotes']), count([])])
-    if (unpushed < added) return `分支 ${r.name} 上有已推送到远程的提交，不能撤销`
-  }
   const landing = entry.head ? entry.head.before : at.cur.head
   let needsClean = Boolean(entry.head && !isBranchRef(entry.head.before))
   if (!needsClean && isBranchRef(landing)) {
