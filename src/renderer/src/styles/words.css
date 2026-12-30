@@ -70,7 +70,7 @@
 .ov-empty strong .bi-sub,
 .welcome-head h1 .bi-sub,
 .welcome-cards strong .bi-sub {
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 /* A short label that must stay on one line: the toolbar, the status bar, the tabs, table cells and the time in a list row. */
 :is(.bar, .ws-hunk-head, .statusbar, .onboard header, .ov-table, .hx-detail-containshead, .ws-files-toggle, .group-name, .ws-commit-time, .hx-unmerged-row, .hx-detail-commits li small) .bi-sub {
@@ -80,7 +80,7 @@
   font-size: 0.86em;
 }
 /* On a filled button the muted grey would vanish into the accent or red; follow the button's own colour, a little softer. */
-:is(button.primary, .ask footer button.danger, .badge.accent) .bi-sub {
+:is(button.primary, .ask footer button.danger, .badge.accent, .welcome-cards button.welcome-main) .bi-sub {
   color: inherit;
   opacity: 0.82;
 }

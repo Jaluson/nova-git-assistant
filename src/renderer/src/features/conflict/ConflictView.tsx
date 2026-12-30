@@ -404,7 +404,7 @@ function Blocks({
         <span className="chip" role="status" data-testid="conflict-left">
           {open ? <T vars={{ count: open, total: blocks.length }}>{'还剩 {count} / {total} 处冲突'}</T> : <T>全部冲突已选定</T>}
         </span>
-        <span className="ws-diff-tools">
+        <span className="ws-diff-tools tray">
           <button className="ws-tool" disabled={blocks.length < 2} {...tip(t('上一处冲突 ({keys})', { keys: keyLabel('prevHunk') }))} aria-label={t('上一处冲突')} onClick={() => step(-1)}>
             <IconChevronUp />
           </button>

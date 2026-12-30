@@ -348,6 +348,13 @@ if (part('list') || part('panels') || part('keyboard')) {
         await page.waitForTimeout(500)
         assert.equal(await page.getByTestId('hover-card').count(), 0)
       })
+      await soft('内容移到静止的指针下面不弹卡片', async () => {
+        await page.mouse.move(2, 2)
+        // What the browser sends when the list changes under a pointer that stays put: over, with no move.
+        await rowByHash(page, h.u4).dispatchEvent('pointerover')
+        await page.waitForTimeout(500)
+        assert.equal(await page.getByTestId('hover-card').count(), 0)
+      })
     }
 
     if (part('panels')) {

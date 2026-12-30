@@ -283,6 +283,9 @@ function ContainsList({
   )
 }
 
+/** The file of a commit whose changes are on screen. */
+export type ViewedFile = { hash: string; path: string; deleted: boolean }
+
 export function CommitDetail({
   commit,
   passing,
@@ -293,6 +296,7 @@ export function CommitDetail({
   byAuthor,
   children,
   locate,
+  viewing,
 }: {
   commit: Commit
   /** Another commit is picked and about to take this one's place: nothing here can be acted on any more. */
@@ -307,6 +311,8 @@ export function CommitDetail({
   children?: string[]
   /** Finds a branch or tag in the history (the view knows where each one points). */
   locate: (name: string, kind: RefKind) => void
+  /** Told which file is shown, and that none is once this leaves. */
+  viewing: (file: ViewedFile | undefined) => void
 }) {
   const t = useTx()
   const { id, status, copy, context } = shared
@@ -330,6 +336,10 @@ export function CommitDetail({
   // The first file is shown right away; picking another scrolls its diff into view.
   const path = files.some((f) => f.path === picked) ? picked : (files[0]?.path ?? '')
   const file = files.find((f) => f.path === path)
+  useEffect(() => {
+    viewing(file && !passing ? { hash: commit.hash, path: file.path, deleted: file.status === 'D' } : undefined)
+    return () => viewing(undefined)
+  }, [commit.hash, file?.path, passing])
   const pick = (next: string) => {
     select(next)
     if (!split) requestAnimationFrame(() => flow.current?.querySelector('.ws-diff')?.scrollIntoView({ block: 'start' }))
@@ -370,7 +380,7 @@ export function CommitDetail({
         <div className="ws-info" aria-label={t('提交详情')}>
           <div className="ws-subject-row">
             <h2 className="selectable">{subject || <T>（无标题）</T>}</h2>
-            <div className="ws-subject-tools">
+            <div className="ws-subject-tools tray">
               <button
                 data-testid="commit-nav-parent"
                 {...tip(parent ? t('上一个（父）提交 {hash}', { hash: short(parent) }) : t('没有父提交'))}
@@ -409,15 +419,25 @@ export function CommitDetail({
           </div>
           <div className="ws-facts">
             <IgnoredTag marked={ignored.has(commit.hash)} />
-            <button
-              className="ws-author"
-              {...tip(t('只看 {author} 的提交', { author: commit.author }))}
-              onClick={() => byAuthor(commit.author)}
-            >
-              <Avatar name={commit.author} small />
-              <strong>{commit.author}</strong>
-            </button>
-            <span className="selectable">{fullTime(commit.date)}</span>
+            {/* Who and when, signed under the subject; what else there is to say of the commit follows on one line. */}
+            <div className="ws-sign">
+              <Avatar name={commit.author} />
+              <button
+                className="ws-author"
+                {...tip(t('只看 {author} 的提交', { author: commit.author }))}
+                onClick={() => byAuthor(commit.author)}
+              >
+                <strong>{commit.author}</strong>
+              </button>
+              <span className="ws-when selectable">{fullTime(commit.date)}</span>
+            </div>
+            {(committerDiffers || recommitted) && (
+              <span className="ws-committer selectable">
+                <T>提交者</T>
+                {committerDiffers && <strong>{commit.committer}</strong>}
+                <span>{fullTime(commit.committerDate)}</span>
+              </span>
+            )}
             <CopyButton
               className="ws-hash"
               {...tip(t('复制 {hash}', { hash: commit.hash }))}
@@ -440,13 +460,6 @@ export function CommitDetail({
                     <code>{short(hash)}</code>
                   </button>
                 ))}
-              </span>
-            )}
-            {(committerDiffers || recommitted) && (
-              <span className="selectable">
-                <T>提交者</T>
-                {committerDiffers && <strong>{commit.committer}</strong>}
-                <span>{fullTime(commit.committerDate)}</span>
               </span>
             )}
             {/* The read walks history, so it only runs when asked. */}

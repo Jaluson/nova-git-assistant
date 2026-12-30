@@ -157,7 +157,7 @@
   border-radius: 999px;
   background: var(--accent);
   color: var(--accent-fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 /* A list fades at an edge only while there is more of it past that edge (edges.ts); its scroll bar stays solid. */
 @property --edge-top {

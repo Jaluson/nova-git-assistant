@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { IconChevronDown, IconFolder, IconWarn } from '@/icons'
+import { IconChevronDown, IconClose, IconFolder, IconWarn } from '@/icons'
 import { useTx } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
 import { useSharedIndicator } from '@/motion/indicator'
@@ -14,6 +14,8 @@ type Props = {
   active: string
   marks: Record<string, TabMark>
   select: (id: string) => void
+  /** Closes a tab. */
+  shut: (id: string) => void
   /** Opens the menu of a tab at a point. */
   context: (e: React.MouseEvent, id: string) => void
   /** Lists every tab, once they no longer all fit. */
@@ -21,7 +23,7 @@ type Props = {
 }
 
 /** The workspaces. */
-export function TabStrip({ tabs, active, marks, select, context, all }: Props) {
+export function TabStrip({ tabs, active, marks, select, shut, context, all }: Props) {
   const t = useTx()
   const strip = useRef<HTMLDivElement>(null)
   const pill = useRef<HTMLSpanElement>(null)
@@ -81,6 +83,9 @@ export function TabStrip({ tabs, active, marks, select, context, all }: Props) {
               data-open={open || undefined}
               data-mark={open ? 'tab' : undefined}
               onContextMenu={(e) => context(e, tab.id)}
+              // The middle button closes a tab, as in a browser; pressing it must not start scrolling.
+              onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+              onAuxClick={(e) => e.button === 1 && shut(tab.id)}
             >
               <button
                 type="button"
@@ -103,6 +108,15 @@ export function TabStrip({ tabs, active, marks, select, context, all }: Props) {
                   mark.dirty && <i className="tab-dot" aria-hidden="true" />
                 )}
                 {!!mark.ahead && <span className="tab-ahead">↑{mark.ahead}</span>}
+              </button>
+              <button
+                type="button"
+                className="tab-close"
+                aria-label={t('关闭 {name} 标签', { name: tab.name })}
+                {...tip(t('关闭标签'))}
+                onClick={() => shut(tab.id)}
+              >
+                <IconClose aria-hidden="true" />
               </button>
             </div>
           )

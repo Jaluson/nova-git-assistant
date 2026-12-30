@@ -3,7 +3,7 @@ import { seedProfile } from './profile.mjs'
 // running, so closing asks about it. Scenario 1: the app's own question, continuing, a second close,
 // a reload with the question open, then quitting. Scenario 2: a page that stops answering, so the
 // system dialog takes the question over. Scenario 3: what closing means (tray, remembered, quit) and coming back.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

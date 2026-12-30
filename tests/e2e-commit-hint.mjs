@@ -1,5 +1,5 @@
-// The foot of the commit form: the hint of the commit button lists what would be staged, and the amend box stacks its
-// two languages, and once the last commit is pushed it says that a force push has to follow an amend.
+// The foot of the commit form: the hint of the commit button lists what would be staged, the tools beside it keep one line
+// at the usual height, and once the last commit is pushed it says that a force push has to follow an amend.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { until, withApp } from './app.mjs'
@@ -27,7 +27,10 @@ await withApp(
     await page.keyboard.press('Escape')
     await page.locator('dialog[open]').waitFor({ state: 'detached' })
     assert.ok(await box.isEnabled(), '未推送的提交可以修改')
-    assert.equal(await check.locator('.bi-sub').evaluate((el) => getComputedStyle(el).display), 'block', '第二语言应换行显示')
+    // The tools of the foot stay one line at the usual control height, however wide the form is.
+    const heights = await page.locator('.ws-form-foot > :is(.ws-check, button.secondary)').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height))
+    const usual = await page.locator('.ws-form-foot > button.ws-form-more').evaluate((el) => el.getBoundingClientRect().width)
+    for (const height of heights) assert.ok(Math.abs(height - usual) < 1, `底部控件应为常规高度：${heights.join(' / ')}`)
 
     await go.hover()
     const hint = page.locator('.ui-tip .ui-tip-detail')

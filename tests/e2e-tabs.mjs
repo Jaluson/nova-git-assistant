@@ -1,6 +1,6 @@
 // End-to-end check of the workspace tabs: an old configuration, fast switching that never mixes two repositories,
 // drafts, marks of workspaces in the background, work that goes on after leaving, moving a repository and restart.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'

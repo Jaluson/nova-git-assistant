@@ -2,6 +2,18 @@
 dialog:has(.merge-pick) {
   width: min(560px, 92vw);
 }
+/* Why the merge cannot run yet. */
+.merge-pick .merge-blocked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--st-conflict);
+}
+.merge-blocked svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
 .merge-pick .merge-tools {
   display: flex;
   gap: 8px;
@@ -22,7 +34,7 @@ dialog:has(.merge-pick) {
   align-items: center;
   gap: 2px 8px;
   padding: 5px 8px;
-  font-weight: 400;
+  font-weight: var(--fw-body);
   cursor: default;
   border-radius: var(--row-radius);
 }

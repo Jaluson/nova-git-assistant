@@ -1,5 +1,5 @@
-import type { Repo, Status, Summary } from './ipc'
-import { upstreamRemote } from './repos'
+import type { Repo, Settings, Status, Summary } from './ipc'
+import { activeRepo, byRecent, openTabs, upstreamRemote } from './repos'
 
 /** A workspace is a group of the repository list; the one with the empty key holds the repositories in no group. */
 export type Workspace = { key: string; repos: Repo[] }
@@ -26,6 +26,43 @@ export function workspaces(all: readonly Repo[]): Workspace[] {
   return [...by]
     .sort(([a], [b]) => (!a ? -1 : !b ? 1 : a.localeCompare(b, 'zh-CN')))
     .map(([key, repos]) => ({ key, repos }))
+}
+
+type Tabbed = Pick<Settings, 'repos' | 'active' | 'tabs' | 'closedSpaces'>
+
+/**
+ * Closes the tab of a workspace: its repositories keep their place in the list, only their own tabs go. If the one on
+ * screen was among them, the workspace to the right is shown, else the one to the left; none when every tab is closed.
+ */
+export function closeSpace(draft: Tabbed, key: string) {
+  const spaces = workspaces(draft.repos)
+  const at = spaces.findIndex((s) => s.key === key)
+  if (at < 0) throw Error('工作空间已不存在')
+  const active = activeRepo(draft)
+  const closed = new Set([...(draft.closedSpaces ?? []), key])
+  draft.closedSpaces = [...closed]
+  const gone = new Set(spaces[at]!.repos.map((r) => r.id))
+  const tabs = openTabs(draft).filter((r) => !gone.has(r.id)).map((r) => r.id)
+  let next = active && !gone.has(active.id) ? active.id : undefined
+  if (!next) {
+    const open = (s: Workspace) => !closed.has(s.key)
+    const beside = spaces.slice(at + 1).find(open) ?? spaces.slice(0, at).reverse().find(open)
+    next = beside && byRecent(beside.repos)[0]?.id
+  }
+  draft.tabs = next && !tabs.includes(next) ? [...tabs, next] : next ? tabs : []
+  draft.active = next
+}
+
+/** Opens the tabs of these workspaces again. */
+export function reopenSpaces(draft: Tabbed, keys: readonly string[]) {
+  if (draft.closedSpaces?.some((k) => keys.includes(k))) draft.closedSpaces = draft.closedSpaces.filter((k) => !keys.includes(k))
+}
+
+/** The repository on screen always has the tab of its workspace, however it came to be there. */
+export const hiddenBehind = (settings: Tabbed) => {
+  const active = activeRepo(settings)
+  const key = active && workspaceOf(active, settings.repos)
+  return key !== undefined && settings.closedSpaces?.includes(key) ? key : undefined
 }
 
 /** The repositories a workspace action runs in: not the extra folders of a repository that is in it already. */

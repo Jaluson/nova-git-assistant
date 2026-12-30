@@ -254,33 +254,35 @@ export function WorkspaceDiff({
             <IconClose aria-hidden="true" />
           </button>
         )}
-        <span className="ws-diff-tools">
-          {!shown.range && !shown.parsed?.binary && (
+        <div className="tray ws-diff-tray">
+          <span className="ws-diff-tools">
+            {!shown.range && !shown.parsed?.binary && (
+              <button
+                className="ws-tool"
+                aria-pressed={explaining === place}
+                data-ai-busy={answering || undefined}
+                disabled={!parsed || loading}
+                {...tip(t('AI 解释改动'))}
+                aria-label={t('AI 解释改动')}
+                onClick={single(() => explain(explaining === place ? undefined : place))}
+              >
+                <IconSparkle />
+              </button>
+            )}
             <button
               className="ws-tool"
-              aria-pressed={explaining === place}
-              data-ai-busy={answering || undefined}
-              disabled={!parsed || loading}
-              {...tip(t('AI 解释改动'))}
-              aria-label={t('AI 解释改动')}
-              onClick={single(() => explain(explaining === place ? undefined : place))}
+              aria-pressed={split}
+              {...tip(split ? t('切换为统一视图') : t('切换为并排视图'))}
+              aria-label={t('并排视图')}
+              onClick={() => ui.save({ split: !split })}
             >
-              <IconSparkle />
+              <Glyph name={split ? 'columns' : 'rows'} />
             </button>
-          )}
-          <button
-            className="ws-tool"
-            aria-pressed={split}
-            {...tip(split ? t('切换为统一视图') : t('切换为并排视图'))}
-            aria-label={t('并排视图')}
-            onClick={() => ui.save({ split: !split })}
-          >
-            <Glyph name={split ? 'columns' : 'rows'} />
+          </span>
+          <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('差异更多操作')} onClick={(e) => menu(e, actions, t('更多操作'))}>
+            <IconMore />
           </button>
-        </span>
-        <button className="ws-tool" {...tip(t('更多操作'))} aria-label={t('差异更多操作')} onClick={(e) => menu(e, actions, t('更多操作'))}>
-          <IconMore />
-        </button>
+        </div>
       </div>
       {explaining === place && !range && (
         <AiPanel

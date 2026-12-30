@@ -1,5 +1,6 @@
 import { useContext, useState } from 'react'
 import type { Command, Status } from '@shared/ipc'
+import { IconAlert } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
 import { Dialog, Leave } from '@/ui/Dialog'
 import { Ago } from '@/ui/Ago'
@@ -59,6 +60,8 @@ function PickerBody({ id, status, branch, position, submit, skip, close }: Picke
   const ticked = (hash: string) => ticks.get(hash) ?? !(banned || ignored.has(hash))
   const picked = open.filter((c) => ticked(c.hash))
   const marked = open.filter((c) => ignored.has(c.hash)).length
+  // Git's merge is refused then (main/git), so it is said here, before commits are chosen for nothing.
+  const dirty = status.changes.some((f) => f.x !== '?')
   const toggle = (hash: string) => setTicks(new Map(ticks).set(hash, !ticked(hash)))
   const tickAll = (on: boolean) => setTicks(new Map(open.map((c) => [c.hash, on])))
   const go = () => {
@@ -83,6 +86,12 @@ function PickerBody({ id, status, branch, position, submit, skip, close }: Picke
   return (
     <div className="pad merge-pick">
       <p>{hint}</p>
+      {dirty && (
+        <p ref={morph} className="merge-blocked" role="alert">
+          <IconAlert aria-hidden="true" />
+          <T>合并前请先提交或储藏已跟踪文件的更改</T>
+        </p>
+      )}
       {banned && (
         <p ref={morph} className="merge-banned">
           <T vars={{ branch }}>{'{branch} 已标记为忽略合并，提交默认全部不勾选。'}</T>
@@ -145,7 +154,7 @@ function PickerBody({ id, status, branch, position, submit, skip, close }: Picke
         <button type="button" className="secondary" data-autofocus onClick={() => leave(close)}>
           {position && position.total > 1 ? <T>全部取消</T> : <T>取消</T>}
         </button>
-        <button type="button" className="primary" disabled={busy || !data || (!whole && picked.length === 0)} onClick={go} aria-busy={busy || undefined}>
+        <button type="button" className="primary" disabled={busy || dirty || !data || (!whole && picked.length === 0)} onClick={go} aria-busy={busy || undefined}>
           {busy && <span className="spinner" aria-hidden="true" />}
           {whole ? <T>整个分支合并</T> : <T vars={{ count: picked.length }}>{'合并 {count} 个提交'}</T>}
         </button>

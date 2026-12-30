@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Status } from '@shared/ipc'
 import { T, useTx } from '@/lib/i18n'
 import { branchKey, dateText, fullTime } from '@/lib/format'
@@ -12,13 +12,15 @@ import { tip } from '@/ui/Tooltip'
 import { Glass } from '@/ui/Glass'
 import { scrollEdges } from '@/motion/edges'
 import { sinkReplaced, useFadeAway } from '@/motion/presence'
+import { arriveParts } from '@/motion/enter'
+import { MOTION, reducedMotion } from '@/motion/timing'
 import { HoverSurface, useReach } from '@/ui/Hover'
 import { NoCommitsArt } from '@/art'
 import { blank, type Filters } from '@/git/filters'
 import { useRead } from '@/git/useRead'
 import { FileIcon } from '@/git/FileIcon'
 import { PathLabel } from '@/git/PathLabel'
-import { type Day, type LevelRange, levelRanges, monthMarks, weeksOf } from './activity'
+import { type Day, figuresOf, type LevelRange, levelRanges, monthMarks, weeksOf } from './activity'
 import { useLivingWave } from './wave'
 
 /** Where a click leads: the history with these filters, limited to a branch, or at a commit. */
@@ -27,17 +29,7 @@ export type InsightTarget = { filters?: Filters; branch?: string; hash?: string 
 const day = (date: string) => new Date(date + 'T12:00:00')
 
 /** A year of commits, one cell a day, darker with more commits. One tab stop; the arrow keys move between days. */
-function Heat({
-  weeks,
-  scale,
-  amount,
-  open,
-}: {
-  weeks: Day[][]
-  scale: LevelRange[]
-  amount: (r: LevelRange) => string
-  open: (d: Day) => void
-}) {
+function Heat({ weeks, open }: { weeks: Day[][]; open: (d: Day) => void }) {
   const t = useTx()
   const marks = useMemo(() => monthMarks(weeks), [weeks])
   const [at, setAt] = useState<[number, number]>(() => [weeks.length - 1, weeks.at(-1)!.length - 1])
@@ -137,13 +129,6 @@ function Heat({
           </div>
         </div>
       </div>
-      <div className="in-scale" role="group" aria-label={t('颜色表示每天的提交数')}>
-        <T>少</T>
-        {scale.map((r) => (
-          <i key={r.level} data-level={r.level} role="img" aria-label={amount(r)} {...tip(amount(r))} />
-        ))}
-        <T>多</T>
-      </div>
       {drawnTip.shown && (
         <HoverSurface
           reach={reach}
@@ -163,8 +148,75 @@ function Heat({
   )
 }
 
-/** The year of commits. */
-function Activity({ days, open }: { days: { date: string; count: number; hash: string }[]; open: (d: Day) => void }) {
+/** The repositories whose numbers have counted up already: once is a greeting, more is noise. */
+const counted = new Set<string>()
+
+/** A number that counts up to `value` the first time the overview of a repository shows. */
+function Count({ value, from }: { value: number; from: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const fresh = useRef(from)
+  // The text is written here alone, never by React: while counting it would be writing to a node no longer there.
+  useLayoutEffect(() => {
+    const el = ref.current!
+    if (!fresh.current || reducedMotion() || value < 2) return void (el.textContent = String(value))
+    const start = performance.now()
+    let frame = 0
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / MOTION.view)
+      el.textContent = String(Math.round(value * (1 - (1 - t) ** 3)))
+      if (t < 1) frame = requestAnimationFrame(step)
+      else fresh.current = false
+    }
+    el.textContent = '0'
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [value])
+  return <span ref={ref} />
+}
+
+function Figures({ id, days }: { id: string; days: { date: string; count: number }[] }) {
+  const t = useTx()
+  const { recent, before, active, streak, peak } = useMemo(() => figuresOf(days), [days])
+  const [fresh] = useState(() => !counted.has(id))
+  useEffect(() => void counted.add(id), [id])
+  const change = recent - before
+  const each: [label: string, value: number, note?: ReactNode][] = [
+    ['近 30 天提交', recent, !!before && t('较前 30 天 {delta}', { delta: (change > 0 ? '+' : change < 0 ? '−' : '±') + Math.abs(change) })],
+    ['有提交的天数', active],
+    ['最长连续天数', streak],
+    ['单日最多提交', peak?.count ?? 0, peak && dateText(day(peak.date), { dateStyle: 'medium' })],
+  ]
+  return (
+    <dl className="in-figures">
+      {each.map(([label, value, note]) => (
+        <div key={label}>
+          <dt>
+            <T>{label}</T>
+          </dt>
+          <dd>
+            <b>
+              <Count value={value} from={fresh} />
+            </b>
+            {note && <small>{note}</small>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** The year of commits: what it comes to, then day by day. */
+function Activity({
+  id,
+  summary,
+  days,
+  open,
+}: {
+  id: string
+  summary: ReactNode
+  days: { date: string; count: number; hash: string }[]
+  open: (d: Day) => void
+}) {
   const t = useTx()
   const weeks = useMemo(() => weeksOf(days), [days])
   const scale = useMemo(() => levelRanges(days.map((d) => d.count)), [days])
@@ -177,10 +229,21 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
   return (
     <div className="in-activity" data-glass="thick">
       <Glass />
-      <span className="in-basis">
-        <T>按提交者日期统计，本地时区</T>
-      </span>
-      <Heat weeks={weeks} scale={scale} amount={amount} open={open} />
+      <div className="in-head">
+        {summary}
+        <span className="in-basis">
+          <T>按提交者日期统计，本地时区</T>
+        </span>
+        <div className="in-scale" role="group" aria-label={t('颜色表示每天的提交数')}>
+          <T>少</T>
+          {scale.map((r) => (
+            <i key={r.level} data-level={r.level} role="img" aria-label={amount(r)} {...tip(amount(r))} />
+          ))}
+          <T>多</T>
+        </div>
+      </div>
+      <Figures id={id} days={days} />
+      <Heat weeks={weeks} open={open} />
     </div>
   )
 }
@@ -188,6 +251,7 @@ function Activity({ days, open }: { days: { date: string; count: number; hash: s
 function Table<R>({
   title,
   note,
+  unit,
   rows,
   id,
   empty,
@@ -195,10 +259,12 @@ function Table<R>({
 }: {
   title: string
   note: string
+  /** What the numbers of the rows count. */
+  unit?: string
   rows: R[]
   id: (r: R) => string
   empty: string
-  row: (r: R) => ReactNode
+  row: (r: R, at: number) => ReactNode
 }) {
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, 10)
@@ -209,12 +275,18 @@ function Table<R>({
         <T>{title}</T>
         <small>
           <T>{note}</T>
+          {unit && (
+            <>
+              {' · '}
+              <T>{unit}</T>
+            </>
+          )}
         </small>
       </h3>
       {rows.length ? (
         <ul ref={scrollEdges} data-edges>
-          {shown.map((r) => (
-            <li key={id(r)}>{row(r)}</li>
+          {shown.map((r, at) => (
+            <li key={id(r)}>{row(r, at)}</li>
           ))}
         </ul>
       ) : (
@@ -235,6 +307,14 @@ function Table<R>({
 export function Insights({ id, status, open }: { id: string; status: Status; open: (to: InsightTarget) => void }) {
   const t = useTx()
   const { data, message } = useRead(id, status, { op: 'insights' }, 'rows')
+  const root = useRef<HTMLDivElement>(null)
+  // Read after the view had come in: its sheets then come one after another, as a view's do (motion/enter.ts).
+  const waited = useRef(!data)
+  useLayoutEffect(() => {
+    if (!data || !waited.current || !root.current) return
+    waited.current = false
+    if (!reducedMotion()) arriveParts([...root.current.querySelectorAll('[data-glass]')])
+  }, [data])
   const beats = useBeats(id, status)
   const latelyOn = (name: string) => beats.get(branchKey({ name, remote: false }))
   const branches = useMemo(
@@ -261,23 +341,39 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
     )
   // The most changed file, which the others are shown against (styles/ambient.css).
   const hottest = Math.max(1, ...data.files.map((f) => f.count))
+  const summary = (
+    <p className="in-summary">
+      <T vars={{ branch: status.detached ? 'HEAD' : status.branch, count: data.total, people: data.authors.length }}>
+        {'{branch} 近一年有 {count} 次提交，来自 {people} 位作者'}
+      </T>
+      {data.more && (
+        <small>
+          <T>提交太多，只统计了最近的一部分</T>
+        </small>
+      )}
+    </p>
+  )
+  const busiest = Math.max(1, ...data.authors.map((a) => a.count))
+  /** Its share of the largest of its list, as a short bar beside the number. */
+  const share = (count: number, most: number, row: number) => (
+    <>
+      <i className="in-bar" aria-hidden="true" style={{ '--share': count / most, '--row': row } as CSSProperties}>
+        <i />
+      </i>
+      <b aria-hidden="true">{count}</b>
+      <span className="sr-only">
+        <T vars={{ count }}>{'{count} 次提交'}</T>
+      </span>
+    </>
+  )
   return (
-    <div className="in-root" data-testid="insights">
-      <p className="in-summary">
-        <T vars={{ branch: status.detached ? 'HEAD' : status.branch, count: data.total, people: data.authors.length }}>
-          {'{branch} 近一年有 {count} 次提交，来自 {people} 位作者'}
-        </T>
-        {data.more && (
-          <small>
-            <T>提交太多，只统计了最近的一部分</T>
-          </small>
-        )}
-      </p>
+    <div className="in-root" data-testid="insights" ref={root}>
       {data.total ? (
-        <Activity days={data.days} open={(d) => open({ hash: d.hash })} />
+        <Activity key={id} id={id} summary={summary} days={data.days} open={(d) => open({ hash: d.hash })} />
       ) : (
         <section className="in-quiet" data-glass="thick">
           <Glass />
+          {summary}
           <T>近一年没有提交，活跃度暂不显示。</T>
         </section>
       )}
@@ -285,10 +381,11 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
         <Table
           title="常改的文件"
           note="近 90 天"
+          unit="提交数"
           rows={data.files}
           id={(f) => f.path}
           empty="近 90 天没有改动。"
-          row={(f) => (
+          row={(f, row) => (
             <button
               {...tip(t('查看 {name} 的提交', { name: f.path }))}
               style={{ '--heat': f.count / hottest } as CSSProperties}
@@ -296,20 +393,18 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
             >
               <FileIcon path={f.path} />
               <PathLabel path={f.path} />
-              <b>
-                <T vars={{ count: f.count }}>{'{count} 次提交'}</T>
-              </b>
-              <i className="in-heat" aria-hidden="true" />
+              {share(f.count, hottest, row)}
             </button>
           )}
         />
         <Table
           title="贡献者"
           note="近一年"
+          unit="提交数"
           rows={data.authors}
           id={(a) => a.name}
           empty="近一年没有提交。"
-          row={(a) => (
+          row={(a, row) => (
             <button
               className="in-person"
               {...tip([t('查看 {name} 的提交', { name: a.name }), t('近 30 天 {count} 次提交', { count: a.recent }), fullTime(a.last)].join('\n'))}
@@ -320,9 +415,7 @@ export function Insights({ id, status, open }: { id: string; status: Status; ope
               <small>
                 <Ago date={a.last} />
               </small>
-              <b>
-                <T vars={{ count: a.count }}>{'{count} 次提交'}</T>
-              </b>
+              {share(a.count, busiest, row)}
             </button>
           )}
         />

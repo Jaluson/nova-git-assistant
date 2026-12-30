@@ -1,7 +1,7 @@
 import { seedProfile } from './profile.mjs'
 // End-to-end check of selecting several branches in the sidebar: Ctrl/Shift selection, comparing
 // two or more branches, history limited to the selection, and batch delete.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

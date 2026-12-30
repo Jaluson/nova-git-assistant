@@ -28,7 +28,7 @@
 :root {
   --sans: 'Inter', 'Nova Han SC', 'Source Han Sans SC', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
   --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Nova Han SC', 'Source Han Sans SC', monospace;
-  font: 400 13px/1.54 var(--sans);
+  font: var(--fw-body) 13px/1.54 var(--sans);
   font-synthesis: none;
   font-feature-settings: 'calt', 'cv05', 'cv10';
   -webkit-font-smoothing: antialiased;
@@ -43,6 +43,9 @@
   --fs-md: 1rem;
   --fs-lg: 1.154rem;
   --fs-xl: 1.385rem;
+  /* The few large numbers of the overview. */
+  --fs-2xl: 2rem;
+  --fw-body: 400;
   --fw-medium: 500;
   --fw-strong: 600;
 
@@ -122,6 +125,11 @@
   --lift-high: var(--lift-edge), 0 8px 18px -8px light-dark(#1b253338, #000000cc);
   --lift-ground: light-dark(#ffffff, #ffffff12);
 
+  /* A flat ground for controls that do not stand up: an icon button, and the tray that holds a few of them side by
+     side (styles/tray.css). Raised ones (--lift) are kept for buttons with words that act on the repository. */
+  --tray: light-dark(#1b25330e, #ffffff0f);
+  --tray-edge: inset 0 0 0 1px light-dark(#1b253312, #ffffff14);
+
   /* The one accent: primary action, focus and the open item. Mist unless settings say otherwise. */
   --accent: light-dark(#3f6577, #9cc0cf);
   --accent-strong: light-dark(#2c4c5a, #b8d5e0);
@@ -176,7 +184,7 @@
   --syn-prop: light-dark(#30549c, #bccdf5);
 
   /* The one line around a panel. */
-  --hairline: 0 0 0 1px light-dark(#1b253317, #ffffff1c);
+  --hairline: 0 0 0 1px light-dark(#1b253314, #ffffff16);
   /* Shadows are the light's: a contact line and a wide, faint fall. */
   --shadow-panel: var(--hairline), 0 1px 2px light-dark(#1b25330a, #00000000), 0 8px 24px -14px light-dark(#1b253330, #00000000);
   /* What floats also has a line around it, and the only real shadow. */
@@ -241,6 +249,18 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --fw-body: 365;
+  --fw-medium: 455;
+  --fw-strong: 560;
+}
+/* Light words on a dark ground look heavier than the same weight the other way round: the variable fonts give back a
+   little (Windows deciding the theme, as above). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --fw-body: 365;
+    --fw-medium: 455;
+    --fw-strong: 560;
+  }
 }
 /* Accent presets (settings → 外观). Each pair keeps 4.5:1 against --accent-fg. */
 :root[data-accent='blue'] {

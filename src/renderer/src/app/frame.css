@@ -16,7 +16,7 @@
   padding-left: var(--gutter);
   -webkit-app-region: drag;
 }
-.title :is(button, .tab) {
+.title :is(button, .tab, .title-tools) {
   -webkit-app-region: no-drag;
 }
 /* A dialog covers the window, but drag regions follow the layout and would still move it. */
@@ -93,7 +93,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   display: grid;
   min-width: 0;
   overflow: hidden;
-  font-weight: 400;
+  font-weight: var(--fw-body);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -147,6 +147,28 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   height: 13px;
   color: var(--st-mod);
 }
+/* Keeps its room while unseen, so pointing at a tab does not change its width. */
+.tab .tab-close {
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  min-height: 0;
+  margin-right: 4px;
+  padding: 0;
+  color: var(--muted);
+  opacity: 0;
+}
+.tab:is(:hover, :focus-within, [data-open]) .tab-close {
+  opacity: 1;
+}
+.tab .tab-close:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.tab-close svg {
+  width: 12px;
+  height: 12px;
+}
 .window-controls {
   display: flex;
   align-self: stretch;
@@ -174,6 +196,8 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 
 /* ---- toolbar ---- */
+/* The toolbar is no card of its own: with the title bar it is one head on the bare ground, and the sheets under it are
+   the only paper. */
 .bar {
   container: toolbar / inline-size;
   position: relative;
@@ -181,13 +205,19 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   flex: none;
   align-items: center;
   gap: 6px;
-  height: max(44px, var(--control-h) + 14px);
+  height: max(40px, var(--control-h) + 10px);
   margin: 0 var(--gutter);
-  padding: 0 7px;
+  padding: 0;
   transition:
     height var(--dur-open) var(--ease),
     opacity var(--dur-fast) ease-out,
     visibility var(--dur-open);
+}
+.bar[data-glass] {
+  box-shadow: none;
+}
+.bar > .g {
+  display: none;
 }
 .bar[data-bare] {
   height: 0;
@@ -242,22 +272,71 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 .bar .view-tool {
   color: var(--muted);
+  transition:
+    width var(--dur-open) var(--ease-grow),
+    margin var(--dur-open) var(--ease-grow),
+    opacity var(--dur-open) var(--ease-grow),
+    visibility var(--dur-open),
+    --wash var(--dur-hover) ease-out,
+    color var(--dur-hover) ease-out,
+    scale var(--dur-press) var(--ease);
 }
+/* No list to fold in this view: gone, the gap before it too. */
+.bar .view-tool[data-folded] {
+  width: 0;
+  margin-left: -6px;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+}
+/* One split button that stands up: the action due now, a short line, and the menu of all three. */
 .sync-group {
   display: flex;
-  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--lift);
+  box-shadow: var(--lift-edge);
+}
+.sync-group > button {
+  position: relative;
+  background: none;
+  box-shadow: none;
+}
+.sync-group > button + button::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  translate: -0.5px -50%;
+  background: var(--line-strong);
+  pointer-events: none;
+}
+.sync-group > button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.sync-group > button:active:not(:disabled) {
+  background: var(--press);
+}
+.sync.add-remote {
+  background: linear-gradient(var(--wash) 0 0), var(--lift);
+  box-shadow: var(--lift-edge);
 }
 .sync {
   --sync-pad: var(--control-pad);
   gap: var(--control-gap);
   padding-inline: var(--sync-pad);
+  font-weight: var(--fw-medium);
 }
 .sync > svg {
   color: var(--muted);
 }
+/* What waits to be synced is the one number in the bar that asks for something: filled. */
 .bar .sync .badge {
   min-width: 16px;
   height: 16px;
+  background: var(--accent);
+  color: var(--accent-fg);
 }
 .sync-more {
   color: var(--muted);
@@ -333,7 +412,9 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   display: flex;
   flex: 1;
   min-height: 0;
-  padding: var(--gutter) var(--gutter) 0;
+  /* Under the toolbar, which has no card to be kept clear of. */
+  --desk-top: 4px;
+  padding: var(--desk-top) var(--gutter) 0;
 }
 .nav {
   flex: none;
@@ -343,7 +424,7 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
 }
 .nav[data-collapsed] {
   position: absolute;
-  inset: var(--gutter) auto 0 var(--gutter);
+  inset: var(--desk-top) auto 0 var(--gutter);
   z-index: 1;
   visibility: hidden;
 }
@@ -420,10 +501,14 @@ body:has(dialog[open]) :is(.title, .crash-bar) {
   background: var(--veil-list);
 }
 /* What sticks over a veil is frosted, or it would show as a solid block on the lit board. */
-.ws-panes > .ws-pane .ws-day,
-.overview .ov-table thead th {
+.ws-panes > .ws-pane .ws-day {
   background: light-dark(var(--cover), #23252bb3);
   backdrop-filter: blur(16px);
+}
+/* A table's header is one element to a cell: frosted one by one, each would show its own edges as lines between the
+   columns, so it takes the card's tone, all but solid. */
+.overview .ov-table thead th {
+  background: light-dark(var(--cover), #292b30f7);
 }
 :root[data-lite] :is(.ws-panes > .ws-pane .ws-day, .overview .ov-table thead th) {
   background: var(--cover);

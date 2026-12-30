@@ -47,7 +47,7 @@
   padding: 6px 8px 3px;
   color: var(--muted);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .sw-row {
   position: relative;
@@ -98,14 +98,14 @@
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .sw-name small {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--muted);
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 .sw-meta {
   display: flex;
@@ -124,7 +124,7 @@
 .sw-sync {
   flex: none;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .sw-conflict {
   display: inline-flex;
@@ -132,7 +132,7 @@
   align-items: center;
   gap: 3px;
   color: var(--st-del);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .sw-conflict svg,
 .sw-bad svg {

@@ -3,6 +3,7 @@ import { IconClose } from '@/icons'
 import type { Vars } from '@shared/i18n'
 import { T, useTx } from '@/lib/i18n'
 import { usePresence } from '@/motion/presence'
+import { SPRING_EASE } from '@/motion/spring'
 import { MOTION } from '@/motion/timing'
 import { FloatGlass } from '@/ui/Glass'
 import { tip } from '@/ui/Tooltip'
@@ -17,6 +18,7 @@ export function Dialog({
   children,
   backdropClose,
   viewer,
+  bare,
 }: {
   title: string
   vars?: Vars
@@ -26,6 +28,8 @@ export function Dialog({
   backdropClose?: boolean
   /** Fills most of the window, with the page stepped well back: for looking at something large. */
   viewer?: boolean
+  /** No title bar: what it holds is its own head. It keeps its name, and Esc closes it. */
+  bare?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const t = useTx()
@@ -41,7 +45,7 @@ export function Dialog({
     return () => el.close()
   }, [])
   // In the middle, where it is read, and not grown out of what was pressed: that is often a menu already gone.
-  const leave = usePresence(ref, 'translateY(8px) scale(0.98)', MOTION.modal, false)
+  const leave = usePresence(ref, 'translateY(10px) scale(0.965)', MOTION.spring, false, undefined, SPRING_EASE)
   return (
     <Leave.Provider value={leave}>
       <dialog
@@ -64,14 +68,16 @@ export function Dialog({
         }}
       >
         <FloatGlass />
-        <header className="strip">
-          <strong>
-            <T vars={vars}>{title}</T>
-          </strong>
-          <button type="button" aria-label={t('关闭')} {...tip(t('关闭'))} onClick={() => leave(close)}>
-            <IconClose />
-          </button>
-        </header>
+        {!bare && (
+          <header className="strip">
+            <strong>
+              <T vars={vars}>{title}</T>
+            </strong>
+            <button type="button" aria-label={t('关闭')} {...tip(t('关闭'))} onClick={() => leave(close)}>
+              <IconClose />
+            </button>
+          </header>
+        )}
         {children}
       </dialog>
     </Leave.Provider>

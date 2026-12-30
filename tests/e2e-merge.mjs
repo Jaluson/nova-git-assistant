@@ -2,7 +2,7 @@ import { seedProfile } from './profile.mjs'
 // End-to-end check of merging a branch with a choice of commits: mark one commit to be skipped, merge the rest,
 // then see that the merged ones are listed as already applied and cannot be ticked again. The skipped commit stays
 // in the block of unmerged commits until its mark is taken off.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'

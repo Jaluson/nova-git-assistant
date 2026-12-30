@@ -14,23 +14,33 @@
 }
 
 @media not (prefers-reduced-transparency: reduce) {
-  /* Raised controls, the veils and fields of the light theme, and a little of what floats, let the material through. */
+  /* Raised controls, the bars, veils and fields, and a little of what floats, let the material through. */
   :root[data-material] {
     --lift: light-dark(linear-gradient(#ffffffa6, #f7f8fa8c), linear-gradient(#34363c8c, #2e30358c));
-    --veil-list: light-dark(#ffffffa6, #ffffff09);
-    --veil-form: light-dark(#ffffffa6, #ffffff0d);
+    --glass-thin: light-dark(#ffffff5c, #ffffff05);
+    --veil-list: light-dark(#ffffff66, #ffffff08);
+    --veil-form: light-dark(#ffffff66, #ffffff0a);
     --well: light-dark(#ffffff80, #ffffff08);
     --well-focus: light-dark(#ffffffbf, #ffffff0d);
     --lift-ground: light-dark(#ffffffbf, #ffffff12);
     /* Any thinner and the words underneath can be read through it (see above). */
     --glass-float: light-dark(#ffffffee, #2a2c31f0);
   }
-  /* Acrylic shows whatever is behind the window, a white page behind the dark theme too: a tint of the desk keeps the
-     small text on the bare grounds readable. Mica only takes colours from the wallpaper and needs none. */
-  :root[data-material='acrylic'] .scene {
-    background-color: light-dark(#eceef266, #14151899);
+  /* The light of the app's own board would lie over the material and wash its colours out. */
+  :root[data-material] .scene {
+    background-image: none;
   }
-  :root[data-material] :is(.segmented-thumb, .settings-nav > .shared-indicator) {
+  /* Acrylic shows whatever is behind the window, a white page behind the dark theme too: there a tint of the desk
+     holds it back, and the small text of the toolbar and the status bar, which lie on the bare ground, is drawn at
+     full strength in both themes. Mica only takes colours from the wallpaper and needs neither. */
+  :root[data-material='acrylic'] .scene {
+    background-color: light-dark(transparent, #14151866);
+  }
+  :root[data-material='acrylic'] :is(.bar, .statusbar) {
+    --muted: var(--fg);
+    --faint: var(--fg);
+  }
+  :root[data-material] .settings-nav > .shared-indicator {
     background: color-mix(in srgb, var(--accent-wash) 24%, transparent);
   }
   /* The page steps back less: under a deep shade the glass of a dialog reads as solid. */
@@ -63,7 +73,7 @@
     backdrop-filter: var(--glass-blur);
   }
   /* What stays put while a list scrolls under it: nearly the colour of the sheet, so the rows do not show through. */
-  :root[data-material]:not([data-lite]) :is(.ws-diff[data-flow] > .ws-bar, .ws-day, .cf-heads, .ov-table thead th) {
+  :root[data-material]:not([data-lite]) :is(.ws-diff[data-flow] > .ws-bar, .ws-day, .cf-heads) {
     background: color-mix(in srgb, var(--surface) 92%, transparent);
     backdrop-filter: blur(16px);
   }

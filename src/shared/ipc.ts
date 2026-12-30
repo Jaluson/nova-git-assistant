@@ -788,6 +788,8 @@ export const config = z.object({
   active: z.string().optional(),
   /** Ids of the repositories open in tabs, in tab order; absent in configs written before there were tabs (see openTabs). */
   tabs: z.array(text).optional(),
+  /** Workspaces whose tab was closed, by group name ('' is the default one). Their repositories stay listed. */
+  closedSpaces: z.array(z.string()).optional(),
   width: z.int(),
   height: z.int(),
   x: z.int().optional(),
@@ -807,6 +809,8 @@ export const action = z.discriminatedUnion('op', [
   /** Closes the tab of a repository, which stays in the list; its running tasks go on. */
   z.object({ op: z.literal('closeTab'), id: text }),
   z.object({ op: z.literal('moveTab'), id: text, to: z.int().min(0).max(10000) }),
+  /** Closes the tab of a workspace ('' is the default one) until one of its repositories is opened again. */
+  z.object({ op: z.literal('closeSpace'), group: z.union([groupName, z.literal('')]) }),
   z.object({ op: z.literal('prefs'), prefs: preferenceUpdate }),
   z.object({ op: z.literal('revealFile'), id: text, path: text }),
   /** Opens a file of the repository, or the repository itself, in the chosen editor; asks for one when there is none. */

@@ -27,6 +27,7 @@
 @import '../features/stash/stash.css' layer(features);
 @import '../features/onboarding/onboarding.css' layer(features);
 @import '../features/welcome/welcome.css' layer(features);
+@import '../styles/tray.css' layer(app);
 @import '../app/panels.css' layer(app);
 @import '../styles/ambient.css' layer(app);
 /* Last on purpose: for reduced motion its keyframes replace the same-named ones above. */

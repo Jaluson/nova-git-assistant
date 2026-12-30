@@ -1,7 +1,7 @@
 import { seedProfile } from './profile.mjs'
 // End-to-end check of a long history: past 300 loaded commits only the rows near the screen exist, scrolling and
 // arrow keys still reach every commit, and a tag in the sidebar scrolls the list to its commit.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

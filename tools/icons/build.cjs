@@ -84,5 +84,18 @@ app.whenReady().then(async () => {
     const w = m.width * 0.62, h = w * 57 / 150; ctx.drawImage(m, m.width * 0.2, m.height * 0.3, w, h, 0, 0, 150, 57)
     ctx.drawImage(i, 106, 12, 33, 33) }`, true)
   writeFileSync(join(root, 'build/installerHeader.bmp'), bmp(150, 57, head))
+  // What the portable build shows while it unpacks itself, before there is any app to draw a start screen.
+  const splash = await draw(360, 220, [data(full)], `(ctx, [i]) => {
+    ctx.fillStyle = '#141518'; ctx.fillRect(0, 0, 360, 220)
+    const glow = ctx.createRadialGradient(180, 78, 0, 180, 78, 150)
+    glow.addColorStop(0, 'rgba(242, 111, 55, 0.10)'); glow.addColorStop(1, 'rgba(242, 111, 55, 0)')
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, 360, 220)
+    ctx.strokeStyle = '#2c2e34'; ctx.strokeRect(0.5, 0.5, 359, 219)
+    ctx.drawImage(i, 148, 46, 64, 64)
+    ctx.textAlign = 'center'; ctx.fillStyle = '#f1eee7'
+    ctx.font = '600 17px "Segoe UI", "Microsoft YaHei UI", sans-serif'; ctx.fillText('Nova-Git', 180, 144)
+    ctx.fillStyle = '#8b8e96'; ctx.font = '12px "Segoe UI", "Microsoft YaHei UI", sans-serif'
+    ctx.fillText('正在启动 · Starting…', 180, 176) }`, true)
+  writeFileSync(join(root, 'build/splash.bmp'), bmp(360, 220, splash))
   app.quit()
 }).catch((e) => { console.error(e); app.exit(1) })

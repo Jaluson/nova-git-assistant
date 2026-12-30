@@ -213,7 +213,7 @@ export function HistoryToolbar({
             />
           </Popover>
         </form>
-        <div className="hx-tb-actions">
+        <div className="hx-tb-actions tray">
           <Popover
             open={menu === 'display'}
             setOpen={(o) => setMenu(o ? 'display' : null)}

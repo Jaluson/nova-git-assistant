@@ -11,7 +11,7 @@
   color: var(--faint);
 }
 .hx-panel-head strong {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .hx-icon {
   display: inline-grid;
@@ -364,7 +364,7 @@ summary.hx-rd-line::-webkit-details-marker {
   height: 20px;
   border-radius: var(--radius-sm);
   font-style: normal;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   flex: none;
   background: var(--well);
   color: var(--muted);
@@ -485,7 +485,7 @@ summary.hx-rd-line::-webkit-details-marker {
 .hx-ul-main strong > small {
   margin-left: 8px;
   color: var(--faint);
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 .hx-ul-main time {
   flex: none;
@@ -547,7 +547,7 @@ summary.hx-rd-line::-webkit-details-marker {
   padding: 0 4px 0 0;
   background: transparent;
   color: var(--muted);
-  font-weight: 400;
+  font-weight: var(--fw-body);
   text-align: left;
 }
 .hx-rc-file:hover {
@@ -607,7 +607,7 @@ dialog:has(.hx-split) {
   margin: 0;
 }
 .hx-split-groups legend {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   margin-bottom: 4px;
 }
 .hx-split-group {
@@ -662,7 +662,7 @@ dialog:has(.hx-split) {
   gap: 8px;
   padding: 6px 8px;
   border-radius: var(--radius);
-  font-weight: 400 !important;
+  font-weight: var(--fw-body) !important;
 }
 .hx-fixup-item[data-picked] {
   background: var(--selected);
@@ -738,7 +738,7 @@ dialog:has(.hx-split) {
   padding: 8px 12px 2px;
   color: var(--faint);
   font-size: var(--fs-xs);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 .hx-ig-row {
   display: flex;

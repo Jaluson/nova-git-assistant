@@ -20,8 +20,8 @@ const SMALL = 0.97
 /** The wait (ms) between one piece and the next; after STEPS of them the rest come together. */
 const STAGGER = 40
 const STEPS = 3
-/** What comes in by itself in a view: its sheets, and the line of text over the overview's. */
-const PANEL = '[data-glass], .in-summary'
+/** What comes in by itself in a view: its sheets. */
+const PANEL = '[data-glass]'
 /** A piece grows from its top edge: from its middle a tall one would jump. */
 const FROM_TOP = '50% 0'
 

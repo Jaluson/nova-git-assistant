@@ -1,4 +1,4 @@
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'

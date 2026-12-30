@@ -12,29 +12,100 @@
   flex-direction: column;
   gap: var(--gutter);
 }
+/* The head of the year: the sentence that sums it up, how it was counted, and what the colours mean. */
+.in-head {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
 .in-summary {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
   align-items: baseline;
   margin: 0;
-  padding: 8px 6px 0;
+  color: var(--fg);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-strong);
 }
 .in-summary small {
   color: var(--faint);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-body);
+}
+/* Four numbers of the year, large, a thin line between neighbours. */
+.in-figures {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 0;
+  margin: 10px 0 14px;
+}
+.in-figures > div {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: 0 16px;
+}
+.in-figures > div:first-child {
+  padding-left: 0;
+}
+.in-figures > div + div::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--line);
+}
+.in-figures dt {
+  color: var(--muted);
+}
+.in-figures dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: baseline;
+  margin: 0;
+}
+.in-figures b {
+  color: var(--fg);
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.in-figures small {
+  color: var(--faint);
+}
+@container insights (width < 640px) {
+  .in-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .in-figures > div:nth-child(3) {
+    padding-left: 0;
+  }
+  .in-figures > div:nth-child(3)::before {
+    display: none;
+  }
 }
 /* 53 weeks; they scroll sideways when there is no room for all, from the right end: the latest weeks show first. */
 .in-activity {
   /* On the dark board a veil of the accent turns to grey mud: there each level is a colour of its own, the accent's hue
      deeper and richer, climbing in lightness. An empty day is barely there, so the days with commits stand out. */
-  --in-0: light-dark(#00000014, #ffffff0b);
-  --in-1: light-dark(color-mix(in srgb, var(--accent) 26%, transparent), oklch(from var(--accent) 0.4 calc(c * 1.35) h));
-  --in-2: light-dark(color-mix(in srgb, var(--accent) 48%, transparent), oklch(from var(--accent) 0.53 calc(c * 1.65) h));
-  --in-3: light-dark(color-mix(in srgb, var(--accent) 72%, transparent), oklch(from var(--accent) 0.68 calc(c * 1.8) h));
-  --in-4: light-dark(var(--accent), oklch(from var(--accent) 0.85 calc(c * 1.8) h));
+  --in-0: light-dark(#1b25330d, #ffffff0a);
+  --in-1: light-dark(color-mix(in srgb, var(--accent-wash) 30%, transparent), oklch(from var(--accent) 0.4 calc(c * 1.35) h));
+  --in-2: light-dark(color-mix(in srgb, var(--accent-wash) 52%, transparent), oklch(from var(--accent) 0.53 calc(c * 1.65) h));
+  --in-3: light-dark(color-mix(in srgb, var(--accent-wash) 76%, transparent), oklch(from var(--accent) 0.68 calc(c * 1.8) h));
+  --in-4: light-dark(var(--accent-wash), oklch(from var(--accent) 0.85 calc(c * 1.8) h));
   /* The material of a day: light caught on its top edge, and on the dark board a glow round the busy ones. */
   --in-rim: light-dark(#ffffff80, #ffffff38);
-  --in-rim-empty: light-dark(#ffffff66, #ffffff12);
+  --in-rim-empty: transparent;
   --in-halo: light-dark(transparent, oklch(from var(--accent) 0.75 calc(c * 2.2) h / 0.9));
   /* The shade on the side of a day that stands up. */
   --in-side: light-dark(#00000029, #0000004d);
@@ -167,10 +238,10 @@
   --in-glow: 15px;
 }
 .in-scale {
-  grid-column: 2;
   display: flex;
+  align-self: center;
   align-items: center;
-  justify-content: flex-end;
+  margin-left: auto;
   gap: 3px;
 }
 .in-scale i {
@@ -211,8 +282,10 @@
 }
 .in-table h3 {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 2px 8px;
   margin: 0;
   padding: 0 6px 8px;
   font-size: inherit;
@@ -221,7 +294,7 @@
 .in-table li small,
 .in-table p {
   color: var(--faint);
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 .in-table p {
   margin: 8px 6px;
@@ -242,36 +315,57 @@
   padding: 0 6px;
   gap: 8px;
   border-radius: var(--row-radius);
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 .in-table li button:hover {
   background: var(--hover);
 }
 .in-table li b {
   margin-left: auto;
-  font-weight: 400;
+  font-weight: var(--fw-body);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* Along the foot of a file: as long as its share of the most changed one (--heat). */
-.in-heat {
-  position: absolute;
-  left: 6px;
-  bottom: 0;
-  width: calc(var(--heat) * (100% - 12px));
-  height: 2px;
-  border-radius: 1px;
+/* A column of its own before the number: how large its share of the largest of the list is (--share). */
+.in-bar {
+  flex: none;
+  width: 72px;
+  height: 4px;
+  margin-left: auto;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--tray);
+}
+.in-bar > i {
+  display: block;
+  width: max(4px, var(--share) * 100%);
+  height: 100%;
+  border-radius: inherit;
   background: var(--accent);
-  opacity: 0.6;
+  transform-origin: 0 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .in-bar > i {
+    animation: in-bar var(--dur-view) var(--ease) backwards;
+    animation-delay: calc(min(var(--row), 8) * 30ms);
+  }
+}
+@keyframes in-bar {
+  from {
+    scale: 0 1;
+  }
+}
+.in-table li small ~ .in-bar {
+  margin-left: 4px;
+}
+.in-table li .in-bar + b {
+  margin-left: 0;
+  min-width: 3ch;
+  color: var(--muted);
 }
 .in-table li small {
   flex: none;
   margin-left: auto;
-}
-.in-table li small + b {
-  margin-left: 0;
-  min-width: 4ch;
-  text-align: right;
 }
 .in-name {
   min-width: 0;
@@ -307,15 +401,20 @@
     grid-row: span 2;
   }
   .in-person .in-name {
-    grid-column: 2 / -1;
+    grid-column: 2;
   }
   .in-table li .in-person small {
     grid-area: 2 / 2;
     margin: 0;
     text-align: left;
   }
+  /* The count stands beside both lines: alone at the end of the second it would read as belonging to neither. */
   .in-person b {
-    grid-area: 2 / 3;
+    grid-area: 1 / 3 / span 2;
+    align-self: center;
+  }
+  .in-person .in-bar {
+    display: none;
   }
 }
 
@@ -328,11 +427,13 @@
   flex: none;
 }
 .in-basis {
-  grid-column: 1 / -1;
+  color: var(--faint);
 }
 .in-quiet {
   position: relative;
+  display: grid;
   flex: none;
+  gap: 4px;
   color: var(--faint);
   font-size: var(--fs-sm);
 }

@@ -15,35 +15,49 @@
       @layer splash {
         html { color-scheme: light dark; }
         body { margin: 0; background: light-dark(#eceef2, #141518); }
-        /* Over the whole window, so that it can fade while the app is drawn beneath it (app/main.tsx). */
+        /* Over the whole window, so that it can fade while the app is drawn beneath it (app/splash.ts). */
         .splash { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; pointer-events: none; background: light-dark(#eceef2, #141518); }
-        /* Not before 200 ms: a quick start goes straight to the window, with no logo flashing by. */
-        .splash-logo { border-radius: 13px; animation: splash-rise 200ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-        /* The branch grows out of the trunk, then its ring closes. */
-        .s-branch { stroke-dasharray: 1; animation: splash-draw 520ms 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-        .s-ring { transform-box: fill-box; transform-origin: center; animation: splash-pop 300ms 620ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-        @keyframes splash-rise { from { opacity: 0; transform: scale(0.96); } }
-        @keyframes splash-draw { from { stroke-dashoffset: 1; } }
-        @keyframes splash-pop { from { opacity: 0; transform: scale(0.7); } }
+        .splash-stack { display: grid; justify-items: center; gap: 16px; animation: splash-rise 240ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .splash-logo { border-radius: 15px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+        .splash-name { margin: 0; font: 600 17px/1.2 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif; color: light-dark(#1d1f23, #f1eee7); }
+        /* The mark draws itself as history grows: first commit, trunk, its tip, then the branch and its ring. */
+        .s-line { stroke-dasharray: 1; animation: splash-draw 300ms 60ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+        .s-branch { animation-duration: 340ms; animation-delay: 200ms; }
+        .s-node { transform-box: fill-box; transform-origin: center; animation: splash-pop 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+        .s-top { animation-delay: 240ms; }
+        .s-ring { animation-delay: 440ms; }
+        /* Says that work goes on, should reading take longer than the drawing. */
+        .splash-track { width: 96px; height: 2px; border-radius: 2px; overflow: hidden; background: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1)); animation: splash-fade 240ms 320ms both; }
+        .splash-track i { display: block; width: 40%; height: 100%; border-radius: 2px; background: #f26f37; animation: splash-run 1100ms cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+        @keyframes splash-rise { from { opacity: 0; transform: translateY(6px); } }
+        @keyframes splash-draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } }
+        @keyframes splash-pop { from { opacity: 0; transform: scale(0.4); } }
+        @keyframes splash-fade { from { opacity: 0; } }
+        @keyframes splash-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
         @media (prefers-reduced-motion: reduce) {
-          .splash-logo { animation-name: splash-fade; }
+          .splash-stack { animation-name: splash-fade; }
           .splash-logo * { animation: none; }
-          @keyframes splash-fade { from { opacity: 0; } }
+          .splash-track { display: none; }
         }
       }
     </style>
   </head>
   <body>
     <div id="root">
-      <!-- Shown until React has drawn the app, then faded out. -->
+      <!-- Shown until the app has read what it needs, then faded out. -->
       <div class="splash" aria-hidden="true">
-        <svg class="splash-logo" viewBox="0 0 512 512" width="56" height="56" fill="none">
-          <rect width="512" height="512" fill="#1D1F23" />
-          <path fill="#F1EEE7" d="M142 180h42v178h-42z" />
-          <path class="s-branch" pathLength="1" stroke="#F26F37" stroke-width="43" d="M163 322C163 288 190 270 235 270H270C316 270 342 242 343 200" />
-          <g stroke="#F1EEE7" stroke-width="28"><circle cx="163" cy="147" r="40" /><circle cx="163" cy="391" r="40" /></g>
-          <circle class="s-ring" cx="349" cy="160" r="41" stroke="#F26F37" stroke-width="28" fill="#1D1F23" />
-        </svg>
+        <div class="splash-stack">
+          <svg class="splash-logo" viewBox="0 0 512 512" width="64" height="64" fill="none">
+            <rect width="512" height="512" fill="#1D1F23" />
+            <path class="s-line" pathLength="1" stroke="#F1EEE7" stroke-width="42" d="M163 358V180" />
+            <path class="s-line s-branch" pathLength="1" stroke="#F26F37" stroke-width="43" d="M163 322C163 288 190 270 235 270H270C316 270 342 242 343 200" />
+            <circle class="s-node" cx="163" cy="391" r="40" stroke="#F1EEE7" stroke-width="28" />
+            <circle class="s-node s-top" cx="163" cy="147" r="40" stroke="#F1EEE7" stroke-width="28" />
+            <circle class="s-node s-ring" cx="349" cy="160" r="41" stroke="#F26F37" stroke-width="28" fill="#1D1F23" />
+          </svg>
+          <p class="splash-name">Nova-Git</p>
+          <div class="splash-track"><i></i></div>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/app/main.tsx"></script>

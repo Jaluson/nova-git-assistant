@@ -71,11 +71,11 @@
   gap: 6px;
   margin: 6px 8px 4px;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--muted);
 }
 .cmp-commits h3 small {
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 .cmp-commits li {
   display: grid;

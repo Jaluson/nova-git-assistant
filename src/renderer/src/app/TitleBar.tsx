@@ -43,15 +43,17 @@ export function TitleBar({ loaded, sidebar, toggleSidebar, troubles, switching, 
         onClick={toggleSwitcher}
       />
       <div className="spacer" />
-      <WindowTools show={show} openPalette={openPalette} />
-      <IconButton
-        icon={IconGrid}
-        label={t('工作空间总览')}
-        shortcut={keyLabel('overview')}
-        pressed={overview}
-        disabled={!loaded}
-        onClick={toggleOverview}
-      />
+      <div className="tray title-tools" role="group" aria-label={t('应用工具')}>
+        <WindowTools show={show} openPalette={openPalette} />
+        <IconButton
+          icon={IconGrid}
+          label={t('工作空间总览')}
+          shortcut={keyLabel('overview')}
+          pressed={overview}
+          disabled={!loaded}
+          onClick={toggleOverview}
+        />
+      </div>
       <WindowControls onError={onError} />
     </header>
   )

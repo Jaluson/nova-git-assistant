@@ -36,6 +36,16 @@
   .ws-empty[data-error] > .ic {
     color: var(--red);
   }
+  /* The words and the way on come up in turn after the drawing, which draws itself. */
+  .ws-empty > :is(strong, span, .hx-state-actions) {
+    animation: rise-in var(--dur-base) var(--ease) backwards;
+  }
+  .ws-empty > span {
+    animation-delay: 60ms;
+  }
+  .ws-empty > .hx-state-actions {
+    animation-delay: 110ms;
+  }
   .hx-state-actions {
     display: flex;
     flex-wrap: wrap;

@@ -30,7 +30,7 @@ import { LineHistory } from './LineHistory'
 import { Blame } from './Blame'
 import { RebasePanel } from './RebasePanel'
 import { RangeDiff } from './RangeDiff'
-import { CommitDetail } from './CommitDetail'
+import { CommitDetail, type ViewedFile } from './CommitDetail'
 import { CrossHistory } from './CrossHistory'
 import { HistoryToolbar } from './HistoryToolbar'
 import { UndoLog } from './UndoLog'
@@ -314,6 +314,8 @@ export function HistoryView({
         if (looksLikeHash(q)) choose(q, false, q.length < 7)
       }
   }
+  /** The file whose changes the commit details show; `H` and `B` are about it. */
+  const onScreen = useRef<ViewedFile>(undefined)
   /** The single-key commands of the history (see shortcuts.ts) the list hands on. */
   const onAction = (key: HistoryKeyId, hashes: string[]) => {
     const commits = hashes.map((h) => list.find((c) => c.hash === h) ?? (single?.hash === h ? single : undefined))
@@ -331,10 +333,14 @@ export function HistoryView({
       case 'historyUndo':
         return void undoLatest()
       case 'historyFile':
-      case 'historyBlame':
-        // These need a file: the path filter's, when there is one.
-        if (!filters.path) return setJumpError(t('先用路径筛选选定一个文件'))
-        return setPanel({ kind: key === 'historyFile' ? 'fileHistory' : 'blame', path: filters.path, hash: target?.hash })
+      case 'historyBlame': {
+        // These need a file: the path filter's, else the one open in the details of the commit the key was pressed on.
+        const seen = onScreen.current
+        const usable = seen && seen.hash === target?.hash && !(seen.deleted && key === 'historyBlame')
+        const path = filters.path || (usable ? seen.path : '')
+        if (!path) return setJumpError(t('先用路径筛选选定一个文件'))
+        return setPanel({ kind: key === 'historyFile' ? 'fileHistory' : 'blame', path, hash: target?.hash })
+      }
       default: {
         if (!known.length) return
         const entry = keyedEntry(shown, known, key)
@@ -404,6 +410,7 @@ export function HistoryView({
         loaded={loaded}
         choose={choose}
         shared={shown}
+        viewing={(file) => (onScreen.current = file)}
         byAuthor={(author) => apply({ ...filters, author })}
         children={list.filter((c) => c.parents.includes(detailed.hash)).map((c) => c.hash)}
         locate={(name, kind) =>

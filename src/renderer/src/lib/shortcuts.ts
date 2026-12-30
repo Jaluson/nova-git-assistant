@@ -17,6 +17,7 @@ export const shortcuts = {
   sidebar: { keys: ['Ctrl+B'], label: '显示或隐藏侧栏', group: 'general' },
   nextTab: { keys: ['Ctrl+Tab'], label: '下一个工作空间', group: 'views' },
   prevTab: { keys: ['Ctrl+Shift+Tab'], label: '上一个工作空间', group: 'views' },
+  closeTab: { keys: ['Ctrl+W'], label: '关闭当前工作空间的标签', group: 'views' },
   open: { keys: ['Ctrl+O'], label: '打开本地仓库', group: 'general' },
   overview: { keys: ['Ctrl+Shift+O'], label: '工作空间总览：所有仓库的状态和批量操作', group: 'general' },
   palette: { keys: ['Ctrl+K'], label: '命令面板：搜索命令、分支、标签、仓库', group: 'general' },

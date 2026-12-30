@@ -26,6 +26,11 @@ export const E2E = [
   e2e('side', 'e2e-side'),
   e2e('commit-hint', 'e2e-commit-hint'),
   e2e('destructive', 'e2e-destructive'),
+  e2e('scan-add', 'e2e-scan-add'),
+  e2e('space-close', 'e2e-space-close'),
+  e2e('history-filekeys', 'e2e-history-filekeys'),
+  e2e('merge-dirty', 'e2e-merge-dirty'),
+  e2e('rolling', 'e2e-rolling'),
 ]
 
 /** Scripts nothing runs by itself: they were never part of the end-to-end run. */
@@ -59,16 +64,20 @@ export const RULES = [
   [/^src\/main\/git\/ignore\.ts$/, { unit: ['tests/ignore.test.ts'], e2e: ['merge'], direct: false }],
   [/^src\/main\/git\//, { e2e: [...smoke, 'destructive'] }],
 
+  [/^src\/shared\/workspaces\.ts$/, { e2e: ['space-close', 'tabs', 'app-repos'] }],
+  [/^src\/main\/scan\.ts$/, { e2e: ['scan-add'] }],
+
   [/^src\/main\/(ai|mcp)\/|^src\/main\/ipc\/ai\.ts$/, {}],
   [/^src\/shared\/(en\/|i18n)/, {}],
   [/^src\/main\/(window|tray|app|notify)\.ts$|^src\/renderer\/src\/app\/(window\.ts|TitleBar|WindowTools)/, { e2e: ['close', 'app-shell'] }],
 
   [/^src\/renderer\/src\/features\/conflict\//, { e2e: ['merge', 'rewrite-conflict', 'app-repos'] }],
-  [/^src\/renderer\/src\/(features\/merge\/|git\/ignoredMerge)/, { e2e: ['merge'] }],
+  [/^src\/renderer\/src\/(features\/merge\/|git\/ignoredMerge)/, { e2e: ['merge', 'merge-dirty'] }],
   [/^src\/renderer\/src\/features\/history\/(RebasePanel|rebaseModel|SplitDialog|drag|commitActions|RangeDiff|Prediction|UndoLog|rewrite\.css)/, { e2e: rewrite }],
   [/^src\/renderer\/src\/features\/history\/(Blame|blame|FileHistory|LineHistory|CommitCompare|CrossHistory)/, { e2e: ['browse-panels'] }],
   [/^src\/renderer\/src\/features\/history\/(Recovery|UnmergedSection|IgnoredPanel)/, { e2e: ['recover', 'merge'] }],
   [/^src\/renderer\/src\/features\/history\/motion\.css$/, { e2e: motion }],
+  [/^src\/renderer\/src\/features\/history\/(CommitDetail|HistoryView)/, { e2e: [...history, 'history-filekeys'] }],
   [/^src\/renderer\/src\/features\/history\//, { e2e: history }],
   [/^src\/renderer\/src\/features\/diff\//, { e2e: ['app-shell', 'app-commit', 'motion'] }],
   [/^src\/renderer\/src\/features\/(workspace|stash)\//, { e2e: ['app-commit', 'commit-hint', 'motion'] }],
@@ -76,14 +85,15 @@ export const RULES = [
   [/^src\/renderer\/src\/features\/insights\//, { e2e: ['insights'] }],
   [/^src\/renderer\/src\/features\/(overview|compare)\//, { e2e: ['switch-overlays-'] }],
   [/^src\/renderer\/src\/features\/sidebar\/(Incidents|troubles|incidents)/, { e2e: ['recover', 'app-repos'] }],
-  [/^src\/renderer\/src\/features\/(sidebar|repo-switcher|palette|welcome|onboarding|tasks)\//, { e2e: ['app-', 'tabs', 'side', 'menus'] }],
-  [/^src\/renderer\/src\/app\/TabStrip/, { e2e: ['tabs'] }],
+  [/^src\/renderer\/src\/features\/(sidebar|repo-switcher|palette|welcome|onboarding|tasks)\//, { e2e: ['app-', 'tabs', 'side', 'menus', 'scan-add'] }],
+  [/^src\/renderer\/src\/app\/TabStrip/, { e2e: ['tabs', 'space-close'] }],
   [/^src\/renderer\/src\/app\/(SidePane|foldSide)/, { e2e: ['side'] }],
   [/^src\/renderer\/src\/motion\//, { e2e: [...motion, 'tabs'] }],
   [/^src\/renderer\/src\/ui\/Grow\//, { e2e: ['menus', 'insights', 'motion'] }],
   [/^src\/renderer\/src\/styles\/|\.css$|^src\/(renderer\/src\/lib\/accent|shared\/accents)\.ts$/, { e2e: ['contrast', 'app-shell'] }],
   [/^src\/renderer\/src\/ui\/Tooltip\//, { e2e: ['commit-hint', 'motion'] }],
   [/^src\/renderer\/src\/ui\/Menu\//, { e2e: ['menus', 'app-commit'] }],
+  [/^src\/renderer\/src\/ui\/Rolling\//, { e2e: ['rolling'] }],
 
   // Shared by everything: the shell of the app, the common components and the bridge to the main process.
   [/^src\//, { e2e: smoke }],

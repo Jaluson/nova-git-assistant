@@ -1,6 +1,6 @@
 // Text on glass, measured in the real window: every text on screen against the least favourable pixel behind it. The
 // words are made invisible for one picture, so what is measured is the glass, the backdrop and the ground of the control.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'

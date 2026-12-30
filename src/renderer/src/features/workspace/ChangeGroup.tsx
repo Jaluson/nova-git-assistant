@@ -20,6 +20,7 @@ import { PathLabel } from '@/git/PathLabel'
 import { Stat } from '@/git/Stat'
 import { ActionButton } from '@/git/ActionButton'
 import { byFolder } from './changeList'
+import { Rolling } from '@/ui/Rolling'
 
 const labels: Record<string, string> = {
   M: '修改',
@@ -330,7 +331,9 @@ export function ChangeGroup({
         >
           <IconChevronDown aria-hidden="true" />
           <T>{title}</T>
-          <span className="badge">{items.length}</span>
+          <span className="badge">
+            <Rolling value={items.length} />
+          </span>
         </button>
         {items.length > 0 && <ActionButton action={first!} />}
         {!!rest.length && (

@@ -32,7 +32,7 @@
 .ov-head h2 {
   margin: 0;
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 .ov-title small {
@@ -157,11 +157,9 @@
   min-width: 0;
 }
 /* A workspace's heading row, set off from its repositories by its own ground. */
+/* A workspace's row: a band with the corners of a row. The cells carry it, so it can be rounded. */
 .ov-table tbody tr.ov-ws {
-  background: var(--well);
-}
-.ov-table tbody tr.ov-ws:hover {
-  background: var(--hover);
+  background: none;
 }
 /* The header's ground stands clear of the card's edges, so it takes the corners of a row. */
 .ov-table thead th:first-child {
@@ -174,9 +172,22 @@
   position: static;
   height: calc(var(--row-h) + 8px);
   font-size: var(--fs-md);
-  font-weight: 400;
+  font-weight: var(--fw-body);
   color: var(--fg);
   background: none;
+}
+.ov-table tbody tr.ov-ws > * {
+  background: var(--well);
+  transition: background-color var(--dur-hover) ease-out;
+}
+.ov-table tbody tr.ov-ws:hover > * {
+  background: var(--hover);
+}
+.ov-table tbody tr.ov-ws > :first-child {
+  border-radius: var(--row-radius) 0 0 var(--row-radius);
+}
+.ov-table tbody tr.ov-ws > :last-child {
+  border-radius: 0 var(--row-radius) var(--row-radius) 0;
 }
 .ov-table tbody .ov-ws > td {
   height: calc(var(--row-h) + 8px);
@@ -187,6 +198,17 @@
   height: 16px;
   flex: none;
   color: var(--muted);
+}
+/* The workspace's name keeps its room; the count beside it is what gives way. */
+.ov-ws .ov-baseline > .ov-name {
+  flex: none;
+  max-width: 100%;
+}
+.ov-ws .ov-baseline > .ov-faint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ov-actions button {
   min-height: var(--control-sm);
@@ -230,7 +252,7 @@
   z-index: 1;
   height: 32px;
   text-align: left;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   font-size: var(--fs-xs);
   color: var(--muted);
   background: var(--cover);
@@ -246,17 +268,18 @@
 .ov-check input {
   display: block;
 }
+/* No wider than what they hold, headings in two languages included: what is left goes to the repository's name. */
 .ov-branch {
-  width: 12rem;
+  width: 11rem;
 }
 .ov-changes {
-  width: 8rem;
+  width: 7rem;
 }
 .ov-tracking {
-  width: 10rem;
+  width: 8rem;
 }
 .ov-time {
-  width: 12rem;
+  width: 11rem;
 }
 .ov-status {
   width: 18%;
@@ -267,7 +290,7 @@
   text-overflow: clip;
 }
 .overview h2 .bi-sub {
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 .ov-table tbody tr {
   transition:
@@ -313,7 +336,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .ov-repo .star {
   width: 13px;
@@ -375,6 +398,10 @@ td.ov-time {
   color: var(--muted);
   white-space: normal;
   animation: ov-in var(--dur-base) var(--ease);
+}
+/* A second language goes under the first: run on, it would break the first one in the middle of a word. */
+.ov-state .bi-sub {
+  display: block;
 }
 .ov-state > svg {
   width: 14px;
@@ -494,7 +521,7 @@ dialog:has(.ov-confirm) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .ov-confirm details summary {
   color: var(--muted);
@@ -516,7 +543,7 @@ dialog:has(.ov-confirm) {
   align-items: center;
   min-height: 28px;
   padding: 2px 8px;
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 .pad .ov-all {
   grid-template-columns: auto 1fr;
@@ -569,4 +596,22 @@ dialog:has(.ov-confirm) {
   .ov-table .bi-sub {
     display: none;
   }
+}
+.ov-state > .dot {
+  width: 7px;
+  height: 7px;
+  margin: 0 3.5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--st-mod);
+}
+.ov-state > :is(svg) {
+  color: var(--accent);
+}
+.ov-state[data-tone='ok'] > svg {
+  color: var(--st-add);
+}
+.ov-state[data-tone='error'] > svg,
+.ov-state[data-tone='running'] > svg {
+  color: inherit;
 }

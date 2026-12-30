@@ -30,9 +30,8 @@
 .hx-tb-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
   margin-left: auto;
-  padding: 0 8px 0 0;
+  margin-right: 8px;
 }
 /* The second language goes first when the bar is short; the tooltips still have both. */
 @container list-pane (width < 640px) {
@@ -47,8 +46,7 @@
 /* Narrow windows: the actions drop under the search box instead of squeezing it. */
 @media (max-width: 520px) {
   .hx-tb-actions {
-    flex: 1 1 100%;
-    padding: 0 8px 4px;
+    margin-bottom: 4px;
   }
 }
 .hx-tb-problem {
@@ -184,7 +182,7 @@
   justify-content: space-between;
   margin: 8px 8px 4px;
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--faint);
 }
 .hx-pop-note {
@@ -199,7 +197,7 @@
   background: transparent;
   color: var(--accent);
   font-size: var(--fs-xs);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 .hx-check {
   display: flex;
@@ -394,7 +392,7 @@
   padding-right: 20px;
 }
 .hx-card-title {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 .hx-card-meta {

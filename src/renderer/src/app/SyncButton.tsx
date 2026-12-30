@@ -5,6 +5,7 @@ import { T, useTx } from '@/lib/i18n'
 import { Button, IconButton } from '@/ui/Button'
 import type { Form } from '@/ui/Dialog'
 import { menuFrom, type Option, type Popup } from '@/ui/Menu'
+import { Rolling } from '@/ui/Rolling'
 import { tip } from '@/ui/Tooltip'
 import { remotePrompt } from '@/git/prompts/remote'
 import type { GitWrite } from './hooks/useGitWrite'
@@ -128,7 +129,15 @@ function SyncFace({
         </span>
         {/* What waits to go this way stands in the button as water; a push fills it. */}
         <TideWater key={waterKey} op={op} count={count} running={running} />
-        {running ? progress : !!count && <span className="badge accent">{count}</span>}
+        {running ? (
+          progress
+        ) : (
+          !!count && (
+            <span className="badge accent">
+              <Rolling key={waterKey} value={count} />
+            </span>
+          )
+        )}
       </button>
       <IconButton
         className="sync-more"

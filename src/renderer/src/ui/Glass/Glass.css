@@ -56,10 +56,10 @@
   [data-glass='thin'] > .g > .g-tint {
     background: var(--glass-thin);
   }
-  /* With a material behind the window the sheets of code let a little of it through. */
+  /* With a material behind the window the sheets of code let it through. */
   @media not (prefers-reduced-transparency: reduce) {
     :where(:root[data-material]) [data-glass='thick'] > .g > .g-tint {
-      background: color-mix(in srgb, var(--surface) 80%, transparent);
+      background: color-mix(in srgb, var(--surface) 50%, transparent);
     }
   }
   /* The light on the top edge of a solid sheet, on the dark board. */
@@ -128,7 +128,9 @@
     top: -130px;
     width: 260px;
     height: 260px;
-    background: radial-gradient(closest-side, var(--accent), color-mix(in srgb, var(--accent) 55%, transparent) 35%, transparent);
+    /* On white a full accent reads as a smudge on the edge; on the dark board it is light. */
+    --edge-light: light-dark(color-mix(in srgb, var(--accent) 45%, transparent), var(--accent));
+    background: radial-gradient(closest-side, var(--edge-light), color-mix(in srgb, var(--edge-light) 55%, transparent) 35%, transparent);
     transform: translate(-999px, -999px);
   }
 

@@ -55,7 +55,7 @@
   background: var(--hover);
 }
 .task-row[data-current] .task-repo {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .task-dot {
   width: 8px;

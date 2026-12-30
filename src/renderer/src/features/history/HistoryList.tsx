@@ -330,7 +330,9 @@ export function HistoryList({
     const lc = row?.dataset.lc
     if (lc === undefined) delete e.currentTarget.dataset.hl
     else e.currentTarget.dataset.hl = lc
-    if (!e.buttons) rest(row)
+    // Only a pointer that moves brings a card up. Rows also come to lie under a resting one, when a search is typed or
+    // cleared or the list is read again: that takes down the card of the row that left, and puts up none.
+    if (!e.buttons) rest(e.type === 'pointermove' || row?.dataset.hash === resting.current ? row : null)
   }
 
   const x = (l: number) => 12 + l * 14
@@ -457,6 +459,7 @@ export function HistoryList({
       data-table={table || undefined}
       style={{ minWidth: width + 160, '--commit-h': h + 'px', '--list-gap': GAP + 'px' } as CSSProperties}
       onPointerOver={hover}
+      onPointerMove={hover}
       onPointerLeave={(e) => {
         delete e.currentTarget.dataset.hl
         rest(null)

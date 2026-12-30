@@ -3,6 +3,7 @@ import { IconClose } from '@/icons'
 import { T, useTx } from '@/lib/i18n'
 import { tip } from '@/ui/Tooltip'
 import { CrashedArt } from '@/art'
+import { dismissSplash } from './splash'
 
 type State = { error?: Error; copied: boolean }
 
@@ -16,6 +17,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return { error }
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
+    dismissSplash()
     window.nova?.logError(`render error: ${error.stack ?? error.message}\n${info.componentStack ?? ''}`)
   }
   render() {

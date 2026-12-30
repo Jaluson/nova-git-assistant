@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, useMemo, useRef, useState } from 'react'
+import { IconSearch } from '@/icons'
 import type { Vars } from '@shared/i18n'
 import { T, useTx, useTxPrimary } from '@/lib/i18n'
 import { useFlip } from '@/motion/flip'
@@ -21,6 +22,8 @@ export type Command = {
 }
 
 const RECENT = 'palette-recent'
+/** Hints that only name what an entry is. */
+const KINDS = new Set(['分支', '标签'])
 const keyOf = (c: Command) => c.label + JSON.stringify(c.labelVars ?? '')
 /** Places are found by typing; before that only so many are listed. */
 const PLACES = 8
@@ -89,33 +92,36 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
     row?.scrollIntoView({ block: 'nearest' })
   }
   return (
-    <Dialog title="命令面板" close={close}>
+    <Dialog title="命令面板" close={close} bare backdropClose>
       <div className="palette">
-        <input
-          ref={field}
-          autoFocus
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-activedescendant={shown.length ? 'palette-' + index : undefined}
-          aria-label={t('搜索命令、分支、标签或仓库')}
-          placeholder={tp('搜索命令、分支、标签或仓库…')}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setAt(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              if (shown.length) move(index + (e.key === 'ArrowDown' ? 1 : -1))
-            } else if (e.key === 'Enter') {
-              e.preventDefault()
-              run(shown[index])
-            }
-          }}
-        />
+        <div className="pal-field">
+          <IconSearch aria-hidden="true" />
+          <input
+            ref={field}
+            autoFocus
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-list"
+            aria-activedescendant={shown.length ? 'palette-' + index : undefined}
+            aria-label={t('搜索命令、分支、标签或仓库')}
+            placeholder={tp('搜索命令、分支、标签或仓库…')}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setAt(0)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                if (shown.length) move(index + (e.key === 'ArrowDown' ? 1 : -1))
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                run(shown[index])
+              }
+            }}
+          />
+        </div>
         <div
           id="palette-list"
           role="listbox"
@@ -140,7 +146,8 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
                 <span>
                   <T vars={c.labelVars}>{c.label}</T>
                 </span>
-                {c.hint && (
+                {/* The kind alone is said by the icon; it still finds the entry. */}
+                {c.hint && !(c.icon && KINDS.has(c.hint)) && (
                   <small>
                     <T>{c.hint}</T>
                   </small>

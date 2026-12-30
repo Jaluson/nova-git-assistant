@@ -13,9 +13,44 @@ export type Day = {
   hash: string
 }
 
+/** A year of commits in four numbers, none of which the line above them already says. */
+export type Figures = {
+  /** Commits of the last 30 days, and of the 30 before those. */
+  recent: number
+  before: number
+  /** Days with a commit. */
+  active: number
+  /** The most days in a row, each with a commit. */
+  streak: number
+  /** The busiest day; absent without a commit. */
+  peak: { date: string; count: number } | undefined
+}
+
+export function figuresOf(days: { date: string; count: number }[], today = new Date()): Figures {
+  const ago = (n: number) => isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - n))
+  const [first, last, month, two] = [isoDay(yearStart(today)), isoDay(today), ago(29), ago(59)]
+  const kept = days.filter((d) => d.count > 0 && d.date >= first && d.date <= last).sort((a, b) => (a.date < b.date ? -1 : 1))
+  const figures: Figures = { recent: 0, before: 0, active: kept.length, streak: 0, peak: undefined }
+  let run = 0
+  let next = ''
+  for (const { date, count } of kept) {
+    if (date >= month) figures.recent += count
+    else if (date >= two) figures.before += count
+    run = date === next ? run + 1 : 1
+    figures.streak = Math.max(figures.streak, run)
+    // Of equals, the latest.
+    if (count >= (figures.peak?.count ?? 0)) figures.peak = { date, count }
+    const [y, m, d] = date.split('-').map(Number)
+    next = isoDay(new Date(y!, m! - 1, d! + 1))
+  }
+  return figures
+}
+
 /** Upper bounds of levels 1 to 3: the quartiles of the days with commits, so one huge day does not flatten the rest. */
 export function bounds(counts: number[]): [number, number, number] {
   const sorted = counts.filter((n) => n > 0).sort((a, b) => a - b)
+  // A few days cannot be ranked: they all take the top colour, or a lone commit would be all but unseen.
+  if (sorted.length < 4) return [0, 0, 0]
   const at = (part: number) => sorted[Math.max(0, Math.ceil(sorted.length * part) - 1)] ?? 0
   return [at(0.25), at(0.5), at(0.75)]
 }

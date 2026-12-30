@@ -3,7 +3,7 @@ import { menuEntries, pickEntry, unfold } from './menu.mjs'
 import { idle, still } from './fixtures/big-repo.mjs'
 // End-to-end check of the context menus of branches, remotes, worktrees, tags and commits: each one offers the
 // full set of actions, and a few of them (rebase, lock/unlock, rename remote, checkout, reset) run through the real UI.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

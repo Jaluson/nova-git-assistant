@@ -418,7 +418,7 @@ export function RepoSwitcher(p: Props) {
         </div>
         {!!p.repos.length && (
           <div className="sw-hint" aria-hidden="true">
-            {t('↑↓ 选择 · Enter 打开 · 1–9 快速切换 · Esc 关闭')}
+            {tp('↑↓ 选择 · Enter 打开 · 1–9 快速切换 · Esc 关闭')}
           </div>
         )}
       </div>

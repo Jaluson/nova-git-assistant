@@ -4,7 +4,7 @@ import { seedProfile } from './profile.mjs'
 // Any page error, crash or blank window fails the run; Git's own refusals are listed for review.
 // `node tests/e2e-crawl.mjs` walks everything in one window. With a part number (1 to 4) it walks only that part,
 // so the four parts, each with its own sample repositories and profile, can run side by side.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'

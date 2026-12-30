@@ -7,7 +7,7 @@
 //
 // Nothing here touches a real repository: every Git call uses GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL (a temp file)
 // and GIT_CEILING_DIRECTORIES, and everything is created below os.tmpdir().
-import { _electron as electron } from 'playwright'
+import { electron } from './electron.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, openSync, writeSync, closeSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'

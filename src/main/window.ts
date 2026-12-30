@@ -18,6 +18,8 @@ function material() {
   const chosen = store.value.prefs.material
   return chosen !== 'solid' && materialsSupported() ? chosen : undefined
 }
+/** What Windows is asked for. Mica is asked for in its stronger kind (Mica Alt): the plain one can hardly be told from a solid ground. */
+const ofWindows = (chosen: ReturnType<typeof material>) => (chosen === 'mica' ? 'tabbed' : (chosen ?? 'none'))
 /** The material the window was last given: setting it again on every saved preference is not needed. */
 let applied: ReturnType<typeof material>
 /** What the window has behind its page follows the preferences: the theme and the material. */
@@ -25,7 +27,7 @@ export function applyTheme() {
   followTheme()
   if (!win || win.isDestroyed()) return
   const next = material()
-  if (next !== applied) win.setBackgroundMaterial((applied = next) ?? 'none')
+  if (next !== applied) win.setBackgroundMaterial(ofWindows((applied = next)))
   win.setBackgroundColor(desk(store.value.prefs.theme))
 }
 /** The start screen, the menus of text fields and the system's own dialogs then have the theme of the app. */
@@ -61,7 +63,7 @@ export function create() {
       frame: false,
       // Without this a dark theme flashes white until the page paints.
       backgroundColor: desk(store.value.prefs.theme),
-      ...(applied && { backgroundMaterial: applied }),
+      ...(applied && { backgroundMaterial: ofWindows(applied) }),
       icon: appIcon,
       show: false,
       webPreferences: {

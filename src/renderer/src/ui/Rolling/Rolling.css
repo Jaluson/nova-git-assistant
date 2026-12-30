@@ -1,0 +1,16 @@
+@layer ui {
+  .rolling {
+    position: relative;
+    display: inline-block;
+  }
+  .rolling > span {
+    display: inline-block;
+  }
+  .rolling[data-was]::before {
+    content: attr(data-was);
+    position: absolute;
+    inset: 0;
+    text-align: center;
+    white-space: nowrap;
+  }
+}

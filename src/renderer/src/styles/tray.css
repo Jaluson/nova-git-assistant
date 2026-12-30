@@ -1,0 +1,52 @@
+/* Icon buttons that sit side by side share one flat ground (.tray): one shape for the group, a short line between two
+   neighbours, and no ground of their own. A child may wrap its button (a popover, a `display: contents` group). */
+.tray {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  border-radius: var(--radius);
+  background: var(--tray);
+  box-shadow: var(--tray-edge);
+}
+:is(.tray > button, .tray > span > button) {
+  position: relative;
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+:is(.tray > button, .tray > span > button):not([aria-pressed='true']) {
+  background: linear-gradient(var(--wash) 0 0);
+}
+:is(.tray > button, .tray > span > button):not(:disabled, [aria-disabled='true']):hover {
+  --wash: var(--hover);
+}
+:is(.tray > button, .tray > span > button):not(:disabled, [aria-disabled='true']):active {
+  --wash: var(--press);
+}
+/* The line between two neighbours; gone beside the one under the pointer, which its own tint sets apart. */
+:is(.tray > * + button, .tray > * + span > button:first-child, .tray > span > button + button)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  translate: -0.5px -50%;
+  background: var(--line-strong);
+  opacity: 0.7;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) ease-out;
+}
+:is(
+  .tray > button:hover::before,
+  .tray > span > button:hover::before,
+  .tray > :hover + button::before,
+  .tray > :hover + span > button:first-child::before,
+  .tray > span > button:hover + button::before
+) {
+  opacity: 0;
+}
+@media (forced-colors: active) {
+  .tray {
+    outline: 1px solid ButtonBorder;
+  }
+}

@@ -7,12 +7,35 @@ dialog:has(.palette) {
 .palette {
   display: grid;
   gap: 6px;
-  padding: 8px;
+  padding: 0 8px 8px;
 }
-.palette input {
-  width: 100%;
-  height: 36px;
-  font-size: var(--fs-md, 14px);
+/* The field is the head of the panel: no box of its own, one line under it. */
+.pal-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -8px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.pal-field > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--faint);
+  transition: color var(--dur-base) ease-out;
+}
+.pal-field:focus-within > svg {
+  color: var(--accent);
+}
+.pal-field input,
+.pal-field input:focus {
+  flex: 1;
+  height: 52px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: var(--fs-lg);
 }
 .palette [role='listbox'] {
   display: grid;
@@ -85,7 +108,9 @@ dialog:has(.palette) {
 .pal-foot {
   display: flex;
   gap: 16px;
-  padding: 4px 8px 2px;
+  margin: 0 -8px;
+  padding: 8px 16px 0;
+  border-top: 1px solid var(--line);
   color: var(--faint);
   font-size: var(--fs-xs);
 }

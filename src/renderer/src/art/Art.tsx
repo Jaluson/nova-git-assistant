@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import './art.css'
 
 /*
@@ -21,9 +21,9 @@ const Back = ({ turn = 7, x = 70, y = 16, w = 104, h = 82 }) => (
   </g>
 )
 /** The sheet in front, with what is on it. */
-const Sheet = ({ x = 52, y = 30, w = 110, h = 86, children }: { x?: number; y?: number; w?: number; h?: number; children?: ReactNode }) => (
+const Sheet = ({ x = 52, y = 30, w = 110, h = 86, solid, children }: { x?: number; y?: number; w?: number; h?: number; solid?: boolean; children?: ReactNode }) => (
   <g className="art-front">
-    <rect className="art-clear" x={x} y={y} width={w} height={h} rx="13" />
+    <rect className={solid ? 'art-clear art-solid' : 'art-clear'} x={x} y={y} width={w} height={h} rx="13" />
     {children}
   </g>
 )
@@ -35,26 +35,37 @@ const Mark = ({ tone = 'good', d }: { tone?: 'good' | 'warm' | 'bad'; d: string 
     <path className="art-sign" pathLength="1" d={d} />
   </g>
 )
-const Node = ({ x, y, r = 4.2, warm }: { x: number; y: number; r?: number; warm?: boolean }) => (
-  <circle className={warm ? 'art-node warm' : 'art-node'} cx={x} cy={y} r={r} />
+const Node = ({ x, y, r = 4.2, warm, tone = warm ? 'warm' : '', at }: { x: number; y: number; r?: number; warm?: boolean; tone?: 'warm' | 'cool' | ''; at?: number }) => (
+  <circle className={tone ? 'art-node ' + tone : 'art-node'} cx={x} cy={y} r={r} style={at === undefined ? undefined : ({ '--i': at } as CSSProperties)} />
 )
 const FOLDER = 'M78 91V57a5 5 0 0 1 5-5h11l6 6h26a5 5 0 0 1 5 5v28a5 5 0 0 1-5 5H83a5 5 0 0 1-5-5z'
 
-/** First start: two branches on a sheet of glass. */
+/** First start: a history of three branches on a sheet of glass, more work on the sheets behind. */
 export const WelcomeArt = () => (
   <Drawing width={300} height={170}>
     <g className="art-back">
-      <rect className="art-tinted" x="34" y="46" width="92" height="74" rx="12" transform="rotate(-8 80 83)" />
-      <rect className="art-tinted" x="178" y="40" width="92" height="74" rx="12" transform="rotate(8 224 77)" />
+      <g transform="rotate(-8 80 83)">
+        <rect className="art-tinted" x="34" y="46" width="92" height="74" rx="12" />
+        <path className="art-soft" d="M46 64h30M46 80h38M46 96h22" />
+      </g>
+      <g transform="rotate(8 224 77)">
+        <rect className="art-tinted" x="178" y="40" width="92" height="74" rx="12" />
+        <path className="art-soft" d="M220 58h36M220 74h38M220 90h24" />
+      </g>
     </g>
-    <Sheet x={88} y={26} w={124} h={104}>
-      <path className="art-line" pathLength="1" d="M128 108V50" />
-      <path className="art-line warm" pathLength="1" d="M128 96c0-15 40-7 40-29" />
-      <Node x={128} y={48} r={6.5} />
-      <Node x={128} y={109} r={6.5} />
-      <Node x={168} y={60} r={6.5} warm />
+    {/* Solid: the sheets behind reach well under it, and their edges would show through among the lines. */}
+    <Sheet x={82} y={22} w={136} h={112} solid>
+      <path className="art-line" pathLength="1" d="M108 114V42" />
+      <path className="art-line warm" pathLength="1" d="M108 104c0-16 30-10 30-28V66" />
+      <path className="art-line cool" pathLength="1" d="M108 72c0-20 58-6 58-28" />
+      <path className="art-soft" d="M120 42h22M150 76h36M122 114h46M180 44h20" />
+      <Node x={108} y={114} r={5.5} at={0} />
+      <Node x={138} y={66} r={5.5} warm at={1} />
+      <Node x={108} y={76} r={5.5} at={2} />
+      <Node x={166} y={44} r={5.5} tone="cool" at={3} />
+      <Node x={108} y={42} r={5.5} at={4} />
     </Sheet>
-    <Ground d="M60 148h120M190 148h12M236 148h14" />
+    <Ground d="M94 152h112" />
   </Drawing>
 )
 /** No repository in the list. */

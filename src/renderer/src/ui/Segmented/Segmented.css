@@ -7,8 +7,8 @@
     padding: 3px;
     isolation: isolate;
     border-radius: calc(var(--radius) + 2px);
-    background: var(--well);
-    box-shadow: var(--well-edge);
+    background: var(--tray);
+    box-shadow: var(--tray-edge);
   }
   .segmented button {
     min-height: calc(var(--control-h) - 6px);
@@ -20,16 +20,22 @@
     color: var(--fg);
     background: none;
   }
-  /* The ground of tabs and segments: one piece that goes to the pressed one (motion/indicator.ts). A flat tint of the
-     accent with no line or glow around it, so the choice reads without looking like a focused control. */
+  .segmented button[aria-pressed='true'] {
+    color: var(--accent-strong);
+  }
+  /* The ground of tabs and segments: one piece that goes to the pressed one (motion/indicator.ts). A sheet lifted off
+     the flat track: the accent is kept for the main action and the open row, and shows here in the words alone. */
   .segmented-thumb {
     position: absolute;
     top: 0;
     left: 0;
     z-index: -1;
     border-radius: calc(var(--radius) - 1px);
-    background: color-mix(in srgb, var(--accent-wash) 24%, var(--raised));
-    box-shadow: 0 1px 2px #0000002e;
+    background: light-dark(#ffffff, #ffffff1a);
+    box-shadow:
+      0 0 0 0.5px light-dark(#1b253321, #ffffff1f),
+      0 1px 2px light-dark(#1b25331f, #00000066),
+      0 3px 8px -3px light-dark(#1b253326, #00000066);
     transform-origin: 0 50%;
   }
   .segmented[data-disabled] {

@@ -94,7 +94,7 @@ for (const reduced of [false, true]) {
       const panel = await nav.boundingBox()
       await toggle.hover()
       await page.locator('.ui-tip', { hasText: '切换侧栏' }).waitFor()
-      const pinned = ['.ws-sheet .ws-diff > .ws-bar > button:last-child', '.ws-form-go .ws-split > .primary:first-child', '.ws-hunk-head code']
+      const pinned = ['.ws-sheet .ws-diff > .ws-bar > .tray > button:last-child', '.ws-form-go .ws-split > .primary:first-child', '.ws-hunk-head code']
       for (const closing of [true, false]) {
         const sliding = watch('.nav', 600)
         const controls = pinned.map((selector) => watch(selector, 600))

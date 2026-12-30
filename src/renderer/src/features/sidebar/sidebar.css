@@ -89,7 +89,7 @@
 }
 .sel-bar > strong {
   flex: 1;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .sel-bar button {
   min-height: 24px;
@@ -350,7 +350,7 @@
   background: var(--accent-soft);
 }
 .tree button[aria-current] {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--fg);
 }
 .tree button[aria-current] > svg {

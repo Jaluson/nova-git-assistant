@@ -4,7 +4,7 @@ directories:
   output: release
 files:
   - out/**/*
-  - build/icon.png
+  # The window icon of Windows. The PNG beside it is for other systems, which are not built.
   - build/icon.ico
   # Dependencies are bundled into out/ (electron.vite.config.ts).
   - '!node_modules/**'
@@ -25,6 +25,11 @@ portable:
   # A folder of its own for each start: with the shared one, starting the file again (a jump list entry) would
   # clear the folder the running app is using.
   unpackDirName: true
+  # It unpacks on every start. As zip it gets out several times faster than as a 7z package, for some 40 MB more;
+  # uncompressed would be quicker again, at three times the size.
+  useZip: true
+  # On screen while it unpacks.
+  splashImage: build/splash.bmp
 nsis:
   oneClick: false
   perMachine: false

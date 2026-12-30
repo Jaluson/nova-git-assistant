@@ -30,8 +30,13 @@
 }
 .ws-diff-tools {
   display: flex;
-  gap: 6px;
   margin-left: auto;
+}
+.ws-diff-tray {
+  margin-left: auto;
+}
+.ws-diff-tray > .ws-diff-tools {
+  display: contents;
 }
 .ws-diff .ws-bar .ws-tool {
   min-width: var(--control-h);
@@ -444,14 +449,14 @@
   gap: 8px;
   align-items: baseline;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--st-del);
 }
 .ws-preview figure[data-side='after'] figcaption {
   color: var(--st-add);
 }
 .ws-preview figcaption small {
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 /* Images fade in over 200ms once they are in the DOM, so a slow decode does not pop in. */
 .ws-preview img {

@@ -320,5 +320,5 @@ export function useRepoSessions({ notify, showLog }: { notify: (n: Notice) => vo
   }
 }
 /** Actions that may put another tab on screen; done quickly one after another, all of them count. */
-export const switches = (op: string) => op === 'visit' || op === 'closeTab'
+export const switches = (op: string) => op === 'visit' || op === 'closeTab' || op === 'closeSpace'
 export type RepoSessions = ReturnType<typeof useRepoSessions>

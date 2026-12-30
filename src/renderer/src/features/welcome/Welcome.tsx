@@ -1,4 +1,4 @@
-import { IconFolderOpen, IconFolderPlus, IconFork, IconKeyboard, IconRepo, IconSettings, IconStar, IconWarn } from '@/icons'
+import { IconFolderOpen, IconFolderPlus, IconFolderSearch, IconFork, IconKeyboard, IconRepo, IconSettings, IconStar, IconWarn } from '@/icons'
 import type { Action, State } from '@shared/ipc'
 import { headline } from '@shared/repos'
 import { byRecent } from '@shared/repos'
@@ -23,6 +23,7 @@ const cards = [
   { icon: IconFolderOpen, title: '打开仓库', text: '添加本机已有的 Git 仓库根目录。', key: keyLabel('open') },
   { icon: IconFolderPlus, title: '初始化仓库', text: '把一个普通目录变成新的 Git 仓库。' },
   { icon: IconFork, title: '克隆仓库', text: '从 HTTPS、SSH 或本地地址复制到空目录。' },
+  { icon: IconFolderSearch, title: '扫描添加仓库', text: '扫描一个存放项目的文件夹，可以一次添加其中所有的 Git 仓库。' },
 ]
 
 export function Welcome({
@@ -119,7 +120,7 @@ export function Welcome({
         )}
         <div className="welcome-cards">
           {cards.map(({ icon: Icon, title, text, key }, i) => (
-            <button key={title} data-magnet data-spot onClick={add[i][1]} disabled={noGit || busy}>
+            <button key={title} className={i ? undefined : 'welcome-main'} data-magnet data-spot onClick={add[i][1]} disabled={noGit || busy}>
               <Icon aria-hidden="true" />
               <strong>
                 <T>{title}</T>

@@ -318,12 +318,23 @@ button:not(
     background-color var(--dur-hover) ease-out,
     box-shadow var(--dur-hover) ease-out;
 }
+/* The fill of the main action, a colour of its own so that turning on and off fades: a gradient cannot. */
+@property --fill {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
 button.primary {
+  --fill: var(--accent);
+  --gloss-top: #ffffff17;
+  --gloss-bottom: #0000000a;
   min-height: var(--control-h);
   padding-inline: var(--control-pad);
   font-weight: var(--fw-medium);
   color: var(--accent-fg);
-  background: linear-gradient(color-mix(in srgb, var(--accent) 91%, #fff), color-mix(in srgb, var(--accent) 96%, #000)) var(--accent);
+  background:
+    linear-gradient(var(--gloss-top), var(--gloss-bottom)),
+    linear-gradient(var(--fill) 0 0);
   box-shadow:
     inset 0 0.5px 0 light-dark(#ffffff80, #ffffff66),
     inset 0 0 0 0.5px #00000033,
@@ -335,8 +346,16 @@ button.secondary {
   --scale-dur: var(--dur-elastic);
   --scale-ease: var(--ease-elastic);
 }
+button.primary {
+  transition:
+    --fill var(--dur-base) ease-out,
+    color var(--dur-base) ease-out,
+    box-shadow var(--dur-base) ease-out,
+    filter var(--dur-hover) ease-out,
+    scale var(--scale-dur) var(--scale-ease),
+    translate var(--dur-spring) var(--ease);
+}
 button.primary:not(:disabled, [aria-disabled='true']):hover {
-  background-color: var(--accent);
   filter: brightness(1.07);
 }
 /* Pressed, the button squashes a little: wider than tall. A state takes the timing it is entered with. */
@@ -350,12 +369,15 @@ button.primary:not(:disabled, [aria-disabled='true']):active {
   filter: brightness(0.96);
   box-shadow: inset 0 0 0 0.5px #00000033;
 }
+/* Off, it is a flat empty slot: a tint of the accent here would read as something chosen. */
 button.primary:disabled {
-  color: var(--accent-strong);
-  background: color-mix(in srgb, var(--accent-wash) 22%, transparent);
-  box-shadow: none;
+  --fill: var(--tray);
+  --gloss-top: transparent;
+  --gloss-bottom: transparent;
+  color: var(--faint);
+  box-shadow: var(--tray-edge);
   opacity: 1;
-  transition-property: background-color, color;
+  transition-property: --fill, color, box-shadow;
 }
 /* "Show all" under a list: centred, small and faint, so it does not read as one more row. */
 button.more-rows {
@@ -397,16 +419,21 @@ button.secondary:not(:disabled, [aria-disabled='true']):active {
 button.danger:not([role='menuitem']) {
   color: var(--red);
 }
-/* A control that stands on its own shows how far it reaches: the ground and hairline of a secondary button, at its own
-   size. A list row, a menu item, a heading that folds and the window controls are not of this kind and stay bare. Later
-   layers put their own ground over this one where a control is on (aria-pressed). */
-button:is(.ui-icon-button, .ws-tool, .ghost, .hx-icon, .hx-ul-button, .ws-view-toggle),
+/* A control that stands on its own shows how far it reaches: a flat ground and hairline, at its own size. A list row, a
+   menu item, a heading that folds and the window controls are not of this kind and stay bare; buttons of words that act
+   on the repository stand up instead (.secondary, the branch). Later layers put their own ground over this one where a
+   control is on (aria-pressed). */
+button:is(.ui-icon-button, .ws-tool, .ghost, .hx-icon, .hx-ul-button, .ws-view-toggle):where(:not(.secondary, .branch)),
 :is(.ws-subject-tools, .ws-groupbar, .group-extra, .strip) > button:not(.ws-main) {
+  background: linear-gradient(var(--wash) 0 0), linear-gradient(var(--tray) 0 0);
+  box-shadow: var(--tray-edge);
+}
+button.branch {
   background: linear-gradient(var(--wash) 0 0), var(--lift);
   box-shadow: var(--lift-edge);
 }
 :is(
-  button:is(.ui-icon-button, .ws-tool, .ghost, .hx-icon, .hx-ul-button, .ws-view-toggle),
+  button:is(.ui-icon-button, .ws-tool, .ghost, .hx-icon, .hx-ul-button, .ws-view-toggle, .branch),
   :is(.ws-subject-tools, .ws-groupbar, .group-extra, .strip) > button:not(.ws-main)
 ):not(:disabled, [aria-disabled='true']):is(:hover, :active) {
   --wash: var(--hover);

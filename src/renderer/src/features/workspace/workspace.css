@@ -151,7 +151,7 @@
   padding: 0;
 }
 .ws-groupbar .ws-main {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   gap: 4px;
 }
 .ws-groupbar .ws-main svg {
@@ -414,28 +414,13 @@
     }
   }
 }
-/* On the tools of the foot the second language goes under the first: smaller, lighter and fainter, so the main one
-   reads at a glance. Stacked they are narrow enough to keep it where the rest of the footer drops it. */
+/* The tools of the foot are one line of words at the usual control height. A second language runs on after the first
+   where the form is wide enough, and is dropped with the rest of the foot's where it is not. */
 .ws-root .ws-form-foot > :is(button.ws-ai-tool, .ws-check) {
-  padding-block: 3px;
-  line-height: 1.2;
-  text-align: start;
   font-size: var(--fs-md);
-  .bi-sub {
-    display: block;
-    margin: 0;
-    font-size: var(--fs-2xs);
-    font-weight: 400;
-    white-space: nowrap;
-    color: color-mix(in srgb, var(--fg) 62%, transparent);
-  }
 }
 .ws-root .ws-form-foot > button.ws-ai-tool {
   font-weight: var(--fw-medium);
-}
-/* What shares their line is as tall as they are. */
-.ws-root .ws-form-foot > :is(.ws-check, .ws-form-more) {
-  align-self: stretch;
 }
 /* The star gives a quarter turn and the small cross beside it pinches shut and pops open. */
 @media (prefers-reduced-motion: no-preference) {
@@ -684,7 +669,7 @@ button.primary[aria-busy='true'] > .spinner {
   padding: 0 2px;
   background: transparent;
   font-size: var(--fs-sm);
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 
 .ws-scroll {

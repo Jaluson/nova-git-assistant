@@ -6,6 +6,9 @@
   flex: 1;
   overflow: hidden;
   white-space: nowrap;
+  /* One line: a folder with no room worth having goes to a second one, out of sight, instead of shrinking to a few letters. */
+  flex-wrap: wrap;
+  height: 1lh;
 }
 .ws-name {
   flex: none;
@@ -14,6 +17,8 @@
   text-overflow: ellipsis;
 }
 .ws-dir {
+  flex: 1 1 5em;
+  max-width: max-content;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -103,7 +108,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   background: var(--st-add);
 }
 .ws-diff .ws-bar .ws-path {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 /* A file of a commit, stash or comparison (FileRows.tsx). The open one lies on the ground its list shares. */
 .ws-file {
@@ -148,9 +153,13 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   --chip: var(--st-mod);
 }
 @container workspace (width < 650px) {
-  .ws-diff-tools,
+  .ws-diff .ws-diff-tools,
     .ws-diff .ws-bar .chip {
     display: none;
+  }
+  /* Alone in its tray, the menu has no neighbour to be parted from. */
+  .ws-diff .ws-diff-tools + button::before {
+    content: none;
   }
 }
 /* Line counts sit at the row's right edge; the file name gives way first when the pane is narrow. What a row of the
@@ -159,7 +168,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   flex: none;
   margin-left: 8px;
   font-size: var(--fs-xs);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 .ws-change .stat.muted {
   color: var(--faint);
@@ -180,7 +189,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   padding: 0 6px;
   border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
@@ -232,7 +241,7 @@ button.ws-chip-btn:hover:not(:disabled) .chip {
   --st: var(--st-conflict);
 }
 .stat {
-  font: 600 var(--fs-sm) var(--mono);
+  font: var(--fw-strong) var(--fs-sm) var(--mono);
   white-space: nowrap;
 }
 .stat .add {

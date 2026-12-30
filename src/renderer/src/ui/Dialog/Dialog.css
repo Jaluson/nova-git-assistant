@@ -75,7 +75,7 @@
     font-weight: var(--fw-medium);
   }
   .pad label small {
-    font-weight: 400;
+    font-weight: var(--fw-body);
     color: var(--faint);
   }
   .pad textarea {

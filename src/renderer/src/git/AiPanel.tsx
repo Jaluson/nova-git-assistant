@@ -6,7 +6,7 @@ import { DECLINED } from '@shared/ask'
 import { T, useTx } from '@/lib/i18n'
 import { single } from '@/lib/press'
 import { useMorph } from '@/motion/morph'
-import { scrollBehavior } from '@/motion/timing'
+import { EASE, MOTION, reducedMotion, scrollBehavior } from '@/motion/timing'
 import { CopyButton } from '@/ui/CopyButton'
 import { tip } from '@/ui/Tooltip'
 import { AiPreview, type Previewed } from './AiPreview'
@@ -53,6 +53,22 @@ export function AiPanel({
   const running = useRef<{ id: string; off: () => void; timer: number }>(undefined)
   const started = useRef(false)
 
+  /** Folds the panel away, then closes: what follows it moves up rather than jumps. */
+  const leave = () => {
+    const el = root.current
+    if (!el || reducedMotion() || typeof el.animate !== 'function') return close()
+    el.inert = true
+    el.style.overflow = 'clip'
+    const fold = el.animate(
+      [
+        { height: `${el.offsetHeight}px`, opacity: 1 },
+        { height: '0px', opacity: 0, paddingBlock: 0, marginBlock: 0 },
+      ],
+      { duration: MOTION.exit, easing: EASE, fill: 'forwards' },
+    )
+    // Without a frame drawn an animation never ends; the panel still has to go.
+    void Promise.race([fold.finished, new Promise((done) => setTimeout(done, MOTION.exit * 2))]).then(close, close)
+  }
   const end = (cancel: boolean) => {
     const job = running.current
     if (!job) return
@@ -166,7 +182,7 @@ export function AiPanel({
             aria-label={t('关闭')}
             onClick={() => {
               end(true)
-              close()
+              leave()
             }}
           >
             <IconClose />

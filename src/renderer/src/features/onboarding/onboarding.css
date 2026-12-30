@@ -87,7 +87,7 @@
   width: 16px;
   height: 20px;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--muted);
 }
 .onboard li[data-next] .onboard-mark {

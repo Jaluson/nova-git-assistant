@@ -225,7 +225,7 @@
 }
 .hx-blame-wip {
   color: var(--st-mod);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .hx-blame-num {
   all: unset;
@@ -324,7 +324,7 @@
 }
 .hx-blame-node-text strong {
   font-size: var(--fs-sm);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

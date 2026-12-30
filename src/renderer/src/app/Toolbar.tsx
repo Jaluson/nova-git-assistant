@@ -9,6 +9,7 @@ import { Button, IconButton } from '@/ui/Button'
 import type { Form } from '@/ui/Dialog'
 import { Glass } from '@/ui/Glass'
 import { menuFrom, type Popup } from '@/ui/Menu'
+import { Rolling } from '@/ui/Rolling'
 import { Segmented } from '@/ui/Segmented'
 import type { View } from '@/git/context'
 import { useBranchName } from './hooks/useBranchName'
@@ -92,7 +93,11 @@ export function Toolbar(props: Props) {
                 'changes',
                 <>
                   <T>工作区</T>
-                  {!!status.changes.length && <span className="badge">{status.changes.length}</span>}
+                  {!!status.changes.length && (
+                    <span className="badge">
+                      <Rolling key={id} value={status.changes.length} />
+                    </span>
+                  )}
                 </>,
                 t('工作区 ({keys})', { keys: keyLabel('changes') }),
               ],
@@ -100,40 +105,43 @@ export function Toolbar(props: Props) {
               ['insights', <T>概况</T>, t('概况 ({keys})', { keys: keyLabel('insights') })],
             ]}
           />
-          {foldable && (
-            <IconButton
-              className="view-tool"
-              icon={prefs?.middle ? IconPaneLeftClose : IconPaneLeftOpen}
-              label={prefs?.middle ? t('折叠列表') : t('展开列表')}
-              onClick={() => save({ middle: prefs?.middle ? 0 : 360 })}
-            />
-          )}
+          {/* Always here, so that it can draw away and come back as the views change. */}
+          <IconButton
+            className="view-tool"
+            icon={prefs?.middle ? IconPaneLeftClose : IconPaneLeftOpen}
+            label={prefs?.middle ? t('折叠列表') : t('展开列表')}
+            data-folded={!foldable || undefined}
+            inert={!foldable}
+            onClick={() => save({ middle: prefs?.middle ? 0 : 360 })}
+          />
         </>
       )}
       <div className="spacer" />
-      {/* Also without a status: reading it again is the way on when reading it failed. */}
-      <IconButton icon={IconRefresh} label={t('刷新')} shortcut={keyLabel('refresh')} onClick={props.refresh} />
-      {status && (
-        <IconButton
-          icon={IconStash}
-          label={unstashable ? t('{name}（{reason}）', { name: '储藏更改', reason: unstashable }) : t('储藏更改')}
-          aria-haspopup="menu"
-          aria-disabled={!!unstashable || undefined}
-          onClick={(e) => {
-            if (unstashable) return
-            menu(
-              menuFrom(
-                e,
-                [
-                  ['储藏已跟踪的更改…', () => actions.stash(false)],
-                  ['储藏全部（含未跟踪）…', () => actions.stash(true)],
-                ],
-                t('储藏更改'),
-              ),
-            )
-          }}
-        />
-      )}
+      <div className="tray">
+        {/* Also without a status: reading it again is the way on when reading it failed. */}
+        <IconButton icon={IconRefresh} label={t('刷新')} shortcut={keyLabel('refresh')} onClick={props.refresh} />
+        {status && (
+          <IconButton
+            icon={IconStash}
+            label={unstashable ? t('{name}（{reason}）', { name: '储藏更改', reason: unstashable }) : t('储藏更改')}
+            aria-haspopup="menu"
+            aria-disabled={!!unstashable || undefined}
+            onClick={(e) => {
+              if (unstashable) return
+              menu(
+                menuFrom(
+                  e,
+                  [
+                    ['储藏已跟踪的更改…', () => actions.stash(false)],
+                    ['储藏全部（含未跟踪）…', () => actions.stash(true)],
+                  ],
+                  t('储藏更改'),
+                ),
+              )
+            }}
+          />
+        )}
+      </div>
       {status &&
         (actions.alone ? (
           <SyncButton {...{ id, status, busy, working, pullHint, write, prompt, menu }} />

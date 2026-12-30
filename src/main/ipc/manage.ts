@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { app, shell } from 'electron'
 import { type Action, action, type ScanResult, type State } from '../../shared/ipc'
 import { cloneName } from '../../shared/names'
+import { closeSpace, hiddenBehind, reopenSpaces } from '../../shared/workspaces'
 import { activeRepo, closeTab, forgetRepo, moveTab, openTabs, visitRepo } from '../../shared/repos'
 import { logger, repository, store, tasks, win } from '../context'
 import { redact } from '../git'
@@ -105,6 +106,7 @@ async function manage(a: Action): Promise<State> {
     repository(a.id)
     await store.update((v) => (a.op === 'closeTab' ? closeTab(v, a.id) : moveTab(v, a.id, a.to)))
   }
+  if (a.op === 'closeSpace') await store.update((v) => closeSpace(v, a.group))
   if (a.op === 'trust') {
     const { path } = repository(a.id)
     if (!(await stat(path)).isDirectory()) throw Error('目录不可用')
@@ -193,6 +195,7 @@ async function manage(a: Action): Promise<State> {
           if (a.group) r.group = a.group
           else delete r.group
         }
+      reopenSpaces(v, [a.group])
     })
   }
   if (a.op === 'scan') {
@@ -243,6 +246,7 @@ async function manage(a: Action): Promise<State> {
             // Appended in folder order, after the repositories already listed.
             for (const root of roots)
               v.repos.push({ id: randomUUID(), name: basename(root) || root, path: root, star: false, ...(group && { group }) })
+            reopenSpaces(v, [group ?? ''])
           })
       },
       { op: 'addMany' },
@@ -288,6 +292,8 @@ async function manage(a: Action): Promise<State> {
       })
     })
   }
+  const hidden = hiddenBehind(store.value)
+  if (hidden !== undefined) await store.update((v) => reopenSpaces(v, [hidden]))
   syncShell()
   return {
     ...(scan && { scan }),

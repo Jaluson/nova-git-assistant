@@ -1,7 +1,7 @@
 import { seedProfile } from './profile.mjs'
 // End-to-end check of working with many repositories: folder scan, overview, workspaces, safe batch operations and
 // one branch for a whole workspace.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

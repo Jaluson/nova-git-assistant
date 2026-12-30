@@ -221,7 +221,7 @@
 }
 .hx-detail-count {
   padding: 0 8px;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 .hx-detail-sep {
@@ -291,7 +291,7 @@
   align-items: center;
   gap: 6px;
   cursor: default;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .hx-detail-commits summary svg {
   width: var(--icon-sm);
@@ -334,7 +334,7 @@
 }
 .hx-detail-diffhead {
   padding: 6px 8px;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .hx-detail-diff {
   font-family: var(--mono);

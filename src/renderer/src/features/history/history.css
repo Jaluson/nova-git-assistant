@@ -127,7 +127,7 @@
   background: var(--cover);
   color: var(--faint);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .ws-root .ws-commit {
   --lc: var(--accent);
@@ -238,9 +238,10 @@ svg.ws-graph {
   min-width: 0;
   overflow-wrap: anywhere;
   margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
   color: var(--fg);
 }
 .ws-subject-tools {
@@ -271,8 +272,9 @@ button.ws-chip-btn {
 .ws-tags {
   display: grid;
   gap: 8px;
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 .ws-tags-head {
   display: flex;
@@ -280,7 +282,7 @@ button.ws-chip-btn {
   justify-content: space-between;
   gap: 8px;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--muted);
 }
 .ws-tags-head > span {
@@ -291,6 +293,12 @@ button.ws-chip-btn {
 .ws-tags-head svg {
   width: 14px;
   height: 14px;
+}
+.ws-tags-head > button.secondary {
+  min-height: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0 var(--control-pad-sm);
+  font-size: var(--fs-sm);
 }
 .ws-tag {
   display: grid;
@@ -345,9 +353,11 @@ button.ws-chip-btn {
   --state: var(--st-del);
 }
 .ws-body-text {
-  margin-top: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
-  line-height: 1.6;
+  line-height: 1.65;
 }
 /* The long message unfolds to its own height. */
 .ws-body-text {
@@ -389,7 +399,7 @@ button.ws-chip-btn {
   padding: 0 4px;
   color: var(--accent);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .ws-more-text svg {
   width: 14px;
@@ -436,13 +446,13 @@ button.ws-chip-btn {
   color: var(--faint);
   font-size: var(--fs-xs);
 }
-/* Who, when and which commit, on one line that wraps when it must. */
+/* The signature on lines of its own; under it the chips: which commit, where it is held, what points at it. */
 .ws-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  margin: 4px 0 0;
+  gap: 6px 8px;
+  margin: 10px 0 0;
   font-size: var(--fs-sm);
   color: var(--muted);
 }
@@ -456,17 +466,53 @@ button.ws-chip-btn {
   margin: 0;
 }
 .ws-facts strong {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--fg);
 }
+.ws-sign {
+  display: grid;
+  flex: 1 1 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  justify-items: start;
+  line-height: 1.35;
+}
+.ws-sign > .avatar {
+  grid-row: span 2;
+  align-self: center;
+  width: 30px;
+  height: 30px;
+  font-size: var(--fs-xs);
+}
+/* A name that filters when pressed; its tint reaches past the letters without moving them. */
 .ws-root .ws-author {
-  min-height: var(--control-sm);
-  padding: 0 8px;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-md);
+}
+.ws-when,
+.ws-committer {
+  color: var(--faint);
+}
+.ws-facts > .ws-committer {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  margin: -2px 0 2px;
+}
+.ws-facts > .ws-committer strong {
+  color: var(--muted);
 }
 .ws-root .ws-hash {
   min-height: var(--control-sm);
-  padding: 0 8px;
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius-sm);
+  background: var(--tray);
   font-size: var(--fs-sm);
+}
+.ws-root .ws-hash:hover {
+  background: var(--press);
 }
 .ws-hash svg {
   width: 12px;
@@ -477,13 +523,15 @@ button.ws-chip-btn {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 8px -4px 2px;
+  margin: 12px -4px 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
   font-size: var(--fs-sm);
 }
 .ws-root .ws-files-toggle {
   min-height: 26px;
   padding: 0 4px;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--muted);
 }
 .ws-files-toggle > svg {
@@ -545,14 +593,6 @@ button.ws-chip-btn {
   content-visibility: auto;
   contain-intrinsic-size: auto var(--row-h, 32px);
 }
-.ws-author {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  padding: 0 4px;
-}
-
 /* history graph: hovering a lane dims the others */
 .ws-graph path:where(:not(.gl-life *)) {
   transition: opacity var(--dur-fast) var(--ease);

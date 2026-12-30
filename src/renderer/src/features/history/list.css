@@ -157,7 +157,7 @@
 }
 .hx-list-wip-label {
   color: var(--fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .hx-list-fold {
   color: var(--faint);

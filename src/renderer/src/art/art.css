@@ -16,6 +16,9 @@
     fill-opacity: 0.86;
     stroke: light-dark(#6f8d9559, #ffffff40);
   }
+  .art-clear.art-solid {
+    fill-opacity: 1;
+  }
   .art-line {
     stroke: var(--accent);
     stroke-width: 1.8;
@@ -23,6 +26,9 @@
   }
   .art-line.warm {
     stroke: var(--lane-2);
+  }
+  .art-line.cool {
+    stroke: var(--lane-3);
   }
   .art-soft {
     stroke: light-dark(#8fa5aa, #8b9ba1);
@@ -45,6 +51,9 @@
   }
   .art-node.warm {
     stroke: var(--lane-2);
+  }
+  .art-node.cool {
+    stroke: var(--lane-3);
   }
   .art-lens {
     fill: light-dark(#ffffffb3, #59686f99);

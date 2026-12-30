@@ -67,7 +67,7 @@ dialog:has(.ask) {
   align-items: center;
   color: var(--fg);
   font-size: var(--fs-lg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   line-height: 1.45;
 }
 .ask-icon {
@@ -99,7 +99,7 @@ dialog:has(.ask) {
   border-radius: var(--radius);
 }
 .ask footer button.danger {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: #fff;
   background: var(--danger-solid);
 }
@@ -148,7 +148,7 @@ dialog:has(.keys) {
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .keys p {
   padding: 4px 8px 0;
@@ -304,7 +304,7 @@ dialog:has(.wsp-outcome) {
 .wsp-what small {
   color: var(--faint);
   font-size: var(--fs-xs);
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }
 .wsp-what small.field-error {
   color: var(--red);
@@ -324,5 +324,5 @@ dialog:has(.wsp-outcome) {
   flex: 1;
   align-items: center;
   gap: 8px;
-  font-weight: 400;
+  font-weight: var(--fw-body);
 }

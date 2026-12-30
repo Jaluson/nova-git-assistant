@@ -8,7 +8,7 @@ describe('activity chart', () => {
     const weeks = weeksOf([{ date: '2026-12-22', count: 3, hash: 'h' }], today)
     expect(weeks).toHaveLength(53)
     expect(weeks[52].map((d) => d.date)).toEqual(['2026-12-21', '2026-12-22'])
-    expect(weeks[52][1]).toEqual({ date: '2026-12-22', count: 3, level: 1, hash: 'h' })
+    expect(weeks[52][1]).toEqual({ date: '2026-12-22', count: 3, level: 4, hash: 'h' })
     expect(weeks.slice(0, 52).every((w) => w.length === 7)).toBe(true)
     expect(new Set(weeks.flat().map((d) => d.date)).size).toBe(52 * 7 + 2)
   })

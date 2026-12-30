@@ -1,6 +1,6 @@
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { IconFetch, IconFolderOpen, IconFolderPlus, IconTags } from '@/icons'
+import { IconFetch, IconFolderOpen, IconFolderPlus, IconFolderSearch, IconTags } from '@/icons'
 import { defaultLangPrefs, type LangPrefs, tx, type Vars } from '@shared/i18n'
 import type { Prefs, Repo } from '@shared/ipc'
 import { byRecent } from '@shared/repos'
@@ -13,7 +13,7 @@ import { flyTo } from '@/motion/fly'
 import { hastenAmbient } from '@/motion/hasten'
 import { Stage } from '@/motion/Stage'
 import { Dialog, type Form, Prompt } from '@/ui/Dialog'
-import { grouped, Menu, menuAt, menuFrom, menuOn, type Option, type PlainOption, type Popup } from '@/ui/Menu'
+import { grouped, Menu, menuAt, menuFrom, menuOn, type Option, type Options, type PlainOption, type Popup } from '@/ui/Menu'
 import { Scene } from '@/ui/Glass'
 import { Toasts } from '@/ui/Toast'
 import { TooltipHost } from '@/ui/Tooltip'
@@ -44,6 +44,7 @@ import { useAsk } from './hooks/useAsk'
 import { useAutoFetch } from './hooks/useAutoFetch'
 import { useBatch } from './hooks/useBatch'
 import { useDrop } from './hooks/useDrop'
+import { dismissSplash } from './splash'
 import { pullHints, useGitWrite } from './hooks/useGitWrite'
 import { useMergeRun } from './hooks/useMergeRun'
 import { useNotices } from './hooks/useNotices'
@@ -167,6 +168,10 @@ export function App() {
     setOverview(false)
   }
   useEffect(() => hastenAmbient(), [])
+  // The start screen gives way once there is a page to show, or the word that there is none.
+  useEffect(() => {
+    if (state || sessions.startFailed) dismissSplash()
+  }, [state, sessions.startFailed])
   /** With no repository open but some on the list, the overview is the home page; the welcome page is for an empty list. */
   const home = !!state?.version && !id && state.repos.length > 0
   const listing = !!state && (overview || home)
@@ -218,7 +223,9 @@ export function App() {
         }),
     },
   ]
-  const add: PlainOption[] = addActions.map((a): PlainOption => [a.label, a.run])
+  /** Adds many at once: every repository under one folder, ticked in the list the scan answers with. */
+  const scanAction: SwitcherAction = { label: '扫描文件夹添加仓库…', icon: IconFolderSearch, run: () => manage({ op: 'scan' }) }
+  const add: PlainOption[] = [...addActions, scanAction].map((a): PlainOption => [a.label, a.run])
   const width = prefs?.left ?? 240
   // The last width the sidebar was open at survives restarts, so folding it away and opening it again gives that width back.
   // Only a real saved width is written: before the preferences load, `width` is just the fallback.
@@ -291,7 +298,9 @@ export function App() {
     void api.setBadge(pendingWork).catch(() => {})
   }, [pendingWork])
   const spaceName = (key: string) => key || t('默认')
-  const spaceTabs = spaces.map((s) => ({
+  // A closed tab stays away until its workspace is on screen again.
+  const tabbed = spaces.filter((s) => (!!openEntry && s.key === space) || !state?.closedSpaces?.includes(s.key))
+  const spaceTabs = tabbed.map((s) => ({
     id: 'ws:' + s.key,
     name: spaceName(s.key),
     hint: s.repos.map((r) => r.name).join('\n'),
@@ -323,13 +332,18 @@ export function App() {
   const stepSpace = (by: number) => {
     // Counted from where the last press was going, so pressing quickly skips nothing.
     const from = state?.repos.find((r) => r.id === (sessions.heading.current || id))
-    const at = spaces.findIndex((s) => from && s.key === workspaceOf(from, state!.repos))
-    if (spaces.length > 1) visitSpace(spaces[(at + by + spaces.length) % spaces.length]!.key)
+    const at = tabbed.findIndex((s) => from && s.key === workspaceOf(from, state!.repos))
+    if (tabbed.length > 1) visitSpace(tabbed[(at + by + tabbed.length) % tabbed.length]!.key)
   }
+  /** Puts the tab of a workspace away; its repositories stay. */
+  const closeTab = (key: string) => void manage({ op: 'closeSpace', group: key })
   /** What is done with a workspace as a whole. The default one cannot be renamed or dissolved. */
   function spaceItems(s: Space) {
     return grouped(
-      [['打开此工作空间', () => visitSpace(s.key)]],
+      [
+        ['打开此工作空间', () => visitSpace(s.key)],
+        ...(tabbed.some((o) => o.key === s.key) ? ([['关闭标签', () => closeTab(s.key)]] as Options) : []),
+      ],
       [['新建工作空间…', () => setMakingSpace(true)]],
       s.key
         ? [
@@ -371,6 +385,7 @@ export function App() {
     sidebar: () => !bare && toggleSide(),
     nextTab: () => stepSpace(1),
     prevTab: () => stepSpace(-1),
+    closeTab: () => !!openEntry && !listing && closeTab(space),
     open: () => !busy && state?.version && addRepo({ op: 'add' }),
     overview: () => state?.version && toggleOverview(),
     palette: () => setPalette(true),
@@ -446,6 +461,7 @@ export function App() {
           active={openEntry ? 'ws:' + space : ''}
           select={(tab) => visitSpace(tab.slice(3))}
           context={tabMenu}
+          shut={(tab) => closeTab(tab.slice(3))}
           all={(e) => menu(menuFrom(e, spaces.map((s): Option => [spaceName(s.key), () => visitSpace(s.key)]), t('全部工作空间')))}
           loaded={!!state?.version}
           sidebar={width > 0}
@@ -629,7 +645,7 @@ export function App() {
             repos={byRecent(state.repos)}
             missing={state.missing}
             current={{ id, status }}
-            actions={[...addActions, { label: '新建工作空间…', icon: IconTags, run: () => setMakingSpace(true) }]}
+            actions={[...addActions, scanAction, { label: '新建工作空间…', icon: IconTags, run: () => setMakingSpace(true) }]}
             load={(rid) => api.run(rid, { op: 'summary' })}
             close={() => openSwitcher(undefined)}
             onSwitch={(r) => {

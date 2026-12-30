@@ -7,7 +7,7 @@
 // them are the movement: it passes when 95% of them come in time and at most one is lost.
 // Above 120 Hz no more is asked than that: such a display draws at whatever rate suits it (one 160 Hz panel measured
 // 125 to 160 fps standing still), so its idle rate is no measure. Results go to .test-output/perf-motion.json.
-import { _electron as electron } from 'playwright'
+import { electron } from './fixtures/electron.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { closeApp, createSandbox, repoRoot } from './fixtures/big-repo.mjs'

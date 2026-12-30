@@ -1,4 +1,4 @@
-import { IconAlert, IconBranch, IconCheck, IconChevronDown, IconClose, IconFetch, IconFolder, IconFolderSearch, IconMinus, IconMore, IconPlus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
+import { IconAlert, IconBranch, IconCheck, IconChevronDown, IconClose, IconFetch, IconFolder, IconFolderSearch, IconGitCompare, IconMinus, IconMore, IconPlus, IconPull, IconPush, IconRefresh, IconSearch, IconStar, IconTags, IconTurnBack, IconWarn } from '@/icons'
 import { type ComponentType, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { type BatchOp, type Filter, groupNames, passes, type Step } from '@shared/batch'
 import { members, totals, type Workspace, workspaces } from '@shared/workspaces'
@@ -169,31 +169,35 @@ export function Overview(p: Props) {
           <div className="ov-adds">
             {/* With no repository yet, each way has its button in the middle of the page. */}
             {hasRepos && (
-              <>
-                <button
-                  className="secondary"
-                  aria-haspopup="menu"
-                  onClick={(e) => p.menu(e, adds())}
-                >
-                  <IconPlus />
-                  <T>添加仓库</T>
-                  <IconChevronDown aria-hidden="true" />
-                </button>
-                <button
-                  className="ov-icon"
-                  aria-label={t('刷新')}
-                  {...tip(t('重新读取所有仓库的状态'))}
-                  onClick={() => void p.reload()}
-                  disabled={p.loading}
-                >
-                  <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
-                </button>
-              </>
-            )}
-            {p.close && (
-              <button className="ov-icon" {...tip(t('关闭总览'))} aria-label={t('关闭总览')} onClick={p.close}>
-                <IconClose />
+              <button
+                className="secondary"
+                aria-haspopup="menu"
+                onClick={(e) => p.menu(e, adds())}
+              >
+                <IconPlus />
+                <T>添加仓库</T>
+                <IconChevronDown aria-hidden="true" />
               </button>
+            )}
+            {(hasRepos || p.close) && (
+              <div className="tray">
+                {hasRepos && (
+                  <button
+                    className="ov-icon"
+                    aria-label={t('刷新')}
+                    {...tip(t('重新读取所有仓库的状态'))}
+                    onClick={() => void p.reload()}
+                    disabled={p.loading}
+                  >
+                    <IconRefresh className={turning ? 'spin' : undefined} onAnimationIteration={onAnimationIteration} />
+                  </button>
+                )}
+                {p.close && (
+                  <button className="ov-icon" {...tip(t('关闭总览'))} aria-label={t('关闭总览')} onClick={p.close}>
+                    <IconClose />
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </header>
@@ -635,7 +639,16 @@ function Row({
   else if (s && (s.changes || s.ahead || s.behind))
     status = (
       <span className="ov-state">
-        <span className="dot" aria-hidden="true" />
+        {/* Each kind has its own shape: not the colour alone tells them apart. */}
+        {s.ahead && s.behind ? (
+          <IconGitCompare aria-hidden="true" />
+        ) : s.behind ? (
+          <IconPull aria-hidden="true" />
+        ) : s.changes ? (
+          <span className="dot" aria-hidden="true" />
+        ) : (
+          <IconPush aria-hidden="true" />
+        )}
         <T>{s.ahead && s.behind ? '已与上游分叉' : s.behind ? '可以拉取' : s.changes ? '有未提交的更改' : '可以推送'}</T>
       </span>
     )
